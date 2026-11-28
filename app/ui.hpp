@@ -1,7 +1,7 @@
 #pragma once
 // The look every screen shares: the palette, the boxes, the top bar with its
-// tabs, the hint bar and the scope. Colours and sizes are the ones in
-// docs/screens/screens.html.
+// tabs, the hint bar and the scope. (The first mock-ups, docs/screens/, were deleted on 2026-11-28:
+// the screens themselves, their stills (docs/dev/stills.md) and docs/manual/'s pictures show the look.)
 
 #include <SDL.h>
 #include <string>
