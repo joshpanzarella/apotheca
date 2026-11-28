@@ -241,7 +241,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     purple line where the song is (DELAY two bars across, its echoes standing where TIME puts them in steps and
     lit as the line passes; MOD four seconds at the rate it READS, with a brass dot on the sweep; DUCK a bar),
     the track's level (`Engine::trackPeak`, held and falling a fifth a pass) in a DRIVE or CRUSH wave, a reverb's
-    hit and a brass dot on COMP / LIMITER's curve. **Stopped, nothing moves**: the song playing is the stir, so
+    hit and a brass dot on COMP / LIMITER's curve. **A setting under a MOD is drawn where the MOD has it** (the
+    dial's brass tick; it runs stopped while X is held; 2026-11-28, `notes-and-mods.md`). **Stopped, nothing moves**: the song playing is the stir, so
     the redraw needs nothing new. The step's part is counted from when the screen saw the step (SDL ticks).
   - **Each theme has a style** (`FxStyle`, `fxStyle()` by the theme's name; "extra sauce based on the theme"):
     VINTAGE (BROWN, GRUVBOX: a knurled cap, an engraved scale, a dotted grid), NEON (DRACULA, TOKYO, MONOKAI: a

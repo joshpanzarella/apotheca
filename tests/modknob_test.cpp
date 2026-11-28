@@ -21,6 +21,7 @@
 #include "apotheca/engine.hpp"
 #include "app.hpp"
 #include "canvas.hpp"
+#include "fx_picture.hpp"
 #include "mod_knob.hpp"
 #include "mods.hpp"
 #include "synth_spec.hpp"
@@ -1326,6 +1327,100 @@ void testTheBrassMark() {
     ui::useTheme(kThemeBrown);
 }
 
+// The owner, 2026-11-28: "an LFO on the rate of the chorus ... showed the movement on the knob, but not on the
+// waveform". The picture above a slot's dials is drawn at the value a MOD gives a setting this moment (the dial's
+// brass tick), not at the knob's own: every effect, every setting a MOD can take. With nothing running, the picture
+// is the settings alone, as it was.
+void testThePictureFollowsTheMod() {
+    Rig rig;
+    CHECK(rig.canvas.ok);
+    if (!rig.canvas.ok) return;
+    typedef FxScreen F;
+    const int d = 0;
+    const auto onScreen = [&] { return rig.canvas.part(F::kPaneX, F::kPicY, F::kPaneW, F::kPicH); };
+    const auto drawnAt = [&](EffectKind kind, const float* at) {
+        rig.scratch.clear();
+        drawEffectPicture(rig.scratch.r, F::kPaneX, F::kPicY, F::kPaneW, F::kPicH, kind, at, 0.f, FxLive());
+        return rig.scratch.part(F::kPaneX, F::kPicY, F::kPaneW, F::kPicH);
+    };
+    const auto settings = [&](float* out) {
+        for (int i = 0; i < kEffectParams; ++i) out[i] = rig.session().project.tracks[d].effects[0].param[i];
+    };
+
+    // CHORUS, a SINE on RATE: stopped and no X, the picture is the knob's; X held runs it, and the picture moves.
+    rig.session().setEffect(d, 0, EffectKind::Chorus);
+    const EffectInfo& chorus = effectInfo(EffectKind::Chorus);
+    int rate = -1;
+    for (int i = 0; i < chorus.params; ++i)
+        if (std::strcmp(chorus.paramNames[i], "RATE") == 0) rate = i;
+    CHECK(rate >= 0);
+    if (rate < 0) return;
+    CHECK(rig.session().setMod(d, 0, lfoOn(kModFirstEffect + rate, 0.4f)));
+    rig.fx(d, 0, rate + 1);
+    float set[kEffectParams];
+    settings(set);
+    rig.draw();
+    CHECK(onScreen() == drawnAt(EffectKind::Chorus, set)); // nothing runs: unchanged
+    rig.key(X, true);
+    std::vector<std::vector<Uint32>> seen;
+    float last = -1.f;
+    int moved = 0;
+    for (int pass = 0; pass < 12; ++pass) {
+        rig.frames(12);
+        rig.draw();
+        const float at = modMarkAt(rig.session(), d, kModFirstEffect + rate, set[rate]);
+        CHECK(!std::isnan(at));
+        float now[kEffectParams];
+        settings(now);
+        now[rate] = at;
+        CHECK(onScreen() == drawnAt(EffectKind::Chorus, now)); // the picture at the moved value, to the pixel
+        if (std::fabs(at - set[rate]) > 0.02f) CHECK(onScreen() != drawnAt(EffectKind::Chorus, set));
+        if (last >= 0.f && std::fabs(at - last) > 0.02f && onScreen() != seen.back()) ++moved;
+        last = at;
+        seen.push_back(onScreen());
+    }
+    CHECK(moved >= 3); // it moves over time, as the dial's tick does
+    rig.key(X, false);
+    rig.frames(1);
+    rig.draw();
+    CHECK(onScreen() == drawnAt(EffectKind::Chorus, set)); // let go: the knob's own again
+    // Every effect, every setting a MOD can take: a SQUARE at +30% (or -30% where the knob is high), X held on it.
+    int settingsMoved = 0, effectsMoved = 0;
+    for (int k = 1; k < kEffectKinds; ++k) {
+        const EffectKind kind = static_cast<EffectKind>(k);
+        rig.session().setEffect(d, 0, kind);
+        if (rig.session().project.tracks[d].effects[0].kind != k) continue;
+        const EffectInfo& info = effectInfo(kind);
+        bool any = false;
+        for (int p = 0; p < info.params; ++p) {
+            if (!modTargetFits(rig.session().project.tracks[d], kModFirstEffect + p)) continue;
+            settings(set);
+            ModSettings square = lfoOn(kModFirstEffect + p, set[p] > 0.5f ? -0.3f : 0.3f);
+            square.shape = kModSquare;
+            CHECK(rig.session().setMod(d, 0, square));
+            rig.fx(d, 0, p + 1);
+            rig.key(X, true);
+            rig.frames(3);
+            rig.draw();
+            const float at = modMarkAt(rig.session(), d, kModFirstEffect + p, set[p]);
+            CHECK(!std::isnan(at) && std::fabs(at - set[p]) > 0.1f);
+            float now[kEffectParams];
+            settings(now);
+            now[p] = at;
+            const bool meter = effectMeterParam(kind) >= 0; // (its cells read the engine's meter: not drawn here)
+            if (!meter && onScreen() != drawnAt(kind, now)) std::printf("  %s's %s: not drawn at the moved value\n", info.name, info.paramNames[p]);
+            if (!meter) CHECK(onScreen() == drawnAt(kind, now));
+            if (onScreen() != drawnAt(kind, set)) ++settingsMoved, any = true;
+            rig.key(X, false);
+            rig.frames(1);
+        }
+        if (any) ++effectsMoved;
+    }
+    rig.session().setMod(d, 0, ModSettings());
+    std::printf("  the picture moved with a MOD on %d settings, in %d effects\n", settingsMoved, effectsMoved);
+    CHECK(effectsMoved >= 30 && settingsMoved >= 60);
+}
+
 // Batch 7: while the song plays, the knob's DEPTH field reads where the MOD's DEPTH lane has it.
 void testTheKnobReadsTheDepthLane() {
     Rig rig;
@@ -1378,6 +1473,7 @@ int main(int argc, char** argv) {
     testTheGestureOnFx();
     testDrawnOnFx();
     testTheBrassMark();
+    testThePictureFollowsTheMod();
     testTheKnobReadsTheDepthLane();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);

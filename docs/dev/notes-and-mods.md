@@ -362,6 +362,17 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   ticked it (`modNow` a number). `modknob_test` `testTheBrassMark` reads it off the drawn screen in
   BROWN and PAPER; `idle_test` has two parts (a macro, a send, playing then stopped). Stills
   `device-modded`, `fx-modded`.
+  - **FX's picture is drawn where the MOD has a setting, not where its knob rests** (owner, 2026-11-28: "an LFO
+    on the rate of the chorus ... showed the movement on the knob, but not on the waveform"). `FxScreen` works
+    out each dial's `modMarkAt` once, before the picture, and hands `drawEffectPicture` the marked value where
+    there is one (the knob's `shown` where none). Every effect, every setting a MOD can take (no choice; a bus
+    and the master have no MODs; SENDS have no picture). The values under the dials still read the knob's own.
+    **No new stir**: the mark moves only while the song plays or X is held, and both already stir the redraw;
+    stopped and let go, the picture is the settings alone on the very pass. No new drawing cost: the same
+    picture, the same `modMarkAt` calls (once each, not twice). `modknob_test testThePictureFollowsTheMod`
+    (CHORUS's RATE moving, to the pixel; every effect's every MOD-able setting, COMP and LIMITER compared
+    except their meter), `idle_test`'s part "a CHORUS's picture under an LFO on RATE". **Not seen on the
+    handheld.**
 - **FREE is RATE's last choice, an LFO's only** (owner, 2026-11-15: "a free mode ... PHASE can turn
   into a SPEED control"; `kModRateFree` 12, appended; `modFree`, `modPositionFor` in `mod_rule.hpp`).
   **A free LFO's position is SECONDS since Play** (`Engine::playedFor_`, whole samples counted beside
