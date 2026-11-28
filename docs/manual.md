@@ -630,7 +630,7 @@ track's name is typed L1 and R1 are the keys'.
 | RING LEVEL | The ring's own brightness, 10% to 100% in fives, apart from the screen's. **Only on Apotheca's own system** | |
 | STICK SPEED | How fast the stick goes, 25% to 150%, kept for next time. **At 50% it is the held D-pad's own pace**; at 75% (as it starts) half as fast again, at 100% twice | |
 | TEXT SIZE | SMALL, MEDIUM, LARGE or XL, kept for next time | |
-| THEME | The colours: BROWN, DRACULA, NORD, GRUVBOX, TOKYO, MONOKAI, SOLARIZED, GITHUB, LATTE or ONE, kept for next time (LATTE and ONE are the easiest to read outdoors) | |
+| THEME | The colours: BROWN, DRACULA, NORD, GRUVBOX, TOKYO, MONOKAI, SOLARIZED, GITHUB, LATTE or ONE, kept for next time | |
 | PIANO ROLL SHOWS | 1, 2 or 3 octaves | |
 | USB KEYBOARD | PLAY ONLY, or PLAY + RECORD | |
 | CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with PLAY + RECORD). It is never in a bounce, and CATCH never takes it | |
@@ -713,9 +713,8 @@ is `apotheca-2.local`. A computer that does not look names up this way
 **THEME** changes the colours, and nothing else: every box, word and mark
 stays where it was. It changes at once. Six are dark and four are light. All
 but BROWN take their colours from well-known editor themes, adjusted so every
-word and mark is as easy to read as in BROWN. **Outdoors, pick LATTE or ONE**:
-they have the strongest contrast of all (near-black letters on near-white,
-dark strong colours), made for a bright day on a shiny screen:
+word and mark is as easy to read as in BROWN. The four light ones each have
+their own tint, so they are easy to tell apart:
 
 | Theme | |
 | --- | --- |
@@ -727,8 +726,8 @@ dark strong colours), made for a bright day on a shiny screen:
 | MONOKAI | charcoal, with lime, cyan, yellow and pink |
 | SOLARIZED | warm cream, light, for daylight |
 | GITHUB | cool white-grey, light |
-| LATTE | near white with a hint of lavender, light, for sunlight: deep teal, violet, bronze and crimson |
-| ONE | plain near white, light, for sunlight: blue, plum, bronze and crimson |
+| LATTE | rose-lilac, light: mauve, teal, peach and red |
+| ONE | blue-grey with white boxes, light: bright blue, magenta, gold and crimson |
 
 In every theme each colour keeps its job: the cursor and "on" (teal in
 BROWN), automation, glides and chords (purple), a value changed from its usual

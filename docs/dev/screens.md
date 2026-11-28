@@ -821,43 +821,49 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     glow lands where the clock puts it, and over a ghost hit it failed now and then); a new
     translucent thing that moves with the clock is added the same way. A still in a theme:
     `--theme solarized`.
-  - **LATTE and ONE: two light themes for reading OUTDOORS** (owner, 2026-11-28: "it's very hard to see the
-    dark themes when you're outside, so I think we should build at least 2 more light themes"; ids 8 and 9,
-    appended after GITHUB, so `kDarkThemes` stays 6 and the four light ones stand together). A glossy cover
-    in sunlight adds a sheet of white glare over the screen: everything but the strongest contrast washes
-    out, a dark theme first. So these two are at the most contrast `theme_test` allows: lettering near black
-    (16 to 1) on a near-white ground, accents dark but still saturated, lines darker than GITHUB's.
-    - **The sources.** LATTE is Catppuccin Latte (bg from crust/mantle/base, cursor its teal, purple its
-      mauve, brass its yellow, stop its red); ONE is Atom One Light (its greys; cursor its blue, purple its
-      magenta, brass its gold, stop its darker red `#ca1243`: its orange-red `#e45649` sat beside the gold
-      for a reader without green, 7 where the rule is 15). Picked because both are cool, plain near-white
-      grounds (a cream like SOLARIZED's goes grey in glare) and their four accents are four clear hue
-      families that survive being darkened; and they stand apart from the two before (LATTE's cursor is
-      teal, not GITHUB's blue; ONE's purple is magenta, not GITHUB's violet). AYU (pale pastels; its
-      cursor is orange, brass's job) and DAWN (Rosé Pine Dawn: a cream ground, like SOLARIZED's) were weighed.
-    - **How.** Hue and HSL saturation kept, lightness moved by a script to a contrast on bg (the deepest
-      surface), then a search for the LIGHTEST accents (the most colour) that pass every `theme_test` rule
-      and beat SOLARIZED and GITHUB accent by accent. LATTE's bg needed more lavender than Latte's crust:
-      at its own tint it was 0.5 delta E from GITHUB's (the rule is 2). What bound it: an accent beating
-      SOLARIZED's teal (7.54) and stop (8.83) and GITHUB's brass (7.08); the cursor 1.4 in lightness from
-      purple and dim; and on ONE the colour-blind rule, which pushed its plum to 10.9 (any lighter purple
-      sat on the blue cursor for a reader without red): the darkest of its accents.
-    - **Held by `theme_test` `testTheOutdoorThemes`**: each beats SOLARIZED and GITHUB on dim, line and each
-      accent's lowest contrast, and its text is 15.9 or more (each clause has a mutant that breaks it alone).
-    - **Measured** (WCAG contrast, the lowest of bg / panel / panel2, which on a light theme is bg; `theme_test --measure`):
+  - **LATTE and ONE: two more light themes, each with a look of its own** (owner, 2026-11-28: first asked for
+    "at least 2 more light themes" for outdoors; ids 8 and 9, appended after GITHUB, so `kDarkThemes` stays 6
+    and the four light ones stand together).
+    - **First made for contrast, then re-coloured for LOOK the same day.** As first made they were at the most
+      contrast `theme_test` allowed (lettering near black on a near-white ground, accents dark) and
+      `testTheOutdoorThemes` held them above SOLARIZED and GITHUB. The owner, having seen them: "I don't think
+      the new themes look different enough from the others. It doesn't have to be strictly about contrast...
+      I can see the others outside with no issue, so let's make them look more different." So the ground
+      carries the character now: **four light grounds, four tints**: SOLARIZED cream, GITHUB white-grey,
+      LATTE rose-lilac, ONE blue-grey. **`testTheOutdoorThemes` is gone** (it held each above SOLARIZED and
+      GITHUB on text, dim, line and every accent, text 15.9 or more); they meet only the rules every theme meets.
+    - **LATTE** (Catppuccin Latte): a rose-lilac ground (its pink and lavender), lettering Latte's deep
+      violet-navy, lines lavender. The cursor is Latte's **mauve** (a deep violet: the only light theme whose
+      cursor is not blue), purple's job its **teal**, brass its **peach** (a burnt orange, not bronze), stop
+      its red. The cursor is the dark one (7.2) and the rest light, for the 1.4 cursor rule; the red is
+      darkened to 6.2 because peach and red at the same lightness were 13.5 apart for a reader without green
+      (the rule is 15).
+    - **ONE** (Atom One Light): One Light's **blue-grey chrome** for the ground, its near-white editor
+      (`#fafafa`-like) for panel2, so a box stands out as a white card. The cursor is One's **bright blue**
+      at the least contrast allowed (4.6: the most colour), purple its magenta, brass its gold, stop its
+      crimson `#ca1243`. Here the cursor is the LIGHT one, so magenta, crimson and dim are dark (6.7 to 7.2) for
+      the 1.4 rule; the orange-red `#e45649` stays out (beside the gold it was 3 apart without green).
+      Its magenta was moved a hair, (116,27,115) to (118,22,108): BROWN's purple, laid on the screen, came
+      out as ONE's own purple glow over its purple wash, so `testTheColourCheck` could not have caught it.
+    - **Weighed and left**: a sage-green ground (Everforest light, as a third tint): with a green cursor and a red
+      stop, the only set that passed the colour-blind rule had an olive cursor. Grey chrome alone (ONE darker grey
+      under white boxes, no tint) still read as GITHUB in the stills. AYU and DAWN (Rose Pine Dawn) as before.
+    - **Measured** (`theme_test --measure`; accents on bg, the lowest surface on a light theme):
 
-      | Theme | text | dim | line | teal | purple | brass | stop | lowest accent |
+      | Theme | bg | text | dim | line | cursor | purple | brass | stop |
       | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-      | SOLARIZED | 10.61 | 4.93 | 2.18 | 7.54 | 5.31 | 5.21 | 8.83 | 5.21 |
-      | GITHUB | 13.07 | 5.04 | 2.51 | 7.28 | 4.68 | 7.08 | 4.52 | 4.52 |
-      | **LATTE** | **16.07** | **5.18** | **2.54** | **7.76** | **5.41** | **7.24** | **9.51** | **5.41** |
-      | **ONE** | **15.98** | **5.27** | **2.58** | **7.71** | **10.92** | **7.22** | **8.89** | **7.22** |
+      | SOLARIZED | cream 238,232,213 | 10.61 | 4.93 | 2.18 | 7.54 | 5.31 | 5.21 | 8.83 |
+      | GITHUB | white-grey 230,234,239 | 13.07 | 5.04 | 2.51 | 7.28 | 4.68 | 7.08 | 4.52 |
+      | **LATTE** | rose-lilac 234,214,234 | 11.27 | 4.89 | 2.15 | 7.21 mauve | 4.62 teal | 4.62 peach | 6.23 red |
+      | **ONE** | blue-grey 200,213,235 | 12.41 | 7.20 | 2.08 | 4.64 blue | 6.74 magenta | 4.62 gold | 6.91 crimson |
 
-      On panel and panel2 every figure is higher (LATTE's text 17.5 and 18.8, ONE's 17.5 and 18.7). Dim is
-      held near 5.2 by two rules at once: 2.0 from the line, and 1.4 in lightness from the cursor.
-    - Ring colour (LIGHT COLOUR at THEME): LATTE mauve, ONE magenta, unseen. FX style: CLEAN, as the light
+      Before (for contrast): LATTE text 16.07 on 232,234,246 with a dark teal cursor; ONE 15.98 on 235,235,236 with
+      a navy-blue one. Stills before and after, the drum grid and FX at LARGE in the four light themes: made by
+      hand from `--theme`, not kept in the tree.
+    - Ring colour (LIGHT COLOUR at THEME, hand-picked in `lights.hpp`, not derived): LATTE mauve (its cursor
+      now), ONE magenta (its purple; GITHUB's ring is already blue), unseen. FX style: CLEAN, as the light
       ones' (`fxStyle()` falls to it). The WiFi pages do not follow the theme (`web_look.cpp` is BROWN's alone).
-    - **Not seen outdoors on the handheld**: only the numbers and desk stills.
+    - **Not seen on the handheld**: only the numbers and desk stills.
 - **Each tab has an ACCENT, worn by the top bar only** (owner, 2026-11-28: "can we get some slight visual
   differentiation using some of the theme colors on all of the screens?"; `ui::tabAccent`, `topBar`). Slight,
   because the look is settled: no shape, size or place changed, only two things that were already drawn take
