@@ -1111,7 +1111,9 @@ back like any other change. A song saves its MODs.
 
 While a MOD runs (the song playing, or X held with it stopped), the knob's own
 bar on INST or FX has a **thin brass mark** where the knob is this moment:
-the bar shows where the knob rests, the mark where the MOD has it.
+the bar shows where the knob rests, the mark where the MOD has it. On FX the
+effect's picture above the dials is drawn where the MOD has it too: an LFO on
+a CHORUS's RATE speeds and slows its wave.
 
 **A MOD's DEPTH can change from scene to scene.** Turn DEPTH (on the knob or
 on the MOD tab) with WRITE on while the song plays, and it is written into the

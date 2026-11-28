@@ -1,0 +1,14 @@
+# 13: a MOD moves an effect's picture, not only its dial (owner, 2026-11-28: an LFO on a CHORUS's RATE).
+title A MOD ON AN EFFECT
+about An LFO on the CHORUS's RATE: the dial's brass tick and the picture above it both move with it while the song plays.
+caption FX + MOD
+run --demo --view fx-kind-chorus-1
+from 0.6
+length 14.0
+
+0.8 say The CHORUS, its RATE as set: the wave stands still in speed.
+3.6 say Hold X on RATE, UP: an LFO on it.
+3.8 hold X 3.4
+4.4 tap UP 1
+5.0 tap UP 14 0.1
+7.6 say Let go: the brass tick and the wave move with it.
