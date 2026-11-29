@@ -815,6 +815,17 @@ void Engine::readScope(float* out, int count) const {
     }
 }
 
+void Engine::letGoOfAuditions() {
+    for (Track& track : tracks_) {
+        if (!track.synth) continue;
+        track.auditioned.each([&](int key) {
+            track.auditioned.clear(key);
+            if (track.offIn[key] < kNoNote) return; // the song's note on the key plays on (as an audition's NoteOff)
+            track.synth->noteOff(key);
+        });
+    }
+}
+
 void Engine::letGoOfNotes(bool stopping) {
     for (Track& track : tracks_) {
         if (!track.synth) continue;
@@ -2477,6 +2488,8 @@ void Engine::takeAway(int t) {
 // order it was sent. Other takings away go on fading beside it (a new song takes every track away
 // at once). Called at the start of render(), and again at the end of a chunk that ends a fade.
 void Engine::takeCommands() {
+    const bool pinged = mainPinged_.exchange(false, std::memory_order_relaxed);
+    bool tookAny = pinged;
     if (holding_.load(std::memory_order_relaxed)) {
         if (going_ > 0) return;
         apply(held_);
@@ -2484,6 +2497,7 @@ void Engine::takeCommands() {
     }
     Command command;
     while (!holding_.load(std::memory_order_relaxed) && commands_.pop(command)) {
+        tookAny = true;
         if (going_ > 0 && command.type != Command::RemoveInstrument) {
             held_ = command;
             holding_.store(true, std::memory_order_release);
@@ -2491,6 +2505,11 @@ void Engine::takeCommands() {
             apply(command);
         }
     }
+    // Signs of life from the app: a heartbeat, or anything it sent (a sender that sends is alive).
+    // heardMain_ latches on heartbeats alone, so an engine that never hears one (a bounce, an old
+    // test) never lets anything go.
+    if (tookAny) heardMainAt_ = renderedFrames_;
+    if (pinged) heardMain_ = true;
 }
 
 void Engine::render(float* interleaved, int frames) {
@@ -2615,6 +2634,10 @@ void Engine::render(float* interleaved, int frames) {
         if (playing_) sinceStep_ += chunk, playedFor_ += chunk;
         else if (heardMask_) heardFor_ += chunk;
         ++chunks_;
+        renderedFrames_ += static_cast<std::uint64_t>(chunk);
+        // Auditions outliving the app (its heartbeat over kOrphanAuditionMs ago): let go, as their NoteOffs would.
+        // (Before any heartbeat ever arrived, as in the tests that send none and a bounce: as always.)
+        if (heardMain_ && renderedFrames_ - heardMainAt_ > static_cast<std::uint64_t>(kOrphanAuditionMs) * static_cast<std::uint64_t>(sampleRate_) / 1000u) letGoOfAuditions();
         renderChunk(interleaved, chunk, peaks);
         interleaved += 2 * chunk;
         frames -= chunk;

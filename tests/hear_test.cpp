@@ -921,6 +921,26 @@ void testXHoldsWhatItPlays() {
     CHECK(near(rig.heardMs(), 500, 40));
 }
 
+// X held past the orphan two seconds: still held and sounding (the app's heartbeat flows every
+// frame; only its absence lets an audition go).
+void testXHeldPastTwoSecondsStaysHeld() {
+    Rig rig(tempFolder("hear"));
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Phazed));
+    rig.project().track = 1;
+    session.view = View::Device;
+    rig.app.phazed().goTo(0, SynthScreen::kFolder);
+    rig.listen();
+    rig.key(X, true);
+    rig.run(2600);
+    CHECK(session.hearingHeld());
+    CHECK(peakIn(rig.heard, 2400, 2600) > 0.01f);
+    CHECK(rig.engine->heartbeats() >= 100u); // a heartbeat most frames, taken as they come
+    rig.key(X, false);
+    rig.run(500);
+    CHECK(!session.hearingHeld());
+}
+
 // X held on a key the song plays too (review of G33). The two share the synth's keys, and the song's note ending let
 // every voice on its key go, X's too; letting X go cut the song's note. The engine keeps a key an audition holds
 // (Track::auditioned) until the audition's own NoteOff, and that NoteOff leaves a key the song still plays.
@@ -1113,6 +1133,7 @@ int main(int argc, char** argv) {
     RUN(testTheFxScreenOnDrums);
     RUN(testTheBuiltInDrumTapped);
     RUN(testXHoldsWhatItPlays);
+    RUN(testXHeldPastTwoSecondsStaysHeld);
     RUN(testXHeldOverTheSongsOwnKey);
     RUN(testThePreviewWaitsForTheSet);
     if (failures) {

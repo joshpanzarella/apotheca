@@ -28,6 +28,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   `--part 2`; part 2 from `testFamiliesAndTypes`, so a test added at the end
   is in part 2; about 34 s each on a quiet desk, 2026-11-14). Move that line
   if one half grows much longer than the other.
+- **`stress_test` fuzzes live editing under play** (2026-11-29 freeze hunt): drums, a bass synth and a
+  sampler with a small multisample playing while seeded random piano-roll, grid, chord, undo, track and
+  view work goes on, with a sample re-picked now and then. A hang is the failure (the log shows the last
+  batch before it stopped); NaN or infinity out of the engine and a dropped engine command fail at once.
+  `stress_test [seed] [batches]` (no arguments: 30000 batches, about 40 s); long runs take a seed each.
 - **Checksums of sound only hold on the machine's own maths library**
   (`tanh`, `pow`, `exp` differ in the last bit elsewhere, and compilers join
   a multiply and an add differently on ARM). `effects_test` checks which it is

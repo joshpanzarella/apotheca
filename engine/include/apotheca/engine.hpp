@@ -163,6 +163,11 @@ constexpr int kCatchFrames = 1200000; // the rings: 25 seconds
 constexpr int kCatchMostBars = 4;   // CATCH takes 1, 2 or 4 bars
 constexpr int kBarLinesKept = 8;    // the bar lines remembered (more than kCatchMostBars + 1)
 constexpr float kShortestNote = 0.05f; // of a step
+// How long an audition (NoteOn with e = 1) may sound past the app's last sign of life (noteMainAlive,
+// every frame, and every command taken): past it the app is presumed stuck and the audition is let go, as its
+// NoteOff would. Only auditions: the song, MIDI (its own thread) and one-shot drums and samples are untouched.
+// Long past any honest stall (a save on a slow card), short enough that nothing hangs loud.
+constexpr int kOrphanAuditionMs = 2000;
 
 struct Command {
     enum Type {
@@ -469,6 +474,12 @@ public:
     // thread has stood still for seconds. When it does move, the engine no longer
     // matches what was sent: the caller sends everything again once caughtUp().
     unsigned dropped() const { return dropped_.load(std::memory_order_relaxed); }
+    // The app is alive (Session::update, every frame): auditions outliving these are let go (kOrphanAuditionMs).
+    void noteMainAlive() {
+        mainPinged_.store(true, std::memory_order_relaxed);
+        ++heartbeats_;
+    }
+    unsigned heartbeats() const { return heartbeats_; } // noteMainAlive calls, ever (for tests)
     // Things the audio thread handed back that found the trash full: waiting to
     // be handed on (trashHeld), or lost to a leak because there was no room even
     // to wait (trashLost; never seen, it would take thousands in one frame).
@@ -957,6 +968,11 @@ private:
     bool anyMod_ = false;      // some track has a MOD on: chunks are cut on the tick while playing
     long sinceStep_ = 0;       // samples since the first sample of the step playing (the tick counts from it)
     long playedFor_ = 0;       // samples since Play: a FREE LFO's clock (seconds, not steps)
+    std::uint64_t renderedFrames_ = 0; // samples rendered, ever: the clock orphaned auditions are timed by
+    std::uint64_t heardMainAt_ = 0;    // ...at the app's last sign of life (heardMain_ once one arrives)
+    bool heardMain_ = false;
+    unsigned heartbeats_ = 0;         // noteMainAlive calls, ever (for tests: the app calls it every frame)
+    std::atomic<bool> mainPinged_{false}; // noteMainAlive since takeCommands last looked (no queue traffic for it)
     int heardAsked_ = 0;               // SetTrackHeard: the last asking's number
     std::atomic<int> heardDone_{0};    // ...given out once nothing waits
     void landHeard();                  // a bar line, Stop: every waiting gate is set
@@ -979,6 +995,7 @@ private:
     void firePending();
     void clearPending();
     void letGoOfNotes(bool stopping = false); // stopping: Stop (each synth's stopNotes), else Play and panic (allNotesOff)
+    void letGoOfAuditions(); // every key an audition holds (auditioned), as its NoteOff would (the song's note on a key plays on)
     void renderChunk(float* interleaved, int frames, float* peaks);
     void renderTrack(int t);   // one track's chunk into trackL_ / trackR_, with its effects, level and mute
     void shareOutTracks();     // take tracks from the list until none is left
