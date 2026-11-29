@@ -1033,6 +1033,69 @@ void Session::setCountIn(bool on) {
     keepSettings();
 }
 
+// A pad touched (X on the piano roll or the drum grid): the MIDI record path, shared. Out-of-range
+// pitches and lanes are ignored (MIDI's own events never are, but the screens pass cursor values).
+void Session::padNoteOn(int pitch, float velocity) {
+    if (pitch < 0 || pitch > 127 || !isSynth(project.current().kind)) return;
+    if (!midiRecord_ || !project.playing) return;
+    const int scene = project.playScene, step = project.playStep;
+    if (scene < 0 || step < 0) return;
+    TrackData& track = project.current();
+    const int bar = project.cellBarPlaying(project.track); // the bar playing: the FILL's, where it plays
+    NotePattern& pattern = track.notes[scene][bar];
+    int slot = pattern.at(pitch, step);
+    if (slot < 0) slot = pattern.used() < kMaxNotes ? pattern.freeSlot() : -1;
+    if (slot < 0) return; // the bar is full
+    NoteEvent& note = pattern.notes[slot];
+    note.step = step;
+    note.pitch = pitch;
+    note.length = 1.f;
+    note.nudge = 0.f;
+    note.velocity = velocity < 0.05f ? 0.05f : velocity;
+    Recording& rec = recordingNote_[pitch];
+    rec.on = true;
+    rec.track = project.track;
+    rec.scene = scene;
+    rec.bar = bar;
+    rec.slot = slot;
+    rec.startedAt = bar * kSteps + step;
+    sendNoteBar(project.track, scene, bar);
+}
+
+void Session::padNoteOff(int pitch) {
+    if (pitch < 0 || pitch > 127) return;
+    // Let go: the recorded note is as long as it was held, in whole steps, to the end of its bar at most.
+    // Ungated (as MIDI's was): letting go finishes a note started while armed, however it is now.
+    Recording& rec = recordingNote_[pitch];
+    if (!rec.on) return;
+    rec.on = false;
+    TrackData& track = project.tracks[rec.track];
+    NoteEvent& note = track.notes[rec.scene][rec.bar].notes[rec.slot];
+    if (note.velocity > 0.f && note.pitch == pitch) {
+        const int scene = project.playScene, step = project.playStep;
+        const int bars = track.bars[rec.scene];
+        const int all = bars * kSteps, now = scene == rec.scene && step >= 0 ? project.cellBarPlaying(rec.track) * kSteps + step : rec.startedAt;
+        int held = ((now - rec.startedAt) % all + all) % all;
+        if (held < 1) held = 1;
+        if (held > kSteps - note.step) held = kSteps - note.step;
+        note.length = static_cast<float>(held);
+        sendNoteBar(rec.track, rec.scene, rec.bar);
+    }
+}
+
+void Session::padDrumHit(int lane, float velocity) {
+    if (lane < 0 || lane >= kDrumLanes || project.current().kind != TrackKind::Drums) return;
+    if (!midiRecord_ || !project.playing) return;
+    const int scene = project.playScene, step = project.playStep;
+    if (scene < 0 || step < 0) return;
+    TrackData& track = project.current();
+    const int bar = project.cellBarPlaying(project.track); // the bar playing: the FILL's, where it plays
+    DrumPattern& pattern = track.drums[scene][bar];
+    pattern.level[lane][step] = velocity < 0.05f ? 0.05f : velocity;
+    pattern.fromDice[lane][step] = false; // played by hand: the player's own
+    sendDrumHit(project.track, scene, bar, lane, step); // the one hit: the whole cell for each filled the queue
+}
+
 // What the USB keyboard played since the last frame. The sound has already
 // been made (the keyboard's own thread saw to that); this is for the cursor
 // and for recording.
@@ -1043,52 +1106,13 @@ void Session::hearMidi() {
     while (midi_.poll(event)) {
         ++midiHeard_;
         if (event.kind == MidiEvent::NoteOn) midiKey_ = event.note;
-        const int scene = project.playScene, step = project.playStep;
-        // Let go: the recorded note is as long as it was held, in whole steps, to the end of its bar at most.
-        Recording& rec = recordingNote_[event.note];
-        if (event.kind == MidiEvent::NoteOff && rec.on) {
-            rec.on = false;
-            TrackData& track = project.tracks[rec.track];
-            NoteEvent& note = track.notes[rec.scene][rec.bar].notes[rec.slot];
-            if (note.velocity > 0.f && note.pitch == event.note) {
-                const int bars = track.bars[rec.scene];
-                const int all = bars * kSteps, now = scene == rec.scene && step >= 0 ? project.cellBarPlaying(rec.track) * kSteps + step : rec.startedAt;
-                int held = ((now - rec.startedAt) % all + all) % all;
-                if (held < 1) held = 1;
-                if (held > kSteps - note.step) held = kSteps - note.step;
-                note.length = static_cast<float>(held);
-                sendNoteBar(rec.track, rec.scene, rec.bar);
-            }
+        if (event.kind == MidiEvent::NoteOff) {
+            padNoteOff(event.note);
             continue;
         }
-        if (event.kind != MidiEvent::NoteOn || !midiRecord_ || !project.playing || scene < 0 || step < 0) continue;
-        TrackData& track = project.current();
-        const int bar = project.cellBarPlaying(project.track); // the bar playing: the FILL's, where it plays
-        if (kind == TrackKind::Drums) {
-            DrumPattern& pattern = track.drums[scene][bar];
-            const int lane = midiDrumLane(event.note);
-            pattern.level[lane][step] = event.velocity < 0.05f ? 0.05f : event.velocity;
-            pattern.fromDice[lane][step] = false; // played by hand: the player's own
-            sendDrumHit(project.track, scene, bar, lane, step); // the one hit: the whole cell for each filled the queue
-        } else if (isSynth(kind)) {
-            NotePattern& pattern = track.notes[scene][bar];
-            int slot = pattern.at(event.note, step);
-            if (slot < 0) slot = pattern.used() < kMaxNotes ? pattern.freeSlot() : -1;
-            if (slot < 0) continue; // the bar is full
-            NoteEvent& note = pattern.notes[slot];
-            note.step = step;
-            note.pitch = event.note;
-            note.length = 1.f;
-            note.nudge = 0.f;
-            note.velocity = event.velocity < 0.05f ? 0.05f : event.velocity;
-            rec.on = true;
-            rec.track = project.track;
-            rec.scene = scene;
-            rec.bar = bar;
-            rec.slot = slot;
-            rec.startedAt = bar * kSteps + step;
-            sendNoteBar(project.track, scene, bar);
-        }
+        if (event.kind != MidiEvent::NoteOn) continue;
+        if (kind == TrackKind::Drums) padDrumHit(midiDrumLane(event.note), event.velocity);
+        else if (isSynth(kind)) padNoteOn(event.note, event.velocity);
     }
 }
 

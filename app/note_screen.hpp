@@ -272,6 +272,9 @@ private:
     bool fxWait_ = false; // the stick was already over when X went down: it does nothing until it has been let go
     bool fxLastFrame_ = false; // X was held on a note or chord last frame (its note can go from under it)
     bool stickWait_ = false;   // X let go with the stick still pushed: the stick does nothing until it comes back (as FX and DEVICE)
+    int xHeldPitches_[kChordNotes] = {}; // X down on empty, while recording: what padNoteOn wrote, for the let-go
+    int xHeldCount_ = 0;
+    std::uint32_t xHeldSinceMs_ = 0; // the last frame X was still held (0: down, but no frame seen yet)
     enum class CarryTry { Moved, Taken, Edge };
     void carry(Button direction);           // the D-pad and the stick: a whole step, or a key (over what is in the way)
     CarryTry carryBy(int keys, int steps);  // exactly that far, or why not (Taken: try further; Edge: stop)
