@@ -259,3 +259,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     `chordfx_test` `testTheNumbers` (`takeSeed`) and `testTheSameEveryTime`, `feel_test` `testTakes`, `glide_test`
     `testRandomIsRolledForItsPlace`, `physic_test` `testSeeds`, `mod_test` `testTakes` and `testTheSameInAnyBlocks`
     (a song with no roll is the same in every take). Still `bounce-take`.
+
+**The folder list on a phone** (2026-11-29, owner: "I can't see how to locate the JupiPoly preset folder within the
+MULTISAMPLE folder from the web interface"). Below 960 px the folders were one row that scrolled sideways, and a
+folder inside another showed only its own name with no indent: a phone showed two and a half folders and
+MULTISAMPLES' JUPIPOLY looked like any other, off to the right. Now the row wraps onto more lines (every folder in
+sight) and a folder inside another reads PARENT / NAME there (`.fparent`, hidden on a wide screen, where the indent
+says it).

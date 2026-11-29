@@ -23,6 +23,7 @@
 #include "canvas.hpp"
 #include "pattern_layout.hpp"
 #include "samples.hpp"
+#include "sampler_screen.hpp"
 #include "song_file.hpp"
 #include "stretch.hpp"
 #include "temp_folder.hpp"
@@ -4501,6 +4502,19 @@ void testMultisampleZones() {
     CHECK(std::strcmp(rig.project().tracks[1].sample, "Piano C3") == 0);
     session.sendSong();
     CHECK(session.trackSound(1).zones == 3 && std::fabs(pitchOf(36) - 100.0) < 5.0);
+    // Another note of the same set (the list's cursor stepping through it): nothing read or freed again, the set
+    // plays on as it was, only the picked name changes (owner, 2026-11-29: 3 s stalls on each step).
+    {
+        const unsigned before = session.trackSound(1).version;
+        session.setTrackSample(1, "Piano C2");
+        CHECK(std::strcmp(rig.project().tracks[1].sample, "Piano C2") == 0);
+        CHECK(session.trackSound(1).version == before && session.trackSound(1).zones == 3);
+        CHECK(std::fabs(pitchOf(36) - 100.0) < 5.0 && std::fabs(pitchOf(60) - 400.0) < 5.0);
+        session.setTrackSample(1, "Piano C4");
+        CHECK(session.trackSound(1).version == before);
+        session.setTrackSample(1, "Piano C3");
+        CHECK(session.trackSound(1).version == before);
+    }
 
     // The picked one with no note in its name plays at ROOT; one note twice keeps it.
     session.setTrackSample(1, "Piano pad");
@@ -5608,6 +5622,19 @@ void measureSaveAndFolderKit() {
     std::printf("save 20 s at rest %.1f ms, 20 s with GAIN %.1f ms; a folder of 8 x 20 s %.1f ms, of 8 x 0.5 s %.1f ms\n", best[0], best[1], best[2], best[3]);
 }
 
+// A multisample's file previews as itself (owner, 2026-11-29: "an A1 or an A4, it plays the same sample"): the
+// sampler is heard at the picked file's own spelled note, moved as ROOT moves the set; anything else at middle C.
+void testAMultisamplePreviewsTheFilePicked() {
+    CHECK(samplerHearKey(false, 12, "MULTISAMPLES/JupiPoly/Jupi A1", 60) == 33);
+    CHECK(samplerHearKey(false, 12, "MULTISAMPLES/JupiPoly/Jupi A4", 60) == 69);
+    CHECK(samplerHearKey(false, 12, "MULTISAMPLES/JupiPoly/Jupi A4", 62) == 71);  // ROOT moves the set
+    CHECK(samplerHearKey(false, 3, "Piano/soft", 55) == 55);                       // spells no note: its root, 60, moved
+    CHECK(samplerHearKey(false, 0, "MULTISAMPLES/JupiPoly/Jupi A4", 60) == -1);   // one recording: middle C, as before
+    CHECK(samplerHearKey(true, 12, "MULTISAMPLES/JupiPoly/Jupi A4", 60) == -1);   // chopped: its first slice
+    CHECK(samplerHearKey(false, 12, "x/G9", 80) == -1);                            // moved past the keys: middle C
+    CHECK(samplerHearKey(false, 12, "x/C-1", 60) == 0 && samplerHearKey(false, 12, "x/C-1", 59) == -1); // the ends
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "--measure") == 0) {
         measureSaveAndFolderKit();
@@ -5625,6 +5652,7 @@ int main(int argc, char** argv) {
         return failures ? 1 : 0;
     }
     testThePlayhead();
+    testAMultisamplePreviewsTheFilePicked();
     testTheSamplePicker();
     testTheColumnsStandStill();
     testFoldersInTheSamplePicker();

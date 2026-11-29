@@ -78,6 +78,7 @@ ul{list-style:none;padding:0;margin:0}
 .fold:hover{border-color:var(--line);background:rgba(255,235,200,.04)}
 .fold .fname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .fold.sub{padding-left:24px}
+.fparent{display:none}
 .fold.sub .fname::before{content:"";display:inline-block;width:8px;height:8px;border-left:1px solid var(--brass);border-bottom:1px solid var(--brass);margin:0 6px 3px -12px;vertical-align:middle}
 .fold.loose .fname{color:var(--purple)}
 .fold.now{background:linear-gradient(90deg,rgba(0,255,180,.14),rgba(0,255,180,.02));border-color:rgba(0,255,180,.45);color:var(--teal)}
@@ -162,9 +163,10 @@ box-shadow:0 0 0 100vmax rgba(6,5,4,.74),0 12px 40px #000;padding:18px 20px}
  .side{display:contents}
  #drop{order:1}#activity{order:2}.recs{order:3}.lib{order:4}
  .browser{grid-template-columns:1fr}
- #folders{flex-direction:row;overflow-x:auto;border-right:0;padding:0 0 8px;border-bottom:1px solid rgba(110,88,56,.45)}
+ #folders{flex-direction:row;flex-wrap:wrap;gap:6px;border-right:0;padding:0 0 8px;border-bottom:1px solid rgba(110,88,56,.45)}
  .fold{width:auto;flex:none;border-color:var(--line)}
  .fold.sub{padding-left:8px}.fold.sub .fname::before{display:none}
+ .fold.sub .fparent{display:inline;color:var(--dim)}
  .fold.newf{margin-top:0}
  #activity #log{max-height:40vh;overflow:auto}
 }
@@ -344,6 +346,7 @@ function drawRecordings() {
   for (const [f, rows] of groups) {
     const b = el('button', 'fold folder' + (f.includes('/') ? ' sub' : '') + (f ? '' : ' loose') + (!filter && f == shownFolder ? ' now' : '') + (filter && !rows.length ? ' none' : ''));
     b.dataset.folder = f; b.dataset.act = 'show'; b.title = f ? 'show ' + f + ', or drop recordings on it' : 'recordings in no folder';
+    if (f.includes('/')) b.append(el('span', 'fparent', split(f)[0] + ' /')); // (shown on a narrow screen only: there the list is one row, with no indent)
     b.append(el('span', 'fname', f ? split(f)[1] || f : 'UNSORTED'), el('span', 'count', filter ? rows.length : totals.get(f)));
     pane.append(b);
   }

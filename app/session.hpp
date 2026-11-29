@@ -1338,6 +1338,7 @@ private:
     long long loadNeeds(const WavSize& file, const LaneEdit& edit, int fitSteps) const; // a lane's, or a sampler's, from its file
     long long heldBy(int track, int lane) const; // copies only this lane (or sampler) holds: freed when it is given another
     bool recordingSize(const std::string& name, WavSize& out) const; // its file's WavSize (.wav or .WAV)
+    bool sameMultisample(int track, const std::string& name) const; // another note of the set the sampler plays, the same set
     // Room for `need` more bytes, with `credit` about to be freed first? No: said (NO MEMORY: NEEDS...), or counted
     // in the LoadAll under way and said once at its end, and false. Room, or no figure known: true.
     bool roomFor(long long need, long long credit = 0);
