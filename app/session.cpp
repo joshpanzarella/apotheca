@@ -396,6 +396,7 @@ void Session::dropHearing() {
 }
 
 void Session::update(Uint32 nowMs) {
+    engine.noteMainAlive(); // first: the engine lets go of auditions outliving these (kOrphanAuditionMs)
     // QUEUED MUTES: the engine has set (or called off) every gate of the last asking.
     if (mutesWaiting_ && engine.heardDone() == mutesAsked_) mutesWaiting_ = false;
     now_ = nowMs;

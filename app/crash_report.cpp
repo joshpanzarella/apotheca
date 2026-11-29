@@ -14,6 +14,7 @@
 #include <ucontext.h>
 #endif
 #include <unistd.h>
+#include <vector>
 
 namespace crash {
 
@@ -181,6 +182,84 @@ void install(const std::string& folder) {
 }
 
 void alive() { gAliveMs.store(nowMs()); }
+
+namespace {
+
+char gBeatPath[512] = {};
+std::atomic<bool> gBeatRunning{false};
+std::atomic<bool> gBeatQuit{false};
+std::atomic<unsigned> gBeatEveryMs{1000};
+constexpr int kBeatKeepLines = 2000;
+
+// One line, one write (a stop and a start side by side briefly must not mix), on the card at
+// once: the tail is the point after a hard cut.
+void beatWrite(const char* line, int n) {
+    const int fd = open(gBeatPath, O_WRONLY | O_CREAT | O_APPEND, 0644);
+    if (fd < 0) return;
+    ssize_t done = 0;
+    while (done < n) {
+        const ssize_t w = write(fd, line + done, static_cast<size_t>(n - done));
+        if (w <= 0) break;
+        done += w;
+    }
+    fsync(fd);
+    close(fd);
+}
+
+void beatLoop() {
+    beatWrite("boot\n", 5); // the run begins
+    for (;;) {
+        for (unsigned slept = 0; slept < gBeatEveryMs.load() && !gBeatQuit.load(); slept += 10) usleep(10000);
+        if (gBeatQuit.load()) break;
+        char line[64];
+        const int n = std::snprintf(line, sizeof line, "%llu %llu\n", nowMs(), gAliveMs.load());
+        if (n > 0) beatWrite(line, n);
+    }
+    gBeatRunning.store(false);
+}
+
+void beatTrim() { // back to the lines kept (a normal thread: stdio is fine here)
+    FILE* f = std::fopen(gBeatPath, "r");
+    if (!f) return;
+    std::vector<std::string> lines;
+    char buffer[256];
+    std::string frag;
+    while (std::fgets(buffer, sizeof buffer, f)) {
+        frag += buffer;
+        std::size_t end;
+        while ((end = frag.find('\n')) != std::string::npos) {
+            lines.push_back(frag.substr(0, end));
+            frag.erase(0, end + 1);
+            if (lines.size() > 2 * static_cast<std::size_t>(kBeatKeepLines)) lines.erase(lines.begin(), lines.begin() + kBeatKeepLines);
+        }
+    }
+    std::fclose(f);
+    if (lines.size() <= static_cast<std::size_t>(kBeatKeepLines)) return;
+    f = std::fopen(gBeatPath, "w");
+    if (!f) return;
+    for (std::size_t i = lines.size() - kBeatKeepLines; i < lines.size(); ++i) std::fprintf(f, "%s\n", lines[i].c_str());
+    std::fflush(f);
+    fsync(fileno(f));
+    std::fclose(f);
+}
+
+} // namespace
+
+void heartbeatStart(const std::string& folder, unsigned everyMs) {
+    gBeatQuit.store(true); // a thread from before ends at its next tick; waited for (its cadence, briefly)
+    for (int i = 0; i < 1000 && gBeatRunning.load(); ++i) usleep(1000);
+    bool expected = false;
+    if (!gBeatRunning.compare_exchange_strong(expected, true)) return;
+    gBeatQuit.store(false);
+    std::snprintf(gBeatPath, sizeof gBeatPath, "%s/heartbeat", folder.c_str());
+    gBeatEveryMs = everyMs < 1u ? 1u : everyMs;
+    beatTrim();
+    std::thread(beatLoop).detach();
+}
+
+void heartbeatStop() {
+    gBeatQuit.store(true);
+}
 
 void note(const char* format, ...) {
     if (!gInstalled.load()) return;

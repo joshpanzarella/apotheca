@@ -1003,6 +1003,77 @@ static void testTrackLevel() {
     CHECK(peakOf(renderFrames(engine, 1000)) == 0.f);
 }
 
+// Auditions outliving the app (no Heartbeat for kOrphanAuditionMs) are let go, as their NoteOffs
+// would (2026-11-29: a stuck note held loud through a freeze). Heartbeats keep them; the song, a
+// plain held note and one-shot drums are untouched.
+static void testOrphanAuditionsLetGo() {
+    const auto rig = [] {
+        std::unique_ptr<Engine> engine(new Engine);
+        CHECK(engine->addSynthTrack(1, SynthKind::Jx3p));
+        engine->send(make(Command::SetSetting, 1, jx3p::Release, 0));
+        engine->send(make(Command::SetSetting, 1, jx3p::Sustain, 100));
+        engine->send(make(Command::SetSetting, 1, jx3p::Chorus, 0));
+        return engine;
+    };
+    const auto beat = [](Engine& engine) { engine.noteMainAlive(); };
+    { // An audition (X held) with the app gone quiet: sounding within the two seconds, let go after.
+        std::unique_ptr<Engine> engine = rig();
+        beat(*engine);
+        Command on = make(Command::NoteOn, 1, 57, 0, 1.f);
+        on.e = 1;
+        engine->send(on);
+        CHECK(peakOf(renderFrames(*engine, 48000)) > 0.1f);
+        renderFrames(*engine, 52800); // 1.1 s more, still no beat: 2.1 s since the last one
+        CHECK(peakOf(renderFrames(*engine, 24000)) < 0.001f);
+    }
+    { // Heartbeats all along: held as long as ever.
+        std::unique_ptr<Engine> engine = rig();
+        beat(*engine);
+        Command on = make(Command::NoteOn, 1, 57, 0, 1.f);
+        on.e = 1;
+        engine->send(on);
+        for (int i = 0; i < 6; ++i) {
+            beat(*engine);
+            renderFrames(*engine, 24000);
+        }
+        CHECK(peakOf(renderFrames(*engine, 2400)) > 0.1f);
+    }
+    { // A plain held note (a MIDI key: its own thread outlives the app) is no audition: untouched.
+        std::unique_ptr<Engine> engine = rig();
+        beat(*engine);
+        engine->send(make(Command::NoteOn, 1, 57, 0, 1.f));
+        renderFrames(*engine, 3 * 48000);
+        CHECK(peakOf(renderFrames(*engine, 2400)) > 0.1f);
+        engine->send(make(Command::NoteOff, 1, 57));
+        renderFrames(*engine, 4800); // past its release's tick
+        CHECK(peakOf(renderFrames(*engine, 24000)) < 0.001f);
+    }
+    { // No heartbeat ever (a bounce, an old test): as always, held as long as ever.
+        std::unique_ptr<Engine> engine = rig();
+        Command on = make(Command::NoteOn, 1, 57, 0, 1.f);
+        on.e = 1;
+        engine->send(on);
+        renderFrames(*engine, 3 * 48000);
+        CHECK(peakOf(renderFrames(*engine, 2400)) > 0.1f);
+    }
+    { // The song's note on an auditioned key plays on through it (as an audition's NoteOff).
+        std::unique_ptr<Engine> engine = rig();
+        engine->send(make(Command::SetTempo, 0, 0, 60.f));
+        Command note = make(Command::SetNote, 1, 0, 0, 0.8f);
+        note.c = 57;
+        note.d = 16; // four seconds at 60 BPM
+        engine->send(note);
+        engine->send(make(Command::Play));
+        renderFrames(*engine, kStep);
+        beat(*engine);
+        Command on = make(Command::NoteOn, 1, 57, 0, 1.f);
+        on.e = 1;
+        engine->send(on);
+        renderFrames(*engine, static_cast<int>(2.2 * 48000));
+        CHECK(peakOf(renderFrames(*engine, 2400)) > 0.1f);
+    }
+}
+
 static void testTrackMasterSlotsRunInSeries() {
     Engine plain, shaped;
     shaped.setTrackEffect(0, 0, std::unique_ptr<Effect>(new GainEffect));
@@ -4086,6 +4157,7 @@ int main(int argc, char** argv) {
     testCatchingOneTrack();
     testTheCatchSaysItsSteps();
     testPanic();
+    testOrphanAuditionsLetGo();
     testANoteEndsPartWayThroughAStep();
     testARecordingOnALane();
     testWhereAHitStarts();
