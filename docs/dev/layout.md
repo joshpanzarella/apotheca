@@ -121,3 +121,10 @@ N going down from 1028 to 979 changes nothing else.
 2026-11-28). The app file beside it can be newer (`dist/VERSION` is the port's). Write it whenever a new
 `apotheca-rg40xxv.img.gz` is shipped: the owner's website reads it, with `dist/VERSION` and the image's size, to show
 the download's build number (`shapetaker-site`, `src/components/ApothecaDownload.tsx`).
+
+**The SET page shows both builds**: `APOTHECA BUILD N   IMAGE M` (the build date is gone: it never changed).
+The image writes its own N into itself (`/etc/apotheca-image-build`, one line; `post-build.sh` from
+`APOTHECA_IMAGE_BUILD`, which `build-image.sh` sets to main's commits plus one, as `IMAGE_BUILD`).
+Where the file is missing or is not a number (stock firmware, the desk, an image from before it):
+the app's build alone. A new image (build, etch) is what puts the file on the card. `Session::imageBuild`
+(read once, digits only), `app_test testSetShowsBothBuilds`.

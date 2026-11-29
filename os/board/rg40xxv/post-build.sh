@@ -25,3 +25,10 @@ done
     echo "apotheca commit: ${APOTHECA_COMMIT:-unknown}"
     echo "buildroot: ${BR2_VERSION:-unknown}"
 } > "$target/etc/apotheca-build"
+
+# The card image's own build number (BUILD N, main's commits plus one, as
+# dist/firmware/IMAGE_BUILD): the SET page shows it beside the app's build.
+# Nothing written where it is not known (then the page shows the app's alone).
+if [ -n "${APOTHECA_IMAGE_BUILD:-}" ]; then
+    echo "$APOTHECA_IMAGE_BUILD" > "$target/etc/apotheca-image-build"
+fi

@@ -467,6 +467,8 @@ public:
     // The HELP card's line: "RECORDINGS 412 MB, 300 MB FREE", FREE being what a load may still take (the margin
     // kept); "RECORDINGS 412 MB" where the system's figure is not known.
     std::string memoryLine() const;
+    const std::string& imageBuild();         // the card image's build ("1020"), "" where not known (stock firmware, desk)
+    void useImageBuildFile(const std::string& path); // tests: read it from here instead of /etc/apotheca-image-build
     // A sampler track's one recording, and its settings (sampler.hpp).
     void setTrackSample(int track, const std::string& name); // "" for none
     void setSamplerSetting(int track, int id, int value);
@@ -1416,6 +1418,8 @@ private:
         std::thread thread;
     };
     std::string sampleFolder_;
+    std::string imageBuild_, imageBuildFile_ = "/etc/apotheca-image-build";
+    bool imageBuildRead_ = false;
     int lookups_ = 0;
     LaneSound sounds_[kNumTracks][kDrumLanes];
     std::unique_ptr<Job> job_;
