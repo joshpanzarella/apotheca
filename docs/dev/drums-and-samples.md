@@ -1332,3 +1332,10 @@ is laggy on a multisample, each cursor step reading the whole set again (`Sessio
   (spec `sets`; picking stays per file: any note file of a set plays the set). `picker_test` (the marks, the pick
   and its zones, PART OF, the hints at LARGE and XL, the kit unmarked), `design_test` (the spec's sets). Still
   `sampler-picker-set`. **Not run on the handheld.**
+- **The picture follows the picked note** (multisample-and-folders-plan.md, job 4). Each zone keeps the file it
+  was read from (`SampleZone::name`), and each zone's outline with it (`LaneSound::zoneViews`, peaks only: the
+  guard counts clips, not these; drawn on the job thread, installed with the set). Stepping to another note of
+  the set (the `sameMultisample` rename, no read) swaps the picture to that note's zone; a note with no zone
+  keeps the picture it had. No version: the set plays on. `sample_test testPictureFollowsThePickedNote` (both
+  ways round, through a song sent again, and with the file deleted: still shown, nothing read). **Not run on
+  the handheld.**

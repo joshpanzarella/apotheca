@@ -293,6 +293,17 @@ void outlineOf(const std::vector<float>& sound, std::vector<float>& peaks, const
 }
 void outlineOf(const Clip& sound, std::vector<float>& peaks) { outlineOf(sound.left(), peaks, sound.stereo() ? &sound.right : nullptr); }
 void outlineOf(const SampleData& sound, std::vector<float>& peaks) { outlineOf(sound.data, peaks, sound.stereo() ? &sound.right : nullptr); }
+// Each zone's picture, from the set just built (peaks only: the samples stay the engine's).
+void zoneViewsOf(const sampler::SampleZoneSet& set, std::vector<Session::ZoneView>& views) {
+    views.clear();
+    for (const sampler::SampleZone& zone : set.zones) {
+        Session::ZoneView view;
+        view.name = zone.name;
+        outlineOf(zone.data, view.peaks, zone.right.empty() ? nullptr : &zone.right);
+        view.seconds = static_cast<float>(zone.data.size()) / kSampleRate;
+        views.push_back(std::move(view));
+    }
+}
 // The built-in drums as Waves (mono), made once and kept for as long as the program runs, as the kit is.
 const Clip& builtInDrum(int lane) {
     static const Clip* const* drums = [] {
@@ -936,6 +947,7 @@ std::unique_ptr<sampler::SampleZoneSet> Session::multisampleOf(const std::string
             if (data.stereo()) read.back().right = std::move(data.right); // STEREO: each note as its file has it
             read.back().data = std::move(data.left());
             read.back().root = c.note;
+            read.back().name = c.name;
         }
         pushNoteZones(*set, read);
     }
@@ -985,6 +997,7 @@ void Session::loadTrackSample(int track) {
                 run = i > 0 && set->zones[i].root == set->zones[i - 1].root ? run + 1 : 1;
                 if (static_cast<int>(run) > sound.layers) sound.layers = static_cast<int>(run);
             }
+            zoneViewsOf(*set, sound.zoneViews);
             engine.setTrackZones(track, std::move(set));
             return;
         }
@@ -1200,6 +1213,7 @@ void Session::startLoadJob(int track, const std::string& name, ZonePlan plan) {
                 if (data.stereo()) read.back().right = std::move(data.right); // STEREO: each note as its file has it
                 read.back().data = std::move(data.left());
                 read.back().root = c.note;
+                read.back().name = c.name;
             }
             pushNoteZones(*set, read);
         }
@@ -1207,6 +1221,7 @@ void Session::startLoadJob(int track, const std::string& name, ZonePlan plan) {
             if (!set->zones.empty()) job->single = Clip(std::move(set->zones.front().data), std::move(set->zones.front().right));
         } else {
             finishZones(*set);
+            zoneViewsOf(*set, job->views);
             job->set = std::move(set);
         }
         job->done.store(true);
@@ -1230,6 +1245,7 @@ void Session::collectLoadJob(bool wait) {
         } else if (loadJob_->set) {
             sound.seconds = loadJob_->seconds;
             sound.peaks = std::move(loadJob_->peaks);
+            sound.zoneViews = std::move(loadJob_->views);
             sound.zones = static_cast<int>(loadJob_->set->zones.size());
             sound.layers = 1;
             for (std::size_t i = 0, run = 1; i < loadJob_->set->zones.size(); ++i) {
@@ -1270,6 +1286,15 @@ void Session::setTrackSample(int track, const std::string& name) {
     if (!keepNames_ && !name.empty() && name != project.tracks[track].sample && project.tracks[track].kind == TrackKind::Sampler &&
         !trackLoading(track) && sameMultisample(track, name)) {
         std::snprintf(project.tracks[track].sample, sizeof project.tracks[track].sample, "%s", name.c_str());
+        // The picture follows the picked note: its zone's, kept when the set was built (no file read).
+        // A note with no zone (left out for memory, unreadable) keeps the picture it had.
+        LaneSound& sound = sounds_[track][0];
+        for (const ZoneView& view : sound.zoneViews)
+            if (view.name == name) {
+                sound.peaks = view.peaks;
+                sound.seconds = view.seconds;
+                break; // the set plays on: no version (nothing read or freed again)
+            }
         return;
     }
     // THE MEMORY GUARD, as a lane's (setLaneSample): a pick that would not fit changes nothing.

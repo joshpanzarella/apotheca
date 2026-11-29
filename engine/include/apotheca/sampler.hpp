@@ -18,6 +18,7 @@
 // own pitch (PITCH moves every slice together). START, END and LOOP work
 // within the slice played. Never with a multisample: zones win.
 
+#include <string>
 #include <vector>
 
 #include "envelope.hpp"
@@ -82,6 +83,7 @@ struct SampleZone {
     int root = 60;           // the key it was made at: it plays untransposed there
     int lo = 0, hi = 127;    // the keys that play it
     float top = 1.f;         // the loudest note (velocity, 0..1) that plays it: a note's softer layers come first
+    std::string name;        // the file it was read from, for the picture (LaneSound's zoneViews)
 };
 struct SampleZoneSet {
     // By root, lowest first, and a root's layers softest first (by `top`: the last is 1); lo..hi join with no
