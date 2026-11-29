@@ -159,6 +159,10 @@ int main(int argc, char** argv) {
         rig.frames(2);
         if (batch % 50 == 49) std::printf("stress: batch %d/%d, peak %.2f\n", batch + 1, batches, rig.peak);
     }
+    while (rig.project().trackCount() <= 2) session.addTrack(TrackKind::Phazed); // the fuzz may have deleted tracks
+    writeWav(rig.folder + "/samples/set/P C3.wav", std::vector<float>(4800, 0.2f), 48000); // or the set's files (the picker deletes)
+    writeWav(rig.folder + "/samples/set/P C4.wav", std::vector<float>(4800, 0.2f), 48000);
+    writeWav(rig.folder + "/samples/set/P C5.wav", std::vector<float>(4800, 0.2f), 48000);
     session.setTrackKind(2, TrackKind::Sampler); // the fuzz may have made it anything: a sampler again
     session.setTrackSample(2, "set/P C3"); // the set goes back on after all that (undo may have taken it off)
     session.finishStretching();
