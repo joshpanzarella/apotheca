@@ -128,11 +128,12 @@ if [ -n "$klogo" ] && ! cmp -s "$klogo" "$external/board/rg40xxv/logo/logo_apoth
     make -C "$br" O="$out" linux-rebuild
 fi
 
-# Ours are versioned "local": Buildroot does not see their sources change, so an image built where
-# one was built before would keep the old tools (BUILD 1060 shipped without apotheca-splash: the
-# start-up picture's ring stood still). Wipe both folders first: they are made again from this tree.
+# Ours are versioned "local", and our U-Boot patches are not tracked either: Buildroot does not
+# see their sources change, so an image built where one was built before would keep the old tools
+# (BUILD 1060 shipped without apotheca-splash: the start-up picture's ring stood still) and the
+# old boot loader. Wipe all three folders first: they are made again from this tree.
 # (After the "$@" exit: a lone apotheca-reconfigure, as the firmware app's build runs, must not pay it.)
-make -C "$br" O="$out" apotheca-tools-dirclean apotheca-dirclean
+make -C "$br" O="$out" apotheca-tools-dirclean apotheca-dirclean uboot-dirclean
 make -C "$br" O="$out" -j"$(nproc)"
 
 # A kernel module built outside the kernel must be made again whenever the

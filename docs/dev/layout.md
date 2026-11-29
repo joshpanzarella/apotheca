@@ -122,6 +122,13 @@ N going down from 1028 to 979 changes nothing else.
 `apotheca-rg40xxv.img.gz` is shipped: the owner's website reads it, with `dist/VERSION` and the image's size, to show
 the download's build number (`shapetaker-site`, `src/components/ApothecaDownload.tsx`).
 
+**The DRAM rail follows the kind the SPL found** (`0005-apotheca-sunxi-dram-rail-follows-kind.patch`):
+LPDDR3 runs at 1.2 V, LPDDR4 stays at 1.1 V. Before it, every unit ran 1.1 V (the SPL's own
+1.2 V set never took effect), and LPDDR3 parts failed silently under load: no oops, no trace,
+the board just stopping with the sound buzzing (BUILD 1069, twice). The boot log's `vdd-dram`
+line proves the rail (1200000 on LPDDR3). U-Boot proper reads the SPL's mark and pins the
+regulator's range in the loaded tree; Linux then holds it there.
+
 **The SET page shows both builds**: `APOTHECA BUILD N   IMAGE M` (the build date is gone: it never changed).
 The image writes its own N into itself (`/etc/apotheca-image-build`, one line; `post-build.sh` from
 `APOTHECA_IMAGE_BUILD`, which `build-image.sh` sets to main's commits plus one, as `IMAGE_BUILD`).
