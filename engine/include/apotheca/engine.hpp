@@ -830,6 +830,7 @@ private:
             unsigned have = 0;
             int keys = 0;                 // once begun: how many, packed to the front of `pitch`
             std::uint8_t throwTo = 0;
+            std::uint8_t glide = 0;       // the chord's GLIDE: each note of it slides, from the trail as it is struck
             float velocity = 0.f;
             double length = 0.0;          // the chord's, in steps
             double wait = 0.0;            // samples until its next note

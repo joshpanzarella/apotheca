@@ -8,10 +8,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   to spare by luck; an Engine a kilobyte bigger (FEEL) and it crashed one run in three, before
   `main` printed anything. Five of them are on the heap now. `testLaneLevel` has five (6.98 MB).
 - **Note effects are two bytes on a note** (`NoteEvent::ratchet`, `glide`; a
-  chord has `ratchet` and its own five, next rule). They reach the engine in `Command::e` (low byte
+  chord has `ratchet`, `glide` and its own five, next rule). They reach the engine in `Command::e` (low byte
   the ratchet, +256 a glide, and `glide << 11` for a length other than half a
   step, above THROW's two bits). In a song file: `notefx STEP KEY RATCHET
-  GLIDE` and `chordfx STEP RATCHET`, each after its note.
+  GLIDE` and `chordfx STEP RATCHET [THROW] [GLIDE]`, each after its note.
 - **Chord effects are a `ChordPlay` on a chord** (owner, 2026-11-12;
   `ChordEvent::play`, `engine/include/apotheca/chord_rule.hpp`): STRUM (0 off,
   1 STRUM, 2 WIDE STRUM, 3 / 4 / 5 an arpeggio at a quarter, half and one
@@ -85,12 +85,22 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     of its own after the chord (and its `chordfx`), **left out when all five
     are 0**. A new word and not more numbers on `chordfx`: an old program
     skips a word it does not know, and `chordfx` is written as it always was.
+    (GLIDE later joined it fourth: trailing numbers are safe too, every line
+    parsing on its own.)
   - **On the roll, X held on a chord shares the directions out the other
-    way**: up / down pick one of six (`NoteScreen::fxPick_`, kept from one
+    way**: up / down pick one of seven (`NoteScreen::fxPick_`, kept from one
     hold to the next), left / right set it. A plain note's are as they were.
     The list, a click, the words and the dice's odds are
     `app/chord_effects.hpp`; the strip's places are in `note_marks.hpp`
-    (`kChordFx...`). A chord broken into notes keeps none of the five.
+    (`kChordFx...`; six shown, scrolled past LENGTHS). A chord broken into
+    notes keeps the glide; none of the other five.
+  - **A chord's GLIDE is a note's, per key** (`ChordEvent::glide`, the seventh
+    effect): every key slides for the length set, each from the track's GLIDE
+    FROM pick at its own moment (TOP all from the top key, the others each
+    from its own). `NotePattern::render` carries it onto the keys, so the
+    engine's trail path, an arpeggio's notes and the roll's lines all follow
+    with no special case. L1 / R1 with X held turn GLIDE FROM on chords as on
+    notes (no chip: the hints bar is full); the dice roll one as a note's.
   - **A chord's RATCHET lines and its light corner are drawn once** (owner,
     2026-11-13): on its lowest key that shows, the one under its name; on
     the next key clear of the name where the name sits on that one (step 1,

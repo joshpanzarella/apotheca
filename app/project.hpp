@@ -83,7 +83,8 @@ struct ChordEvent {
     char name[16] = {};
     std::uint8_t ratchet = 0;   // 2..4: the whole chord that many times, evenly, inside its first step
     std::uint8_t throwTo = 0;   // THROW, as a note's: every key of the chord is thrown
-    std::uint8_t spare[2] = {};
+    std::uint8_t glide = 0;     // GLIDE, as a note's: every key slides, each from the track's GLIDE FROM pick (0: off)
+    std::uint8_t spare = 0;
     // CHORD EFFECTS (hold X on it, apotheca/chord_rule.hpp): STRUM, ORDER, HUMAN TIME, HUMAN LEVEL,
     // LENGTHS. Its `index` and `count` are not used here: render() fills them in for each key.
     ChordPlay play;
@@ -155,7 +156,7 @@ struct NotePattern {
                 out[next].nudge = c.nudge;
                 out[next].velocity = c.velocity;
                 out[next].ratchet = c.ratchet;
-                out[next].glide = 0;
+                out[next].glide = c.glide;
                 out[next].throwTo = c.throwTo;
                 out[next].play = c.play;
                 out[next].play.index = static_cast<std::uint8_t>(k);

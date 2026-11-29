@@ -640,8 +640,8 @@ void NoteScreen::breakUp(int chord) {
         const int slot = pat().freeSlot();
         if (slot < 0) break;
         NoteEvent& note = pat().notes[slot];
-        // The notes play as the chord did: its nudge and its ratchet too. Its chord effects go
-        // with the chord: a strum is the chord's, and loose notes are each their own.
+        // The notes play as the chord did: its nudge, its ratchet and its glide too. The rest of its
+        // chord effects go with the chord: a strum is the chord's, and loose notes are each their own.
         note = NoteEvent();
         note.step = c.step;
         note.pitch = keys[i];
@@ -649,6 +649,7 @@ void NoteScreen::breakUp(int chord) {
         note.nudge = c.nudge;
         note.velocity = c.velocity;
         note.ratchet = c.ratchet;
+        note.glide = c.glide;
         note.throwTo = c.throwTo;
     }
     resend();
@@ -657,10 +658,11 @@ void NoteScreen::breakUp(int chord) {
 // A direction from the D-pad: the cursor, or the thing a held button has hold of.
 // With X held on a note or a chord, one click of what it does besides play. Left and right: a
 // ratchet, the note 2, 3 or 4 times inside its first step. Up and down: a glide, one length
-// longer or shorter, down to OFF (a note only: a chord has no one note to slide from).
+// longer or shorter, down to OFF.
 //
-// On a chord there are six things it can do (chord_effects.hpp), so the directions are
+// On a chord there are seven things it can do (chord_effects.hpp), so the directions are
 // shared out the other way: up and down pick which, left and right set it, a click a push.
+// Its GLIDE is a note's: every key slides, each from the track's GLIDE FROM pick.
 void NoteScreen::fxTurn(Button direction) {
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
@@ -700,9 +702,9 @@ void NoteScreen::fxThrow() {
     session_.sendNoteBar(project_.track, project_.scene, project_.bar);
 }
 
-// With X held on a note, L1 and R1 step the track's GLIDE FROM: which key of the moment before
-// its glides come from (TOP, PAIRED, NEAREST, RANDOM). It is the track's, not the note's: every
-// line on the roll follows at once. It stops at each end. (The dice leave it alone.)
+// With X held on a note or a chord, L1 and R1 step the track's GLIDE FROM: which key of the
+// moment before its glides come from (TOP, PAIRED, NEAREST, RANDOM). It is the track's, not the
+// note's: every line on the roll follows at once. It stops at each end. (The dice leave it alone.)
 void NoteScreen::fxFrom(int by) {
     const int to = glideFromKind(project_.current().glideFrom) + by;
     if (to < 0 || to >= kGlideFroms) return;
@@ -710,7 +712,7 @@ void NoteScreen::fxFrom(int by) {
 }
 
 // With X held on a note or a chord, B empties what X shows (gesture audit G11, 2026-11-24): a note's
-// RATCHET, GLIDE and THROW; a chord's six effects and its THROW. The note or the chord stays, its level,
+// RATCHET, GLIDE and THROW; a chord's seven effects and its THROW. The note or the chord stays, its level,
 // length and nudge as they were (plain B still deletes it, once X is let go). One step of undo of its
 // own; with nothing to empty, nothing happens and there is no step. GLIDE FROM is the track's: it stays.
 void NoteScreen::fxEmpty() {
@@ -721,7 +723,7 @@ void NoteScreen::fxEmpty() {
         if (n.ratchet == 0 && n.glide == 0 && n.throwTo == 0) return;
     } else {
         const ChordEvent& c = pat().chords[chord];
-        if (c.ratchet == 0 && c.throwTo == 0 && c.play.atRest() && c.play.order == kOrderUp) return;
+        if (c.ratchet == 0 && c.glide == 0 && c.throwTo == 0 && c.play.atRest() && c.play.order == kOrderUp) return;
     }
     session_.beginOwnUndoStep();
     if (slot >= 0) {
@@ -732,6 +734,7 @@ void NoteScreen::fxEmpty() {
     } else {
         ChordEvent& c = pat().chords[chord];
         c.ratchet = 0;
+        c.glide = 0;
         c.throwTo = 0;
         c.play.strum = kStrumOff;
         c.play.order = kOrderUp;
@@ -741,10 +744,10 @@ void NoteScreen::fxEmpty() {
     session_.endOwnUndoStep();
 }
 
-// With X held on a note or a chord, Y rolls the dice for it: a ratchet, a glide of some length
-// (a note only), or both. Each roll is something, and something else than it was. The dice do not throw: a
+// With X held on a note or a chord, Y rolls the dice for it: a ratchet, a glide of some length,
+// or both. Each roll is something, and something else than it was. The dice do not throw: a
 // THROW is left as the player set it.
-// A chord's dice roll among its six (chordEffectRoll, chord_effects.hpp: the odds are there).
+// A chord's dice roll among its seven (chordEffectRoll, chord_effects.hpp: the odds are there).
 void NoteScreen::fxRoll() {
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
@@ -916,7 +919,7 @@ bool NoteScreen::effectsButton(const ButtonEvent& event) {
         if (event.down) fxThrow(); // THROW, a step round. (Placing and shaping wait until X is let go.)
         return true;
     }
-    if (fxHeld_ && (b == Button::L1 || b == Button::R1) && noteHere()) {
+    if (fxHeld_ && (b == Button::L1 || b == Button::R1) && (noteHere() || chordHere())) {
         if (event.down) fxFrom(b == Button::R1 ? 1 : -1); // GLIDE FROM, a click. (Zoom and carry wait until X is let go.)
         return true;
     }
@@ -1664,10 +1667,13 @@ void NoteScreen::drawNoteStrip(SDL_Renderer* r, const Fonts& tight, int stripY, 
         const ChordEvent& c = *chordUnder;
         chordEffectValue(c, fxPick_, text, sizeof text);
         field(kChordFxPickedX, chordEffectName(fxPick_), text, chordEffectWaits(c, fxPick_) ? kDim : chordEffectSet(c, fxPick_) ? kBrass : kText);
-        // All six, the picked one marked. One that waits on another (ORDER with no STRUM) is dimmer still.
-        for (int effect = 0; effect < kChordEffects; ++effect) {
-            const float x = kChordFxListX + static_cast<float>(effect / 3) * kChordFxColumn;
-            const float y = static_cast<float>(stripY + kChordFxRowTop + (effect % 3) * kChordFxRowH);
+        // Six at a time, the picked one marked; past LENGTHS the list scrolls to GLIDE. One that
+        // waits on another (ORDER with no STRUM) is dimmer still.
+        const int first = fxPick_ <= 5 ? 0 : fxPick_ - 5;
+        for (int pos = 0; pos < 6 && first + pos < kChordEffects; ++pos) {
+            const int effect = first + pos;
+            const float x = kChordFxListX + static_cast<float>(pos / 3) * kChordFxColumn;
+            const float y = static_cast<float>(stripY + kChordFxRowTop + (pos % 3) * kChordFxRowH);
             const bool picked = effect == fxPick_, waits = chordEffectWaits(c, effect), set = chordEffectSet(c, effect);
             if (picked) fill(r, static_cast<int>(x) - 8, static_cast<int>(y) - 1, 3, tight.small.capHeight() + 2, kBrass);
             // (One that waits is dim; picked all the same, it is still to be read.)
@@ -1813,9 +1819,10 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
         hint("B", editing_ >= 0 ? "as it was" : "cancel");
     } else if (fxHeld_ && !under && chordUnder) {
         // Each button under what it changes, with no word: LEFT / RIGHT sets the one picked, under
-        // its large value at the left (right whichever of the six is picked); UP / DOWN picks one,
-        // under the list; A under THROW. The dice roll all six and stand alone at the right-hand
-        // end (owner, 2026-11-13).
+        // its large value at the left (right whichever of the seven is picked); UP / DOWN picks one,
+        // under the list; A under THROW. L1 / R1 turn GLIDE FROM with no chip (the bar is full;
+        // the manual says so). The dice roll all seven and stand alone at the right-hand end
+        // (owner, 2026-11-13).
         const HintUnder below[] = {{kChordFxSetX, "LEFT / RIGHT"}, {kChordFxListX, "UP / DOWN"}, {kChordFxThrowX, "A"}};
         hintsUnder(r, fonts, "Y", below, 3, true);
         return;
