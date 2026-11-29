@@ -145,7 +145,8 @@ public:
     static constexpr int kLaneRowH = (ui::kAboveScope + kLaneGap - kLaneTop) / kDrumLanes;
     // The columns at the right of SOUND: FIT TO, CHOKE, SOURCE, the sound's picture (to the screen's edge, 8 in).
     // SOURCE stands where THE RECORDING's heading was (owner, 2026-11-28); the picture is narrower for it.
-    static constexpr int kFitX = 262, kFitW = 96, kChokeX = kFitX + kFitW + 4, kChokeW = 70, kSourceX = kChokeX + kChokeW + 4, kSourceW = 86;
+    static constexpr int kSoundX = 8, kSoundW = 190; // (was 250: the drum names left a lot of room; EDIT takes it)
+    static constexpr int kFitX = kSoundX + kSoundW + 4, kFitW = 96, kChokeX = kFitX + kFitW + 4, kChokeW = 70, kSourceX = kChokeX + kChokeW + 4, kSourceW = 86;
     static constexpr int kWaveX = kSourceX + kSourceW + 4, kWaveW = ui::kScreenW - 8 - kWaveX;
     SamplePicker& picker() { return picker_; }
     const SamplePicker& picker() const { return picker_; }

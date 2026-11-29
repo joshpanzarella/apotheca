@@ -1525,7 +1525,7 @@ void testTheKitStopSideways() {
     kit.goToKit();
     rig.frames(1);
     drawn();
-    const int boxX = 8, boxY = KitScreen::kKitBoxY, boxW = 250, boxH = KitScreen::kKitBoxH;
+    const int boxX = KitScreen::kSoundX, boxY = KitScreen::kKitBoxY, boxW = KitScreen::kSoundW, boxH = KitScreen::kKitBoxH;
     const int arrowRight = boxX + boxW - 8, mid = boxY + boxH / 2;
     CHECK(canvas.is(arrowRight, mid, ui::kTeal) && canvas.is(arrowRight - 26 + 6, mid, ui::kTeal)); // the two arrows' points
     CHECK(canvas.is(boxX - 1, mid, ui::kTeal)); // the cursor's outline round the box

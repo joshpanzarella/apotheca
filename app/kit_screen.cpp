@@ -912,7 +912,7 @@ void KitScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     std::snprintf(text, sizeof text, "%s / KIT", name);
     topBar(r, fonts, View::Device, text, project_);
     const SDL_Color cursorColor = holding_ ? kBrass : kTeal;
-    const int soundX = 8, soundW = 250, fitX = kFitX, chokeX = kChokeX, waveX = kWaveX, waveW = kWaveW;
+    const int soundX = kSoundX, soundW = kSoundW, fitX = kFitX, chokeX = kChokeX, waveX = kWaveX, waveW = kWaveW;
 
     // The KIT stop, where SOUND's heading stood: a box like a lane's (owner, 2026-11-28: "it's not very apparent
     // that you can select or change a kit"; it was KIT and the name as a heading, a line under it on the stop), with
@@ -988,7 +988,7 @@ void KitScreen::drawVoicePage(SDL_Renderer* r, const Fonts& fonts, const char* n
 // A lane's row: its sound, FIT TO, CHOKE and the recording's picture.
 void KitScreen::drawLaneRow(SDL_Renderer* r, const Fonts& fonts, int lane, SDL_Color cursorColor) const {
     char text[64];
-    const int rowH = kLaneRowH, top = kLaneTop, soundX = 8, soundW = 250, fitX = kFitX, fitW = kFitW, chokeX = kChokeX, chokeW = kChokeW, waveX = kWaveX, waveW = kWaveW;
+    const int rowH = kLaneRowH, top = kLaneTop, soundX = kSoundX, soundW = kSoundW, fitX = kFitX, fitW = kFitW, chokeX = kChokeX, chokeW = kChokeW, waveX = kWaveX, waveW = kWaveW;
     const int y = top + lane * rowH, h = rowH - kLaneGap;
     const Session::LaneSound& sound = session_.laneSound(project_.track, lane);
     const char* file = trk().laneSample[lane];
