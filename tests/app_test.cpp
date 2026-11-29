@@ -11344,6 +11344,81 @@ void testTheHintsFitAndSayWhatTheyDo() {
     ui::gHelpHint = "MENU: HELP";
 }
 
+// A chopped sampler on the piano roll: the cursor starts at the first slice, the slices are
+// numbered over C1-D#2, notes off them draw dim (they are silent), and the bar says so and fits.
+void testChoppedRollShowsSlices() {
+    Rig rig;
+    Session& session = rig.app.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    const int track = rig.project().trackCount() - 1;
+    rig.project().track = track;
+    session.view = View::Pattern;
+    NoteScreen& roll = rig.app.notes();
+    Canvas canvas, scratch;
+    CHECK(canvas.ok && scratch.ok);
+    if (!canvas.ok || !scratch.ok) return;
+    const auto draw = [&] {
+        rig.frames(1);
+        canvas.clear();
+        rig.app.draw(canvas.r, *canvas.fonts);
+        return ui::gHintsOver == 0.f;
+    };
+    roll.moveCursorTo(60, 8);
+    session.setSamplerChop(track, true);
+    rig.frames(1);
+    CHECK(roll.cursorPitch() == 24); // starts at the first slice, where the notes sound
+    roll.moveCursorTo(60, 8);
+    rig.frames(1);
+    CHECK(roll.cursorPitch() == 60); // ...then left where put
+    draw();
+    CHECK(ui::gHintsOver > 0.f && ui::gHintsOver <= 70.f); // the bar gives the help for it, as on a note
+    CHECK(hintKeyed(canvas, scratch, "C1-D#2", "slices") && hintKeyed(canvas, scratch, "A", "place") && hintKeyed(canvas, scratch, "HOLD L1", "bars"));
+    roll.moveCursorTo(24, 8); // on the slices: the numbers take over, the hint stands down
+    CHECK(draw() && !hintKeyed(canvas, scratch, "C1-D#2", "slices"));
+    roll.moveCursorTo(60, 8);
+    // The numbers over C1-D#2: new lettering in the octave band's rows.
+    roll.moveCursorTo(24, 8);
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const std::vector<Uint32> chopped = canvas.all();
+    session.setSamplerChop(track, false);
+    roll.moveCursorTo(24, 8);
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const std::vector<Uint32> plain = canvas.all();
+    int numbered = 0;
+    for (int y = 33; y < 44; ++y) // (the octave band's rows, note_screen.cpp)
+        for (int x = 0; x < 640; ++x) {
+            const std::size_t i = static_cast<std::size_t>(y * 640 + x);
+            numbered += chopped[i] == Canvas::colour(ui::kText) && plain[i] != Canvas::colour(ui::kText);
+        }
+    CHECK(numbered > 100);
+    session.setSamplerChop(track, true);
+    rig.frames(1); // (the cursor's placing done: it stays where put below)
+    // Off the slices a placed note draws dim; on them, as ever.
+    roll.moveCursorTo(60, 8);
+    rig.tap(A);
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const std::vector<Uint32> dim = canvas.all();
+    roll.moveCursorTo(60, 8);
+    session.setSamplerChop(track, false);
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const std::vector<Uint32> bright = canvas.all();
+    int dimmed = 0;
+    for (int y = 70; y < 400; ++y) // (the grid's rows)
+        for (int x = 0; x < 640; ++x) {
+            const std::size_t i = static_cast<std::size_t>(y * 640 + x);
+            dimmed += bright[i] == Canvas::colour(ui::kText) && dim[i] == Canvas::colour(ui::kDim);
+        }
+    CHECK(dimmed > 100);
+}
+
 // L1 / R1 on the FX screen: the track before / after, stopping at the first and the last (as the SONG screen's
 // columns do). The cursor stays on its line and setting; an effect being tried is called off. The bar says so and fits.
 // SWITCHING TYPE FROM THE SETTINGS (owner, 2026-11-14, option A). In a slot's settings RIGHT is the next TYPE of
@@ -15066,6 +15141,7 @@ int main(int argc, char** argv) {
     testTheHoldLengths();
     testHoldYMovesAnEffect();
     testTheHintsFitAndSayWhatTheyDo();
+    testChoppedRollShowsSlices();
     testDeletingATrackSaysItCannotBeUndone();
     testChangingAnInstrumentSaysWhatGoes();
     testDeletingASongSaysItCannotBeUndone();

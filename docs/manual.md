@@ -232,7 +232,9 @@ a moment to load.
 **CHOP (L1)** cuts the one recording into 16 even slices, C1 up: each key
 plays its slice at its own pitch, PITCH moving every slice together. START,
 END and LOOP work within the slice played. Not with a multisample: where one
-is loaded its zones play instead.
+is loaded its zones play instead. On the piano roll the slices are numbered
+1 to 16 over C1 to D#2, the cursor starts at the first, and notes off them
+draw dim (they are silent).
 
 **START and END are where a note begins and ends in the recording**, in
 percent of it: a note plays from START to END and stops, and with LOOP on it

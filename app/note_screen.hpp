@@ -188,6 +188,8 @@ private:
     int keyX(int pitch) const;   // a key's column on the roll
     int stepY(int step) const;   // a step's row
     bool keyShows(int pitch) const;
+    // A chopped sampler with no multisample: C1-D#2 play its sixteen slices, anything else is silent.
+    bool choppedOnly() const;
     void drawKeyboard(SDL_Renderer* r, const Fonts& fonts, SDL_Color cursorColor) const;
     void drawGrid(SDL_Renderer* r, const Fonts& fonts) const;
     void drawBlock(SDL_Renderer* r, int pitch, int step, float length, float level, SDL_Color edge, SDL_Color inside, float nudge = 0.f) const;
@@ -229,6 +231,8 @@ private:
     int copyBarPitch_ = 0, copyBarStep_ = 0, copyBarBar_ = 0;
     int shownKeys_ = 24;
     int low_ = 48;   // the lowest key shown: C3, so middle C sits in the middle
+    int chopTrack_ = -1; // the track (and chop) the cursor was last placed for, below
+    bool chopWas_ = false;
 
     bool shaping_ = false; // A is held
     Axis axis_ = Axis::None;
