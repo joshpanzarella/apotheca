@@ -1953,17 +1953,17 @@ On a phone it is one column: SEND first, then the recordings (the folders a row 
   count again; a minute with no wrong number does. Turning WiFi off and on
   gives a new number and starts the count again.
 - **A whole folder**: CHOOSE A FOLDER, or drop one on the page. Every `.wav`
-  in it is sent, however deep its sub-folders go. Each sub-folder becomes
-  one folder here (the handheld takes folders two deep, but a folder sent
-  whole is still laid out one deep):
-  `Pack/Drums/Kicks/808.wav` arrives as folder `Kicks`, file `808`. Two
-  folders with one name get their parent's in front (`Drums Kicks`,
-  `Vintage Kicks`). Names too long for the handheld (32 letters, 24 for a
-  folder) are shortened by dropping words from the middle. **Nothing is sent
-  until you have seen the plan**: how many, how big against the room on the
-  card, which folders, which names change. Other files in the folder are left
-  out. While it runs there is one row with a count and a STOP; only what is
-  refused gets a row of its own.
+  in it is sent, however deep its sub-folders go. Folders keep their shape:
+  one folder goes where RECORDINGS GO IN says (`JupiPoly` with MULTISAMPLES
+  chosen lands `MULTISAMPLES/JupiPoly`); two stay as they are; deeper ones
+  flatten with spaces (`Pack/Keys/Poly` lands `Pack/Keys Poly`). To send a
+  multisample folder into MULTISAMPLES: pick MULTISAMPLES under RECORDINGS
+  GO IN and drop the folder. Names too long for the handheld (32 letters,
+  24 for a folder) are shortened by dropping words from the middle. **Nothing
+  is sent until you have seen the plan**: how many, how big against the room
+  on the card, which folders, which names change. Other files in the folder
+  are left out. While it runs there is one row with a count and a STOP; only
+  what is refused gets a row of its own.
 - **SPEED TEST** (top of the page) times every instrument and effect on the
   device and shows the numbers in a new tab, each row as it is timed (SAVE AS TEXT keeps them), the
   busiest song with 24 MODs running among them. Stop the song first; it takes
@@ -1975,7 +1975,8 @@ On a phone it is one column: SEND first, then the recordings (the folders a row 
 - **To send into a folder**: drop the files on it (on its name in the list,
   or on the folder shown), or press its ADD FILES (the way on a phone), or
   pick it under RECORDINGS GO IN. **+ NEW FOLDER** at the foot of the list of
-  folders, or NEW FOLDER under RECORDINGS GO IN, takes a name; the folder is
+  folders, or NEW FOLDER under RECORDINGS GO IN, takes a name, or
+  `folder/inner` for one inside another; the folder is
   made when the first file lands in it.
 - **PLAY** plays a recording or a bounce in the browser.
 - **DOWNLOAD** fetches a file back: a catch, a recording, a song, a bounce.

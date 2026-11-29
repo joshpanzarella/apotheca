@@ -148,10 +148,21 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     slot, a MOD made a STEPPER; on the KIT a pad picked, VOLUME, START dragged, a pad's PLAY and key 3 heard,
     a recording on a lane, NORMALIZE, a named voice. No script errors. Not tried: Safari, Firefox, a real
     phone, the handheld's own WiFi.
-- **The page's own script has no test in `ctest`.** A change to it is tried
+- **The page's own script has no test in `ctest`, except the folder planner.** A change to it is tried
   in a browser (Playwright is installed) against a `Transfer` started by a
   small program, as the folder import was (`planFolders` can be called from
-  `page.evaluate`). Say in the reply that it was, or was not.
+  `page.evaluate`). Say in the reply that it was, or was not. `planFolders` (with `tidy`, `fit`,
+  `bytes`: the `plan-folders.js` block, pure) is run on its table by `tests/wifi_plan.js` (`wifiplan`,
+  where node exists).
+- **A dropped folder keeps its shape** (multisample-and-folders-plan.md, job 3). Loose files go where
+  RECORDINGS GO IN says; one folder goes under its first level (with MULTISAMPLES/Other chosen: beside
+  Other as MULTISAMPLES/JupiPoly, never mixed into another folder: files merge, folders nest); two keep
+  both, whatever is chosen; three or more flatten the rest into the second with spaces. A landing taken
+  already in the plan gets a number; landing in a folder on the card merges (that is how a set is sent
+  into MULTISAMPLES). File stems keep 32 letters, fewer where the whole name's 63 leaves less (`tight`).
+  The plan shows each landing as PARENT / NAME. The server already took two-level uploads
+  (`safeSamplePath`, `foldersMade`); `looseFolder` with a NEW FOLDER typed takes `folder/inner` too.
+  Not tried in a browser.
 - **The WiFi server's thread never touches the `Project`.** What it did to a
   recording goes on a list (`Transfer::takeChanges`), put there BEFORE
   `received()` goes up; `Session::update` reads it and calls

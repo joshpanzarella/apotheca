@@ -160,8 +160,13 @@ void testTheServer() {
     CHECK(a.status == 200 && a.body == "saved\n" && transfer.received() == 1);
     std::string kept;
     CHECK(readTextFile(samples + "/kick one.wav", kept) && kept == wav); // the folder was made for it
+    // Into a folder in a folder: both made for it. Three deep is refused.
+    a = put(port, door + "/samples/MULTISAMPLES/JupiPoly/A1.wav", wav);
+    CHECK(a.status == 200 && readTextFile(samples + "/MULTISAMPLES/JupiPoly/A1.wav", kept) && kept == wav);
+    CHECK(put(port, door + "/samples/Pack/Keys/Poly/A1.wav", wav).status == 400 && !exists(samples + "/Pack/Keys/Poly/A1.wav"));
     a = get(port, door + "/list");
-    CHECK(a.status == 200 && a.body.find("{\"version\":\"") == 0 && a.body.find(",\"samples\":[\"kick one.wav\"],\"songs\":[\"quiet road.song\"],\"chords\":[],\"bounces\":[]}") != std::string::npos);
+    CHECK(a.status == 200 && a.body.find("{\"version\":\"") == 0 && a.body.find("\"kick one.wav\"") != std::string::npos &&
+          a.body.find("\"MULTISAMPLES/JupiPoly/A1.wav\"") != std::string::npos && a.body.find(",\"songs\":[\"quiet road.song\"],\"chords\":[],\"bounces\":[]}") != std::string::npos);
     a = get(port, door + "/samples/kick%20one.wav");
     CHECK(a.status == 200 && a.body == wav);
     CHECK(get(port, door + "/songs/quiet%20road.song").body == "apotheca-song 1\ntempo 97\n");
@@ -169,7 +174,7 @@ void testTheServer() {
     // A chord pack and a song go on too.
     CHECK(put(port, door + "/chords/sent.json", kPack).status == 200 && exists(chords + "/sent.json"));
     CHECK(put(port, door + "/songs/new%20one.song", "apotheca-song 1\ntrack drums\n").status == 200 && exists(songs + "/new one.song"));
-    CHECK(transfer.received() == 3);
+    CHECK(transfer.received() == 4); // kick one, the two-deep A1, the chord pack, the song (the three-deep refusal received nothing)
     {
         // A song sent is taken by its first line, and not parsed on the server's thread (review
         // 2026-11-23): a `preset N` line read the app's preset lists there, which the app thread
@@ -194,7 +199,7 @@ void testTheServer() {
     CHECK(put(port, door + "/samples/kicks/deep%20one.wav", wav).status == 200 && readTextFile(samples + "/kicks/deep one.wav", kept) && kept == wav);
     CHECK(put(port, door + "/samples/breaks%2Famen.wav", wav).status == 200 && exists(samples + "/breaks/amen.wav")); // the slash as a browser may send it
     a = get(port, door + "/list");
-    CHECK(a.body.find(",\"samples\":[\"kick one.wav\",\"breaks/amen.wav\",\"kicks/deep one.wav\"],") != std::string::npos);
+    CHECK(a.body.find(",\"samples\":[\"kick one.wav\",\"MULTISAMPLES/JupiPoly/A1.wav\",\"breaks/amen.wav\",\"kicks/deep one.wav\"],") != std::string::npos);
     a = get(port, door + "/samples/kicks/deep%20one.wav");
     CHECK(a.status == 200 && a.body == wav);
     CHECK(get(port, door + "/samples/kicks/missing.wav").status == 404);
@@ -202,8 +207,8 @@ void testTheServer() {
     CHECK(put(port, door + "/samples/kicks/long/boom.wav", wav).status == 200 && readTextFile(samples + "/kicks/long/boom.wav", kept) && kept == wav);
     CHECK(put(port, door + "/samples/new%2Finner%2Fone.wav", wav).status == 200 && exists(samples + "/new/inner/one.wav"));
     a = get(port, door + "/list");
-    CHECK(a.body.find(",\"samples\":[\"kick one.wav\",\"breaks/amen.wav\",\"kicks/deep one.wav\",\"kicks/long/boom.wav\",\"new/inner/one.wav\"],") != std::string::npos);
-    CHECK(a.body.find(",\"folders\":[\"breaks\",\"kicks\",\"kicks/long\",\"new\",\"new/inner\"],") != std::string::npos);
+    CHECK(a.body.find(",\"samples\":[\"kick one.wav\",\"MULTISAMPLES/JupiPoly/A1.wav\",\"breaks/amen.wav\",\"kicks/deep one.wav\",\"kicks/long/boom.wav\",\"new/inner/one.wav\"],") != std::string::npos);
+    CHECK(a.body.find(",\"folders\":[\"MULTISAMPLES\",\"MULTISAMPLES/JupiPoly\",\"breaks\",\"kicks\",\"kicks/long\",\"new\",\"new/inner\"],") != std::string::npos);
     a = get(port, door + "/samples/kicks/long/boom.wav");
     CHECK(a.status == 200 && a.body == wav && get(port, door + "/samples/kicks/long/missing.wav").status == 404);
     // ...and no deeper, and not by a name that is not a plain one, and only recordings.
@@ -250,7 +255,7 @@ void testTheServer() {
     unlink((samples + "/afile").c_str());
     CHECK(del(port, door + "/samples/new/inner/one.wav").status == 200 && exists(samples + "/new/inner")); // both folders stay
     CHECK(del(port, door + "/samples/kicks/long/boom.wav").status == 200 && exists(samples + "/kicks/long") && exists(samples + "/kicks/deep one.wav"));
-    CHECK(get(port, door + "/list").body.find(",\"folders\":[\"breaks\",\"kicks\",\"kicks/long\",\"new\",\"new/inner\"],") != std::string::npos); // listed, empty
+    CHECK(get(port, door + "/list").body.find(",\"folders\":[\"MULTISAMPLES\",\"MULTISAMPLES/JupiPoly\",\"breaks\",\"kicks\",\"kicks/long\",\"new\",\"new/inner\"],") != std::string::npos); // listed, empty
     // A folder holding a file that is no recording is not empty either.
     CHECK(writeTextFile(samples + "/new/inner/notes.txt", "x") && del(port, door + "/folders/new/inner").status == 409 && exists(samples + "/new/inner/notes.txt"));
     unlink((samples + "/new/inner/notes.txt").c_str());
