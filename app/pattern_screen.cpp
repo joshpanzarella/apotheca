@@ -1026,8 +1026,11 @@ void PatternScreen::xButton(const ButtonEvent& event, const Input& input) {
     // On the lane's name or an empty step it sounds for as long as X is held (the Session lets it
     // go). A hit is heard as the pattern plays it: X held there is the step effects' hold.
     if (hitHere()) hearHit();
-    else if (slicing_ && onStep()) session_.hearLaneHeld(project_.track, lane_, kNewHitLevel, this, ownStart(step_), slicePart(ownStart(step_))); // the slice a hit placed here would play
-    else session_.hearLaneHeld(project_.track, lane_, kNewHitLevel, this);
+    else {
+        if (slicing_ && onStep()) session_.hearLaneHeld(project_.track, lane_, kNewHitLevel, this, ownStart(step_), slicePart(ownStart(step_))); // the slice a hit placed here would play
+        else session_.hearLaneHeld(project_.track, lane_, kNewHitLevel, this);
+        session_.padDrumHit(lane_, kNewHitLevel); // empty: X is a key, and while recording it writes
+    }
 }
 
 // Y: a "maybe" hit on its press; a tap rolls a lane's dice or steps a hit's chance; held, the dice.

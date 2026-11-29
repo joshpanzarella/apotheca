@@ -1687,6 +1687,10 @@ few times a second, and SETUP's USB KEYBOARD row says when it has found one.
 - **PLAY + RECORD:** while the song plays, what is played is also written
   into the cell that is playing: on the step it was played in, as long as
   it was held (whole steps, to the end of the bar at most).
+- **No keyboard? X plays notes in.** On an empty step of the piano roll
+  or the drum grid, X is a key: what it plays while the song plays is
+  written the same way, under the same PLAY + RECORD switch. On a note
+  or a hit X only listens.
 
 The keys are read on a thread of their own and go straight to the sound, so
 a note does not wait for the screen. Not tested on a real keyboard yet: the
@@ -2086,7 +2090,9 @@ chord on the piano roll starts there too, and X or A hears a sound at that level
 on every screen). Y places a "maybe"
 (50%), or steps a hit's chance 100, 75, 50, 25. B deletes. X hears the lane:
 on its name or an empty step, held, for as long as you hold it (a tap: a
-moment). On a hit X is heard as the pattern plays it, whole.
+moment). On a hit X is heard as the pattern plays it, whole. On an
+empty step, while the song plays with PLAY + RECORD on, it writes what
+it plays.
 
 Hold **B** and drag to delete every hit the cursor crosses.
 
@@ -2687,7 +2693,7 @@ is loud; holding A shapes it the way it is drawn.
 | Hold A, **D-pad** up / down | Length by whole steps: the end goes to the next step line, or the one before |
 | Hold A, **L2 / R2** | Nudge: the note a tenth of a step early (L2) or late (R2), up to half a step. It sits a little above or below its line. |
 | B | Delete the note under the cursor |
-| X | Hear the key, the note or the chord **for as long as X is held** (a tap: a moment), and over the song while it plays. A key the song plays too stays held while X is; letting X go leaves the song's own note playing. ACID plays one note at a time, so its song's next note takes the key from X |
+| X | Hear the key, the note or the chord **for as long as X is held** (a tap: a moment), and over the song while it plays. A key the song plays too stays held while X is; letting X go leaves the song's own note playing. ACID plays one note at a time, so its song's next note takes the key from X. On an empty key, while the song plays with PLAY + RECORD on, it writes what it plays (on a note or a chord it only listens) |
 | Hold R1 and drag | Paint a note on every step crossed |
 | Hold B and drag | Delete every note (or chord) the cursor crosses |
 | **Hold X on a note**, left / right | **RATCHET**: the note played 2, 3 or 4 times inside its first step |

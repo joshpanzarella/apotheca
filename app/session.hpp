@@ -847,6 +847,13 @@ public:
     int midiKeyboards() const { return midi_.devices(); }
     bool midiRecording() const { return midiRecord_; }
     void setMidiRecording(bool on);
+    // Pads (X held on the piano roll and the drum grid): live input like MIDI's, into the same slots.
+    // padNoteOn writes a synth note started (length 1); padNoteOff lengthens it to how long it was held;
+    // padDrumHit writes a hit at once. Only with recording on (USB KEYBOARD at PLAY + RECORD) and playing;
+    // otherwise nothing (X still hears). hearMidi is these for MIDI events.
+    void padNoteOn(int pitch, float velocity);
+    void padNoteOff(int pitch);
+    void padDrumHit(int lane, float velocity);
     // The METRONOME and the COUNT IN (easywins batch 2), the handheld's own (settings.txt). CLICK: OFF,
     // ON (a click on every beat while the song plays), or RECORDING (only while it plays with USB
     // KEYBOARD at PLAY + RECORD). COUNT IN: OFF, or ONE BAR of clicks before START plays the song with
