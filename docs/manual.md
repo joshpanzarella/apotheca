@@ -1976,7 +1976,8 @@ On a phone it is one column: SEND first, then the recordings (the folders a row 
   or on the folder shown), or press its ADD FILES (the way on a phone), or
   pick it under RECORDINGS GO IN. **+ NEW FOLDER** at the foot of the list of
   folders, or NEW FOLDER under RECORDINGS GO IN, takes a name, or
-  `folder/inner` for one inside another; the folder is
+  `folder/inner` for one inside another; in a folder's own heading + NEW
+  FOLDER starts the name inside it (`PROPHET/`, type `brass`). The folder is
   made when the first file lands in it.
 - **PLAY** plays a recording or a bounce in the browser.
 - **DOWNLOAD** fetches a file back: a catch, a recording, a song, a bounce.

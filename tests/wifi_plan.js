@@ -6,7 +6,7 @@ const src = fs.readFileSync(process.argv[2], 'utf8');
 const start = src.indexOf('// plan-folders.js:');
 const end = src.indexOf('// end plan-folders.js');
 if (start < 0 || end <= start) { console.error('FAIL plan-folders.js block not found'); process.exit(2); }
-const {planFolders} = new Function(src.slice(start, end) + '; return {planFolders};')();
+const {planFolders, subPrefix} = new Function(src.slice(start, end) + '; return {planFolders, subPrefix};')();
 
 let failures = 0;
 const check = (cond, what) => { if (!cond) { console.error('FAIL ' + what); failures++; } };
@@ -42,6 +42,10 @@ check(deep.tight && deep.jobs[0].to.replace(/\.wav$/, '').length <= 63, 'long fo
 const left = planFolders([entry('x.mp3'), entry('._y.wav'), entry('ok.wav'), entry('huge.wav', 31 * 1048576)], '', []);
 check(left.other == 2 && left.big.length == 1 && left.jobs.length == 1, 'other files and big files left out');
 check(planFolders([entry('JupiPoly/a.wav')], 'MULTISAMPLES', []).folders.has('MULTISAMPLES/JupiPoly'), 'the plan says the landing folder');
+// New folders nest one deep: the name starts inside the folder showing.
+check(subPrefix('PROPHET') == 'PROPHET/', 'a first-level folder offers the inside');
+check(subPrefix('') == '', 'UNSORTED offers the top level');
+check(subPrefix('A/B') == '', 'no third level');
 
 if (failures) process.exit(1);
 console.log('wifi plan: all passed');
