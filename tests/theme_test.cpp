@@ -1,5 +1,5 @@
 // THEME: the colours are a setting (SET page; owner, 2026-11-13). Ten themes, six dark and four
-// light (owner, 2026-11-23: after editor themes; LATTE and ONE for outdoors, 2026-11-28); the first is the look as it was built. A theme changes the colours only.
+// light (owner, 2026-11-23: after editor themes; LATTE and ONE, 2026-11-28); the first is the look as it was built. A theme changes the colours only.
 //
 //   theme_test                    the ten palettes (each colour's job kept, contrast measured),
 //                                 the setting (kept, read back, an old file reads BROWN), the
@@ -199,56 +199,6 @@ void testThePalettes(bool print) {
     ui::useTheme(kThemeGithub);
     ui::useTheme(-1);
     CHECK(same(ui::kPurple, brown.purple));
-}
-
-// LATTE and ONE are for reading outdoors (owner, 2026-11-28: "it's very hard to see the dark themes when
-// you're outside"): a glossy screen in sunlight washes out everything but the strongest contrast. So each
-// beats both light themes before it, SOLARIZED and GITHUB, on what the eye reads: the lettering (text and
-// dim, on every surface), the lines (an edge, the faintest lettering), and each of the four accents
-// (its lowest on the three surfaces, accent by accent, so no job is left fainter than it was); and its
-// text is near black on a near-white ground: 15.9 to 1 or more (GITHUB's is 13.1, SOLARIZED's 10.6).
-// What each accent measures on its faintest surface (on a light theme, bg).
-double accentLow(const Theme& t, const SDL_Color& a) { return std::min(contrast(a, t.bg), std::min(contrast(a, t.panel), contrast(a, t.panel2))); }
-bool beatsForOutdoors(const Theme& t) {
-    const Measured m = measure(t);
-    bool beats = m.text >= 15.9;
-    for (const int older : {static_cast<int>(kThemeSolarized), static_cast<int>(kThemeGithub)}) {
-        const Theme& o = kThemeTable[older];
-        const Measured n = measure(o);
-        beats = beats && m.dim > n.dim && m.line > n.line;
-        beats = beats && accentLow(t, t.teal) > accentLow(o, o.teal) && accentLow(t, t.purple) > accentLow(o, o.purple) &&
-                accentLow(t, t.brass) > accentLow(o, o.brass) && accentLow(t, t.stop) > accentLow(o, o.stop);
-    }
-    return beats;
-}
-void testTheOutdoorThemes(bool print) {
-    CHECK(kThemeLatte >= kDarkThemes && kThemeOne >= kDarkThemes); // light
-    CHECK(std::strcmp(kThemeTable[kThemeLatte].name, "LATTE") == 0 && std::strcmp(kThemeTable[kThemeOne].name, "ONE") == 0);
-    for (const int id : {static_cast<int>(kThemeLatte), static_cast<int>(kThemeOne)}) {
-        const Theme& t = kThemeTable[id];
-        if (print)
-            std::printf("  %-6s accents on bg: teal %.2f  purple %.2f  brass %.2f  stop %.2f\n", t.name, accentLow(t, t.teal), accentLow(t, t.purple),
-                        accentLow(t, t.brass), accentLow(t, t.stop));
-        CHECK(beatsForOutdoors(t));
-    }
-    // The rule finds a theme that does not beat them: each part of it, one at a time.
-    CHECK(!beatsForOutdoors(kThemeTable[kThemeSolarized]) && !beatsForOutdoors(kThemeTable[kThemeGithub]));
-    const Theme& latte = kThemeTable[kThemeLatte];
-    Theme t = latte;
-    t.text = {26, 26, 32, 255}; // above both, but not near black
-    CHECK(!beatsForOutdoors(t));
-    t = latte, t.dim = {110, 112, 128, 255};
-    CHECK(!beatsForOutdoors(t));
-    t = latte, t.line = {170, 172, 186, 255};
-    CHECK(!beatsForOutdoors(t));
-    t = latte, t.teal = {30, 110, 116, 255};
-    CHECK(!beatsForOutdoors(t));
-    t = latte, t.purple = {140, 70, 240, 255};
-    CHECK(!beatsForOutdoors(t));
-    t = latte, t.brass = {125, 80, 16, 255};
-    CHECK(!beatsForOutdoors(t));
-    t = latte, t.stop = {150, 12, 40, 255};
-    CHECK(!beatsForOutdoors(t));
 }
 
 // The measuring itself, on colours worked out by hand.
@@ -963,7 +913,6 @@ int main(int argc, char** argv) {
     CHECK(canvas().ok);
     testTheMeasures();
     testThePalettes(print);
-    testTheOutdoorThemes(print);
     testTheColourCheck();
     testTheSettingIsKept();
     testTheRow();

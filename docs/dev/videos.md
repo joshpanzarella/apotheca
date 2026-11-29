@@ -107,6 +107,7 @@ the chips read on a phone.
 | 10-bounce | SET's BOUNCE row: what, A, WORKING (TAIL too, if the desk is slow enough to show it), done; hold A + down for an earlier TAKE |
 | 11-stereo | A stereo ping-pong on lane 6 (the drums soloed), EDIT's STEREO box, MONO and back |
 | 12-carry-chord | A chord placed with Y, then hold R1: the D-pad down and right, the stick down and left, L1 + LEFT an octave, up, let go; held again and moved, B puts it back |
+| 13-fx-mod-picture | FX on the drums' CHORUS: hold X on RATE, UP makes an LFO; let go and the dial's brass tick and the wave above it speed up and slow down with the song (2026-11-28) |
 
 The web pages (the files page, the sound designer) are a browser's, not the handheld's: no clip.
 

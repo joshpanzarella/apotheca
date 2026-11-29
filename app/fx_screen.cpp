@@ -1058,7 +1058,17 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
     } else {
         liveStep_ = -1, liveLevel_ = 0.f;
     }
-    drawEffectPicture(r, kPaneX, kPicY, kPaneW, kPicH, kind, shown, effectMeterParam(kind) >= 0 ? meterOf(row_) : 0.f, live);
+    // A MOD on a setting runs: the brass tick where the setting is given this moment (batch 6), and the picture is
+    // drawn at that value too (owner, 2026-11-28: "an LFO on the rate of the chorus ... showed the movement on the
+    // knob, but not on the waveform"). Not on a bus's or the master's (no MOD there). (A choice takes no MOD, and an
+    // effect is tried only with the list of effects open, where no setting is drawn: modMarkAt finds nothing for
+    // either.) It moves only while the song plays or X is held, both of which stir the redraw already.
+    float marks[kEffectParams], pictured[kEffectParams];
+    for (int p = 0; p < kEffectParams; ++p) {
+        marks[p] = track >= 0 && p < info.params ? modMarkAt(session_, track, autoLaneOfEffect(slot, p), shown[p]) : std::nanf("");
+        pictured[p] = std::isnan(marks[p]) ? shown[p] : marks[p];
+    }
+    drawEffectPicture(r, kPaneX, kPicY, kPaneW, kPicH, kind, pictured, effectMeterParam(kind) >= 0 ? meterOf(row_) : 0.f, live);
     for (int p = 0; p < kEffectParams; ++p) {
         const int x = dialX(p), cx = dialCX(p);
         if (p >= info.params) {
@@ -1072,11 +1082,7 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
         // On a bus the MIX is how loud the bus comes back: it reads LEVEL. Purple: it moves with the pattern.
         const char* named = bus >= 0 && p == effectMixParam(kind) ? "LEVEL" : info.paramNames[p];
         fonts.small.drawCentered(r, static_cast<float>(cx), static_cast<float>(kDialNameY), named, automated ? kPurple : (cursor ? kText : kDim));
-        // A MOD on it runs: the brass tick where the setting is given this moment (batch 6). Not on a bus's or the
-        // master's (no MOD there). (A choice takes no MOD, and an effect is tried only with the list of effects
-        // open, where no setting is drawn: modMarkAt finds nothing for either.)
-        const float mark = track >= 0 ? modMarkAt(session_, track, autoLaneOfEffect(slot, p), shown[p]) : std::nanf("");
-        drawDial(r, cx, kDialCY, kDialR, kDialRing, shown[p], choices, whichChoice(shown[p], choices), cursor ? accent : kText, mark);
+        drawDial(r, cx, kDialCY, kDialR, kDialRing, shown[p], choices, whichChoice(shown[p], choices), cursor ? accent : kText, marks[p]);
         effectParamText(kind, p, shown[p], text, sizeof text, shown);
         fonts.fit(text, static_cast<float>(kValueRoom)).drawCentered(r, static_cast<float>(cx), static_cast<float>(kDialValueY), text, cursor ? accent : kText);
         // Its icon (every setting has one: icons.hpp), under the value.

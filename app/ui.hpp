@@ -1,7 +1,7 @@
 #pragma once
 // The look every screen shares: the palette, the boxes, the top bar with its
-// tabs, the hint bar and the scope. Colours and sizes are the ones in
-// docs/screens/screens.html.
+// tabs, the hint bar and the scope. (The first mock-ups, docs/screens/, were deleted on 2026-11-28:
+// the screens themselves, their stills (docs/dev/stills.md) and docs/manual/'s pictures show the look.)
 
 #include <SDL.h>
 #include <string>
@@ -71,9 +71,9 @@ struct Theme {
 // themes they are named after, each moved in lightness (its hues kept) until it meets theme_test's
 // rules (owner, 2026-11-23: "more like common terminal or IDE themes", six dark and two light; they
 // replaced BLUE, GREEN, BLACK, PAPER and GREY, whose numbers they took: nothing is released). LATTE and ONE
-// came after, for reading OUTDOORS (owner, 2026-11-28: "it's very hard to see the dark themes when you're
-// outside"): light like the two before them, but at the most contrast theme_test allows (lettering near
-// black, accents dark and saturated, lines darker); appended, so the light ones are the last four.
+// came after (owner, 2026-11-28: two more light ones, for outdoors), first tuned for the most contrast; then
+// re-coloured the same day for a look of their own, not contrast ("I can see the others outside with no
+// issue, so let's make them look more different"); appended, so the light ones are the last four.
 enum ThemeId { kThemeBrown, kThemeDracula, kThemeNord, kThemeGruvbox, kThemeTokyo, kThemeMonokai, kThemeSolarized, kThemeGithub, kThemeLatte,
                kThemeOne, kThemes };
 constexpr int kDarkThemes = 6; // the first six: dark; the rest light (new ones are appended: a light one stays after them)
@@ -94,11 +94,13 @@ constexpr Theme kThemeTable[kThemes] = {
      {7, 75, 117, 255}, {93, 81, 171, 255}, {122, 90, 0, 255}, {126, 11, 13, 255}},
     {"GITHUB", {230, 234, 239, 255}, {243, 245, 248, 255}, {255, 255, 255, 255}, {140, 149, 159, 255}, {31, 35, 40, 255}, {91, 99, 109, 255},
      {14, 71, 154, 255}, {121, 72, 214, 255}, {109, 67, 1, 255}, {196, 49, 55, 255}},
-    // For sunlight (Catppuccin Latte's and Atom One Light's hues): text 16 on bg, every accent above SOLARIZED's and GITHUB's.
-    {"LATTE", {232, 234, 246, 255}, {243, 244, 250, 255}, {252, 252, 254, 255}, {144, 147, 164, 255}, {14, 14, 19, 255}, {93, 96, 114, 255},
-     {13, 79, 83, 255}, {121, 32, 237, 255}, {106, 67, 14, 255}, {119, 9, 32, 255}},
-    {"ONE", {235, 235, 236, 255}, {245, 245, 245, 255}, {253, 253, 253, 255}, {145, 147, 153, 255}, {15, 16, 18, 255}, {93, 96, 105, 255},
-     {12, 62, 170, 255}, {85, 20, 84, 255}, {102, 70, 1, 255}, {127, 11, 42, 255}},
+    // Each its source's own look, carried by the ground's tint (owner, 2026-11-28: "make them look more different"):
+    // LATTE rose-lilac, a mauve cursor, teal, peach and red; ONE blue-grey chrome under near-white boxes, a bright
+    // blue cursor, magenta, gold and crimson. Contrast is theme_test's general rules only (docs/dev/screens.md).
+    {"LATTE", {234, 214, 234, 255}, {240, 226, 241, 255}, {248, 240, 249, 255}, {170, 140, 180, 255}, {44, 30, 60, 255}, {104, 84, 120, 255},
+     {86, 15, 180, 255}, {17, 106, 111, 255}, {167, 61, 1, 255}, {154, 11, 42, 255}},
+    {"ONE", {200, 213, 235, 255}, {222, 231, 245, 255}, {246, 249, 253, 255}, {128, 148, 182, 255}, {14, 20, 34, 255}, {52, 62, 86, 255},
+     {15, 77, 214, 255}, {118, 22, 108, 255}, {122, 83, 1, 255}, {131, 12, 43, 255}},
 };
 
 namespace ui {

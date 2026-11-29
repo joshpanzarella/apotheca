@@ -40,6 +40,7 @@
 #include "apotheca/engine.hpp"
 #include "app.hpp"
 #include "canvas.hpp"
+#include "mod_knob.hpp"
 #include "redraw.hpp"
 #include "samples.hpp"
 #include "temp_folder.hpp"
@@ -578,6 +579,26 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.part = "the brass mark on a send's bar while the song plays, and stopped";
     rig.press(R2); // FX
     rig.byHand([&] { rig.app->fx().goTo(FxScreen::kSendsRow, 0); });
+    rig.run(200);
+    rig.press(START);
+    rig.run(1500);
+    rig.press(START);
+    rig.run(3000);
+    // A slot's picture is drawn at the value a MOD gives the setting now (owner, 2026-11-28: a CHORUS's RATE under
+    // an LFO moved the dial's tick, not the wave): it moves while the song plays, and stops with it.
+    rig.part = "a CHORUS's picture under an LFO on RATE while the song plays, and stopped";
+    rig.byHand([&] {
+        const int t = rig.project().track;
+        s.setEffect(t, 0, EffectKind::Chorus);
+        const EffectInfo& chorus = effectInfo(EffectKind::Chorus);
+        for (int i = 0; i < chorus.params; ++i)
+            if (std::strcmp(chorus.paramNames[i], "RATE") == 0) {
+                ModSettings lfo = ModKnob::fresh(kModFirstEffect + i);
+                lfo.depth = 0.4f;
+                s.setMod(t, 1, lfo);
+                rig.app->fx().goTo(0, i + 1);
+            }
+    });
     rig.run(200);
     rig.press(START);
     rig.run(1500);
