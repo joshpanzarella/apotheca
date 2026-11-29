@@ -488,7 +488,7 @@ function recordingOptions(pick, first, now) {
   let group = null, folder = null;
   for (const name of spec.recordings) {
     const cut = name.lastIndexOf('/'), f = cut < 0 ? '' : name.slice(0, cut);
-    if (f !== folder || !group) { folder = f; group = el('optgroup'); group.label = f || 'UNSORTED'; pick.append(group); }
+    if (f !== folder || !group) { folder = f; group = el('optgroup'); group.label = (f || 'UNSORTED') + (spec.sets && spec.sets[f] ? ' (' + spec.sets[f] + ')' : ''); pick.append(group); }
     const o = el('option', '', name.slice(cut + 1)); o.value = name; o.disabled = /[^ -~]/.test(name); group.append(o);
   }
   if (now && !spec.recordings.includes(now)) { const o = el('option', '', now + ' (missing)'); o.value = now; o.disabled = true; pick.append(o); }

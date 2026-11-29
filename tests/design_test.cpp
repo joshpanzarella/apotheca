@@ -625,6 +625,9 @@ void testSamplerFromThePage() {
     mkdir((rig.root + "/samples/drums").c_str(), 0755);
     CHECK(writeWav(rig.root + "/samples/stepped.wav", steppedSine(), 48000));
     CHECK(writeWav(rig.root + "/samples/drums/kick.wav", std::vector<float>(4800, 0.5f), 48000));
+    mkdir((rig.root + "/samples/keys").c_str(), 0755);
+    CHECK(writeWav(rig.root + "/samples/keys/EP C4.wav", std::vector<float>(480, 0.5f), 48000));
+    CHECK(writeWav(rig.root + "/samples/keys/EP D4.wav", std::vector<float>(480, 0.5f), 48000));
     CHECK(session.addTrack(TrackKind::Sampler));
     const int track = rig.app.project().trackCount() - 1;
     rig.app.project().track = track;
@@ -637,7 +640,8 @@ void testSamplerFromThePage() {
     rig.get("/design/state");
     rig.frames(1);
     spec = rig.get("/design/spec").body;
-    CHECK(has(spec, "\"recordings\":[\"drums/kick\",\"stepped\"]") || has(spec, "\"recordings\":[\"stepped\",\"drums/kick\"]"));
+    CHECK(has(spec, "\"recordings\":[") && has(spec, "\"drums/kick\"") && has(spec, "\"keys/EP C4\"") && has(spec, "\"keys/EP D4\"") && has(spec, "\"stepped\""));
+    CHECK(has(spec, "\"sets\":{\"keys\":\"2 NOTES\"}")); // a folder of notes is marked, as the handheld's list marks it
     // Its eight settings, in the order its screen shows them, each with every reading the screen gives.
     CHECK(count(instrumentPart(spec), "\"id\":") == sampler::kSettings && count(instrumentPart(spec), "\"texts\":") == sampler::kSettings);
     const char* order[] = {"PITCH", "TUNE", "START", "END", "ATTACK", "RELEASE", "LOOP", "LEVEL"};

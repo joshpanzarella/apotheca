@@ -1320,3 +1320,15 @@ is laggy on a multisample, each cursor step reading the whole set again (`Sessio
     unreachable (every kind change sends the song, which hands reads off), kept as defense in depth. **Not run on
     the handheld.** Cost (measured.md): a pick 0.34 ms on the desk (was 5.2), the read off the thread, a free a few
     microseconds a frame; the handheld estimate for a pick is under a frame.
+- **A folder picked as a multisample** (multisample-and-folders-plan.md, job 2). The sampler's list only (a kit's
+  lane and CLOUD take one recording: `Jobs::multisamples`). A folder whose files spell notes is marked with its
+  count (`12 NOTES`, `12 NOTES, 3 LAYERS`), planned from the names alone with the same `planMultisample` a pick
+  reads from, so the mark says what would play (24 notes, 48 files: the caps). A on the folder picks the set whole,
+  played from its note nearest middle C (a lower one first on a tie: the kept window sits in the middle, where it is
+  played); RIGHT goes in, to pick one file. The pick is kept silently, as a recording already on is (its notes load
+  off the thread, job 1); B's tap puts back as ever. Under the cursor the preview column says MULTISAMPLE and how
+  many files play, and a note file of a set says PART OF 12 NOTES. UNSORTED is never marked (loose files are picked
+  one by one; a noted one's PART OF still says its set). The designer page's sampler dropdown marks the same folders
+  (spec `sets`; picking stays per file: any note file of a set plays the set). `picker_test` (the marks, the pick
+  and its zones, PART OF, the hints at LARGE and XL, the kit unmarked), `design_test` (the spec's sets). Still
+  `sampler-picker-set`. **Not run on the handheld.**

@@ -249,6 +249,24 @@ public:
     // Delete a recording's file from the samples folder. Lanes that were playing it go back to
     // their built-in drum (a sampler: to none). False if there is no such recording.
     std::vector<std::string> sampleFolders() const; // the folders in the samples folder, two levels, the empty ones too
+    // A multisample's plan: the picked file's set as its names spell it (planMultisample), the notes nearest
+    // the picked one's capped to kMaxZoneNotes, each note's layers softest first culled to what kMaxZones leaves
+    // room for. Pure names: the app thread plans, the guard asks, and a job thread (or the LoadAll path in place)
+    // reads. The sampler's list plans from it too, so its marks say what a pick would play.
+    struct ZoneCandidate {
+        std::string name;
+        int note = 60, layer = 5;
+    };
+    struct ZonePlan {
+        std::vector<std::vector<ZoneCandidate>> notes; // each note's layers, culled
+        bool single = true;                            // one note of one layer: no set, one recording
+    };
+    static ZonePlan planMultisample(const std::vector<std::string>& have, const std::string& name);
+    // A folder's set as the sampler's list and the designer page mark it: played from the folder's
+    // note nearest middle C (a lower one first on a tie; "": no noted file), counted "12 NOTES"
+    // (", 3 LAYERS" past one layer).
+    static std::string multisampleFrom(const std::vector<std::string>& have, const std::string& folder);
+    static std::string multisampleCount(const ZonePlan& plan);
     int sampleUses(const std::string& name) const; // how many drum lanes and sampler tracks of the open song have it on
     bool deleteSample(const std::string& name); // for good: the lanes and tracks it was on go back to their drum, no step of undo
     // What the handheld does to the samples folder itself (the list of recordings: carry, + NEW FOLDER,
@@ -1337,19 +1355,6 @@ private:
     std::string lastRecorded_;
     void loadTrackSample(int track);
     std::unique_ptr<sampler::SampleZoneSet> multisampleOf(const std::string& name, Clip& main);
-    // A multisample's plan: the picked file's set as its names spell it (planMultisample), the notes nearest
-    // the picked one's capped to kMaxZoneNotes, each note's layers softest first culled to what kMaxZones leaves
-    // room for. Pure names: the app thread plans, the guard asks, and a job thread (or the LoadAll path in place)
-    // reads.
-    struct ZoneCandidate {
-        std::string name;
-        int note = 60, layer = 5;
-    };
-    struct ZonePlan {
-        std::vector<std::vector<ZoneCandidate>> notes; // each note's layers, culled
-        bool single = true;                            // one note of one layer: no set, one recording
-    };
-    static ZonePlan planMultisample(const std::vector<std::string>& have, const std::string& name);
     // THE MEMORY GUARD. What a lane's sound will take, in bytes, of `frames` frames of `channels` sides as the
     // program keeps them: the copies asked for (`Make`) as EDIT and FIT make them, and the engine's (with the
     // level's while it is made). A load adds what reading the file holds (WavSize::readingBytes).

@@ -408,6 +408,14 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             app.sampler().goTo(0);
             tapKey(SDLK_x);
         }
+        if (std::strcmp(view, "sampler-picker-set") == 0) { // the list on a multisample folder: marked, its count beside it
+            app.sampler().goTo(0);
+            tapKey(SDLK_x);
+            tapKey(SDLK_LEFT);
+            tapKey(SDLK_LEFT); // SAMPLES, whatever folder it opened in
+            tapKey(SDLK_q, 2);  // the top row
+            tapKey(SDLK_DOWN, 3); // past UNSORTED and drums: the grand piano (the textviews card's set)
+        }
     } else if (std::strcmp(view, "bars-stop-roll") == 0) { // the roll with the cursor on BARS
         app.project().track = 1;
         app.session().view = View::Pattern;

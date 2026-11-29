@@ -1567,6 +1567,253 @@ void testSpreadOverFrames() {
     }
 }
 
+// ---- multisample folders (job 2) ----
+
+// A card with sets to pick: a 12-note folder two deep, a 2-note layered one, a 30-note one
+// (past the 24-note cap), an un-noted one, and two loose noted files.
+void multisampleCard(Card& card) {
+    card.folder("multisamples");
+    card.folder("multisamples/jupipoly");
+    for (const char* note : {"C3", "C#3", "D3", "D#3", "E3", "F3", "F#3", "G3", "G#3", "A3", "A#3", "B3"})
+        card.wav(std::string("multisamples/jupipoly/Jupi ") + note, 480);
+    card.folder("ep");
+    for (const char* name : {"EP C4", "EP C4 soft", "EP C4 loud", "EP D4"}) card.wav(std::string("ep/") + name, 480);
+    card.folder("big");
+    const char* names[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    for (int i = 0; i < 30; ++i) {
+        const int note = 36 + i;
+        card.wav("big/N" + std::to_string(i) + " " + names[note % 12] + std::to_string(note / 12 - 1), 240);
+    }
+    card.folder("kicks");
+    card.wav("kicks/808", 480);
+    card.wav("kicks/909", 480);
+    card.folder("lone");
+    card.wav("lone/Only C4", 480); // one noted file, nothing beside it: no set
+    card.wav("Solo C4", 480);
+    card.wav("Solo G4", 480);
+}
+
+struct SRig {
+    std::unique_ptr<Engine> engine{new Engine};
+    Input input;
+    App app{*engine};
+    Uint32 clock = 1000;
+
+    explicit SRig(const Card& card) {
+        app.session().useSampleFolder(card.samples);
+        app.session().useSongFolder(card.songs, 3);
+        CHECK(app.session().addTrack(TrackKind::Sampler));
+        app.project().track = 1;
+        app.session().view = View::Device;
+        app.sampler().goTo(0);
+        frames(1);
+    }
+    void key(SDL_Keycode code, bool down) {
+        SDL_Event event = {};
+        event.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+        event.key.keysym.sym = code;
+        ButtonEvent press;
+        if (input.handle(event, press)) app.onButton(press, input);
+    }
+    void tap(SDL_Keycode code, int times = 1) { for (int i = 0; i < times; ++i) { key(code, true); key(code, false); } }
+    void frames(int count) { for (int i = 0; i < count; ++i) { clock += 16; app.update(input, clock); } }
+    SamplePicker& list() { return app.sampler().picker(); }
+    Session& session() { return app.session(); }
+    std::string sample() { return app.project().tracks[1].sample; }
+    void loaded() {
+        for (int n = 0; n < 600 && session().trackLoading(1); ++n) frames(1);
+    }
+    bool goTo(Kind kind, const std::string& name) {
+        tap(L1, 20);
+        for (int i = 0; i < list().count(); ++i, tap(DOWN))
+            if (list().under() && list().under()->kind == kind && list().under()->name == name) return true;
+        return false;
+    }
+    bool hintsFit(Canvas& canvas, Fonts& fonts) {
+        app.draw(canvas.r, fonts);
+        if (ui::gHintsOver != 0.f) std::printf("    the hints are %.0f pixels over\n", static_cast<double>(ui::gHintsOver));
+        return ui::gHintsOver == 0.f;
+    }
+};
+
+// Drawn just now, somewhere on the screen.
+bool drawnHas(Canvas& canvas, App& app, Fonts& fonts, const char* words) {
+    DrawLog log;
+    gDrawLog = &log;
+    app.draw(canvas.r, fonts);
+    gDrawLog = nullptr;
+    for (const DrawLog::Text& drawn : log.texts)
+        if (drawn.words.find(words) != std::string::npos) return true;
+    return false;
+}
+
+void testMultisampleMarks() {
+    Card card;
+    multisampleCard(card);
+    SRig rig(card);
+    SamplePicker& list = rig.list();
+    rig.tap(A);
+    CHECK(list.isOpen());
+    const SamplePicker::FolderSet* jupi = list.folderSet("multisamples/jupipoly");
+    CHECK(jupi && jupi->plan.notes.size() == 12 && jupi->from == "multisamples/jupipoly/Jupi B3"); // B3: nearest middle C
+    const SamplePicker::FolderSet* ep = list.folderSet("ep");
+    CHECK(ep && ep->plan.notes.size() == 2 && ep->from == "ep/EP C4");
+    if (ep) {
+        int layers = 0;
+        for (const std::vector<Session::ZoneCandidate>& note : ep->plan.notes)
+            layers = static_cast<int>(note.size()) > layers ? static_cast<int>(note.size()) : layers;
+        CHECK(layers == 3);
+    }
+    const SamplePicker::FolderSet* big = list.folderSet("big");
+    CHECK(big && big->plan.notes.size() == 24); // the cap, the 24 nearest middle C itself
+    if (big) CHECK(big->from == "big/N24 C4");
+    CHECK(list.folderSet("kicks") == nullptr);
+    CHECK(list.folderSet("lone") == nullptr);         // one noted file, nothing beside it
+    CHECK(list.folderSet("multisamples") == nullptr); // its notes are in the folder below, none beside
+    CHECK(list.folderSet("") == nullptr);             // UNSORTED is never a set
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    CHECK(drawnHas(canvas, rig.app, *canvas.fonts, "2 NOTES, 3 LAYERS"));
+    CHECK(drawnHas(canvas, rig.app, *canvas.fonts, "24 NOTES"));
+    CHECK(rig.goTo(Kind::Folder, "multisamples"));
+    rig.tap(RIGHT); // in: the set two deep is marked where it sits
+    CHECK(drawnHas(canvas, rig.app, *canvas.fonts, "12 NOTES"));
+}
+
+void testMultisamplePick() {
+    Card card;
+    multisampleCard(card);
+    SRig rig(card);
+    SamplePicker& list = rig.list();
+    rig.tap(A);
+    CHECK(rig.goTo(Kind::Folder, "multisamples"));
+    rig.tap(RIGHT);
+    CHECK(list.depth() == 1);
+    CHECK(rig.goTo(Kind::Folder, "multisamples/jupipoly"));
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    CHECK(drawnHas(canvas, rig.app, *canvas.fonts, "MULTISAMPLE"));
+    CHECK(drawnHas(canvas, rig.app, *canvas.fonts, "12 NOTES"));
+    CHECK(drawnHas(canvas, rig.app, *canvas.fonts, "12 FILES PLAY"));
+    rig.tap(A); // the set whole, in one press
+    CHECK(!list.isOpen());
+    CHECK(rig.sample() == "multisamples/jupipoly/Jupi B3");
+    rig.loaded();
+    CHECK(!rig.session().trackLoading(1));
+    CHECK(rig.session().trackSound(1).zones == 12);
+    // RIGHT still goes in: one file kept from inside the set. (It reopens inside the
+    // set just picked: out twice to SAMPLES first.)
+    rig.tap(A);
+    CHECK(list.depth() == 2);
+    rig.tap(LEFT);
+    rig.tap(LEFT);
+    CHECK(rig.goTo(Kind::Folder, "multisamples"));
+    rig.tap(RIGHT);
+    CHECK(rig.goTo(Kind::Folder, "multisamples/jupipoly"));
+    rig.tap(RIGHT);
+    CHECK(list.depth() == 2);
+    CHECK(rig.goTo(Kind::Recording, "multisamples/jupipoly/Jupi C3"));
+    rig.tap(A);
+    CHECK(!list.isOpen() && rig.sample() == "multisamples/jupipoly/Jupi C3");
+    rig.loaded();
+    CHECK(rig.session().trackSound(1).zones == 12); // twelve notes, whichever one is picked
+    // A layered set: every layer plays.
+    rig.tap(A);
+    rig.tap(LEFT);
+    rig.tap(LEFT);
+    CHECK(rig.goTo(Kind::Folder, "ep"));
+    rig.tap(A);
+    CHECK(!list.isOpen() && rig.sample() == "ep/EP C4");
+    rig.loaded();
+    CHECK(rig.session().trackSound(1).zones == 4);
+}
+
+void testPartOf() {
+    Card card;
+    multisampleCard(card);
+    SRig rig(card);
+    SamplePicker& list = rig.list();
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    rig.tap(A);
+    CHECK(rig.goTo(Kind::Folder, "multisamples"));
+    rig.tap(RIGHT);
+    CHECK(rig.goTo(Kind::Folder, "multisamples/jupipoly"));
+    rig.tap(RIGHT);
+    CHECK(rig.goTo(Kind::Recording, "multisamples/jupipoly/Jupi C3"));
+    CHECK(drawnHas(canvas, rig.app, *canvas.fonts, "PART OF 12 NOTES"));
+    // A file with no note says nothing of sets.
+    rig.tap(LEFT);
+    rig.tap(LEFT);
+    CHECK(rig.goTo(Kind::Folder, "kicks"));
+    rig.tap(RIGHT);
+    CHECK(rig.goTo(Kind::Recording, "kicks/808"));
+    CHECK(!drawnHas(canvas, rig.app, *canvas.fonts, "PART OF"));
+    // Loose noted files are a set too.
+    rig.tap(LEFT);
+    CHECK(rig.goTo(Kind::Folder, ""));
+    rig.tap(RIGHT);
+    CHECK(rig.goTo(Kind::Recording, "Solo C4"));
+    CHECK(drawnHas(canvas, rig.app, *canvas.fonts, "PART OF 2 NOTES"));
+    // One noted file, nothing beside it: it plays alone, and says nothing of sets.
+    rig.tap(LEFT);
+    CHECK(rig.goTo(Kind::Folder, "lone"));
+    rig.tap(RIGHT);
+    CHECK(rig.goTo(Kind::Recording, "lone/Only C4"));
+    CHECK(!drawnHas(canvas, rig.app, *canvas.fonts, "PART OF"));
+}
+
+void testMultisampleHints() {
+    Card card;
+    multisampleCard(card);
+    SRig rig(card);
+    SamplePicker& list = rig.list();
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    std::unique_ptr<Fonts> xl(new Fonts);
+    xl->fixedSet = canvas.fonts.get();
+    CHECK(xl->load(canvas.r, loadFontFile(), kTextXl));
+    rig.tap(A);
+    CHECK(rig.goTo(Kind::Folder, "multisamples"));
+    rig.tap(RIGHT);
+    CHECK(rig.goTo(Kind::Folder, "multisamples/jupipoly"));
+    CHECK(list.isOpen() && rig.hintsFit(canvas, *canvas.fonts) && rig.hintsFit(canvas, *xl));
+    // The bar itself: A picks the set.
+    Canvas want;
+    const auto barIs = [&](const ui::Hint* hints, int count) {
+        canvas.clear();
+        rig.app.draw(canvas.r, *canvas.fonts);
+        want.clear();
+        ui::hints(want.r, *want.fonts, hints, count);
+        const int y = ui::kScreenH - ui::kHintsH;
+        return canvas.part(0, y, ui::kScreenW, ui::kHintsH) == want.part(0, y, ui::kScreenW, ui::kHintsH);
+    };
+    const ui::Hint pick[] = {{"A", "pick it"}, {"B", "as it was"}, {"LEFT / RIGHT", "out, in"}, {"L1 / R1", "page"}};
+    const ui::Hint open[] = {{"A", "open"}, {"B", "as it was"}, {"LEFT / RIGHT", "out, in"}, {"L1 / R1", "page"}};
+    CHECK(barIs(pick, 4) && !barIs(open, 4));
+    rig.tap(LEFT);
+    CHECK(rig.goTo(Kind::Folder, "multisamples"));
+    CHECK(barIs(open, 4) && rig.hintsFit(canvas, *canvas.fonts) && rig.hintsFit(canvas, *xl));
+}
+
+void testKitSeesNoSets() {
+    Card card;
+    multisampleCard(card);
+    Rig rig(card);
+    SamplePicker& list = rig.list();
+    rig.tap(A);
+    CHECK(list.isOpen());
+    CHECK(list.folderSet("multisamples/jupipoly") == nullptr);
+    CHECK(list.folderSet("ep") == nullptr);
+    CHECK(rig.goTo(Kind::Folder, "multisamples"));
+    rig.tap(A); // opens, as ever: a lane takes one recording
+    CHECK(list.isOpen() && list.depth() == 1);
+}
+
 } // namespace
 
 // A recording sent, deleted or moved over WiFi while the list is open: on the list (or off
@@ -1701,6 +1948,11 @@ int main(int argc, char** argv) {
     testSpreadOverFrames();
     testTheRest();
     testWifiChangesAppearAtOnce();
+    testMultisampleMarks();
+    testMultisamplePick();
+    testPartOf();
+    testMultisampleHints();
+    testKitSeesNoSets();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
         return 1;
