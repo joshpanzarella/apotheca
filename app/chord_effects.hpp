@@ -7,16 +7,17 @@
 #include <cstddef>
 #include <cstdio>
 
+#include "apotheca/glide_rule.hpp"
 #include "project.hpp"
 
 namespace apotheca {
 
 // The list, in the order it is shown. (A place in the list, not a number kept anywhere.)
-constexpr int kFxRatchet = 0, kFxStrum = 1, kFxOrder = 2, kFxTime = 3, kFxLevel = 4, kFxLengths = 5;
-constexpr int kChordEffects = 6;
+constexpr int kFxRatchet = 0, kFxStrum = 1, kFxOrder = 2, kFxTime = 3, kFxLevel = 4, kFxLengths = 5, kFxGlide = 6;
+constexpr int kChordEffects = 7;
 
 inline const char* chordEffectName(int effect) {
-    static const char* const names[kChordEffects] = {"RATCHET", "STRUM", "ORDER", "HUMAN TIME", "HUMAN LEVEL", "LENGTHS"};
+    static const char* const names[kChordEffects] = {"RATCHET", "STRUM", "ORDER", "HUMAN TIME", "HUMAN LEVEL", "LENGTHS", "GLIDE"};
     return names[effect < 0 || effect >= kChordEffects ? 0 : effect];
 }
 
@@ -29,6 +30,7 @@ inline bool chordEffectSet(const ChordEvent& c, int effect) {
     case kFxTime: return c.play.time != 0;
     case kFxLevel: return c.play.level != 0;
     case kFxLengths: return c.play.lengths != 0;
+    case kFxGlide: return c.glide != kGlideOff;
     }
     return false;
 }
@@ -57,6 +59,7 @@ inline void chordEffectValue(const ChordEvent& c, int effect, char* text, std::s
     case kFxTime: amount(c.play.time); break;
     case kFxLevel: amount(c.play.level); break;
     case kFxLengths: amount(c.play.lengths); break;
+    case kFxGlide: std::snprintf(text, size, "%s", glideName(glideKind(c.glide))); break;
     default: std::snprintf(text, size, "-");
     }
 }
@@ -87,6 +90,14 @@ inline bool chordEffectStep(ChordEvent& c, int effect, int by) {
     case kFxTime: return amount(c.play.time);
     case kFxLevel: return amount(c.play.level);
     case kFxLengths: return amount(c.play.lengths);
+    case kFxGlide: {
+        const int to = glidePlace(glideKind(c.glide)) + by; // shortest first, as a note's; stops at each end
+        if (to < 0 || to >= kGlideKinds) return false;
+        const std::uint8_t glide = static_cast<std::uint8_t>(glideAt(to));
+        if (glide == c.glide) return false;
+        c.glide = glide;
+        return true;
+    }
     }
     return false;
 }
@@ -98,6 +109,7 @@ inline bool chordEffectStep(ChordEvent& c, int effect, int by) {
 //   ORDER        with a strum: 50 UP, 20 DOWN, 15 UP-DOWN, 15 RANDOM
 //   HUMAN TIME   50 in 100: 10% (two in three) or 25%
 //   HUMAN LEVEL  the same
+//   GLIDE        40 in 100, as a note's: any length but OFF
 //   LENGTHS      30 in 100: 10% (two in three) or 25%
 // An arpeggio takes no ratchet (it would not be played). THROW is not the dice's to set.
 template <typename Roll>
@@ -113,11 +125,12 @@ inline void chordEffectRoll(ChordEvent& c, Roll roll) {
         c.play.time = roll(100) < 50 ? small[roll(3)] : 0;
         c.play.level = roll(100) < 50 ? small[roll(3)] : 0;
         c.play.lengths = roll(100) < 30 ? small[roll(3)] : 0;
+        c.glide = roll(100) < 40 ? static_cast<std::uint8_t>(glideAt(1 + static_cast<int>(roll(kGlideKinds - 1)))) : kGlideOff;
         if (c.play.arpeggio()) c.ratchet = 0;
-        const bool something = c.ratchet >= 2 || chordPlays(c);
+        const bool something = c.ratchet >= 2 || c.glide != kGlideOff || chordPlays(c);
         // (What is PLAYED: an ORDER under a STRUM that is off does nothing, so it does not count.)
         const bool sameOrder = c.play.order == was.play.order || (c.play.strum == kStrumOff && was.play.strum == kStrumOff);
-        const bool same = c.ratchet == was.ratchet && c.play.strum == was.play.strum && sameOrder && c.play.time == was.play.time && c.play.level == was.play.level && c.play.lengths == was.play.lengths;
+        const bool same = c.ratchet == was.ratchet && c.glide == was.glide && c.play.strum == was.play.strum && sameOrder && c.play.time == was.play.time && c.play.level == was.play.level && c.play.lengths == was.play.lengths;
         if (something && !same) return;
     }
 }
@@ -126,7 +139,7 @@ inline void chordEffectRoll(ChordEvent& c, Roll roll) {
 // its value ("WIDE STRUM", "x3", "TIME 25%"); more than one: the first, and how many besides.
 // (ORDER is never the first: it only counts beside a STRUM, which comes before it.)
 inline void chordEffectLine(const ChordEvent& c, char* text, std::size_t size) {
-    static const char* const brief[kChordEffects] = {"", "", "", "TIME ", "LEVEL ", "LENGTHS "};
+    static const char* const brief[kChordEffects] = {"", "", "", "TIME ", "LEVEL ", "LENGTHS ", "GLIDE "};
     int first = -1, others = 0;
     for (int effect = 0; effect < kChordEffects; ++effect) {
         if (!chordEffectSet(c, effect) || chordEffectWaits(c, effect)) continue;

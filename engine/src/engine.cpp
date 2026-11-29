@@ -1024,6 +1024,7 @@ void Engine::startChordNote(Track& track, int slot, const Note& note, bool top, 
             arp->velocity = note.velocity;
             arp->length = note.length;
             arp->throwTo = note.throwTo;
+            arp->glide = note.glide;
             arp->ahead = asking_;
             arp->at = at;
             arp->moved = arpMoved(play, seed, 0, static_cast<double>(sampleRate_) / 1000.0, samplesPerStep_);
@@ -1123,6 +1124,7 @@ void Engine::fireArps() {
             length *= 1.0 - arp.play.lengths * 0.01 * kLengthsMost * chordUnit(arp.seed, kRollLengths, static_cast<int>(m));
             one.length = static_cast<float>(length > kShortestNote ? length : kShortestNote);
             one.throwTo = arp.throwTo;
+            one.glide = arp.glide;
             one.hold = static_cast<float>(left);
             one.how = kUntold | kWholeFrames;
             startNote(track, one, 0.0, 0.0, arp.at + static_cast<double>(m) * gap); // (each note of it its own roll, every time round)

@@ -472,16 +472,19 @@ void testAChord() {
     held();
     rig.input.useMap(nullptr);
     rig.frames(1);
-    // A chord does not glide: L1 and R1 with X held on one do not turn the track's GLIDE FROM
-    // (they are as they were there: R1 takes hold of the chord).
+    // L1 and R1 with X held on a chord turn the track's GLIDE FROM, as on a note (its keys
+    // glide from the pick). Without X, R1 takes hold of the chord, as ever.
     rig.key(SDLK_w, true);
-    CHECK(rig.project().tracks[1].glideFrom == kFromTop && roll.carrying());
+    CHECK(rig.project().tracks[1].glideFrom == kFromPaired && !roll.carrying());
     rig.key(SDLK_w, false);
     rig.key(SDLK_q, true);
     rig.key(SDLK_q, false);
     CHECK(rig.project().tracks[1].glideFrom == kFromTop);
     CHECK(!rig.label(kStripHeldFromX, kRollStrip + 8.f, "GLIDE FROM"));
     rig.key(X, false);
+    rig.key(SDLK_w, true);
+    CHECK(roll.carrying());
+    rig.key(SDLK_w, false);
     rig.draw();
     CHECK(!roll.effecting() && rig.plainBar(onAChord, 6));
 }

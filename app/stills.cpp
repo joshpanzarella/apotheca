@@ -247,6 +247,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             p.chords[1].play = chordPlayOf(kStrumWide, kOrderUpDown, 100, 100, 100);
             p.chords[1].ratchet = 4;
             p.chords[1].throwTo = 3;
+            p.chords[1].glide = kGlideQuarter;
             p.chords[1].nudge = -0.45f;
         }
         if (std::strstr(view, "line")) {
@@ -256,7 +257,8 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         }
         app.session().sendNoteBar(2, 0, 0);
         app.notes().moveCursorTo(cursorKey, cursorStep);
-        static const char* const picks[kChordEffects] = {"ratchet", "strum", "order", "time", "level", "lengths"};
+        if (std::strstr(view, "glide")) app.project().tracks[2].notes[0][0].chords[1].glide = kGlideQuarter;
+        static const char* const picks[kChordEffects] = {"ratchet", "strum", "order", "time", "level", "lengths", "glide"};
         bool held = std::strstr(view, "held") || std::strstr(view, "off") || std::strstr(view, "arp") || std::strstr(view, "worst");
         for (int effect = 0; effect < kChordEffects; ++effect)
             if (std::strstr(view, picks[effect])) app.notes().pickEffect(effect), held = true;

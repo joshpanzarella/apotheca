@@ -15,7 +15,7 @@ namespace stills {
 // is not here.
 inline const char* const kViews[] = {
     "song", "deleting", "effects", "effects-held",
-    "chordfx", "chordfx-held", "chordfx-ratchet", "chordfx-strum", "chordfx-order", "chordfx-time", "chordfx-level", "chordfx-lengths",
+    "chordfx", "chordfx-held", "chordfx-ratchet", "chordfx-strum", "chordfx-order", "chordfx-time", "chordfx-level", "chordfx-lengths", "chordfx-glide",
     "chordfx-off", "chordfx-arp", "chordfx-worst", "chordfx-line",
     "notefx", "notefx-held", "notefx-chord", "notefx-chord-held", "notefx-worst", "notefx-space", "notefx-space-held",
     "notefx-glides", "notefx-glides-alone", "notefx-glides-longest-held", "notefx-glides-far1", "notefx-glides-far2", "notefx-glides-far3", "notefx-glides-far4",

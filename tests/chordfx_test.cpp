@@ -91,13 +91,13 @@ struct Rig {
     }
     void send(const Command& c) { CHECK(engine->send(c)); }
     // A chord: its keys (lowest first) from `slot` on, as the Session sends them.
-    void chord(int slot, int step, const std::vector<int>& keys, float length, ChordPlay play, int ratchet = 0, int throwTo = 0, float nudge = 0.f, int bar = 0, int track = 1, float level = 0.8f) {
+    void chord(int slot, int step, const std::vector<int>& keys, float length, ChordPlay play, int ratchet = 0, int throwTo = 0, float nudge = 0.f, int bar = 0, int track = 1, float level = 0.8f, int glide = 0) {
         for (std::size_t k = 0; k < keys.size(); ++k) {
             Command c = make(Command::SetNote, track, slot + static_cast<int>(k), step, level);
             c.c = keys[k];
             c.d = static_cast<int>(length);
             c.extra = length - static_cast<float>(c.d);
-            c.e = (ratchet >= 2 ? ratchet : 0) + (throwTo << 9);
+            c.e = (ratchet >= 2 ? ratchet : 0) + (throwTo << 9) + (glide ? 256 + (glide >= 2 ? glide << 11 : 0) : 0);
             c.shift = nudge;
             c.bar = bar;
             c.play = play;
@@ -1260,6 +1260,61 @@ static void testGlideAfterAChord() {
 // A chord asked for a step ahead (HUMAN TIME) is not yet the last thing the track began: a note
 // that begins between the asking and the chord's own moment slides from the note before it,
 // not from the chord's top key.
+static void testGlide() {
+    // A chord with GLIDE: every key slides, each from GLIDE FROM's pick of the moment before.
+    const std::vector<int> before = {50, 62, 70}, keys = {60, 64, 67};
+    const auto froms = [&](int fromKind) {
+        Rig rig;
+        if (fromKind != kFromTop) rig.send(make(Command::SetGlideFrom, 1, fromKind));
+        rig.chord(0, 0, before, 2.f, playOf(kStrumOff));
+        rig.chord(4, 4, keys, 2.f, playOf(kStrumOff), 0, 0, 0.f, 0, 1, 0.8f, kGlideOne);
+        rig.play();
+        rig.run(kBar);
+        const std::vector<Sounded> n = rig.notes();
+        CHECK(n.size() == 6);
+        std::vector<int> from;
+        for (std::size_t k = 3; k < n.size() && k < 6; ++k) {
+            CHECK(n[k].pitch == keys[k - 3] && n[k].seconds > 0.f);
+            from.push_back(n[k].from);
+        }
+        return from;
+    };
+    CHECK(froms(kFromTop) == std::vector<int>({70, 70, 70}));
+    CHECK(froms(kFromPaired) == std::vector<int>({50, 62, 70}));
+    CHECK(froms(kFromNearest) == std::vector<int>({62, 62, 70}));
+    for (int f : froms(kFromRandom)) CHECK(f == 50 || f == 62 || f == 70);
+    // Without it: struck plain.
+    {
+        Rig rig;
+        rig.chord(0, 0, before, 2.f, playOf(kStrumOff));
+        rig.chord(4, 4, keys, 2.f, playOf(kStrumOff));
+        rig.play();
+        rig.run(kBar);
+        for (const Sounded& s : rig.notes()) CHECK(s.from < 0);
+    }
+    // Strummed: each key from the pick as it sounds. Arpeggiated: every note of it too.
+    {
+        Rig rig;
+        rig.chord(0, 0, before, 2.f, playOf(kStrumOff));
+        rig.chord(4, 4, keys, 2.f, playOf(kStrumWide), 0, 0, 0.f, 0, 1, 0.8f, kGlideOne);
+        rig.play();
+        rig.run(kBar);
+        const std::vector<Sounded> n = rig.notes();
+        CHECK(n.size() == 6);
+        for (std::size_t k = 3; k < n.size() && k < 6; ++k) CHECK(n[k].from == 70 && n[k].seconds > 0.f);
+    }
+    {
+        Rig rig;
+        rig.chord(0, 0, before, 2.f, playOf(kStrumOff));
+        rig.chord(4, 4, {60, 64}, 2.f, playOf(kStrumStep), 0, 0, 0.f, 0, 1, 0.8f, kGlideOne);
+        rig.play();
+        rig.run(kBar);
+        const std::vector<Sounded> n = rig.notes();
+        CHECK(n.size() == 5); // three before, then 60, 64, one step apart
+        for (std::size_t k = 3; k < n.size() && k < 5; ++k) CHECK(n[k].from == 70 && n[k].seconds > 0.f);
+    }
+}
+
 static void testGlideBeforeAnAskedChord() {
     for (const ChordPlay& play : {playOf(0, 0, 100), playOf(kStrumWide, 0, 50), playOf(kStrumHalf, 0, 50)}) {
         Rig rig;
@@ -1709,7 +1764,7 @@ int main(int argc, char** argv) {
         {"testArpeggio", testArpeggio}, {"testHumanTime", testHumanTime}, {"testTheRollsOfEveryBar", testTheRollsOfEveryBar}, {"testHumanLevel", testHumanLevel}, {"testLengths", testLengths},
         {"testTheSameEveryTime", testTheSameEveryTime}, {"testTheRealInstruments", testTheRealInstruments}, {"testOnAnyTrack", testOnAnyTrack},
         {"testStopAndPlay", testStopAndPlay}, {"testTempoMidChord", testTempoMidChord}, {"testTheScenesLength", testTheScenesLength},
-        {"testThrow", testThrow}, {"testGlideAfterAChord", testGlideAfterAChord}, {"testCommands", testCommands},
+        {"testThrow", testThrow}, {"testGlideAfterAChord", testGlideAfterAChord}, {"testGlide", testGlide}, {"testCommands", testCommands},
         {"testGlideBeforeAnAskedChord", testGlideBeforeAnAskedChord}, {"testOnceThrough", testOnceThrough}, {"testRatchetKeepsItsHits", testRatchetKeepsItsHits}, {"testThreeArpeggios", testThreeArpeggios},
         {"testTurnedWhilePlaying", testTurnedWhilePlaying}, {"testTurnedWhileStopped", testTurnedWhileStopped}, {"testAnArpeggioEndsWithItsChord", testAnArpeggioEndsWithItsChord},
     };

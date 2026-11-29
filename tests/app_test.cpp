@@ -10454,16 +10454,16 @@ void testNoteEffects() {
         char line[40];
         std::snprintf(line, sizeof line, "\nnotefx 5 60 %d %d\n", hits, p.notes[at].glide);
         CHECK(text.find(line) != std::string::npos);
-        // A chord: one or more of its own six (the odds are held in tests/chordfxapp_test.cpp),
+        // A chord: one or more of its own seven (the odds are held in tests/chordfxapp_test.cpp),
         // never nothing, and never what it was.
-        const auto same = [](const ChordEvent& a, const ChordEvent& b) { return a.ratchet == b.ratchet && std::memcmp(&a.play, &b.play, sizeof a.play) == 0; };
+        const auto same = [](const ChordEvent& a, const ChordEvent& b) { return a.ratchet == b.ratchet && a.glide == b.glide && std::memcmp(&a.play, &b.play, sizeof a.play) == 0; };
         roll.moveCursorTo(48, 10);
         rig.key(X, true);
         CHECK(roll.effecting());
         for (int i = 0; i < 12; ++i) {
             const ChordEvent was = p.chords[0];
             rig.tap(Y);
-            CHECK((p.chords[0].ratchet >= 2 || !p.chords[0].play.atRest()) && p.chords[0].ratchet <= 4 && !same(p.chords[0], was));
+            CHECK((p.chords[0].ratchet >= 2 || p.chords[0].glide != kGlideOff || !p.chords[0].play.atRest()) && p.chords[0].ratchet <= 4 && !same(p.chords[0], was));
         }
         rig.key(X, false);
         // A roll is undone like any other change.

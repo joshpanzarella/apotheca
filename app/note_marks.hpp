@@ -151,7 +151,7 @@ inline int stripThrowFont(const float widths[3], float least, float* x) {
 // the screen at its fullest (--view chordfx-worst): "WIDE STRUM" ends at 135 at the left and
 // at 322 in the list, "100%" at 488, "SPACE" at 588.
 constexpr float kChordFxListX = 160.f, kChordFxColumn = 184.f, kChordFxThrowX = 522.f;
-constexpr float kChordFxValueIn[2] = {76.f, 108.f};
+constexpr float kChordFxValueIn[3] = {76.f, 108.f, 50.f}; // by effect, not position: past LENGTHS the list scrolls
 constexpr int kChordFxRowTop = 5, kChordFxRowH = 15;
 // The one picked, in full, starts here. The bar under the strip (ui::hintsUnder) draws LEFT / RIGHT
 // (it sets the one picked) at kChordFxSetX, under the large value (owner, 2026-11-13: it was under
