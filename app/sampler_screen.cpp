@@ -53,15 +53,26 @@ void samplerSettingText(int id, int value, char* out, int size) {
 // X held: it sounds for as long as X is held (to the recording's end), and is let go with X; a tap
 // sounds as long as it always did (Session::kAuditionMs). A setting turned while X holds it is
 // heard on the held note.
+int samplerHearKey(bool chopped, int zones, const std::string& sample, int root) {
+    if (chopped || zones <= 0) return -1;
+    const int spelled = sampleNote(sample);
+    const int at = (spelled >= 0 ? spelled : 60) + root - 60;
+    return at >= 0 && at <= 127 ? at : -1;
+}
+
 void SamplerScreen::hear(bool held) {
     ++timesHeard_;
     // A line runs across the recording's picture while it sounds: from START, at the speed ROOT and
     // TUNE give middle C, until the key is let go and the release has run.
     const TrackData& t = trk();
     const bool chopped = t.samplerChop && session_.trackSound(project_.track).zones == 0;
-    const int key = chopped ? sampler::kChopBase : kHearKey; // chopped: the first slice (middle C is past the last)
-    const float speed = chopped ? std::pow(2.f, static_cast<float>(60 - t.sampler[sampler::Root]) / 12.f + static_cast<float>(t.sampler[sampler::Tune]) / 1200.f)
-                                : std::pow(2.f, static_cast<float>(kHearKey - t.sampler[sampler::Root]) / 12.f + static_cast<float>(t.sampler[sampler::Tune]) / 1200.f);
+    const int own = samplerHearKey(chopped, session_.trackSound(project_.track).zones, t.sample, t.sampler[sampler::Root]);
+    const int key = chopped ? sampler::kChopBase : (own >= 0 ? own : kHearKey); // chopped: the first slice (middle C is past the last)
+    // (A multisample's picked recording at its own note plays at its own speed: owner, 2026-11-29, "no matter what
+    // sample I choose, an A1 or an A4, it plays the same sample during the preview": middle C went to the note of
+    // the set nearest it, the same one for every file.)
+    const float semitones = own >= 0 ? 0.f : static_cast<float>((chopped ? 60 : kHearKey) - t.sampler[sampler::Root]);
+    const float speed = std::pow(2.f, semitones / 12.f + static_cast<float>(t.sampler[sampler::Tune]) / 1200.f);
     release_ = 0.002f * std::pow(10000.f, static_cast<float>(t.sampler[sampler::Release]) / 100.f);
     headHeld_ = held || (headHeld_ && session_.hearingHeld());
     head_.start(lastMs_, session_.trackSound(project_.track).seconds, static_cast<float>(t.sampler[sampler::Start]) / 100.f, speed,

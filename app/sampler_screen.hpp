@@ -62,6 +62,11 @@ namespace apotheca {
 void samplerSettingText(int id, int value, char* out, int size);
 const char* samplerSettingName(int id); // PITCH, TUNE ... END: as the screen names it
 constexpr int kHearKey = 60;         // the sampler is heard at middle C
+// The key the sampler is heard on (SamplerScreen::hear: X, a setting turned, the list's preview): middle C; a
+// chopped recording's first slice; a multisample's picked recording at its own spelled note, moved as ROOT moves
+// the set (60 where it spells none), so each file of a set previews as itself. -1 for that one past the keys:
+// middle C then, as before.
+int samplerHearKey(bool chopped, int zones, const std::string& sample, int root);
 constexpr Uint32 kHearEveryMs = 150; // a setting being turned is heard this often at most
 
 class SamplerScreen : public Screen {

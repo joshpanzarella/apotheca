@@ -1271,3 +1271,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     sample-by-an-end read of the right side (never reached: a plain grain's place is always inside the recording,
     so `clearRun` covers every sample) and UP to MONO without the stereo check (the same frame's `update` puts the
     cursor back, so nothing is drawn or done on it). **Nobody has heard any of it; not run on the handheld.**
+
+**A multisample previews the file under the cursor** (2026-11-29, owner: "no matter what sample I choose, an A1 or
+an A4, it plays the same sample during the preview"). The sampler was heard at middle C (kHearKey) always, and a
+multisample sends middle C to the note of the set nearest it: the same file for every file of the set. Now
+`samplerHearKey` plays a multisample's picked recording at its own spelled note, moved as ROOT moves the set
+(60 where it spells none), at its own speed; one recording, a chopped one, or a note past the keys: as before.
+`sample_test testAMultisamplePreviewsTheFilePicked` (3 mutants killed). Still open (the owner, the same day): the list
+is laggy on a multisample, each cursor step reading the whole set again (`Session::multisampleOf`).
