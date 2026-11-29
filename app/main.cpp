@@ -563,6 +563,7 @@ int main(int argc, char** argv) {
             mkdir(logs.c_str(), 0755);
             app.useBatteryLog(logs + "/battery.log");
             crash::install(logs); // a death or a freeze written to logs/crash.txt, for the owner to send
+            crash::heartbeatStart(logs); // logs/heartbeat: wall and main-loop clocks every second, for a death that leaves nothing else
             soundLog = logs + "/sound.log"; // late sound blocks, with what the screen was doing (late_blocks.hpp)
         }
         // Sounds made on the sound-designer page: a "presets" folder beside the program.
@@ -647,6 +648,8 @@ int main(int argc, char** argv) {
         if (soundLog.empty() || soundLines >= kSoundLines) return;
         if (FILE* f = std::fopen(soundLog.c_str(), "a")) {
             std::fprintf(f, "%u ms: %s\n", SDL_GetTicks(), line);
+            std::fflush(f);
+            fsync(fileno(f)); // rare lines: on the card at once, for a hard cut straight after one
             std::fclose(f);
             ++soundLines;
         }

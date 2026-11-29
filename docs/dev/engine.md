@@ -115,6 +115,15 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   2026-11-25; drums-and-samples.md): `NoteOn` / `NoteOff` with `e = 1` set and clear `Track::auditioned`;
   `fireNoteOffs` passes such a key by, and an audition's NoteOff on a key the song still plays leaves it to
   the song's note-off. `letGoOfNotes` and a track taken away clear it. With no audition nothing differs.
+- **Auditions outliving the app are let go** (2026-11-29: a stuck note held loud through a freeze and a
+  reboot, twice, with no trace). The app marks itself alive every frame (`Engine::noteMainAlive`, no queue
+  traffic for it); taking commands counts too (a sender that sends is alive). Past `kOrphanAuditionMs`
+  (2 s) without either, `letGoOfAuditions` releases every key `auditioned` holds, as its NoteOff would
+  (a song's note on the key plays on). Only synth auditions: the song plays on from its stored patterns,
+  MIDI notes (their own thread) and one-shot drums and samples are untouched, and an engine that never
+  heard a heartbeat (a bounce, an old test) never lets anything go. `engine_test testOrphanAuditionsLetGo`
+  (3 mutants killed) and `hear_test testXHeldPastTwoSecondsStaysHeld` (a 2.6 s hold sounds: the heartbeat
+  flows).
 - **Which bar of a cell plays is `slotOf(track, scene, bar, atFillTime)`, by `fill_rule.hpp`** (the FILL,
   2026-11-25; songs-and-undo.md "The FILL"): the cell's own `bar % bars`, or its eighth bar (`kFillSlot`)
   in the scene's last bar on its last time round where `SceneStore::fill` is on. `fireStep` works out the
