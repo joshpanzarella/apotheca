@@ -70,6 +70,25 @@ void SamplePicker::index() {
         loose_ += sampleFolderOf(name).empty();
         for (std::string in = sampleFolderOf(name); !in.empty(); in = sampleFolderOf(in)) ++counts_[in];
     }
+    sets_.clear();
+    if (!jobs_.multisamples) return;
+    for (const std::string& dir : dirs_) {
+        const std::string from = Session::multisampleFrom(all_, dir);
+        if (from.empty()) continue;
+        Session::ZonePlan plan = Session::planMultisample(all_, from);
+        if (!plan.single) sets_[dir] = FolderSet{std::move(plan), from};
+    }
+}
+
+const SamplePicker::FolderSet* SamplePicker::folderSet(const std::string& folder) const {
+    const auto set = sets_.find(folder);
+    return set == sets_.end() ? nullptr : &set->second;
+}
+
+int SamplePicker::setFiles(const Session::ZonePlan& plan) {
+    int files = 0;
+    for (const std::vector<Session::ZoneCandidate>& note : plan.notes) files += static_cast<int>(note.size());
+    return files;
 }
 
 // A side column's rows: worked out when the place or the card has changed, not every frame.
@@ -118,11 +137,11 @@ void SamplePicker::rescan(std::vector<std::string> names, std::vector<std::strin
 }
 
 void SamplePicker::open(std::vector<std::string> names, std::vector<std::string> folders, const std::string& current, const char* title, const char* first, Jobs jobs) {
+    jobs_ = std::move(jobs); // first: index() plans the folders' sets for a sampler
     setLists(std::move(names), std::move(folders));
     original_ = on_ = current;
     title_ = title;
     first_ = first;
-    jobs_ = std::move(jobs);
     last_.clear();
     // Open in the folder the recording that is on is in, with the cursor on it.
     show(0, "");
@@ -428,7 +447,13 @@ void SamplePicker::onButton(const ButtonEvent& event, bool playing) {
     } else if (b == Button::Right) {
         into(playing);
     } else if (b == Button::A) {
-        if (row && row->kind == Kind::Folder) {
+        if (row && row->kind == Kind::Folder && folderSet(row->name)) {
+            // The set whole, kept silently (as a recording already on: kept, not played again).
+            // Its notes load off the thread (job 1); RIGHT goes in, to pick one file.
+            on_ = folderSet(row->name)->from;
+            if (jobs_.use) jobs_.use(on_);
+            open_ = false;
+        } else if (row && row->kind == Kind::Folder) {
             into(playing);
         } else if (row && row->kind == Kind::NewFolder) {
             keys_.open("", kFolderNameLength);
@@ -556,7 +581,7 @@ void SamplePicker::update(const Input& input, Uint32 nowMs, bool playing) {
 // the column the cursor is in.
 void SamplePicker::drawColumn(SDL_Renderer* r, const Fonts& fonts, int x, int w, const std::vector<Row>& rows, int lit, bool cursor, int first) const {
     const int n = static_cast<int>(rows.size());
-    char text[16];
+    char text[32]; // ("12 NOTES, 3 LAYERS" is longer than a count)
     for (int shown = 0; shown < kRows && first + shown < n; ++shown) {
         const int i = first + shown, by = kRowsY + shown * kRowH;
         const Row& row = rows[static_cast<std::size_t>(i)];
@@ -571,9 +596,13 @@ void SamplePicker::drawColumn(SDL_Renderer* r, const Fonts& fonts, int x, int w,
             continue;
         }
         // A folder says how many recordings are under it, at the right. (Its room is LARGE's at every size, so a name is cut as at LARGE.)
+        // A multisample folder says its set instead.
         float room = w - 20.f;
         if (row.kind == Kind::Folder) {
-            std::snprintf(text, sizeof text, "%d", row.count);
+            const FolderSet* set = folderSet(row.name);
+            const std::string mark = set ? Session::multisampleCount(set->plan) : "";
+            if (!mark.empty()) std::snprintf(text, sizeof text, "%s", mark.c_str());
+            else std::snprintf(text, sizeof text, "%d", row.count);
             const float held = fonts.fixed().small.width(text);
             const Font& font = fonts.within(&Fonts::small, text, held);
             font.drawRight(r, x + w - 10.f, by + (kRowH - 4 - font.capHeight()) / 2.f, text, kDim);
@@ -657,11 +686,22 @@ void SamplePicker::draw(SDL_Renderer* r, const Fonts& fonts) const {
         fonts.small.draw(r, kMidX + 10.f, kRowsY + count() * kRowH + 8.f, "No recordings yet. Send .wav files over the WiFi page,", kDim);
         fonts.small.draw(r, kMidX + 10.f, kRowsY + count() * kRowH + 24.f, "catch a bar with Y, or record with R1.", kDim);
     } else if (row && row->kind == Kind::Folder) {
-        const std::vector<Row>& rows = side(rightRows_, rightKey_, depth_ + 1, row->name);
-        head(ux, uw, placeName(depth_ + 1, row->name), kDim);
-        drawColumn(r, fonts, ux, uw, rows, -1, false, 0);
-        if (rows.empty()) fonts.small.draw(r, ux + 10.f, kRowsY + 8.f, "NOTHING IN IT", kDim);
-        if (cursorFirst()) drawPreview(r, fonts, nullptr);
+        const FolderSet* set = folderSet(row->name);
+        if (set && !cursorFirst()) {
+            head(ux, uw, "MULTISAMPLE", kDim);
+            drawMultisample(r, fonts, *set);
+        } else {
+            const std::vector<Row>& rows = side(rightRows_, rightKey_, depth_ + 1, row->name);
+            head(ux, uw, placeName(depth_ + 1, row->name), kDim);
+            drawColumn(r, fonts, ux, uw, rows, -1, false, 0);
+            if (rows.empty()) fonts.small.draw(r, ux + 10.f, kRowsY + 8.f, "NOTHING IN IT", kDim);
+            if (cursorFirst()) {
+                if (set) {
+                    head(kRightX, kRightW, "MULTISAMPLE", kDim);
+                    drawMultisample(r, fonts, *set);
+                } else drawPreview(r, fonts, nullptr);
+            }
+        }
     } else if (row && row->kind == Kind::NewFolder) {
         head(ux, uw, "NEW FOLDER", kDim);
         fonts.small.draw(r, ux + 10.f, kRowsY + 8.f, "NOTHING IN IT", kDim);
@@ -680,7 +720,7 @@ void SamplePicker::draw(SDL_Renderer* r, const Fonts& fonts) const {
     // (On a recording L1 / R1's page gives its place to HOLD R1: the bar holds five. With nothing on the card there
     // is nothing to page through: Y and R1 are what the list's words say.)
     const bool carries = this->carries(row), none = nothing();
-    const Hint list[] = {{"A", !row ? nullptr : folder ? "open" : fresh ? "name it" : "keep it"}, {"B", "as it was"}, {flat() ? nullptr : row ? "LEFT / RIGHT" : "LEFT", row ? "out, in" : "out"},
+    const Hint list[] = {{"A", !row ? nullptr : folder ? (folderSet(row->name) ? "pick it" : "open") : fresh ? "name it" : "keep it"}, {"B", "as it was"}, {flat() ? nullptr : row ? "LEFT / RIGHT" : "LEFT", row ? "out, in" : "out"},
                          {row && !carries && !(none && jobs_.record) ? "L1 / R1" : nullptr, "page"}, {none && jobs_.catchBar ? "Y" : nullptr, "catch"}, {none && jobs_.record ? "R1" : nullptr, "record"},
                          {"HOLD R1", carries ? "carry" : nullptr}, {"HOLD B", recording || (folder && emptyFolder(*row)) ? "delete it" : nullptr}};
     hints(r, fonts, list, 8);
@@ -718,15 +758,46 @@ void SamplePicker::drawPreview(SDL_Renderer* r, const Fonts& fonts, const Row* r
         const Font& font = fonts.within(&Fonts::small, words, ww - 12.f);
         font.drawCentered(r, wx + ww / 2.f, wy + (wh - font.capHeight()) / 2.f, words, kDim);
     }
+    // One note file of a set (the sampler's list): it plays as part of the set, not alone.
+    float below = wy + wh + 10.f;
+    if (row->kind == Kind::Recording && jobs_.multisamples) {
+        const int note = sampleNote(row->name);
+        if (note >= 0 && note <= 127) {
+            if (partChanges_ != changes_ || partRow_ != row->name) {
+                partChanges_ = changes_;
+                partRow_ = row->name;
+                partNotes_ = static_cast<int>(Session::planMultisample(all_, row->name).notes.size());
+            }
+            if (partNotes_ >= 2) {
+                std::snprintf(text, sizeof text, "PART OF %d NOTES", partNotes_);
+                const Font& font = fonts.within(&Fonts::small, text, ww - 4.f);
+                font.draw(r, wx + 2.f, below, text, kDim);
+                below += font.capHeight() + 8.f;
+            }
+        }
+    }
     // Where else in the open song it is on: two lines (on one it ran past the panel's edge).
     const int used = row->kind == Kind::Recording && jobs_.used ? jobs_.used(row->name) : 0;
     if (used > 0) {
         const char* also = "ALSO IN THIS SONG:";
         const Font& font = fonts.within(&Fonts::small, also, ww - 4.f);
-        font.draw(r, wx + 2.f, wy + wh + 10.f, also, kDim);
+        font.draw(r, wx + 2.f, below, also, kDim);
         std::snprintf(text, sizeof text, "%d PLACE%s", used, used == 1 ? "" : "S");
-        font.draw(r, wx + 2.f, wy + wh + 10.f + font.capHeight() + 8.f, text, kDim);
+        font.draw(r, wx + 2.f, below + font.capHeight() + 8.f, text, kDim);
     }
+}
+
+// A set's count in the preview column: what A would pick, and how much of it plays. The box a
+// recording's picture stands in, so the column keeps its shape (drawPreview's, empty, before).
+void SamplePicker::drawMultisample(SDL_Renderer* r, const Fonts& fonts, const FolderSet& set) const {
+    const int wx = kRightX, ww = kRightW;
+    char text[32];
+    box(r, wx, kRowsY, ww, kPictureH, kBg, kLine);
+    const std::string count = Session::multisampleCount(set.plan);
+    const Font& font = fonts.within(&Fonts::small, count.c_str(), ww - 20.f);
+    font.draw(r, wx + 10.f, kRowsY + 8.f, count.c_str(), kText);
+    std::snprintf(text, sizeof text, "%d FILE%s PLAY", setFiles(set.plan), setFiles(set.plan) == 1 ? "" : "S");
+    font.draw(r, wx + 10.f, kRowsY + 8.f + font.capHeight() + 8.f, text, kDim);
 }
 
 // A new folder's name being typed: the keys a track's name is typed with, in the list's own panel.

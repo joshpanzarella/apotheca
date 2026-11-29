@@ -200,6 +200,12 @@ spelled note, or where PITCH says where it spells none; PITCH moves the whole
 set as it moves one recording. The song still names only the one picked, and
 the picture says how many play (3 ZONES).
 
+**Picking a set**: a folder whose recordings spell notes is marked in the
+list with its count (12 NOTES, or 12 NOTES, 3 LAYERS where notes have layers,
+and MULTISAMPLE beside it under the cursor). A on the folder picks the set
+whole, played from its note nearest middle C; RIGHT goes in, to pick one
+file (it plays as part of the set: PART OF 12 NOTES).
+
 **Velocity layers**: several recordings of one note, played soft to hard.
 A harder note plays a harder recording. The layer is read from a word in the
 name:

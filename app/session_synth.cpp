@@ -484,7 +484,22 @@ std::string Session::samplerSpec(int track) const {
     std::snprintf(text, sizeof text, ",\"marks\":[%d,%d],\"least\":%d,\"peaks\":[", sampler::Start, sampler::End, sampler::kLeastSpan);
     out += text + peaksText(sound.peaks) + "]}],\"recordings\":[";
     for (std::size_t i = 0; i < designRecordings_.size(); ++i) out += (i ? "," : "") + jsonText(designRecordings_[i].c_str());
-    out += "]" + designFxSpec(track) + designModsSpec(track);
+    out += "],\"sets\":{";
+    std::vector<std::string> folders;
+    for (const std::string& name : designRecordings_)
+        if (!sampleFolderOf(name).empty()) folders.push_back(sampleFolderOf(name));
+    std::sort(folders.begin(), folders.end());
+    folders.erase(std::unique(folders.begin(), folders.end()), folders.end());
+    bool marked = false;
+    for (const std::string& dir : folders) {
+        const std::string from = multisampleFrom(designRecordings_, dir);
+        if (from.empty()) continue;
+        const ZonePlan plan = planMultisample(designRecordings_, from);
+        if (plan.single) continue;
+        out += (marked ? "," : "") + jsonText(dir.c_str()) + ":" + jsonText(multisampleCount(plan).c_str());
+        marked = true;
+    }
+    out += "}" + designFxSpec(track) + designModsSpec(track);
     return out + "}";
 }
 
