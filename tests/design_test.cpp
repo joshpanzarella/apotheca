@@ -658,6 +658,7 @@ void testSamplerFromThePage() {
     // what the program made.
     const int before = specNumber(rig.get("/design/state").body);
     session.setTrackSample(track, "stepped");
+    session.finishStretching();
     CHECK(rig.get("/design/spec").body == spec);
     rig.frames(1);
     std::string state = rig.get("/design/state").body;
@@ -720,6 +721,7 @@ void testSamplerFromThePage() {
     // Another recording from the page: only one it was offered. A name that could leave the folder is
     // refused at the door; one that is not on the card is taken and changes nothing.
     CHECK(rig.tell("sample drums/kick") && std::string(rig.track().sample) == "drums/kick");
+    rig.app.session().finishStretching(); // the page's pick lands off the app thread
     rig.frames(1);
     spec = rig.get("/design/spec").body;
     CHECK(has(spec, "\"recording\":\"drums/kick\"") && has(spec, "\"seconds\":0.100,") && peaksOf(spec).size() == 512 && peaksOf(spec)[0] == 500);
@@ -744,9 +746,11 @@ void testSamplerFromThePage() {
 
     // A song may name a recording that is not on the card: the page is told so.
     session.setTrackSample(track, "gone");
+    session.finishStretching();
     rig.frames(1);
     CHECK(has(rig.get("/design/spec").body, "\"missing\":true,\"recording\":\"gone\"") && peaksOf(rig.get("/design/spec").body).empty());
     session.setTrackSample(track, "stepped");
+    session.finishStretching();
     rig.frames(1);
     CHECK(has(rig.get("/design/spec").body, "\"missing\":false,\"recording\":\"stepped\""));
 
@@ -1363,6 +1367,7 @@ int main() {
             rig.app.session().addTrack(TrackKind::Sampler);
             rig.app.project().track = rig.app.project().trackCount() - 1;
             rig.app.session().setTrackSample(rig.app.project().track, "four hits");
+            rig.app.session().finishStretching();
             rig.frames(1);
         } else if (std::getenv("APOTHECA_DESIGN_KIT")) { // (the first track's KIT: four hits on lane 2, a stepped sine on lane 6)
             mkdir((rig.root + "/samples").c_str(), 0755);

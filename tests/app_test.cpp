@@ -7973,6 +7973,7 @@ void testSamplerPresetsOnDevice() {
     TrackData& track = rig.project().tracks[1];
     rig.project().track = 1;
     session.setTrackSample(1, "long");
+    session.finishStretching();
     session.setSamplerSetting(1, sampler::Level, 33);
     session.view = View::Device;
     rig.frames(2);
@@ -8462,6 +8463,7 @@ void testHeldAStepsThroughLiveSamples() {
     TrackData& track = rig.project().tracks[1];
     rig.project().track = 1;
     session.setTrackSample(1, "a");
+    session.finishStretching();
     session.view = View::Device;
     rig.frames(2);
     screen.goTo(0); // SOUND
@@ -13241,6 +13243,7 @@ void testCloudOnATrack() {
 
     // A recording, as the sampler takes one: kept, read, counted, renamed, deleted.
     session.setTrackSample(1, "hum");
+    session.finishStretching();
     CHECK(std::string(track.sample) == "hum" && session.trackSound(1).seconds > 0.9f && !session.trackSound(1).missing);
     CHECK(session.sampleUses("hum") == 1 && session.sampleUses("buzz") == 0);
     session.audition(1, 60, 0.9f);
@@ -13298,6 +13301,7 @@ void testCloudOnATrack() {
     rig.frames(200);
     CHECK(screen.said().empty());
     session.setTrackSample(1, "buzz");
+    session.finishStretching();
     // RIGHT: POSITION; R1 there turns the page (on RECORDING it records: no input here, said so).
     rig.tap(RIGHT);
     CHECK(screen.settingHere() == cloud::Position);
@@ -13322,11 +13326,13 @@ void testCloudOnATrack() {
     const std::vector<std::string> names = session.sampleNames();
     CHECK(names.size() >= 2);
     session.setTrackSample(1, names.back());
+    session.finishStretching();
     rig.key(A, true);
     rig.tap(UP);
     rig.key(A, false);
     CHECK(track.sample == names.back() && !screen.picker().isOpen());
     session.setTrackSample(1, names.front());
+    session.finishStretching();
     rig.key(A, true);
     rig.key(STICK_UP, true);
     rig.frames(8);
@@ -13343,6 +13349,7 @@ void testCloudOnATrack() {
     // The list's preview: heard for a moment and stopped; X while it plays rests on it, on a while.
     CHECK(writeWav(folder + "/samples/fizz.wav", wave, 48000));
     session.setTrackSample(1, "buzz");
+    session.finishStretching();
     screen.goTo(1, 0);
     rig.tap(A);
     CHECK(screen.picker().isOpen());
@@ -13522,6 +13529,7 @@ void testCloudsHintsFit() {
     t.cloud.value[cloud::Position] = 1;
     // A recording that is missing: the TONE's outline all the same, dim.
     rig->app.session().setTrackSample(1, "nothere");
+    rig->app.session().finishStretching();
     drawn();
     CHECK(canvas.is(column(510), midY, ui::kDim) && canvas.is(column(256), midY, ui::kLine));
     CHECK(SynthScreen::kPicAdvancedY + SynthScreen::kAdvancedH <= ui::kAboveScope && SynthScreen::kPicMacroH >= 60);
@@ -14397,6 +14405,7 @@ void testASidewaysDriftTurnsNothing() {
         rig.app.session().useSampleFolder(folder);
         CHECK(rig.app.session().addTrack(TrackKind::Sampler));
         rig.app.session().setTrackSample(1, "b");
+        rig.app.session().finishStretching();
         device(rig, 1);
         rig.app.sampler().goTo(1); // PITCH
         rig.frames(1);

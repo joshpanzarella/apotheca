@@ -1293,6 +1293,7 @@ void testUndoPutsBackARecording() {
         CHECK(session.addTrack(TrackKind::Sampler));
         TrackData& track = rig.project().tracks[1];
         session.setTrackSample(1, "hit");
+        session.finishStretching();
         rig.project().track = 1;
         session.view = View::Device;
         rig.frames(2);
@@ -1320,6 +1321,7 @@ void testUndoPutsBackARecording() {
         CHECK(session.addTrack(TrackKind::Cloud));
         TrackData& track = rig.project().tracks[1];
         session.setTrackSample(1, "break");
+        session.finishStretching();
         rig.frames(2);
         rig.tap(START);
         rig.render(16 * kStep + 8 * kStep);
@@ -1562,6 +1564,7 @@ void testTheSamplersPictureIsTall() {
     rig.tap(UP);
     rig.key(A, false);
     CHECK(std::strcmp(rig.project().tracks[1].sample, "alpha") == 0);
+    session.finishStretching();
     rig.frames(2);
     Canvas canvas;
     CHECK(canvas.ok);
@@ -1596,6 +1599,7 @@ void testTheSamplersEnd() {
     rig.project().track = 1;
     session.view = View::Device;
     session.setTrackSample(1, "alpha");
+    session.finishStretching();
     session.setSamplerSetting(1, sampler::Release, 0);
     session.setSamplerSetting(1, sampler::Attack, 0);
     SamplerScreen& screen = rig.app.sampler();
@@ -1713,6 +1717,8 @@ void testTheSamplerTrack() {
     rig.key(A, true);
     rig.tap(UP);
     CHECK(std::strcmp(track.sample, "alpha") == 0);
+    session.finishStretching(); // stepped-on sounds land off the app thread, then are heard
+    rig.frames(2);
     int length = heard();
     CHECK(length > 9000 && length < 24100); // the note is let go after a moment, and fades
     rig.tap(UP);
@@ -1721,6 +1727,7 @@ void testTheSamplerTrack() {
     CHECK(std::strcmp(track.sample, "beta") == 0); // the last: it stops
     rig.tap(DOWN);
     CHECK(std::strcmp(track.sample, "alpha") == 0);
+    session.finishStretching();
     rig.key(A, false);
     CHECK(session.trackSound(1).peaks.size() > 100 && std::fabs(session.trackSound(1).seconds - 0.5f) < 1e-3f);
     rig.frames(60);
@@ -1872,6 +1879,7 @@ void testTheSamplerTrack() {
     session.setSamplerSetting(1, 99, 5);
     session.setSamplerSetting(0, sampler::Root, 5); // not a sampler track
     session.setTrackSample(0, "alpha");
+    session.finishStretching();
     CHECK(rig.project().tracks[0].sample[0] == 0 && rig.project().tracks[0].sampler[sampler::Root] == 60);
 
     // It plays from the piano roll, and a chord stamps on it like on a synth.
@@ -1906,6 +1914,7 @@ void testTheSamplerTrack() {
     Rig fresh(folder);
     fresh.session().addTrack(TrackKind::Sampler);
     fresh.session().setTrackSample(1, "alpha");
+    fresh.session().finishStretching();
     fresh.session().setSamplerSetting(1, sampler::Start, 25);
     fresh.session().setSamplerSetting(1, sampler::Release, 0);
     fresh.project().tracks[1].notes[0][0] = back->tracks[1].notes[0][0];
@@ -1920,6 +1929,7 @@ void testTheSamplerTrack() {
     CHECK(peak > 0.02f && a == b);
     // A recording that is not on the card: silent, and it says so.
     session.setTrackSample(1, "gone");
+    session.finishStretching();
     CHECK(session.trackSound(1).missing && std::strcmp(track.sample, "gone") == 0);
     rig.frames(60);
     rig.render(100000);
@@ -1928,6 +1938,7 @@ void testTheSamplerTrack() {
 
     // Y catches the last bar onto it.
     session.setTrackSample(1, "");
+    session.finishStretching();
     rig.project().track = 0;
     rig.app.drums().setStep(0, 0, 1.f);
     rig.tap(START);
@@ -1937,6 +1948,7 @@ void testTheSamplerTrack() {
     session.view = View::Device;
     rig.tap(Y);
     CHECK(std::strcmp(track.sample, "catches/catch 1") == 0 && screen.said().find("CATCH 1") != std::string::npos);
+    session.finishStretching(); // the caught recording lands off the app thread
     CHECK(session.trackSound(1).peaks.size() > 100);
     rig.frames(170);
     CHECK(screen.said().empty());
@@ -2063,6 +2075,7 @@ void testRecordingOntoACloud() {
     CHECK(screen.said() == "RECORDED AS \"RECORDED/REC 1\"");
     // A name that is gone: found where exactly one recording has its base name.
     session.setTrackSample(1, "old/rec 1");
+    session.finishStretching();
     CHECK(session.trackSound(1).missing && session.findMissing("rec 1") == 1 && std::string(track.sample) == "recorded/rec 1" && !session.trackSound(1).missing);
 }
 
@@ -2264,6 +2277,7 @@ void testBWithAHeldPutsTheSoundBack() {
     rig.project().track = 1;
     TrackData& smp = rig.project().tracks[1];
     session.setTrackSample(1, "bb");
+    session.finishStretching();
     rig.frames(2);
     SamplerScreen& sampler = rig.app.sampler();
     sampler.goTo(0);
@@ -2298,14 +2312,17 @@ void testBWithAHeldPutsTheSoundBack() {
     sampler.goTo(0);
     // ...and PRESET: two saved (each whole: ONE with a REVERB, TWO with none), the track on neither with a DELAY.
     session.setTrackSample(1, "aa");
+    session.finishStretching();
     session.setSamplerSetting(1, sampler::Attack, 10);
     session.setEffect(1, 0, EffectKind::Reverb);
     CHECK(session.saveSamplerPreset(1, "ONE"));
     session.setTrackSample(1, "cc");
+    session.finishStretching();
     session.setSamplerSetting(1, sampler::Attack, 90);
     session.setEffect(1, 0, EffectKind::None);
     CHECK(session.saveSamplerPreset(1, "TWO"));
     session.setTrackSample(1, "bb");
+    session.finishStretching();
     session.setSamplerSetting(1, sampler::Attack, 40);
     session.setEffect(1, 0, EffectKind::Delay);
     CHECK(session.samplerPresetOf(1) == -1);
@@ -2324,6 +2341,7 @@ void testBWithAHeldPutsTheSoundBack() {
     rig.project().track = 2;
     TrackData& cl = rig.project().tracks[2];
     session.setTrackSample(2, "aa");
+    session.finishStretching();
     rig.frames(2);
     SynthScreen& cloudScreen = rig.app.cloud();
     cloudScreen.goTo(1, 0);
@@ -2712,6 +2730,7 @@ void testRecordingOntoALane() {
     input.add(tone(0.3f, 0.25f));
     rig.frames(3);
     rig.tap(R1);
+    session.finishStretching(); // the take lands off the app thread
     CHECK(std::strcmp(rig.project().tracks[1].sample, "recorded/rec 3") == 0 && session.trackSound(1).peaks.size() > 100);
     rig.frames(1);
     CHECK(rig.app.sampler().said().find("REC 3") != std::string::npos);
@@ -4207,6 +4226,7 @@ void testFoldersInTheSamplePicker() {
     CHECK(session.sampleUses("kicks/808") == 2 && session.sampleUses("kicks/909") == 0 && session.sampleUses("") == 0);
     CHECK(session.addTrack(TrackKind::Sampler));
     session.setTrackSample(1, "kicks/808");
+    session.finishStretching();
     CHECK(session.sampleUses("kicks/808") == 3 && session.sampleUses("kicks/909") == 0);
 
     // With no folders at all the list is as it always was: one list, and left / right do nothing.
@@ -4384,6 +4404,7 @@ void testThePlayhead() {
     CHECK(session.addTrack(TrackKind::Sampler));
     rig.project().track = 1;
     session.setTrackSample(1, "half");
+    session.finishStretching();
     session.setSamplerSetting(1, sampler::Release, 0);
     rig.frames(2);
     SamplerScreen& screen = rig.app.sampler();
@@ -4422,6 +4443,7 @@ void testARecordingEndingInCapitals() {
     CHECK(!session.laneSound(0, 3).missing && rig.hit(3) == 12000);
     CHECK(session.addTrack(TrackKind::Sampler));
     session.setTrackSample(1, "Snare");
+    session.finishStretching();
     CHECK(!session.trackSound(1).missing && std::fabs(session.trackSound(1).seconds - 0.5f) < 1e-3f);
     // A bar caught is not given the name of a recording there under .WAV.
     mkdir((folder + "/catches").c_str(), 0755);
@@ -4486,6 +4508,7 @@ void testMultisampleZones() {
 
     // Three files with notes in the name: three zones, each at its own pitch.
     session.setTrackSample(1, "Piano C3");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 3);
     CHECK(std::fabs(pitchOf(36) - 100.0) < 5.0); // the C2 file, untransposed
     CHECK(std::fabs(pitchOf(48) - 200.0) < 5.0); // the C3 file
@@ -4507,26 +4530,33 @@ void testMultisampleZones() {
     {
         const unsigned before = session.trackSound(1).version;
         session.setTrackSample(1, "Piano C2");
+        session.finishStretching();
         CHECK(std::strcmp(rig.project().tracks[1].sample, "Piano C2") == 0);
         CHECK(session.trackSound(1).version == before && session.trackSound(1).zones == 3);
         CHECK(std::fabs(pitchOf(36) - 100.0) < 5.0 && std::fabs(pitchOf(60) - 400.0) < 5.0);
         session.setTrackSample(1, "Piano C4");
+        session.finishStretching();
         CHECK(session.trackSound(1).version == before);
         session.setTrackSample(1, "Piano C3");
+        session.finishStretching();
         CHECK(session.trackSound(1).version == before);
     }
 
     // The picked one with no note in its name plays at ROOT; one note twice keeps it.
     session.setTrackSample(1, "Piano pad");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 3); // the pad, C2, C3 (its C4 names the pad's own key)
     CHECK(std::fabs(pitchOf(72) - 600.0) < 8.0);
     // A file with no noted files beside it is one recording, as always.
     session.setTrackSample(1, "plain/lonely");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 0 && std::fabs(pitchOf(60) - 150.0) < 5.0);
     // Clearing the recording clears the zones too.
     session.setTrackSample(1, "Piano C3");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 3);
     session.setTrackSample(1, "");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 0);
     CHECK(pitchOf(60) == 0.0); // silence: no crossings at all
 }
@@ -4543,6 +4573,7 @@ void testMultisampleCap() {
     Session& session = rig.session();
     CHECK(session.addTrack(TrackKind::Sampler));
     session.setTrackSample(1, "S E1");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == sampler::kMaxZoneNotes && session.trackSound(1).layers == 1); // twenty-four, not thirty
     // The picked one is always among them: its own pitch at its own key.
     rig.render(100000);
@@ -4619,6 +4650,7 @@ void testVelocityLayers() {
     const auto near = [](double got, double want) { return std::fabs(got - want) < want * 0.025; };
 
     session.setTrackSample(1, "Piano C3 mf");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 7 && session.trackSound(1).layers == 3);
     // C3's three: a third of the velocities each (to 1/3, to 2/3, the rest), the top of each its own.
     CHECK(near(pitchOf(48, 0.1f), 200.0) && near(pitchOf(48, 1.f / 3.f), 200.0) && near(pitchOf(48, 0.34f), 220.0));
@@ -4636,6 +4668,7 @@ void testVelocityLayers() {
 
     // Layers with no note: the picked one's name otherwise, all on its key (ROOT's), the plain one with MF.
     session.setTrackSample(1, "snare/Snare");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 3 && session.trackSound(1).layers == 3);
     CHECK(near(pitchOf(60, 0.2f), 150.0) && near(pitchOf(60, 0.5f), 225.0) && near(pitchOf(60, 0.9f), 300.0));
     CHECK(near(pitchOf(72, 0.9f), 600.0)); // every key, an octave up
@@ -4643,13 +4676,16 @@ void testVelocityLayers() {
     CHECK(near(pitchOf(72, 0.9f), 300.0) && near(pitchOf(60, 0.2f), 75.0));
     session.setSamplerSetting(1, sampler::Root, 60);
     session.setTrackSample(1, "snare/Rim hard"); // nothing else is a rim: one recording
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 0 && near(pitchOf(60, 0.5f), 900.0));
     // Glued to the note, as a common free piano names its files.
     session.setTrackSample(1, "glued/A0v2");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 2 && session.trackSound(1).layers == 2);
     CHECK(near(pitchOf(21, 0.4f), 110.0) && near(pitchOf(21, 0.6f), 120.0));
     // Read again with the song: the same set.
     session.setTrackSample(1, "Piano C3 mf");
+    session.finishStretching();
     session.sendSong();
     CHECK(session.trackSound(1).zones == 7 && near(pitchOf(48, 0.5f), 220.0));
 }
@@ -4693,6 +4729,7 @@ void testVelocityLayersCap() {
     };
     const auto near = [](double got, double want) { return std::fabs(got - want) < want * 0.025 + 2.0; };
     session.setTrackSample(1, "S E3 v3"); // 52: the middle layer of a note in the middle
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == sampler::kMaxZones && session.trackSound(1).layers == 2);
     // Two layers a note: the softest and the loudest (v1, v5); on the picked one's note, the picked one in place of the
     // nearer of them (v1).
@@ -4702,9 +4739,11 @@ void testVelocityLayersCap() {
     CHECK(near(pitchOf(69, 0.9f), 500.0 * std::pow(2.0, 6.0 / 12.0)));
     // Eight layers on two notes: four each at most, spread (v1, v3, v6, v8: 0, 7/3, 14/3, 7 rounded).
     session.setTrackSample(1, "eight/T C3 v8");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 5 && session.trackSound(1).layers == 4);
     CHECK(near(pitchOf(48, 0.2f), 100.0) && near(pitchOf(48, 0.4f), 300.0) && near(pitchOf(48, 0.7f), 600.0) && near(pitchOf(48, 0.9f), 800.0));
     session.setTrackSample(1, "eight/T C3 v5"); // the picked one in place of the nearest kept (v6)
+    session.finishStretching();
     CHECK(near(pitchOf(48, 0.7f), 500.0) && near(pitchOf(48, 0.4f), 300.0));
 }
 
@@ -4723,6 +4762,7 @@ void testSamplerChop() {
     Session& session = rig.session();
     CHECK(session.addTrack(TrackKind::Sampler));
     session.setTrackSample(1, "break");
+    session.finishStretching();
     session.setSamplerChop(1, true);
     CHECK(session.trackSound(1).zones == 0);
     const auto slicePitch = [&](int note) {
@@ -4799,6 +4839,7 @@ void testSamplerChop() {
     }
     // With a multisample, the zones win: C3 plays its file, not a slice (slice 24 would be silent).
     session.setTrackSample(1, "set/P C3");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 2);
     rig.render(100000);
     {
@@ -4821,6 +4862,7 @@ void testSamplerChop() {
     session.view = View::Device;
     rig.project().track = 1;
     session.setTrackSample(1, "break");
+    session.finishStretching();
     session.setSamplerChop(1, false); // a clean slate for the toggle below
     rig.tap(L1);
     CHECK(rig.project().tracks[1].samplerChop);
@@ -4893,6 +4935,7 @@ void testTheSamplersEdit() {
     rig.project().track = 1;
     session.view = View::Device;
     session.setTrackSample(1, "alpha");
+    session.finishStretching();
     session.setSamplerSetting(1, sampler::Attack, 0);
     session.setSamplerSetting(1, sampler::Release, 0);
     const auto note = [&](int key) {
@@ -4948,6 +4991,7 @@ void testTheSamplersEdit() {
     session.setSamplerEdit(1, cut);
     CHECK(track.samplerEdit.start == 30000);
     session.setTrackSample(1, "gap");
+    session.finishStretching();
     CHECK(track.samplerEdit.gain != 0 && track.samplerEdit.start == 0 && track.samplerEdit.end == kEditUnits); // another recording: the cut back to the whole, the rest kept
     CHECK(session.trimSamplerSilence(1));
     CHECK(std::abs(track.samplerEdit.start - 25000 + 100) <= 2 && std::abs(track.samplerEdit.end - 75000) <= 2);
@@ -5013,6 +5057,7 @@ void testTheSamplersEdit() {
     CHECK(!screen.editing() && screen.cursor() == SamplerScreen::kPictureStop);
     // A multisample has no EDIT: A on the picture says why.
     session.setTrackSample(1, "set/P C3");
+    session.finishStretching();
     CHECK(session.trackSound(1).zones == 2 && !session.samplerEdits(1));
     rig.tap(A);
     CHECK(!screen.editing() && screen.said() == SamplerScreen::kNoEditWords);
@@ -5031,6 +5076,7 @@ void testTheSamplersLoopStartOnThePage() {
     rig.project().track = 1;
     session.view = View::Device;
     session.setTrackSample(1, "alpha");
+    session.finishStretching();
     session.setSamplerSetting(1, sampler::Start, 20);
     session.setSamplerSetting(1, sampler::Loop, 1);
     SamplerScreen& screen = rig.app.sampler();
@@ -5085,6 +5131,7 @@ void testTheSamplersLoopStartOnThePage() {
     // under track 2's name (nor editing track 1 from it).
     CHECK(session.addTrack(TrackKind::Sampler));
     session.setTrackSample(2, "alpha");
+    session.finishStretching();
     rig.frames(2);
     screen.goTo(SamplerScreen::kPictureStop);
     rig.tap(A);
@@ -5622,6 +5669,456 @@ void measureSaveAndFolderKit() {
     std::printf("save 20 s at rest %.1f ms, 20 s with GAIN %.1f ms; a folder of 8 x 20 s %.1f ms, of 8 x 0.5 s %.1f ms\n", best[0], best[1], best[2], best[3]);
 }
 
+// `sample_test --measure` (multisample-and-folders-plan.md, job 1): what landing on a multisample, stepping to
+// another set, leaving to a plain recording, and freeing the old set cost the app thread, on the desk. The files
+// are the owner's shape: 12 stereo notes of 3 to 6 s at 48 kHz. The files are fresh in the page cache after the
+// first round, so the card's own read is not in it.
+void measureMultisampleSteps() {
+    const auto ms = [](std::chrono::steady_clock::time_point from) {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count();
+    };
+    const std::string folder = tempFolder("samples-multisample");
+    mkdir((folder + "/MULTISAMPLES").c_str(), 0755);
+    mkdir((folder + "/MULTISAMPLES/JupiPoly").c_str(), 0755);
+    mkdir((folder + "/MULTISAMPLES/Rhodes").c_str(), 0755);
+    mkdir((folder + "/plain").c_str(), 0755);
+    static const char* semitone[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    const auto stereo = [](float freq, float seconds) {
+        Clip clip(toneAt(freq, seconds, 0.5f));
+        clip.right = toneAt(freq, seconds, 0.4f);
+        return clip;
+    };
+    for (int i = 0; i < 12; ++i) { // Jupi A1..G#2, 3 to 6 s each
+        const int midi = 33 + i;
+        char name[64];
+        std::snprintf(name, sizeof name, "Jupi %s%d", semitone[midi % 12], midi / 12 - 1);
+        CHECK(writeWav(folder + "/MULTISAMPLES/JupiPoly/" + name + ".wav", stereo(110.f * std::pow(2.f, i / 12.f), 3.f + (i % 4)), 48000));
+    }
+    for (int i = 0; i < 12; ++i) { // Rhod C3..B3, 3 to 6 s each
+        const int midi = 48 + i;
+        char name[64];
+        std::snprintf(name, sizeof name, "Rhod %s%d", semitone[midi % 12], midi / 12 - 1);
+        CHECK(writeWav(folder + "/MULTISAMPLES/Rhodes/" + name + ".wav", stereo(130.f * std::pow(2.f, i / 12.f), 3.f + ((i + 2) % 4)), 48000));
+    }
+    CHECK(writeWav(folder + "/plain/long.wav", stereo(220.f, 6.f), 48000));
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    double best[8];
+    for (double& b : best) b = 1e9;
+    int drainCalls = 0;
+    for (int round = 0; round < 5; ++round) {
+        session.setTrackSample(1, "");
+        session.finishStretching();
+        rig.render(48000);
+        rig.engine->collectGarbage();
+        auto t = std::chrono::steady_clock::now();
+        session.setTrackSample(1, "MULTISAMPLES/JupiPoly/Jupi A1"); // the pick: back at once...
+        best[0] = std::min(best[0], ms(t));
+        t = std::chrono::steady_clock::now();
+        session.finishStretching(); // ...the set lands off the app thread
+        best[1] = std::min(best[1], ms(t));
+        CHECK(session.trackSound(1).zones == 12);
+        t = std::chrono::steady_clock::now();
+        session.setTrackSample(1, "MULTISAMPLES/JupiPoly/Jupi C2"); // another note of the same set
+        best[2] = std::min(best[2], ms(t));
+        t = std::chrono::steady_clock::now();
+        session.setTrackSample(1, "MULTISAMPLES/Rhodes/Rhod C3"); // another set
+        best[3] = std::min(best[3], ms(t));
+        session.finishStretching();
+        CHECK(session.trackSound(1).zones == 12);
+        rig.render(4800); // the engine takes the new set and bins the old one
+        const long long freedBefore = rig.engine->sampleBytesFreed();
+        t = std::chrono::steady_clock::now();
+        rig.engine->collectGarbage();
+        best[4] = std::min(best[4], ms(t));
+        CHECK(rig.engine->sampleBytesFreed() > freedBefore); // some of the old set went here...
+        int calls = 1;                                       // ...the rest over the next frames
+        for (;;) {
+            const long long freed = rig.engine->sampleBytesFreed();
+            rig.engine->collectGarbage();
+            if (rig.engine->sampleBytesFreed() == freed || ++calls > 20) break;
+        }
+        drainCalls = round == 0 ? calls : std::min(drainCalls, calls);
+        t = std::chrono::steady_clock::now();
+        session.setTrackSample(1, "plain/long"); // leaving to a plain recording: back at once too
+        best[5] = std::min(best[5], ms(t));
+        t = std::chrono::steady_clock::now();
+        session.finishStretching();
+        best[6] = std::min(best[6], ms(t));
+        rig.render(4800);
+        t = std::chrono::steady_clock::now();
+        rig.engine->collectGarbage();
+        best[7] = std::min(best[7], ms(t));
+        session.setTrackSample(1, "MULTISAMPLES/JupiPoly/Jupi A1");
+        session.finishStretching();
+        rig.render(4800);
+        rig.engine->collectGarbage();
+    }
+    std::printf("multisample 12 x 3-6 s stereo: pick %.3f ms, lands off thread %.1f ms; step within %.3f ms; another set pick %.3f ms, free %.3f ms x %d; leave pick %.3f ms, lands %.1f ms + free %.3f ms\n",
+                best[0], best[1], best[2], best[3], best[4], drainCalls, best[5], best[6], best[7]);
+}
+
+// A set read off the app thread (multisample-and-folders-plan.md, job 1): the pick returns at once, the name
+// on, the old sound playing, the set on its way; it lands whole a moment later.
+void testASetIsReadOffTheAppThread() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/set").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 1.f, 0.5f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 1.f, 0.5f), 48000);
+    writeWav(folder + "/solo.wav", toneAt(150.f, 1.f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    session.setTrackSample(1, "solo");
+    session.finishStretching();
+    const auto pitchOf = [&](int note) {
+        rig.render(100000);
+        Command c;
+        c.type = Command::NoteOn;
+        c.track = 1;
+        c.a = note;
+        c.value = 0.8f;
+        rig.engine->send(c);
+        const std::vector<float> out = rig.render(24000);
+        c.type = Command::NoteOff;
+        rig.engine->send(c);
+        rig.render(48000);
+        int crossings = 0;
+        for (std::size_t i = 2 * 960 + 2; i < out.size(); i += 2) crossings += (out[i - 2] < 0.f) != (out[i] < 0.f);
+        return crossings / 2.0 / ((24000 - 960) / 48000.0);
+    };
+    CHECK(std::fabs(pitchOf(60) - 150.0) < 5.0);
+    const unsigned version = session.trackSound(1).version;
+    const long long before = session.recordingBytes();
+    session.setTrackSample(1, "set/P C3");
+    CHECK(std::strcmp(rig.project().tracks[1].sample, "set/P C3") == 0); // the name: on at once
+    CHECK(session.trackLoading(1));                                     // ...the set on its way
+    CHECK(session.trackSound(1).version == version + 1);
+    CHECK(session.trackSound(1).zones == 0 && session.trackSound(1).recording); // the old sound: untouched...
+    CHECK(std::fabs(pitchOf(60) - 150.0) < 5.0);                               // ...and playing
+    CHECK(session.recordingBytes() == before + 2 * 48000LL * 4); // the guard counts the set read: both notes' clips
+    session.finishStretching();
+    CHECK(!session.trackLoading(1));
+    CHECK(session.trackSound(1).zones == 2 && !session.trackSound(1).recording);
+    CHECK(std::fabs(session.trackSound(1).seconds - 1.f) < 0.01f && session.trackSound(1).peaks.size() == 512u);
+    CHECK(std::fabs(pitchOf(48) - 200.0) < 5.0 && std::fabs(pitchOf(60) - 400.0) < 5.0);
+}
+
+// A newer pick while one is being read wins: the stale result is dropped, never installed, whichever thread
+// finishes first.
+void testANewerPickBeatsASlowerRead() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/two").c_str(), 0755);
+    mkdir((folder + "/three").c_str(), 0755);
+    writeWav(folder + "/two/A C3.wav", toneAt(100.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/two/A C4.wav", toneAt(200.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/three/B C3.wav", toneAt(300.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/three/B C4.wav", toneAt(400.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/three/B C5.wav", toneAt(500.f, 0.5f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    session.setTrackSample(1, "two/A C3");
+    CHECK(session.trackLoading(1));
+    session.setTrackSample(1, "three/B C3"); // ...before the first lands: handed off
+    CHECK(session.trackLoading(1) && session.loadsLeftRunning() == 1u);
+    session.finishStretching();
+    CHECK(std::strcmp(rig.project().tracks[1].sample, "three/B C3") == 0 && session.trackSound(1).zones == 3);
+    CHECK(session.loadsLeftRunning() == 0u);
+    rig.render(100000);
+    Command c;
+    c.type = Command::NoteOn;
+    c.track = 1;
+    c.a = 48;
+    c.value = 0.8f;
+    rig.engine->send(c);
+    const std::vector<float> out = rig.render(24000);
+    int crossings = 0;
+    for (std::size_t i = 2 * 960 + 2; i < out.size(); i += 2) crossings += (out[i - 2] < 0.f) != (out[i] < 0.f);
+    CHECK(std::fabs(crossings / 2.0 / ((24000 - 960) / 48000.0) - 300.0) < 5.0); // the newer set plays, never the older
+    for (int round = 0; round < 10; ++round) { // ...whichever thread finishes first, ten rounds
+        session.setTrackSample(1, round % 2 ? "three/B C4" : "two/A C4");
+        session.setTrackSample(1, round % 2 ? "two/A C3" : "three/B C5");
+        session.finishStretching();
+        CHECK(session.trackSound(1).zones == (round % 2 ? 2 : 3));
+    }
+}
+
+// A step to another note of a set being read still loads it (the fast path is for the set playing: while one
+// reads, the sound is what was picked before it, so a rename alone would strand it).
+void testAStepWithinASetBeingRead() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/set").c_str(), 0755);
+    mkdir((folder + "/other").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/other/Q C3.wav", toneAt(300.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/other/Q C4.wav", toneAt(350.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/other/Q C5.wav", toneAt(360.f, 0.5f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    session.setTrackSample(1, "other/Q C3");
+    session.finishStretching();
+    CHECK(session.trackSound(1).zones == 3); // another set playing...
+    session.setTrackSample(1, "set/P C3");   // ...while this one's on its way
+    CHECK(session.trackLoading(1));
+    session.setTrackSample(1, "set/P C4"); // another note of the set read (not the one playing)
+    CHECK(session.trackLoading(1));
+    session.finishStretching();
+    CHECK(std::strcmp(rig.project().tracks[1].sample, "set/P C4") == 0 && session.trackSound(1).zones == 2);
+    rig.render(100000);
+    Command c;
+    c.type = Command::NoteOn;
+    c.track = 1;
+    c.a = 60;
+    c.value = 0.8f;
+    rig.engine->send(c);
+    const std::vector<float> out = rig.render(24000);
+    int crossings = 0;
+    for (std::size_t i = 2 * 960 + 2; i < out.size(); i += 2) crossings += (out[i - 2] < 0.f) != (out[i] < 0.f);
+    CHECK(std::fabs(crossings / 2.0 / ((24000 - 960) / 48000.0) - 400.0) < 5.0);
+}
+
+// Picking the same set again while it reads: read in place, and the read landing after it dropped (its version
+// is old), never installed twice.
+void testASamePickDuringARead() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/set").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 0.5f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    session.setTrackSample(1, "set/P C3");
+    CHECK(session.trackLoading(1));
+    session.setTrackSample(1, "set/P C3"); // the same name: read in place, as always
+    CHECK(session.trackSound(1).zones == 2); // (the stale read still in its slot)
+    session.finishStretching();              // ...dropped when it lands: its version is old
+    CHECK(!session.trackLoading(1) && session.trackSound(1).zones == 2);
+    rig.render(4800);
+    const long long freed = rig.engine->sampleBytesFreed();
+    rig.engine->collectGarbage();
+    CHECK(rig.engine->sampleBytesFreed() == freed); // installed once: nothing freed for a second install
+}
+
+// A rename racing a read: the read is dropped (its name is no longer the track's), the old sound plays on.
+void testARenameDuringARead() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/set").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 0.5f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    session.setTrackSample(1, "set/P C3");
+    CHECK(session.trackLoading(1));
+    session.recordingChanged("set/P C3", "set/P C3x");
+    CHECK(std::strcmp(rig.project().tracks[1].sample, "set/P C3x") == 0);
+    session.finishStretching();
+    CHECK(session.trackSound(1).zones == 0 && !session.trackSound(1).recording && !session.trackLoading(1));
+    CHECK(session.loadsLeftRunning() == 0u);
+}
+
+// B with A held puts a multisample back off the app thread too: at once, then it lands.
+void testAPutBackReadsOffTheThread() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/first").c_str(), 0755);
+    mkdir((folder + "/second").c_str(), 0755);
+    writeWav(folder + "/first/P C3.wav", toneAt(200.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/first/P C4.wav", toneAt(400.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/second/Q C3.wav", toneAt(300.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/second/Q C4.wav", toneAt(350.f, 0.5f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    session.setTrackSample(1, "first/P C3");
+    session.finishStretching();
+    session.keepSound(1);
+    session.setTrackSample(1, "second/Q C3");
+    session.finishStretching();
+    CHECK(session.trackSound(1).zones == 2);
+    CHECK(session.putSoundBack(1));
+    CHECK(std::strcmp(rig.project().tracks[1].sample, "first/P C3") == 0 && session.trackLoading(1));
+    session.finishStretching();
+    CHECK(session.trackSound(1).zones == 2 && !session.trackLoading(1));
+    rig.render(100000);
+    Command c;
+    c.type = Command::NoteOn;
+    c.track = 1;
+    c.a = 48;
+    c.value = 0.8f;
+    rig.engine->send(c);
+    const std::vector<float> out = rig.render(24000);
+    int crossings = 0;
+    for (std::size_t i = 2 * 960 + 2; i < out.size(); i += 2) crossings += (out[i - 2] < 0.f) != (out[i] < 0.f);
+    CHECK(std::fabs(crossings / 2.0 / ((24000 - 960) / 48000.0) - 200.0) < 5.0); // the first set plays again
+}
+
+// Nothing installed after the track changed kind or was deleted: the song sent again makes every sound again, and
+// the read is dropped.
+void testNothingInstalledAfterKindChangeOrDelete() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/set").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 0.5f, 0.5f), 48000);
+    {
+        Rig rig(folder);
+        Session& session = rig.session();
+        CHECK(session.addTrack(TrackKind::Sampler));
+        session.setTrackSample(1, "set/P C3");
+        CHECK(session.trackLoading(1));
+        CHECK(session.setTrackKind(1, TrackKind::Phazed));
+        CHECK(!session.trackLoading(1));
+        session.finishStretching();
+        CHECK(session.trackSound(1).zones == 0 && !session.trackSound(1).missing && session.loadsLeftRunning() == 0u);
+    }
+    {
+        Rig rig(folder);
+        Session& session = rig.session();
+        CHECK(session.addTrack(TrackKind::Sampler));
+        session.setTrackSample(1, "set/P C3");
+        CHECK(session.trackLoading(1));
+        CHECK(session.removeTrack(1));
+        session.finishStretching();
+        CHECK(rig.project().trackCount() == 1 && session.loadsLeftRunning() == 0u);
+    }
+}
+
+// Undo during a read: what is put back is read in place, and the read landing after it is dropped.
+void testUndoDuringARead() {
+    const SDL_Keycode SELECT = SDLK_BACKSPACE;
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/set").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 0.5f, 0.5f), 48000);
+    writeWav(folder + "/solo.wav", toneAt(150.f, 0.5f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    rig.frames(2); // undo ready: the song as opened, no sample
+    session.setTrackSample(1, "solo");
+    session.finishStretching();
+    rig.frames(60); // a step: the solo on
+    CHECK(session.undoSteps() == 1);
+    session.setTrackSample(1, "set/P C3"); // a set on its way...
+    CHECK(session.trackLoading(1));
+    rig.key(SELECT, true); // ...undone before it lands (no frame between: it cannot have installed)
+    rig.tap(B);
+    rig.key(SELECT, false);
+    rig.frames(4);
+    CHECK(rig.project().tracks[1].sample[0] == 0); // back before the solo: read in place, the read dropped
+    CHECK(session.trackSound(1).zones == 0 && !session.trackSound(1).recording);
+    session.finishStretching();
+    CHECK(!session.trackLoading(1));
+    CHECK(rig.project().tracks[1].sample[0] == 0 && session.trackSound(1).zones == 0);
+    CHECK(session.loadsLeftRunning() == 0u);
+    rig.render(100000);
+    Command c;
+    c.type = Command::NoteOn;
+    c.track = 1;
+    c.a = 60;
+    c.value = 0.8f;
+    rig.engine->send(c);
+    const std::vector<float> out = rig.render(24000);
+    int crossings = 0;
+    for (std::size_t i = 2 * 960 + 2; i < out.size(); i += 2) crossings += (out[i - 2] < 0.f) != (out[i] < 0.f);
+    CHECK(crossings == 0); // silence: nothing of the set installed
+}
+
+// A set over kFreeAtOnceBytes is freed in slices across frames: one collectGarbage frees some of it, and the
+// counts follow each slice.
+void testBigSetsFreeInSlices() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/first").c_str(), 0755);
+    mkdir((folder + "/second").c_str(), 0755);
+    static const char* semitone[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+    for (int i = 0; i < 12; ++i) {
+        const int midi = 36 + i;
+        char name[64];
+        std::snprintf(name, sizeof name, "P %s%d", semitone[midi % 12], midi / 12 - 1);
+        CHECK(writeWav(folder + "/first/" + name + ".wav", toneAt(100.f, 6.f, 0.5f), 48000));
+        CHECK(writeWav(folder + "/second/" + name + ".wav", toneAt(100.f, 6.f, 0.5f), 48000));
+    }
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    session.setTrackSample(1, "first/P C2");
+    session.finishStretching();
+    rig.render(4800);
+    rig.engine->collectGarbage();
+    CHECK(session.trackSound(1).zones == 12);
+    const long long first = rig.engine->sampleBytes();
+    CHECK(first > Engine::kFreeAtOnceBytes);
+    session.setTrackSample(1, "second/P C2");
+    session.finishStretching();
+    rig.render(4800); // the engine takes the second set and bins the first
+    const long long held = rig.engine->sampleBytes();
+    CHECK(held > first); // both held: nothing freed yet
+    const long long freed = rig.engine->sampleBytesFreed();
+    rig.engine->collectGarbage();
+    const long long afterOne = rig.engine->sampleBytesFreed() - freed;
+    CHECK(afterOne > 0 && afterOne < first); // some of the first set, not all of it
+    for (int i = 0; i < 20 && rig.engine->sampleBytesFreed() - freed < first; ++i) rig.engine->collectGarbage();
+    CHECK(rig.engine->sampleBytesFreed() - freed == first); // ...the rest over the next frames
+    CHECK(rig.engine->sampleBytes() == held - first);
+}
+
+// The preview column says LOADING while a set is read: other words than "...", and the picture after.
+void testPreviewColumnSaysLoading() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/set").c_str(), 0755);
+    mkdir((folder + "/old").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 1.f, 0.5f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 1.f, 0.5f), 48000);
+    writeWav(folder + "/old/solo.wav", toneAt(150.f, 1.f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    rig.project().track = 1;
+    session.view = View::Device;
+    session.setTrackSample(1, "old/solo");
+    session.finishStretching();
+    SamplerScreen& screen = rig.app.sampler();
+    SamplePicker& list = screen.picker();
+    rig.tap(A); // the list, in old/ on the solo
+    CHECK(list.isOpen() && list.under() && list.under()->name == "old/solo");
+    rig.tap(LEFT);  // out, on old
+    rig.tap(DOWN);  // on set
+    rig.tap(RIGHT); // into set/, on P C3: on its way (no frame since: it cannot have landed)
+    CHECK(list.under() && list.under()->name == "set/P C3" && session.trackLoading(1));
+    Canvas loading, loadingAgain, landed, dots;
+    CHECK(loading.ok && loadingAgain.ok && landed.ok && dots.ok);
+    if (!loading.ok || !loadingAgain.ok || !landed.ok || !dots.ok) return;
+    rig.app.draw(loading.r, *loading.fonts);
+    rig.app.draw(loadingAgain.r, *loadingAgain.fonts);
+    CHECK(session.trackLoading(1)); // (drawing installs nothing)
+    const int midY = SamplePicker::kRowsY + SamplePicker::kPictureH / 2;
+    const auto ink = [&](Canvas& c) {
+        std::string marks;
+        for (int x = SamplePicker::kRightX + 2; x < SamplePicker::kRightX + SamplePicker::kRightW - 2; ++x)
+            marks += c.is(x, midY, ui::kBg) ? '.' : '#';
+        return marks;
+    };
+    CHECK(ink(loading) == ink(loadingAgain)); // steady words, not noise...
+    CHECK(ink(loading).find('#') != std::string::npos);
+    const auto span = [&](const std::string& marks) { // ...across the middle, with margins either side (no full-width picture, no dots)
+        const std::size_t first = marks.find('#'), last = marks.rfind('#');
+        return last - first;
+    };
+    CHECK(span(ink(loading)) > 20 && span(ink(loading)) < static_cast<std::size_t>(SamplePicker::kRightW / 2));
+    CHECK(ink(loading).find('#') > 10 && ink(loading).rfind('#') < ink(loading).size() - 10);
+    session.finishStretching(); // ...then the picture (no frame: the preview has not begun, no line)
+    CHECK(session.trackSound(1).zones == 2);
+    rig.app.draw(landed.r, *landed.fonts);
+    CHECK(ink(landed) != ink(loading));
+    rig.tap(LEFT); // out, on the set folder: "..."
+    CHECK(list.under() && list.under()->name == "set");
+    rig.app.draw(dots.r, *dots.fonts);
+    CHECK(ink(dots) != ink(loading) && ink(dots) != ink(landed));
+}
+
 // A multisample's file previews as itself (owner, 2026-11-29: "an A1 or an A4, it plays the same sample"): the
 // sampler is heard at the picked file's own spelled note, moved as ROOT moves the set; anything else at middle C.
 void testAMultisamplePreviewsTheFilePicked() {
@@ -5638,6 +6135,7 @@ void testAMultisamplePreviewsTheFilePicked() {
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "--measure") == 0) {
         measureSaveAndFolderKit();
+        measureMultisampleSteps();
         return failures ? 1 : 0;
     }
     if (argc > 1 && std::strcmp(argv[1], "--hits") == 0) { // SLICES AT THE HITS alone (batch S2)
@@ -5653,6 +6151,16 @@ int main(int argc, char** argv) {
     }
     testThePlayhead();
     testAMultisamplePreviewsTheFilePicked();
+    testASetIsReadOffTheAppThread();
+    testANewerPickBeatsASlowerRead();
+    testAStepWithinASetBeingRead();
+    testASamePickDuringARead();
+    testARenameDuringARead();
+    testAPutBackReadsOffTheThread();
+    testNothingInstalledAfterKindChangeOrDelete();
+    testUndoDuringARead();
+    testBigSetsFreeInSlices();
+    testPreviewColumnSaysLoading();
     testTheSamplePicker();
     testTheColumnsStandStill();
     testFoldersInTheSamplePicker();

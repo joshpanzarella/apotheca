@@ -1279,3 +1279,44 @@ multisample sends middle C to the note of the set nearest it: the same file for 
 (60 where it spells none), at its own speed; one recording, a chopped one, or a note past the keys: as before.
 `sample_test testAMultisamplePreviewsTheFilePicked` (3 mutants killed). Still open (the owner, the same day): the list
 is laggy on a multisample, each cursor step reading the whole set again (`Session::multisampleOf`).
+- **A sampler's pick reads off the app thread** (multisample-and-folders-plan.md, job 1; the owner's 3 s stalls and
+  the stuck start, crash.txt 2026-11-29: `multisampleOf` / `readWav`, then `collectGarbage` / `free`). `setTrackSample`
+  outside a LoadAll (the list, the SOUND stepping, a preset, B putting the old sound back) starts a `LoadJob`
+  (`session_samples.cpp`, its own slot beside the FIT jobs): the name is on at once, and the track plays what it
+  had until the sound lands whole (what it had, not silence: browsing must not cut the playing song). A newer pick
+  hands the job off (`leftLoads_`, joined when done, never installed): the stale result is dropped, never installed,
+  and its thread stops after its file (`dropped`, so fast browsing never stacks whole sets read at once).
+  One file or a set alike (a cold card reads a single note in some 250 ms on the handheld, so leaving to a plain
+  recording goes too). A song opened or sent again, undo, a file found and a rename keep reading in place
+  (`multisampleOf`, LoadAll: the song is whole when they return), as does a CLOUD (it takes no multisample) and a
+  same-name pick. The plan (which files, caps, layers) is shared (`planMultisample`, pure names) so both ways read
+  the same set; the plan's single is a job that reads the one file and installs it as one recording (EDIT's cut
+  with it, as `loadTrackSample`).
+  - **The fast path is for the set playing** (`sameMultisample`, and no job under way): stepping within a set being
+    read starts its own read (a rename alone would strand it: the sound is what was picked before it, and the read
+    would drop for its name).
+  - **The guard asks up front, a note at a time** (`startLoadJob`, LoadAll): the picked file as one recording (as
+    before), each other note with `multisampleOf`'s own formula; refused notes leave the plan, said once. Each ask
+    sees the notes approved so far (the job's bytes, counted by `recordingBytes`), as the in-place read's see what
+    it has read; counted is each note's clip. `memory_test testAKitAndAMultisample` holds the byte-for-byte parity.
+  - **The install** (`collectLoadJob`, in `update`) goes in only while the track still wants it (the pick's version,
+    kind and name: a newer pick, an undo, a song sent again, another kind or no track any more drops it), whole: the
+    set, one recording, or missing. The version goes up at the pick and again at the install (the designer page's
+    pictures follow it). `sendSong` hands a read off, done or not; the destructor joins; `finishStretching` lands
+    one. `stretching()` covers it, so it stirs the redraw (`kStirFitting`) and `idle_test` has a part.
+  - **The preview waits for the sound** (`SamplerScreen::hearPending_`): a Preview, Rest or Held asked while its
+    track loads plays when it lands (Rest as Held: nothing played to rest on; X let go before it lands: a tap),
+    never the old sound; the cursor moving on (Quiet) or another track calls it off. `hear()` itself waits, so the
+    SOUND stepping, a setting turned, X and a put-back all follow. The preview column says LOADING meanwhile (the
+    picker's `loading` job; the kit gives none). `hear_test testThePreviewWaitsForTheSet` (the pitch of the first
+    preview, silence before it, X held and X let go), `sample_test testPreviewColumnSaysLoading`.
+  - **`putSoundBack` puts the recording back outside its LoadAll**: a multisample on the job thread (never a stall),
+    another note of the set already on only renamed (in a LoadAll that fast path is off, and B after browsing a set
+    read the whole set again). Refused for memory, the track keeps what it has, said (before: NOT LOADED, silent).
+  - Tests: `sample_test` (the pick at once and the landing, a newer pick winning (ten rounds), kind changed and
+    deleted, undo during a read, a step within a set read, the same pick twice with no second install, a rename
+    racing a read, a put-back off the thread, big sets freed in slices, LOADING drawn), `memory_test` (the
+    byte-parity above), `hear_test`, `idle_test`. 12 mutants tried, 11 killed; the install's kind check survives:
+    unreachable (every kind change sends the song, which hands reads off), kept as defense in depth. **Not run on
+    the handheld.** Cost (measured.md): a pick 0.34 ms on the desk (was 5.2), the read off the thread, a free a few
+    microseconds a frame; the handheld estimate for a pick is under a frame.

@@ -906,7 +906,9 @@ static void testTheOpenSongFollows() {
     session.setLaneSample(0, kDrumLanes - 1, "thud"); // the last lane there is: a loop that stops one short misses it
     CHECK(session.addTrack(TrackKind::Sampler) && session.addTrack(TrackKind::Sampler) && session.addTrack(TrackKind::Phazed));
     session.setTrackSample(1, "pad");
+    session.finishStretching();
     session.setTrackSample(2, "thud");
+    session.finishStretching();
     std::snprintf(project.tracks[3].laneSample[0], sizeof project.tracks[3].laneSample[0], "thud"); // left over on a track that is no drum machine: not a lane
     std::snprintf(project.tracks[3].sample, sizeof project.tracks[3].sample, "thud");
     frames(4);
@@ -1211,7 +1213,9 @@ static void testFoundOnLoad() {
         session.setLaneSample(0, kDrumLanes - 1, "thud");
         CHECK(session.addTrack(TrackKind::Sampler) && session.addTrack(TrackKind::Sampler) && session.addTrack(TrackKind::Drums) && session.addTrack(TrackKind::Phazed));
         session.setTrackSample(1, "pad");
+        session.finishStretching();
         session.setTrackSample(2, "snap");
+        session.finishStretching();
         session.setLaneSample(3, 0, "solo/one");
         session.setLaneSample(3, kDrumLanes - 1, "kicks/deep");
         session.finishStretching();
