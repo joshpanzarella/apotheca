@@ -1,0 +1,64 @@
+From: Apotheca <noreply@apotheca.invalid>
+Subject: [PATCH] sunxi: the DRAM rail follows the kind the SPL found
+
+The SPL finds LPDDR4 or LPDDR3 and marks it, but the memory's rail stays
+wherever power init left it (1.1 V): an LPDDR3 part runs eight percent
+under what it wants and fails silently under load, the board stopping
+with no oops and no trace. Before the kernel starts, read the mark, and
+where it says LPDDR3, pin vdd-dram to 1.2 V in the loaded tree (min and
+max both: Linux then holds it there). LPDDR4 is left as it was.
+
+---
+ board/sunxi/board.c | 26 ++++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+--- a/board/sunxi/board.c
++++ b/board/sunxi/board.c
+@@ -25,6 +25,7 @@
+ #include <asm/arch/clock.h>
+ #include <asm/arch/cpu.h>
+ #include <asm/arch/display.h>
++#include <asm/arch/dram_kind.h>
+ #include <asm/arch/dram.h>
+ #include <asm/arch/mmc.h>
+ #include <asm/arch/prcm.h>
+@@ -912,6 +913,25 @@
+ #define PINEPHONE_LIS3MDL_I2C_ADDR	0x1e
+ #define PINEPHONE_LIS3MDL_I2C_BUS	1 /* I2C1 */
+
++static int apotheca_dram_rail_fixup_node(void *blob, int node)
++{
++	int sub;
++	const char *name;
++
++	fdt_for_each_subnode(sub, blob, node) {
++		name = fdt_getprop(blob, sub, "regulator-name", NULL);
++		if (name && !strcmp(name, "vdd-dram")) {
++			if (fdt_setprop_u32(blob, sub, "regulator-min-microvolt", 1200000) ||
++			    fdt_setprop_u32(blob, sub, "regulator-max-microvolt", 1200000))
++				printf("apotheca: vdd-dram 1.2 V refused\n");
++			return 0;
++		}
++		if (!apotheca_dram_rail_fixup_node(blob, sub))
++			return 0;
++	}
++	return -1;
++}
++
+ static void board_dt_fixup(void *blob)
+ {
+ 	struct udevice *bus, *dev;
+@@ -928,6 +948,13 @@
+ 				dev ? FDT_STATUS_DISABLED : FDT_STATUS_OKAY);
+ 		}
+ 	}
++
++	/* Apotheca: the memory rail follows the kind the SPL found (its mark
++	 * in the RTC spare register 7): LPDDR3 runs at 1.2 V, LPDDR4 stays.
++	 * Undervolted LPDDR3 fails silently under load (no oops, no trace). */
++	if (dram_kind_first(readl((void *)0x0700011c)) == DRAM_KIND_LPDDR3 &&
++	    apotheca_dram_rail_fixup_node(blob, 0))
++		printf("apotheca: no vdd-dram in the tree\n");
+ }
+
+ int ft_board_setup(void *blob, struct bd_info *bd)
