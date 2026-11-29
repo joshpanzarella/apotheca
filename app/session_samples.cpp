@@ -339,6 +339,8 @@ long long Session::recordingBytes() const {
     std::sort(held.begin(), held.end());
     held.erase(std::unique(held.begin(), held.end()), held.end()); // a copy shared is one copy
     long long bytes = building_ + engine.sampleBytes();
+    if (loadJob_) bytes += loadJob_->bytes; // a read holds up to this (its handed-off elders too)
+    for (const auto& left : leftLoads_) bytes += left->bytes;
     for (const Clip* clip : held) bytes += bytesOf(*clip);
     return bytes;
 }
@@ -790,15 +792,15 @@ void Session::finishRecording() {
     else if (project.tracks[recTrack_].kind == TrackKind::Drums) setLaneSample(recTrack_, recLane_, name);
 }
 
-// A multisample (sampler.hpp): the files beside the picked one that spell notes in their names (sampleNote), each
-// round its own note, and the layers of a note (sampleLayer: "soft", "ff", "v2"), each played by its share of the
-// velocities, softest first. A file that spells no note but a layer, and is the picked one's name otherwise
-// ("Snare hard" beside "Snare soft", sampleLayerStem), is a layer of the picked one's note. Null where that is the
-// picked one alone; else `main` has been moved into it. The picked one plays at its spelled note, or where ROOT says
-// where it spells none (its root is 60, which ROOT moves as it moves the set). At most kMaxZoneNotes notes, the
-// nearest to the picked one's; as many layers on each as kMaxZones leaves room for, up to kMaxLayers, spread from
-// the softest to the loudest; the picked one always among them.
-std::unique_ptr<sampler::SampleZoneSet> Session::multisampleOf(const std::string& name, Clip& main) {
+// A multisample's plan from the names alone (Session::ZonePlan): the files beside the picked one in `have` that
+// spell notes (sampleNote), each round its own note, and the layers of a note (sampleLayer), each played by its
+// share of the velocities, softest first. A file that spells no note but a layer, and is the picked one's name
+// otherwise (sampleLayerStem), is a layer of the picked one's note. The picked one plays at its spelled note, or
+// where ROOT says where it spells none (its root is 60, which ROOT moves as it moves the set). At most
+// kMaxZoneNotes notes, the nearest to the picked one's; as many layers on each as kMaxZones leaves room for, up to
+// kMaxLayers, spread from the softest to the loudest; the picked one always among them. multisampleOf and
+// startLoadJob share it, so a pick plans the same set whichever way it is read.
+Session::ZonePlan Session::planMultisample(const std::vector<std::string>& have, const std::string& name) {
     const std::string folder = sampleFolderOf(name), stem = sampleLayerStem(name);
     const int mainNote = sampleNote(name), mainRoot = mainNote >= 0 ? mainNote : 60;
     // A layer's place among a note's: its number; none spelled sits with MF (between SOFT and HARD).
@@ -806,42 +808,84 @@ std::unique_ptr<sampler::SampleZoneSet> Session::multisampleOf(const std::string
         const int layer = sampleLayer(n);
         return layer >= 0 ? layer : 5;
     };
-    struct Candidate {
-        std::string name;
-        int note, layer;
-    };
-    std::vector<Candidate> files{{name, mainRoot, layerOf(name)}}; // the picked one first: it wins a tie
-    for (const std::string& have : sampleNames()) {
-        if (have == name || sampleFolderOf(have) != folder) continue;
-        const int note = sampleNote(have);
-        if (note >= 0 && note <= 127) files.push_back({have, note, layerOf(have)});
-        else if (note < 0 && mainNote < 0 && sampleLayer(have) >= 0 && sampleLayerStem(have) == stem)
-            files.push_back({have, mainRoot, layerOf(have)});
+    std::vector<Session::ZoneCandidate> files{{name, mainRoot, layerOf(name)}}; // the picked one first: it wins a tie
+    for (const std::string& one : have) {
+        if (one == name || sampleFolderOf(one) != folder) continue;
+        const int note = sampleNote(one);
+        if (note >= 0 && note <= 127) files.push_back({one, note, layerOf(one)});
+        else if (note < 0 && mainNote < 0 && sampleLayer(one) >= 0 && sampleLayerStem(one) == stem)
+            files.push_back({one, mainRoot, layerOf(one)});
     }
     // By note, a note's layers softest first; one note and layer twice keeps the first (the picked one, else the
     // first by name).
-    std::stable_sort(files.begin() + 1, files.end(), [](const Candidate& a, const Candidate& b) { return a.name < b.name; });
-    std::stable_sort(files.begin(), files.end(), [](const Candidate& a, const Candidate& b) {
+    std::stable_sort(files.begin() + 1, files.end(), [](const Session::ZoneCandidate& a, const Session::ZoneCandidate& b) { return a.name < b.name; });
+    std::stable_sort(files.begin(), files.end(), [](const Session::ZoneCandidate& a, const Session::ZoneCandidate& b) {
         return a.note != b.note ? a.note < b.note : a.layer < b.layer;
     });
-    std::vector<std::vector<Candidate>> notes; // each note's layers
-    for (const Candidate& c : files) {
-        if (!notes.empty() && notes.back().front().note == c.note) {
-            if (notes.back().back().layer != c.layer) notes.back().push_back(c); // (the picked one sorts first of a pair)
+    Session::ZonePlan plan;
+    for (const Session::ZoneCandidate& c : files) {
+        if (!plan.notes.empty() && plan.notes.back().front().note == c.note) {
+            if (plan.notes.back().back().layer != c.layer) plan.notes.back().push_back(c); // (the picked one sorts first of a pair)
         } else {
-            notes.push_back({c});
+            plan.notes.push_back({c});
         }
     }
-    if (notes.size() == 1 && notes.front().size() == 1) return nullptr; // the picked one alone
+    if (plan.notes.size() == 1 && plan.notes.front().size() == 1) return plan; // the picked one alone
+    plan.single = false;
     // The nearest notes to the picked one's (a lower one first where two are as near), then by note again.
-    std::stable_sort(notes.begin(), notes.end(), [&](const std::vector<Candidate>& a, const std::vector<Candidate>& b) {
+    std::stable_sort(plan.notes.begin(), plan.notes.end(), [&](const std::vector<Session::ZoneCandidate>& a, const std::vector<Session::ZoneCandidate>& b) {
         const int da = std::abs(a.front().note - mainRoot), db = std::abs(b.front().note - mainRoot);
         return da != db ? da < db : a.front().note < b.front().note;
     });
-    if (notes.size() > static_cast<std::size_t>(sampler::kMaxZoneNotes)) notes.resize(sampler::kMaxZoneNotes);
-    std::stable_sort(notes.begin(), notes.end(), [](const std::vector<Candidate>& a, const std::vector<Candidate>& b) { return a.front().note < b.front().note; });
-    int room = sampler::kMaxZones / static_cast<int>(notes.size());
+    if (plan.notes.size() > static_cast<std::size_t>(sampler::kMaxZoneNotes)) plan.notes.resize(sampler::kMaxZoneNotes);
+    std::stable_sort(plan.notes.begin(), plan.notes.end(),
+                     [](const std::vector<Session::ZoneCandidate>& a, const std::vector<Session::ZoneCandidate>& b) { return a.front().note < b.front().note; });
+    int room = sampler::kMaxZones / static_cast<int>(plan.notes.size());
     room = room < 1 ? 1 : (room > sampler::kMaxLayers ? sampler::kMaxLayers : room);
+    for (std::vector<Session::ZoneCandidate>& layers : plan.notes) {
+        const int n = static_cast<int>(layers.size());
+        if (n <= room) continue; // spread from the softest to the loudest, the picked one kept in place of the nearest to it
+        std::vector<Session::ZoneCandidate> kept;
+        for (int k = 0; k < room; ++k) kept.push_back(layers[static_cast<std::size_t>(room == 1 ? n - 1 : (k * (n - 1) + (room - 1) / 2) / (room - 1))]);
+        for (int k = 0; k < n; ++k) {
+            if (layers[static_cast<std::size_t>(k)].name != name) continue;
+            std::size_t nearest = 0;
+            for (std::size_t q = 1; q < kept.size(); ++q)
+                if (std::abs(kept[q].layer - layers[static_cast<std::size_t>(k)].layer) < std::abs(kept[nearest].layer - layers[static_cast<std::size_t>(k)].layer)) nearest = q;
+            kept[nearest] = layers[static_cast<std::size_t>(k)];
+        }
+        layers = std::move(kept);
+    }
+    return plan;
+}
+
+namespace {
+// A note's zones read (softest first) into the set, an even share of the velocities each.
+void pushNoteZones(sampler::SampleZoneSet& set, std::vector<sampler::SampleZone>& read) {
+    for (std::size_t k = 0; k < read.size(); ++k) {
+        read[k].top = k + 1 == read.size() ? 1.f : static_cast<float>(k + 1) / static_cast<float>(read.size());
+        set.zones.push_back(std::move(read[k]));
+    }
+}
+
+// Each note's keys reach halfway to its neighbours'; its layers share them.
+void finishZones(sampler::SampleZoneSet& set) {
+    std::vector<int> roots;
+    for (const sampler::SampleZone& z : set.zones)
+        if (roots.empty() || roots.back() != z.root) roots.push_back(z.root);
+    for (sampler::SampleZone& z : set.zones) {
+        const std::size_t i = static_cast<std::size_t>(std::find(roots.begin(), roots.end(), z.root) - roots.begin());
+        z.lo = i == 0 ? 0 : (roots[i - 1] + z.root) / 2 + 1;
+        z.hi = i + 1 == roots.size() ? 127 : (z.root + roots[i + 1]) / 2;
+    }
+}
+} // namespace
+
+// A multisample (sampler.hpp): the picked file's set from its plan (planMultisample), read here. Null where that
+// is the picked one alone; else `main` has been moved into it.
+std::unique_ptr<sampler::SampleZoneSet> Session::multisampleOf(const std::string& name, Clip& main) {
+    const ZonePlan plan = planMultisample(sampleNames(), name);
+    if (plan.single) return nullptr; // the picked one alone
     std::unique_ptr<sampler::SampleZoneSet> set(new sampler::SampleZoneSet);
     // THE MEMORY GUARD: each other note's file asked before it is read; one that does not fit is left out, as one
     // that will not read is, and the notes left out are said once ("NO MEMORY: 5 NOT LOADED").
@@ -851,22 +895,9 @@ std::unique_ptr<sampler::SampleZoneSet> Session::multisampleOf(const std::string
         long long& bytes;
         ~Built() { bytes = 0; }
     } built{building_};
-    for (std::vector<Candidate>& layers : notes) {
-        const int n = static_cast<int>(layers.size());
-        if (n > room) { // spread from the softest to the loudest, the picked one kept in place of the nearest to it
-            std::vector<Candidate> kept;
-            for (int k = 0; k < room; ++k) kept.push_back(layers[static_cast<std::size_t>(room == 1 ? n - 1 : (k * (n - 1) + (room - 1) / 2) / (room - 1))]);
-            for (int k = 0; k < n; ++k) {
-                if (layers[static_cast<std::size_t>(k)].name != name) continue;
-                std::size_t nearest = 0;
-                for (std::size_t q = 1; q < kept.size(); ++q)
-                    if (std::abs(kept[q].layer - layers[static_cast<std::size_t>(k)].layer) < std::abs(kept[nearest].layer - layers[static_cast<std::size_t>(k)].layer)) nearest = q;
-                kept[nearest] = layers[static_cast<std::size_t>(k)];
-            }
-            layers = std::move(kept);
-        }
+    for (const std::vector<ZoneCandidate>& layers : plan.notes) {
         std::vector<sampler::SampleZone> read;
-        for (const Candidate& c : layers) {
+        for (const ZoneCandidate& c : layers) {
             Clip data;
             WavSize file;
             if (c.name == name) data = std::move(main); // (given back below if it ends up alone)
@@ -878,24 +909,13 @@ std::unique_ptr<sampler::SampleZoneSet> Session::multisampleOf(const std::string
             read.back().data = std::move(data.left());
             read.back().root = c.note;
         }
-        for (std::size_t k = 0; k < read.size(); ++k) {
-            read[k].top = k + 1 == read.size() ? 1.f : static_cast<float>(k + 1) / static_cast<float>(read.size()); // an even share each
-            set->zones.push_back(std::move(read[k]));
-        }
+        pushNoteZones(*set, read);
     }
     if (set->zones.size() < 2) { // one after all (nothing readable beside it): the picked one alone, given back
         if (!set->zones.empty()) main = Clip(std::move(set->zones.front().data), std::move(set->zones.front().right));
         return nullptr;
     }
-    // Each note's keys reach halfway to its neighbours'; its layers share them.
-    std::vector<int> roots;
-    for (const sampler::SampleZone& z : set->zones)
-        if (roots.empty() || roots.back() != z.root) roots.push_back(z.root);
-    for (sampler::SampleZone& z : set->zones) {
-        const std::size_t i = static_cast<std::size_t>(std::find(roots.begin(), roots.end(), z.root) - roots.begin());
-        z.lo = i == 0 ? 0 : (roots[i - 1] + z.root) / 2 + 1;
-        z.hi = i + 1 == roots.size() ? 127 : (z.root + roots[i + 1]) / 2;
-    }
+    finishZones(*set);
     return set;
 }
 
@@ -1083,6 +1103,133 @@ bool Session::sameMultisample(int track, const std::string& name) const {
     return true;
 }
 
+void Session::startLoadJob(int track, const std::string& name, ZonePlan plan) {
+    // A newer pick wins: the stale result is dropped, never installed (its thread stops after its file).
+    if (loadJob_) {
+        loadJob_->dropped.store(true);
+        leftLoads_.push_back(std::move(loadJob_));
+    }
+    LaneSound& sound = sounds_[track][0];
+    ++sound.version; // the track plays what it had until the sound lands (its sound is untouched)
+    std::snprintf(project.tracks[track].sample, sizeof project.tracks[track].sample, "%s", name.c_str());
+    // Another recording: EDIT's START and END were parts of the last one, and go back to the whole; the rest stay
+    // (a lane's rule). One step of undo with the name, as a lane's.
+    project.tracks[track].samplerEdit.start = 0;
+    project.tracks[track].samplerEdit.end = kEditUnits;
+    // THE MEMORY GUARD, as multisampleOf asks them: each other note's file asked before it is read; one that does
+    // not fit is left out of the plan, said once at the end ("NO MEMORY: 5 NOT LOADED"). The job is made first, so
+    // each ask sees the notes approved so far (its bytes, counted by recordingBytes), as multisampleOf's see what
+    // it has read (building_); counted is each note's clip, the ask holding room for its read's transient bytes too.
+    loadJob_.reset(new LoadJob);
+    LoadJob* job = loadJob_.get();
+    job->track = track;
+    job->version = sound.version;
+    job->name = name;
+    job->folder = sampleFolder_;
+    LoadAll all(*this);
+    WavSize main;
+    if (recordingSize(name, main)) job->bytes += static_cast<long long>(main.clipBytes());
+    for (std::vector<ZoneCandidate>& layers : plan.notes) {
+        std::vector<ZoneCandidate> kept;
+        for (const ZoneCandidate& c : layers) {
+            if (c.name == name) { // the picked one: asked already, setTrackSample
+                kept.push_back(c);
+                continue;
+            }
+            WavSize file;
+            const bool sized = recordingSize(c.name, file);
+            if (sized && !roomFor(static_cast<long long>(file.readingBytes() + file.clipBytes()))) continue; // no memory: left out
+            if (sized) job->bytes += static_cast<long long>(file.clipBytes());
+            kept.push_back(c);
+        }
+        layers = std::move(kept);
+    }
+    plan.notes.erase(std::remove_if(plan.notes.begin(), plan.notes.end(),
+                                    [](const std::vector<ZoneCandidate>& layers) { return layers.empty(); }),
+                     plan.notes.end());
+    job->plan = std::move(plan);
+    job->thread = std::thread([job] {
+        Clip main;
+        if (!readRecording(job->folder, job->name, main) || main.empty()) { // gone or broken: missing
+            job->missing = true;
+            job->done.store(true);
+            return;
+        }
+        job->seconds = static_cast<float>(main.size()) / kSampleRate;
+        outlineOf(main, job->peaks);
+        std::unique_ptr<sampler::SampleZoneSet> set(new sampler::SampleZoneSet);
+        for (const std::vector<Session::ZoneCandidate>& layers : job->plan.notes) {
+            std::vector<sampler::SampleZone> read;
+            for (const Session::ZoneCandidate& c : layers) {
+                if (job->dropped.load()) { // handed off meanwhile: wanted no more, stop reading
+                    job->done.store(true);
+                    return;
+                }
+                Clip data;
+                if (c.name == job->name) data = std::move(main); // (given back below if it ends up alone)
+                else if (!readRecording(job->folder, c.name, data) || data.empty()) continue; // gone or broken: skipped
+                read.push_back(sampler::SampleZone());
+                if (data.stereo()) read.back().right = std::move(data.right); // STEREO: each note as its file has it
+                read.back().data = std::move(data.left());
+                read.back().root = c.note;
+            }
+            pushNoteZones(*set, read);
+        }
+        if (set->zones.size() < 2) { // one after all (nothing readable beside it): the picked one alone
+            if (!set->zones.empty()) job->single = Clip(std::move(set->zones.front().data), std::move(set->zones.front().right));
+        } else {
+            finishZones(*set);
+            job->set = std::move(set);
+        }
+        job->done.store(true);
+    });
+}
+
+void Session::collectLoadJob(bool wait) {
+    if (!loadJob_ || (!wait && !loadJob_->done.load())) return;
+    loadJob_->thread.join();
+    const int track = loadJob_->track;
+    LaneSound& sound = sounds_[track][0];
+    // Installed only while the track still wants it: the pick's version, kind and name. A newer pick, an undo, a
+    // song sent again, another kind or no track there any more (sendSong makes every sound again): dropped.
+    if (sound.version == loadJob_->version && project.tracks[track].kind == TrackKind::Sampler && loadJob_->name == project.tracks[track].sample) {
+        const unsigned version = sound.version + 1; // the sound changes again here (the designer page's pictures follow the version)
+        sound = LaneSound();
+        sound.version = version;
+        if (loadJob_->missing) {
+            sound.missing = true;
+            engine.setTrackSample(track, nullptr);
+        } else if (loadJob_->set) {
+            sound.seconds = loadJob_->seconds;
+            sound.peaks = std::move(loadJob_->peaks);
+            sound.zones = static_cast<int>(loadJob_->set->zones.size());
+            sound.layers = 1;
+            for (std::size_t i = 0, run = 1; i < loadJob_->set->zones.size(); ++i) {
+                run = i > 0 && loadJob_->set->zones[i].root == loadJob_->set->zones[i - 1].root ? run + 1 : 1;
+                if (static_cast<int>(run) > sound.layers) sound.layers = static_cast<int>(run);
+            }
+            engine.setTrackZones(track, std::move(loadJob_->set));
+        } else { // the set collapsed to the picked one alone: as one recording (loadTrackSample)
+            sound.recording = sound.source = std::make_shared<const Clip>(std::move(loadJob_->single));
+            sound.sourceSeconds = loadJob_->seconds;
+            sound.sourcePeaks = std::move(loadJob_->peaks);
+            shapeSampler(track);
+        }
+    }
+    loadJob_.reset();
+}
+
+void Session::reapLoads(bool wait) {
+    for (auto it = leftLoads_.begin(); it != leftLoads_.end();) {
+        if (!wait && !(*it)->done.load()) {
+            ++it;
+            continue;
+        }
+        if ((*it)->thread.joinable()) (*it)->thread.join();
+        it = leftLoads_.erase(it);
+    }
+}
+
 void Session::setTrackSample(int track, const std::string& name) {
     if (track < 0 || track >= kNumTracks || !holdsRecording(project.tracks[track].kind)) return;
     // Stepping through the notes of the multisample already on (the list's cursor, one note after another): the set
@@ -1090,8 +1237,10 @@ void Session::setTrackSample(int track, const std::string& name) {
     // own note: samplerHearKey). It was read whole, every note, and the last set freed, on every step, on the app
     // thread: 3 s with no frame and no button on the handheld for a 12-note stereo set, twice in a row, and the
     // system stuck after (owner, 2026-11-29: crash.txt, multisampleOf / readWav, then collectGarbage / free).
+    // Not while a set is read for the track: the sound is what was picked before it, not the set this step is
+    // one of, so a rename alone would strand it (the read dropped for its name); the step starts its own read.
     if (!keepNames_ && !name.empty() && name != project.tracks[track].sample && project.tracks[track].kind == TrackKind::Sampler &&
-        sameMultisample(track, name)) {
+        !trackLoading(track) && sameMultisample(track, name)) {
         std::snprintf(project.tracks[track].sample, sizeof project.tracks[track].sample, "%s", name.c_str());
         return;
     }
@@ -1102,6 +1251,15 @@ void Session::setTrackSample(int track, const std::string& name) {
         edit.end = kEditUnits;
         WavSize file;
         if (recordingSize(name, file) && !roomFor(loadNeeds(file, edit, 0), heldBy(track, 0))) return;
+    }
+    // A recording picked outside a LoadAll (the list, the SOUND stepping, a preset, B putting the old sound
+    // back): read off the app thread, one file or a set (a cold card reads a single note in some 250 ms on the
+    // handheld: multisampleOf / readWav, crash.txt). The name is on at once; the track plays what it had until
+    // the sound lands whole. (A song opened or sent again, undo and a file found keep reading in place: the song
+    // is whole when they return. A CLOUD reads in place too: it takes no multisample.)
+    if (keepNames_ == 0 && project.tracks[track].kind == TrackKind::Sampler && !name.empty() && name != project.tracks[track].sample) {
+        startLoadJob(track, name, planMultisample(sampleNames(), name));
+        return;
     }
     std::snprintf(project.tracks[track].sample, sizeof project.tracks[track].sample, "%s", name.c_str());
     // Another recording: EDIT's START and END were parts of the last one, and go back to the whole; the rest stay
@@ -1675,7 +1833,7 @@ void Session::collectJob(bool wait) {
 }
 
 bool Session::stretching() const {
-    if (job_) return true;
+    if (job_ || loadJob_) return true; // (a read lands by itself too)
     for (const auto& track : sounds_)
         for (const LaneSound& sound : track)
             if (sound.waiting) return true;
@@ -1690,8 +1848,10 @@ void Session::finishStretching() {
         for (int track = 0; track < kNumTracks && !started; ++track)
             for (int lane = 0; lane < kDrumLanes && !started; ++lane)
                 if (wantsFitting(track, lane)) { startJob(track, lane); started = true; }
-        if (!started) return;
+        if (!started) break;
     }
+    collectLoadJob(true); // a read: landed (or dropped, where the track moved on)
+    reapLoads(true);
 }
 
 } // namespace apotheca

@@ -1691,6 +1691,7 @@ void testACloudPresetBringsItsRecording() {
     const int track = rig.project().trackCount() - 1;
     TrackData& t = rig.project().tracks[track];
     session.setTrackSample(track, "hum");
+    session.finishStretching();
     rig.settle();
     const std::string text = presetFileText(t);
     CHECK(text.find("\nwhole\nsound hum\n") != std::string::npos);
@@ -1701,6 +1702,7 @@ void testACloudPresetBringsItsRecording() {
     // Saved and picked on a track holding another: it comes back.
     CHECK(session.savePreset(track, "MY HUM"));
     session.setTrackSample(track, "pads/air");
+    session.finishStretching();
     const int mine = builtInPresets(TrackKind::Cloud);
     CHECK(std::string(cloudSpec().presetName(mine)) == "MY HUM");
     const unsigned saidBefore = session.saidCount();

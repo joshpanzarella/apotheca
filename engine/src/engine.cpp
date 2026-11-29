@@ -126,6 +126,7 @@ Engine::~Engine() {
         if (held_.type == Command::ScenesMoved) delete static_cast<SceneMove*>(held_.pointer);
     }
     collectGarbage();
+    freeBig((1LL << 62)); // a set freed in slices: the rest of it now (no frames to come)
     for (int i = 0; i < heldCount_; ++i) destroy(heldTrash_[i]);
     for (Track& track : tracks_)
         for (SampleData* sample : track.laneSamples) delete sample;
@@ -164,7 +165,34 @@ long long Engine::bytesOf(const sampler::SampleZoneSet& zones) {
 
 void Engine::collectGarbage() {
     Trash trash;
-    while (trash_.pop(trash)) destroy(trash);
+    while (trash_.pop(trash)) {
+        // A big set: freed in slices across frames, below (a single recording never passes 20 s stereo,
+        // 7.7 MB: under the threshold, freed at once as always).
+        if (trash.isZones && bytesOf(*static_cast<sampler::SampleZoneSet*>(trash.pointer)) > kFreeAtOnceBytes) {
+            big_.push_back(trash);
+            continue;
+        }
+        destroy(trash);
+    }
+    freeBig(kFreeAtOnceBytes);
+}
+
+void Engine::freeBig(long long budget) {
+    while (!big_.empty()) {
+        sampler::SampleZoneSet* set = static_cast<sampler::SampleZoneSet*>(big_.front().pointer);
+        if (set->zones.empty()) { // every zone gone: the set itself
+            big_.erase(big_.begin());
+            delete set;
+            continue; // (no bytes in it: no budget spent)
+        }
+        const sampler::SampleZone& zone = set->zones.back();
+        const long long bytes = static_cast<long long>((zone.data.capacity() + zone.right.capacity()) * sizeof(float));
+        sampleBytes_.fetch_sub(bytes, std::memory_order_relaxed);
+        sampleBytesFreed_.fetch_add(bytes, std::memory_order_relaxed);
+        set->zones.pop_back();
+        budget -= bytes;
+        if (budget <= 0) break;
+    }
 }
 
 void Engine::bin(const Trash& trash) {

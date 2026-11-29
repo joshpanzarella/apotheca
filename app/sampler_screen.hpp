@@ -133,6 +133,11 @@ private:
     void hear(bool held = false); // held: X is down, and it sounds until X is let go
     void hearFromList(SamplePicker::Hear how); // the list of recordings' preview (SamplePicker::Hear)
     void setSetting(int id, int value); // kept, and heard
+    // Heard when the sound is in: a recording being read when asked (update, once the track is not loading).
+    // Rest is Held by then (nothing played to rest on). X let go before it lands: a tap.
+    enum class HearPending { None, Tap, Held, Preview };
+    HearPending hearPending_ = HearPending::None;
+    int hearTrack_ = -1;
 
     Session& session_;
     Project& project_;

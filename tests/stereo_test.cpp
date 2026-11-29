@@ -409,6 +409,7 @@ void testTheSamplerMono() {
     Session& session = rig.session();
     CHECK(session.addTrack(TrackKind::Sampler));
     session.setTrackSample(1, "wide");
+    session.finishStretching();
     rig.frames(4);
     const auto note = [&] {
         for (int i = 0; i < 400; ++i) rig.render(256);
@@ -444,6 +445,7 @@ void testTheSamplerMono() {
     for (int i = 0; i < 48000; ++i) loudSine[static_cast<std::size_t>(i)] = 0.95f * std::sin(0.02f * static_cast<float>(i));
     CHECK(writeWav(folder + "/loud.wav", Clip(loudSine, loudSine), 48000));
     session.setTrackSample(1, "loud");
+    session.finishStretching();
     session.setSamplerEdit(1, LaneEdit()); // (MONO stays across another recording, as the rest of EDIT does)
     rig.frames(4);
     const std::pair<std::vector<float>, std::vector<float>> plain = note();
@@ -453,6 +455,7 @@ void testTheSamplerMono() {
     CHECK(peakOf(plain.first) > 0.2f && heard == plain);
     // GAIN on a stereo one: each side its own (the silent right stays silent).
     session.setTrackSample(1, "wide");
+    session.finishStretching();
     LaneEdit gain;
     gain.gain = 30;
     session.setSamplerEdit(1, gain);
@@ -465,10 +468,12 @@ void testTheSamplerMono() {
     CHECK(writeWav(folder + "/solo C3.wav", Clip(made(48000, 1), std::vector<float>(48000, 0.f)), 48000));
     CHECK(writeTextFile(folder + "/solo C4.wav", "not a wav"));
     session.setTrackSample(1, "solo C3");
+    session.finishStretching();
     session.setSamplerEdit(1, LaneEdit());
     rig.frames(4);
     CHECK(session.trackSound(1).zones == 0 && session.trackSound(1).source && session.trackSound(1).source->stereo());
     session.setTrackSample(1, "wide");
+    session.finishStretching();
     session.setSamplerEdit(1, e);
     rig.frames(4);
     // A multisample: each note as its file is (C3 stereo, its right silent; C4 mono).
@@ -476,6 +481,7 @@ void testTheSamplerMono() {
     CHECK(writeWav(folder + "/pad C4.wav", made(48000, 2), 48000));
     CHECK(session.addTrack(TrackKind::Sampler));
     session.setTrackSample(2, "pad C3");
+    session.finishStretching();
     rig.frames(4);
     CHECK(session.trackSound(2).zones == 2);
     for (int i = 0; i < 400; ++i) rig.render(256);
@@ -493,6 +499,7 @@ void testTheSamplerMono() {
     // CLOUD: the recording as its file is.
     CHECK(session.addTrack(TrackKind::Cloud));
     session.setTrackSample(3, "wide");
+    session.finishStretching();
     rig.frames(4);
     for (int i = 0; i < 400; ++i) rig.render(256);
     c.type = Command::NoteOn;

@@ -9,6 +9,15 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   once a frame. What finds it full waits with the audio thread and is handed
   on at the end of a chunk (`binHeld`). **Nothing is kept in the engine for
   want of room**: a synth kept so played the next song's notes.
+- **A multisample set over `kFreeAtOnceBytes` (8 MB) frees in slices across
+  frames** (`Engine::freeBig`, multisample-and-folders-plan.md job 1; the owner's 3 s stall freeing a 12-note
+  stereo set on the app thread, crash.txt 2026-11-29). `collectGarbage` frees small trash at once, as always, and
+  up to the threshold's worth of zones (at least one: progress every call) from the sets waiting (`big_`). The
+  guard's counts move with each zone freed (`sampleBytes` down, `sampleBytesFreed` up), so a song sent again still
+  waits for the old one's by them; the destructor drains what is left (no frames to come). A single recording never
+  passes 20 s stereo, 7.7 MB: under the threshold, freed at once as always. The audio thread is untouched: it only
+  bins. `sample_test testBigSetsFreeInSlices` (some freed by one call, the counts exact over the next). **Not run
+  on the handheld** (the desk frees either way in microseconds; only the handheld can show the stall gone).
 - **Commands go through a queue that can fill.** `Engine::send` returns false
   and counts the loss (`dropped()`). `Session::update` notices and sends the
   whole song again (`applyProject`). Callers that hand over a pointer must

@@ -54,6 +54,13 @@ std::vector<float> tone(float seconds, float level) {
     return out;
 }
 
+// A tone at one pitch, for telling a multisample's zones apart by ear.
+std::vector<float> toneAt(float freq, float seconds) {
+    std::vector<float> out(static_cast<std::size_t>(seconds * 48000.f));
+    for (std::size_t i = 0; i < out.size(); ++i) out[i] = 0.25f * std::sin(0.5f + 6.2831853f * freq * static_cast<float>(i) / 48000.f);
+    return out;
+}
+
 std::unique_ptr<SampleData> toneData(float seconds, float level) {
     std::unique_ptr<SampleData> s(new SampleData);
     s->data = tone(seconds, level);
@@ -626,7 +633,7 @@ void testTheSampler() {
     session.setSamplerSetting(1, sampler::Release, 0); // let go, it stops (in 2 ms)
     session.view = View::Device;
     const auto x = [&](bool down) { rig.key(X, down); };
-    const auto use = [&](const char* name) { session.setTrackSample(1, name); };
+    const auto use = [&](const char* name) { session.setTrackSample(1, name); session.finishStretching(); };
     theGestures(rig, "sampler", x, [&] { session.view = View::Pattern; }, [&] { session.view = View::Device; }, use);
 
     // Its list.
@@ -641,32 +648,47 @@ void testTheSampler() {
     rig.run(1500);
     CHECK(near(rig.heardMs(), 1200));
     // Arriving on it plays half of what a note plays (START to END at middle C: 1.5 s of 3); X while
-    // it plays, on to END. With START at 50%: half of the half.
+    // it plays, on to END. With START at 50%: half of the half. Each arrival reads off the app thread, so
+    // the preview is measured from where it lands.
+    const auto landed = [&] {
+        int at = -1;
+        for (int i = 0; i < 500 && at < 0; ++i) {
+            rig.run(16);
+            SDL_Delay(2);
+            if (!session.trackLoading(1)) at = static_cast<int>(rig.heard.size() / 2 / 48);
+        }
+        CHECK(at >= 0);
+        return at;
+    };
     rig.tap(UP); // NO RECORDING
     rig.listen();
     rig.tap(SDLK_DOWN);
+    const int land1 = landed();
     rig.run(4000);
-    CHECK(near(rig.heardMs(), 1500));
+    CHECK(near(rig.heardMs(), land1 + 1500, 40));
     rig.tap(UP);
     rig.listen();
     rig.tap(SDLK_DOWN);
+    const int land2 = landed();
     rig.run(800);
     x(true);
     x(false);
     rig.run(4000);
-    CHECK(near(rig.heardMs(), 3000));
+    CHECK(near(rig.heardMs(), land2 + 3000, 40));
     session.setSamplerSetting(1, sampler::Start, 50);
     rig.tap(UP);
     rig.listen();
     rig.tap(SDLK_DOWN);
+    const int land3 = landed();
     rig.run(4000);
-    CHECK(near(rig.heardMs(), 750));
+    CHECK(near(rig.heardMs(), land3 + 750, 40));
     session.setSamplerSetting(1, sampler::End, 60); // START to END is a tenth: 0.3 s, so a moment's 0.35 at least (it ends by itself at END)
     rig.tap(UP);
     rig.listen();
     rig.tap(SDLK_DOWN);
+    const int land4 = landed();
     rig.run(4000);
-    CHECK(near(rig.heardMs(), 300));
+    CHECK(near(rig.heardMs(), land4 + 300, 40));
     session.setSamplerSetting(1, sampler::Start, 0);
     session.setSamplerSetting(1, sampler::End, 100);
     rig.tap(A);
@@ -957,6 +979,114 @@ void testXHeldOverTheSongsOwnKey() {
     }
 }
 
+// The list's preview waits for a set being read: nothing of the old sound is heard meanwhile, and the
+// first preview plays when the set is in, the picked file at its own note.
+void testThePreviewWaitsForTheSet() {
+    const std::string folder = tempFolder("hear");
+    mkdir((folder + "/set").c_str(), 0755);
+    mkdir((folder + "/old").c_str(), 0755);
+    mkdir((folder + "/duo").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 2.f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 2.f), 48000);
+    writeWav(folder + "/duo/Q C3.wav", toneAt(300.f, 2.f), 48000);
+    writeWav(folder + "/duo/Q C4.wav", toneAt(350.f, 2.f), 48000);
+    mkdir((folder + "/trio").c_str(), 0755);
+    writeWav(folder + "/trio/R C3.wav", toneAt(250.f, 2.f), 48000);
+    writeWav(folder + "/trio/R C4.wav", toneAt(260.f, 2.f), 48000);
+    writeWav(folder + "/old/solo.wav", toneAt(150.f, 2.f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    rig.project().track = 1;
+    session.setSamplerSetting(1, sampler::Release, 0);
+    session.view = View::Device;
+    SamplerScreen& screen = rig.app.sampler();
+    session.setTrackSample(1, "old/solo");
+    session.finishStretching();
+    rig.tap(A); // the list, in old/ on the solo
+    const SamplePicker& list = screen.picker();
+    CHECK(list.isOpen() && list.under() && list.under()->name == "old/solo");
+    rig.listen();
+    CHECK(screen.timesHeard() == 0);
+    rig.tap(SDLK_LEFT); // out to SAMPLES, on old
+    CHECK(list.under() && list.under()->name == "old");
+    rig.tap(SDLK_DOWN); // on set
+    CHECK(list.under() && list.under()->name == "set");
+    rig.tap(SDLK_RIGHT); // into set/, on P C3: on its way, and nothing heard of the solo
+    CHECK(list.under() && list.under()->name == "set/P C3" && session.trackLoading(1));
+    CHECK(screen.timesHeard() == 0 && !session.hearingOn(&screen));
+    // Frames run as fast as they are computed, so the read is given wall time to land in (a frame and
+    // a short wait at a time, as Rig::settle). ...the set lands, and its first preview plays: half of the
+    // picked 2 s, the picked file at its own note (200 Hz), never the solo's 150.
+    int landed = -1;
+    for (int i = 0; i < 500 && landed < 0; ++i) {
+        rig.run(16);
+        SDL_Delay(2);
+        if (!session.trackLoading(1)) landed = i;
+    }
+    CHECK(landed >= 0 && screen.timesHeard() == 1);
+    const int landMs = (landed + 1) * 16;
+    CHECK(peakIn(rig.heard, 0, landed * 16) < 0.001f); // silence until it lands: nothing stale
+    rig.run(2000);
+    CHECK(near(rig.heardMs(), landMs + 1000, 40));
+    int crossings = 0;
+    for (std::size_t i = 2 * static_cast<std::size_t>(landMs + 200) * 48; i < 2 * static_cast<std::size_t>(landMs + 700) * 48; i += 2)
+        crossings += (rig.heard[i - 2] < 0.f) != (rig.heard[i] < 0.f);
+    CHECK(std::fabs(crossings / 2.0 / 0.5 - 200.0) < 10.0);
+    // X while a set is read: nothing until it lands, then held for as long as X is held.
+    rig.tap(SDLK_LEFT); // out, on set
+    rig.tap(UP);        // on old
+    rig.tap(UP);        // on duo
+    CHECK(list.under() && list.under()->name == "duo");
+    rig.tap(SDLK_RIGHT); // into duo/, on Q C3
+    CHECK(list.under() && list.under()->name == "duo/Q C3" && session.trackLoading(1));
+    const int heardWas = screen.timesHeard();
+    rig.key(X, true);
+    CHECK(screen.timesHeard() == heardWas && !session.hearingHeld());
+    int holdLandMs = -1;
+    for (int i = 0; i < 500 && holdLandMs < 0; ++i) {
+        rig.run(16);
+        SDL_Delay(2);
+        if (session.hearingHeld()) holdLandMs = static_cast<int>(rig.heard.size() / 2 / 48);
+    }
+    CHECK(holdLandMs >= 0 && screen.timesHeard() == heardWas + 1);
+    rig.run(800); // held well past a tap's moment, then let go: ends there
+    rig.key(X, false);
+    const int upAtMs = static_cast<int>(rig.heard.size() / 2 / 48);
+    rig.run(1500);
+    CHECK(near(rig.heardMs(), upAtMs, 60));
+    crossings = 0;
+    for (std::size_t i = 2 * static_cast<std::size_t>(holdLandMs + 100) * 48; i < 2 * static_cast<std::size_t>(holdLandMs + 400) * 48; i += 2)
+        crossings += (rig.heard[i - 2] < 0.f) != (rig.heard[i] < 0.f);
+    CHECK(std::fabs(crossings / 2.0 / 0.3 - 300.0) < 10.0); // the Q C3 file, untransposed
+    // X let go before the set lands: a tap's moment when it does, not held.
+    rig.tap(SDLK_LEFT); // out, on duo
+    rig.tap(SDLK_DOWN); // on old
+    rig.tap(SDLK_DOWN); // on set
+    rig.tap(SDLK_DOWN); // on trio
+    CHECK(list.under() && list.under()->name == "trio");
+    rig.tap(SDLK_RIGHT); // into trio/, on R C3
+    CHECK(list.under() && list.under()->name == "trio/R C3" && session.trackLoading(1));
+    rig.key(X, true);
+    rig.key(X, false);
+    CHECK(!session.hearingHeld());
+    const int tapAt = static_cast<int>(rig.heard.size() / 2 / 48);
+    landed = -1;
+    for (int i = 0; i < 500 && landed < 0; ++i) {
+        rig.run(16);
+        SDL_Delay(2);
+        if (!session.trackLoading(1)) landed = i;
+    }
+    CHECK(landed >= 0 && !session.hearingHeld());
+    rig.run(1500);
+    CHECK(near(rig.heardMs(), tapAt + (landed + 1) * 16 + 350, 60));
+    crossings = 0;
+    const int tapLandMs = tapAt + (landed + 1) * 16;
+    for (std::size_t i = 2 * static_cast<std::size_t>(tapLandMs + 20) * 48; i < 2 * static_cast<std::size_t>(tapLandMs + 320) * 48; i += 2)
+        crossings += (rig.heard[i - 2] < 0.f) != (rig.heard[i] < 0.f);
+    CHECK(std::fabs(crossings / 2.0 / 0.3 - 250.0) < 10.0); // the R C3 file, untransposed
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -984,6 +1114,7 @@ int main(int argc, char** argv) {
     RUN(testTheBuiltInDrumTapped);
     RUN(testXHoldsWhatItPlays);
     RUN(testXHeldOverTheSongsOwnKey);
+    RUN(testThePreviewWaitsForTheSet);
     if (failures) {
         std::printf("%d failure(s)\n", failures);
         return 1;

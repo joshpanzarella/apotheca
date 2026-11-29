@@ -346,6 +346,7 @@ void testAKitAndAMultisample() {
     rig.frames(2);
     rig.roomFor(kOneSecond - 1);
     s.setTrackSample(1, "Piano C4");
+    s.finishStretching();
     CHECK(rig.app.project().tracks[1].sample[0] == 0 && std::string(s.saidText()) == Session::noMemoryWords(kOneSecond));
     // A sampler's recording in a song opened that does not fit: NOT LOADED, its name kept.
     std::snprintf(rig.app.project().tracks[1].sample, kSampleNameRoom, "a");
@@ -354,11 +355,13 @@ void testAKitAndAMultisample() {
     CHECK(s.laneSound(0, 0).recording && s.trackSound(1).noMemory && std::string(rig.app.project().tracks[1].sample) == "a");
     rig.limit = -1;
     s.setTrackSample(1, "");
+    s.finishStretching();
     // A multisample: the picked one, then each other note asked as it is read (its bytes and its floats, moved
     // into the engine's zones): here room for one more.
     rig.roomFor(kOneSecond);
     said = s.saidCount();
     s.setTrackSample(1, "Piano C4");
+    s.finishStretching();
     rig.frames(2);
     CHECK(std::string(rig.app.project().tracks[1].sample) == "Piano C4" && s.trackSound(1).zones == 2);
     CHECK(s.saidCount() == said + 1 && std::string(s.saidText()) == Session::notLoadedWords(1));

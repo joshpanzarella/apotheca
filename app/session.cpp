@@ -533,6 +533,8 @@ void Session::update(Uint32 nowMs) {
     if (nowMs - tempoMovedAt_ >= kTempoSettleMs) steadyTempo_ = seenTempo_;
     collectJob(false);
     reapJobs(false);
+    collectLoadJob(false); // a read lands whole, while its track still wants it
+    reapLoads(false);
     finishCarry();
     finishHits(false); // a lane's hits found: its SENSITIVITY put on (SLICES AT THE HITS)
     if (!job_ && steadyTempo_ > 0.f) {
@@ -551,7 +553,7 @@ void Session::update(Uint32 nowMs) {
 
 unsigned Session::stirring() const {
     unsigned stirs = 0;
-    if (stretching() || hits_) stirs |= kStirFitting; // (a fit starts in update() when the tempo has settled: stretching() from that pass; a lane's hits being found land by themselves too)
+    if (stretching() || hits_) stirs |= kStirFitting; // (a fit starts in update() when the tempo has settled: stretching() from that pass; a lane's hits being found and a read land by themselves too)
     if (rec_ == Rec::Waiting || rec_ == Rec::Recording) stirs |= kStirRecording;
     if (bouncing()) stirs |= kStirBouncing;
     if (transferOn()) stirs |= kStirWifi;
@@ -2282,8 +2284,10 @@ Session::~Session() {
     cancelBounce();
     if (input_ && rec_ != Rec::Idle && rec_ != Rec::NoInput) input_->stop();
     if (job_ && job_->thread.joinable()) job_->thread.join();
+    if (loadJob_ && loadJob_->thread.joinable()) loadJob_->thread.join(); // (a recording being read: let finish, not kept)
     if (hits_ && hits_->thread.joinable()) hits_->thread.join(); // (a sound's hits being found: let finish, not kept)
     reapJobs(true);
+    reapLoads(true);
     if (carry_ && carry_->thread.joinable()) {
         carry_->thread.join(); // a copy under way is let finish (the file is whole, or not there)...
         carry_->done.store(true);
@@ -2426,6 +2430,12 @@ void Session::sendSong() {
     // way is for nothing. Done: collected (and not taken). Running: handed off, never waited for.
     if (job_ && !job_->done.load()) leftJobs_.push_back(std::move(job_));
     collectJob(true);
+    // A recording being read (done or not): handed off and dropped, never installed (installed, the song made again
+    // below would throw it straight back out through the trash; the FIT jobs' collect-done frees into the reset).
+    if (loadJob_) {
+        loadJob_->dropped.store(true);
+        leftLoads_.push_back(std::move(loadJob_));
+    }
     Command c;
     c.type = Command::Stop;
     engine.send(c);
