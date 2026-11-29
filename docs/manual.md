@@ -2735,15 +2735,15 @@ play, one click per push. The strip at the bottom shows the values.
 
 | Effect | Does | On a chord |
 | --- | --- | --- |
-| **RATCHET** (left / right) | The note 2, 3 or 4 times, evenly, inside its first step. Each is let go just before the next. The last is held for the rest of the note. | Yes: the whole chord repeats. It is one of a chord's six effects (see "Chord effects") |
-| **GLIDE** (up = longer, down = shorter) | The note starts at the pitch of the note before it and slides to its own. How long the slide takes is the setting: OFF, 1/4 STEP, 1/2 STEP, 1 STEP, 2 STEPS or FULL. | No: a chord has no one note to slide from |
+| **RATCHET** (left / right) | The note 2, 3 or 4 times, evenly, inside its first step. Each is let go just before the next. The last is held for the rest of the note. | Yes: the whole chord repeats. It is one of a chord's seven effects (see "Chord effects") |
+| **GLIDE** (up = longer, down = shorter) | The note starts at the pitch of the note before it and slides to its own. How long the slide takes is the setting: OFF, 1/4 STEP, 1/2 STEP, 1 STEP, 2 STEPS or FULL. | Yes: each key slides, each from its own (see "Chord effects") |
 | **THROW** (A) | The track is sent in full to ECHO, SPACE or both for as long as the note lasts (see "THROW" under PATTERN, drums). A foot at the note's end: on the left for ECHO, the right for SPACE. | Yes: the whole chord |
-| **Dice** (Y) | Rolls a ratchet, a glide of some length, or both. Always something, and never what it was. THROW is left as it is. | Rolls among the chord's six |
-| **Empty** (B) | RATCHET, GLIDE and THROW off; the note stays. One step of undo. | All six and THROW off |
+| **Dice** (Y) | Rolls a ratchet, a glide of some length, or both. Always something, and never what it was. THROW is left as it is. | Rolls among the chord's seven |
+| **Empty** (B) | RATCHET, GLIDE and THROW off; the note stays. One step of undo. | All seven and THROW off |
 
 - A note with an effect carries a mark, so it can be told from a plain one.
 - **On a chord the directions are shared out differently**: up / down pick
-  one of six effects, left / right set it. See "Chord effects".
+  one of seven effects, left / right set it. See "Chord effects".
 - With both set, only the first of the ratchet glides.
 - A note too short for its ratchet plays as many as fit.
 - **Let go of X with the stick still pushed and the cursor waits** for the
@@ -2868,7 +2868,7 @@ A bar holds 64 notes, chords' notes included, and 16 chords.
 **A chord that sounds played by a hand, or an arpeggio.** Hold **X** on any
 note of a chord. **Up / down picks the effect, left / right sets it**, one
 click per push, stick or D-pad. The strip lists six at a time and marks the
-one picked; past LENGTHS it scrolls to GLIDE. X + A is still THROW, X + Y
+one picked; past LEVEL it scrolls to LENGTHS. X + A is still THROW, X + Y
 still the dice, X + L1 / R1 still GLIDE FROM. **X + B empties them**: all
 seven back to OFF (ORDER to UP) and THROW off, the chord kept as it is
 otherwise. One step of undo.
@@ -2876,13 +2876,13 @@ otherwise. One step of undo.
 | Effect | Values | Does |
 | --- | --- | --- |
 | **RATCHET** | OFF, x2, x3, x4 | The whole chord that many times inside its first step, as before |
+| **GLIDE** | OFF, 1/4 STEP, 1/2 STEP, 1 STEP, 2 STEPS, FULL | Each key slides to its pitch, as a note's glide does. Which key each slides from is the track's GLIDE FROM: TOP every key from the top key before, the others each from its own |
 | **STRUM** | OFF, STRUM, WIDE STRUM | The notes start one after another: 9 ms apart, or 26 ms. The first is on the chord's own moment, the rest land late. Each is held to the chord's end |
 | | 1/4 STEP, 1/2 STEP, 1 STEP | **An arpeggio**: one note at a time, that far apart, round and round the chord's notes until the chord ends |
 | **ORDER** | UP, DOWN, UP-DOWN, RANDOM | Which way STRUM runs. Does nothing with STRUM off (the strip shows it dim) |
 | **HUMAN TIME** | OFF, 10, 25, 50, 75, 100% | Each note starts a little early or late. At 100%: up to 12 ms either way |
 | **HUMAN LEVEL** | the same | Each note a little louder or quieter. At 100%: up to 15% of its level either way |
 | **LENGTHS** | the same | Each note is let go a little sooner. At 100%: down to half. Never longer, so nothing runs into the next chord |
-| **GLIDE** | OFF, 1/4 STEP, 1/2 STEP, 1 STEP, 2 STEPS, FULL | Each key slides to its pitch, as a note's glide does. Which key each slides from is the track's GLIDE FROM: TOP every key from the top key before, the others each from its own |
 
 **Random means fresh every time the chord plays.** No two times round the
 loop are alike. But pressing play from the top gives the same performance
@@ -2910,7 +2910,7 @@ How the effects meet each other, and the edges:
 | Swap (hold Y) | The new chord keeps the effects |
 | Break into notes (hold Y, A) | The loose notes keep the ratchet, the glide and the THROW. **They keep nothing of the other five**: a strum belongs to a chord |
 | Move (hold R1), copy, NEXT SCENE, undo | The effects go with the chord |
-| The mark | A light corner at the top of **one** key: the chord's lowest, the one under its name. A ratchet's lines are on that key too, once, not on every key. Where the name sits on that key (a chord on step 1, or nudged early) both go on the next key, so nothing is written over the name. THROW's foot is on every key. A ratchet that is not played (an arpeggio) is not drawn |
+| The mark | A light corner at the top of **one** key: the chord's lowest, the one under its name. A ratchet's lines are on that key too, once, not on every key. Where the name sits on that key (a chord on step 1, or nudged early) both go on the next key, so nothing is written over the name. THROW's foot is on every key. A ratchet that is not played (an arpeggio) is not drawn. GLIDE's purple corner is on every key instead of the light one, and each key's line slides in from the note before, as a note's |
 | Changed while the song plays | The change is heard the next time the chord plays, and that time has each note once. An arpeggio stops at once if its chord is deleted, moved or made a plain chord |
 | A bounce | The song is played once, so nothing of its first chord sounds at its end (live, going round, HUMAN TIME's early notes do come just before the bar line) |
 | The dice (X + Y) | Always something, never what it was. A strum about half the time, an arpeggio about one roll in seven, a glide about two rolls in five; human amounts only 10 or 25%; an arpeggio is never given a ratchet |
