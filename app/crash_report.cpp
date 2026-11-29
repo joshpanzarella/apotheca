@@ -10,7 +10,9 @@
 #include <pthread.h>
 #include <signal.h>
 #include <thread>
+#if defined(__linux__)
 #include <ucontext.h>
+#endif
 #include <unistd.h>
 
 namespace crash {
@@ -87,7 +89,7 @@ void report(int sig, siginfo_t* info, void* context, bool stall) {
     put(fd, "\nuptime ms ");
     putDec(fd, nowMs());
     put(fd, "\n");
-#if defined(__aarch64__)
+#if defined(__aarch64__) && defined(__linux__) // (macOS lays its machine context out another way)
     if (context) {
         const ucontext_t* uc = static_cast<const ucontext_t*>(context);
         put(fd, "pc ");
