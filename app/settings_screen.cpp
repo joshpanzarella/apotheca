@@ -525,8 +525,10 @@ void SettingsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     // A row out of sight above (the page has moved down) or below: an arrow after a heading.
     const auto more = [&](float y, const char* section, const char* way) { drawKey(r, fonts, 16.f + fonts.small.width(section) + 6.f, y, way, kDim); };
     if (first_ > 0) more(static_cast<float>(kHeadingY), topHeading, "UP");
-    // Which Apotheca this is.
-    std::snprintf(text, sizeof text, "APOTHECA BUILD %s   %s", kVersion, kBuilt);
+    // Which Apotheca this is: the app's build, and the card image's where it is known (our own card).
+    const std::string& image = session_.imageBuild();
+    if (image.empty()) std::snprintf(text, sizeof text, "APOTHECA BUILD %s", kVersion);
+    else std::snprintf(text, sizeof text, "APOTHECA BUILD %s   IMAGE %s", kVersion, image.c_str());
     fonts.small.drawRight(r, kScreenW - 16.f, static_cast<float>(kHeadingY), text, kDim);
     float lastHeadingY = static_cast<float>(kHeadingY);
     const char* lastHeading = topHeading;
