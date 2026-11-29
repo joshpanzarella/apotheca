@@ -540,10 +540,11 @@ void putNoteScenes(std::string& out, const TrackData& track) {
                 for (int i = 0; i < c.count; ++i) put(out, " %.0f", c.intervals[i]);
                 if (c.nudge != 0.f) put(out, " nudge %.6g", c.nudge);
                 out += "\n";
-                if (c.ratchet >= 2 || c.throwTo) { // chordfx STEP RATCHET [THROW]: THROW is left off at 0
+                if (c.ratchet >= 2 || c.throwTo || c.glide) { // chordfx STEP RATCHET [THROW] [GLIDE]: left off at 0 (THROW written as 0 where GLIDE follows)
                     put(out, "chordfx %.0f", c.step + 1);
                     put(out, " %.0f", c.ratchet >= 2 ? c.ratchet : 1);
-                    if (c.throwTo) put(out, " %.0f", c.throwTo);
+                    if (c.throwTo || c.glide) put(out, " %.0f", c.throwTo);
+                    if (c.glide) put(out, " %.0f", glideKind(c.glide));
                     out += "\n";
                 }
                 // chordplay STEP STRUM ORDER TIME LEVEL LENGTHS: the chord effects (chord_rule.hpp).
@@ -1268,13 +1269,15 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
                 break;
             }
         } else if (word == "chordfx" && isSynth(track->kind)) {
-            double step, ratchet = 1, thrown = 0;
+            double step, ratchet = 1, thrown = 0, glide = 0;
             if (!(in >> step >> ratchet) || !(step >= 1) || step > kSteps || !isWhole(step)) continue;
             in >> thrown;
+            in >> glide;
             for (ChordEvent& c : track->notes[scene][bar].chords) {
                 if (c.velocity <= 0.f || c.step != static_cast<int>(step) - 1) continue;
                 c.ratchet = static_cast<std::uint8_t>(ratchet >= 2 ? wholeIn(ratchet, 2, kMaxRatchet) : 0);
                 c.throwTo = static_cast<std::uint8_t>(thrown >= 1 && thrown < kThrowChoices ? thrown : 0);
+                c.glide = static_cast<std::uint8_t>(glide == 0 ? kGlideOff : (glide >= 1 && glide < 256 ? glideKind(static_cast<int>(glide)) : kGlideHalf)); // (a number not known: on, as it was)
             }
         } else if (word == "chordplay" && isSynth(track->kind)) {
             // For the chord of this bar that starts on that step (it comes just before this line).

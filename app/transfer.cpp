@@ -359,6 +359,7 @@ function drawRecordings() {
     const sec = el('section', 'folder group'), head = el('div', 'fhead');
     sec.dataset.folder = f;
     head.append(el('span', 'fname' + (f ? '' : ' loose'), f ? f.replace('/', ' / ') : 'UNSORTED'), el('span', 'count', rows.length), btn(rows.length && rows.every(r => picked.has(r[0])) ? 'choose none' : 'choose all', 'all'), btn('add files', 'add'));
+    if (subPrefix(f)) head.append(btn('+ new folder', 'newsub')); // inside this one: the name starts there
     if (emptyFolder(f)) head.append(btn('delete folder', 'delfolder', 'del')); // a folder stays when its last recording goes: deleted only on purpose
     sec.append(head);
     const ul = el('ul');
@@ -499,7 +500,7 @@ document.addEventListener('keydown', e => { if (e.key == 'Escape') $('updateBox'
 // MULTISAMPLES/Other chosen, beside Other: never mixed into another folder). Two folders keep both,
 // whatever is chosen; three or more flatten the rest into the second with spaces (Pack/Keys/Poly/
 // lands Pack/Keys Poly/). Names are made to fit, and nothing is sent until it has been shown.
-// plan-folders.js: tidy, fit, bytes and planFolders are pure (no DOM) and tested from node.
+// plan-folders.js: tidy, fit, bytes, subPrefix and planFolders are pure (no DOM) and tested from node.
 function bytes(s) { return new TextEncoder().encode(s).length; }
 function tidy(s) { return s.replace(/[\x00-\x1f\x7f\/\\:"<>|?*]/g, ' ').replace(/\.\.+/g, '.').replace(/\s+/g, ' ').replace(/^[. ]+/, '').trim(); }
 function fit(s, room) { // to `room` bytes. Whole words go first, from the middle: a pack's names differ at the start and the end ("Kick ... 01")
@@ -514,6 +515,8 @@ function fit(s, room) { // to `room` bytes. Whole words go first, from the middl
   while (head.length && bytes(head.join('').trimEnd() + end) > room) head.pop();
   return tidy(head.join('').trimEnd() + end);
 }
+// New folders nest one deep: inside the folder showing, where that is a first-level one.
+function subPrefix(f) { return f && !f.includes('/') ? f + '/' : ''; }
 // entries: [{file, path}], path as on the computer ("Pack/Drums/Kicks/808.wav"). loose: the folder
 // here for files that came with no folder of their own (RECORDINGS GO IN: '', 'a' or 'a/b'). have:
 // the names already on the handheld.
@@ -727,9 +730,10 @@ function edit(li, moving) { // one small form for both: the name, and the folder
   if (moving) sel.focus(); else { name.focus(); name.select(); }
 }
 // A new folder from the list of folders: named here, shown, and made on the card when the first recording lands in it.
-function newFolder(b) {
+function newFolder(b, prefix) {
   const box = el('div', 'edit'), name = el('input'), ok = btn('make', '', 'main'), no = btn('cancel', '');
   name.type = 'text'; name.maxLength = 49; name.placeholder = 'new folder, or folder/inner';
+  if (prefix) name.value = prefix;
   const go = () => {
     const f = name.value.trim(), bad = f ? wrongFolder(f) : 'it needs a name';
     if (bad) { note('new folder', bad, 'no'); name.focus(); return; }
@@ -738,12 +742,14 @@ function newFolder(b) {
   ok.onclick = go; no.onclick = () => box.replaceWith(b);
   box.onkeydown = e => { if (e.key == 'Enter') go(); if (e.key == 'Escape') box.replaceWith(b); };
   box.append(name, ok, no); b.replaceWith(box); name.focus();
+  if (prefix) name.setSelectionRange(name.value.length, name.value.length); // after PROPHET/: type brass
 }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]'); if (!t || !t.dataset.act) return;
   const li = t.closest('li.row'), sec = t.closest('.folder'), act = t.dataset.act;
   if (act == 'show') { shownFolder = sec.dataset.folder; if (filter) { filter = ''; $('find').value = ''; } drawRecordings(); $('recordings').scrollTop = 0; return; }
   if (act == 'newfolder') { newFolder(t); return; }
+  if (act == 'newsub') { newFolder(t, sec.dataset.folder + '/'); return; }
   if (act == 'add') { e.stopPropagation(); pickFor = sec.dataset.folder; $('files').click(); return; }
   if (act == 'all') { // every recording in this folder (as the find box has narrowed it), or none of them
     const f = sec.dataset.folder, names = all.samples.filter(n => split(n)[0] == f && (!filter || n.toLowerCase().includes(filter)));

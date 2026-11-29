@@ -1976,7 +1976,8 @@ On a phone it is one column: SEND first, then the recordings (the folders a row 
   or on the folder shown), or press its ADD FILES (the way on a phone), or
   pick it under RECORDINGS GO IN. **+ NEW FOLDER** at the foot of the list of
   folders, or NEW FOLDER under RECORDINGS GO IN, takes a name, or
-  `folder/inner` for one inside another; the folder is
+  `folder/inner` for one inside another; in a folder's own heading + NEW
+  FOLDER starts the name inside it (`PROPHET/`, type `brass`). The folder is
   made when the first file lands in it.
 - **PLAY** plays a recording or a bounce in the browser.
 - **DOWNLOAD** fetches a file back: a catch, a recording, a song, a bounce.
@@ -2864,9 +2865,10 @@ A bar holds 64 notes, chords' notes included, and 16 chords.
 
 **A chord that sounds played by a hand, or an arpeggio.** Hold **X** on any
 note of a chord. **Up / down picks the effect, left / right sets it**, one
-click per push, stick or D-pad. The strip lists all six and marks the one
-picked. X + A is still THROW, X + Y still the dice. **X + B empties them**:
-all six back to OFF (ORDER to UP) and THROW off, the chord kept as it is
+click per push, stick or D-pad. The strip lists six at a time and marks the
+one picked; past LENGTHS it scrolls to GLIDE. X + A is still THROW, X + Y
+still the dice, X + L1 / R1 still GLIDE FROM. **X + B empties them**: all
+seven back to OFF (ORDER to UP) and THROW off, the chord kept as it is
 otherwise. One step of undo.
 
 | Effect | Values | Does |
@@ -2878,6 +2880,7 @@ otherwise. One step of undo.
 | **HUMAN TIME** | OFF, 10, 25, 50, 75, 100% | Each note starts a little early or late. At 100%: up to 12 ms either way |
 | **HUMAN LEVEL** | the same | Each note a little louder or quieter. At 100%: up to 15% of its level either way |
 | **LENGTHS** | the same | Each note is let go a little sooner. At 100%: down to half. Never longer, so nothing runs into the next chord |
+| **GLIDE** | OFF, 1/4 STEP, 1/2 STEP, 1 STEP, 2 STEPS, FULL | Each key slides to its pitch, as a note's glide does. Which key each slides from is the track's GLIDE FROM: TOP every key from the top key before, the others each from its own |
 
 **Random means fresh every time the chord plays.** No two times round the
 loop are alike. But pressing play from the top gives the same performance
@@ -2899,15 +2902,16 @@ How the effects meet each other, and the edges:
 | HUMAN TIME in an arpeggio | A note never moves more than a quarter of the way to the next, so the order holds |
 | HUMAN TIME and the next chord | A note that comes early can start up to 12 ms before the chord before it has ended |
 | THROW | The send is open from the chord's first note to the chord's end, strummed or not, however short LENGTHS leaves the notes |
+| GLIDE on the chord | Each key slides for the length set, from GLIDE FROM's pick at its own moment (strummed keys from later in the moment too). An arpeggio's notes each slide the same way |
 | GLIDE after the chord | A gliding note after it still slides from the chord's keys as written (which one: the track's GLIDE FROM; TOP is its top key), counted from the chord's own moment, as the roll draws it. A strum does not change that |
 | X (hear) | Plays the chord plain, all at once, for as long as X is held, over the song too. The effects are heard when the song plays |
 | Swap (hold Y) | The new chord keeps the effects |
-| Break into notes (hold Y, A) | The loose notes keep the ratchet and the THROW. **They keep nothing of the other five**: a strum belongs to a chord |
+| Break into notes (hold Y, A) | The loose notes keep the ratchet, the glide and the THROW. **They keep nothing of the other five**: a strum belongs to a chord |
 | Move (hold R1), copy, NEXT SCENE, undo | The effects go with the chord |
 | The mark | A light corner at the top of **one** key: the chord's lowest, the one under its name. A ratchet's lines are on that key too, once, not on every key. Where the name sits on that key (a chord on step 1, or nudged early) both go on the next key, so nothing is written over the name. THROW's foot is on every key. A ratchet that is not played (an arpeggio) is not drawn |
 | Changed while the song plays | The change is heard the next time the chord plays, and that time has each note once. An arpeggio stops at once if its chord is deleted, moved or made a plain chord |
 | A bounce | The song is played once, so nothing of its first chord sounds at its end (live, going round, HUMAN TIME's early notes do come just before the bar line) |
-| The dice (X + Y) | Always something, never what it was. A strum about half the time, an arpeggio about one roll in seven; human amounts only 10 or 25%; an arpeggio is never given a ratchet |
+| The dice (X + Y) | Always something, never what it was. A strum about half the time, an arpeggio about one roll in seven, a glide about two rolls in five; human amounts only 10 or 25%; an arpeggio is never given a ratchet |
 
 In the song file a chord's effects are one line after it, left out when none
 is set: `chordplay STEP STRUM ORDER TIME LEVEL LENGTHS`. A program from

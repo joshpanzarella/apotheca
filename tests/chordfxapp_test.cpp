@@ -1,5 +1,5 @@
 // CHORD EFFECTS in the app: the gesture on the piano roll (hold X on a chord: up / down pick
-// one of six, left / right set it), the strip, the dice, the song file, undo, swap, break,
+// one of seven, left / right set it), the strip, the dice, the song file, undo, swap, break,
 // drag, NEXT SCENE, a scene copied, and that the engine plays what the roll holds. The engine's
 // side is tests/chordfx_test.cpp.
 
@@ -149,10 +149,10 @@ bool samePlay(const ChordPlay& a, const ChordPlay& b) { return std::memcmp(&a, &
 // ---- the list, a click, the words (chord_effects.hpp) ----------------------------------------------
 
 void testTheList() {
-    const char* names[] = {"RATCHET", "STRUM", "ORDER", "HUMAN TIME", "HUMAN LEVEL", "LENGTHS"};
-    CHECK(kChordEffects == 6 && kFxRatchet == 0 && kFxStrum == 1 && kFxOrder == 2 && kFxTime == 3 && kFxLevel == 4 && kFxLengths == 5);
+    const char* names[] = {"RATCHET", "STRUM", "ORDER", "HUMAN TIME", "HUMAN LEVEL", "LENGTHS", "GLIDE"};
+    CHECK(kChordEffects == 7 && kFxRatchet == 0 && kFxStrum == 1 && kFxOrder == 2 && kFxTime == 3 && kFxLevel == 4 && kFxLengths == 5 && kFxGlide == 6);
     for (int e = 0; e < kChordEffects; ++e) CHECK(std::string(chordEffectName(e)) == names[e]);
-    CHECK(std::string(chordEffectName(-1)) == "RATCHET" && std::string(chordEffectName(6)) == "RATCHET");
+    CHECK(std::string(chordEffectName(-1)) == "RATCHET" && std::string(chordEffectName(7)) == "RATCHET");
 
     ChordEvent c = makeChord(builtInPack().chords[0], 60, 0, 4.f, 0.7f, 0);
     char text[32];
@@ -269,19 +269,21 @@ void testTheDice() {
     c.throwTo = 2;
     const ChordEvent plain = c;
     const int rolls = 6000;
-    int ratchets = 0, strums = 0, arps = 0, off = 0, orders[4] = {}, times = 0, levels = 0, lengths = 0, big = 0, kinds[kStrumKinds] = {}, hits[5] = {};
+    int ratchets = 0, strums = 0, arps = 0, off = 0, orders[4] = {}, times = 0, levels = 0, lengths = 0, glides = 0, big = 0, kinds[kStrumKinds] = {}, hits[5] = {};
     for (int i = 0; i < rolls; ++i) {
         const ChordEvent was = c;
         chordEffectRoll(c, roll);
         // Always something, never what it was.
-        CHECK(c.ratchet >= 2 || chordPlays(c));
-        CHECK(c.ratchet != was.ratchet || !samePlay(c.play, was.play));
-        // Nothing but the six is touched: not its THROW, its notes, its level, its place.
+        CHECK(c.ratchet >= 2 || c.glide != kGlideOff || chordPlays(c));
+        CHECK(c.ratchet != was.ratchet || c.glide != was.glide || !samePlay(c.play, was.play));
+        // Nothing but the seven is touched: not its THROW, its notes, its level, its place.
         ChordEvent rest = c;
         rest.ratchet = plain.ratchet;
+        rest.glide = plain.glide;
         rest.play = plain.play;
         CHECK(std::memcmp(&rest, &plain, sizeof rest) == 0);
         CHECK(c.ratchet == 0 || (c.ratchet >= 2 && c.ratchet <= 4));
+        CHECK(c.glide == kGlideOff || (c.glide >= kGlideHalf && c.glide <= kGlideFull));
         CHECK(c.play.strum < kStrumKinds && c.play.order < kOrderKinds && c.play.index == 0 && c.play.count == 0);
         CHECK(!(c.play.arpeggio() && c.ratchet)); // an arpeggio takes no ratchet
         if (c.play.strum == kStrumOff) CHECK(c.play.order == kOrderUp);
@@ -299,6 +301,7 @@ void testTheDice() {
         times += c.play.time != 0;
         levels += c.play.level != 0;
         lengths += c.play.lengths != 0;
+        glides += c.glide != kGlideOff;
     }
     // The odds (chord_effects.hpp), within what six thousand rolls can show.
     const auto near = [&](int count, double share) { return std::fabs(static_cast<double>(count) / rolls - share) < 0.03; };
@@ -308,6 +311,7 @@ void testTheDice() {
     CHECK(hits[1] == 0 && near(hits[2], 0.15 * 0.85) && near(hits[3], 0.075 * 0.85) && near(hits[4], 0.075 * 0.85)); // x2 half the time
     CHECK(near(ratchets, 0.30 * 0.85)); // (30 in 100, less those an arpeggio took)
     CHECK(near(times, 0.50) && near(levels, 0.50) && near(lengths, 0.30));
+    CHECK(near(glides, 0.40));
     CHECK(near(big, 1.30 / 3.0));
     const int ordered = orders[0] + orders[1] + orders[2] + orders[3];
     CHECK(std::fabs(orders[0] / static_cast<double>(ordered) - 0.50) < 0.04 && std::fabs(orders[1] / static_cast<double>(ordered) - 0.20) < 0.04);
@@ -318,22 +322,22 @@ void testTheDice() {
         ChordEvent d = plain;
         d.ratchet = 2;
         d.play.order = kOrderDown; // (dim on the strip: STRUM is off)
-        const std::uint32_t script[] = {0, 0, 0, 0, 99, 99, 99,  // x2, STRUM OFF, nothing else: as it plays now
-                                        99, 40, 0, 99, 99, 99};  // then: no ratchet, STRUM, UP
+        const std::uint32_t script[] = {0, 0, 0, 0, 99, 99, 99, 99,        // x2, STRUM OFF, nothing else: as it plays now
+                                        99, 40, 60, 99, 99, 99, 0, 0};     // then: no ratchet, STRUM, DOWN, a glide
         std::size_t at = 0;
         const auto scripted = [&](std::uint32_t outOf) { return script[at++ % (sizeof script / sizeof script[0])] % outOf; };
         chordEffectRoll(d, scripted);
-        CHECK(d.play.strum == kStrumTight && d.ratchet == 0 && at == sizeof script / sizeof script[0]);
+        CHECK(d.play.strum == kStrumTight && d.play.order == kOrderDown && d.ratchet == 0 && d.glide == kGlideQuarter && at == 16);
     }
     // ...but under a STRUM the ORDER is heard: a roll that changes only that is a roll.
     {
         ChordEvent d = plain;
         d.play.strum = kStrumTight;
-        const std::uint32_t script[] = {99, 40, 60, 99, 99, 99}; // no ratchet, STRUM, DOWN, nothing else
+        const std::uint32_t script[] = {99, 40, 60, 99, 99, 99, 99}; // no ratchet, STRUM, DOWN, nothing else
         std::size_t at = 0;
-        const auto scripted = [&](std::uint32_t outOf) { return script[at++ % 6] % outOf; };
+        const auto scripted = [&](std::uint32_t outOf) { return script[at++ % 7] % outOf; };
         chordEffectRoll(d, scripted);
-        CHECK(d.play.strum == kStrumTight && d.play.order == kOrderDown && at == 6);
+        CHECK(d.play.strum == kStrumTight && d.play.order == kOrderDown && d.glide == kGlideOff && at == 7);
     }
 }
 
@@ -357,7 +361,7 @@ void testTheGesture() {
         CHECK(roll.effectPicked() == e);
     }
     rig.tap(DOWN);
-    CHECK(roll.effectPicked() == kFxLengths);
+    CHECK(roll.effectPicked() == kFxGlide);
     for (int e = kChordEffects - 2; e >= 0; --e) {
         rig.tap(UP);
         CHECK(roll.effectPicked() == e);
@@ -676,6 +680,82 @@ void testTheSongFile() {
         with += "chordplay 9 1 1 10 10 10\n";
         std::unique_ptr<Project> loaded(new Project);
         CHECK(parseSong(with, *loaded) && loaded->tracks[1].notes[0][0].notes[0].velocity > 0.f && samePlay(loaded->tracks[1].notes[0][0].notes[0].play, ChordPlay()));
+    }
+}
+
+// ---- glide -------------------------------------------------------------------------------------------
+
+void testGlide() {
+    Rig rig;
+    rig.roll();
+    Session& session = rig.app.session();
+    NoteScreen& roll = rig.app.notes();
+    ChordEvent& c = rig.chord(0, 60, 2);
+    // Down past LENGTHS: GLIDE, set like a note's, shortest first.
+    rig.key(X, true);
+    CHECK(roll.effectPicked() == kFxRatchet);
+    rig.tap(DOWN, 6);
+    CHECK(roll.effectPicked() == kFxGlide);
+    rig.tap(RIGHT);
+    CHECK(c.glide == kGlideQuarter);
+    rig.tap(RIGHT, 4);
+    CHECK(c.glide == kGlideFull);
+    rig.tap(RIGHT);
+    CHECK(c.glide == kGlideFull); // stops at the end
+    char line[48];
+    chordEffectLine(c, line, sizeof line);
+    CHECK(std::string(line) == "GLIDE FULL");
+    rig.key(X, false);
+    // Undone like any other change.
+    rig.frames(50);
+    const int steps = session.undoSteps();
+    rig.key(X, true);
+    rig.tap(LEFT, 2);
+    rig.key(X, false);
+    CHECK(c.glide == kGlideOne);
+    rig.frames(50);
+    CHECK(session.undoSteps() == steps + 1 && session.undo() && c.glide == kGlideFull);
+    // B with X held empties it with the rest.
+    rig.key(X, true);
+    rig.tap(B);
+    rig.key(X, false);
+    CHECK(c.glide == kGlideOff && c.velocity > 0.f);
+    // Broken up, the loose notes keep it: they play as the chord did.
+    c.glide = kGlideHalf;
+    session.sendNoteBar(1, 0, 0);
+    {
+        NoteEvent out[kMaxNotes];
+        rig.pattern().render(out);
+        int keys = 0, gliding = 0;
+        for (int i = 0; i < kMaxNotes; ++i)
+            if (out[i].velocity > 0.f) {
+                ++keys;
+                gliding += out[i].glide == kGlideHalf;
+            }
+        int pitches[kChordNotes];
+        CHECK(keys == c.pitches(pitches) && gliding == keys); // rendered for the engine: every key carries it
+    }
+    rig.key(Y, true);
+    rig.tap(A);
+    rig.key(Y, false);
+    rig.frames(1);
+    CHECK(roll.chordCount() == 0 && roll.noteCount() > 0);
+    for (int i = 0; i < kMaxNotes; ++i)
+        if (rig.pattern().notes[i].velocity > 0.f) CHECK(rig.pattern().notes[i].glide == kGlideHalf);
+    // The song file: chordfx carries it fourth (THROW written as 0 where it follows); unknown is on.
+    {
+        std::unique_ptr<Project> song(new Project);
+        song->tracks[1].kind = TrackKind::Fm6;
+        song->tracks[1].notes[0][0].chords[0] = makeChord(builtInPack().chords[0], 60, 2, 4.f, 0.7f, 0);
+        song->tracks[1].notes[0][0].chords[0].glide = kGlideQuarter;
+        const std::string text = songText(*song);
+        CHECK(text.find("\nchordfx 3 1 0 2\n") != std::string::npos);
+        std::unique_ptr<Project> back(new Project);
+        CHECK(parseSong(text, *back) && back->tracks[1].notes[0][0].chords[0].glide == kGlideQuarter);
+        std::string odd = text;
+        odd.replace(odd.find("chordfx 3 1 0 2"), 15, "chordfx 3 1 0 99");
+        std::unique_ptr<Project> held(new Project);
+        CHECK(parseSong(odd, *held) && held->tracks[1].notes[0][0].chords[0].glide == kGlideHalf);
     }
 }
 
@@ -1101,8 +1181,9 @@ void testTheScreen() {
         strips.push_back(shot());
         CHECK(differ(strips.back(), letGo, 0, stripTop, 640, hintsTop) > 200);
         for (int before = 0; before < effect; ++before) CHECK(differ(strips[static_cast<std::size_t>(before)], strips.back(), 0, stripTop, 640, hintsTop) > 40);
-        // The marker: a brass bar left of the picked row, in its column.
-        const int x = static_cast<int>(kChordFxListX + (effect / 3) * kChordFxColumn) - 8, y = 400 + kChordFxRowTop + (effect % 3) * kChordFxRowH;
+        // The marker: a brass bar left of the picked row, in its column (six shown; past LENGTHS it scrolls).
+        const int pos = effect - (effect <= 5 ? 0 : effect - 5);
+        const int x = static_cast<int>(kChordFxListX + (pos / 3) * kChordFxColumn) - 8, y = 400 + kChordFxRowTop + (pos % 3) * kChordFxRowH;
         int brass = 0;
         for (int row = y - 3; row < y + 16; ++row)
             for (int col = x; col < x + 3; ++col) brass += canvas.is(col, row, ui::kBrass);
@@ -1245,7 +1326,7 @@ int main(int argc, char** argv) {
     setenv("SDL_AUDIODRIVER", "dummy", 1);
     struct Named { const char* name; void (*run)(); };
     const Named all[] = {
-        {"testTheList", testTheList}, {"testTheLine", testTheLine}, {"testTheDice", testTheDice}, {"testTheGesture", testTheGesture},
+        {"testTheList", testTheList}, {"testTheLine", testTheLine}, {"testTheDice", testTheDice}, {"testTheGesture", testTheGesture}, {"testGlide", testGlide},
         {"testThroughTheSession", testThroughTheSession}, {"testTheSongFile", testTheSongFile}, {"testUndo", testUndo},
         {"testSwapBreakAndDrag", testSwapBreakAndDrag}, {"testBPutsTheChordBack", testBPutsTheChordBack}, {"testScenes", testScenes}, {"testTheScreen", testTheScreen}, {"testABounce", testABounce}, {"testTheStripsEdges", testTheStripsEdges},
     };

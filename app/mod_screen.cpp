@@ -527,7 +527,7 @@ void ModScreen::drawRow(SDL_Renderer* r, const Fonts& fonts, int y, const char* 
     const Font& font = fonts.fit(value, static_cast<float>(kValueRoom));
     font.draw(r, static_cast<float>(kValueX), y + kRowH - 10.f - font.capHeight(), value, cursor ? accent : kText);
     if (part > -2.f) settingBar(r, kBarX, y + kRowH / 2 - kBarH / 2, kBarW, kBarH, part, choices, which, centre, cursor ? accent : kDim);
-    if (cursor) outline(r, kPaneX - 1, y - 1, kPaneW + 2, kRowH + 2, accent, 2);
+    if (cursor) outline(r, kPaneX - 1, y - 1, kPaneW + 2, kRowH + 2, accent, 3);
 }
 
 void ModScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
@@ -584,7 +584,7 @@ void ModScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
                 }
             }
         }
-        if (cursor) outline(r, kListX - 1, y - 1, kListW + 2, kLineH + 2, holding_ ? kBrass : kTeal, 2);
+        if (cursor) outline(r, kListX - 1, y - 1, kListW + 2, kLineH + 2, holding_ ? kBrass : kTeal, 3);
     }
     fill(r, kListX + kListW, lineY(row_) + kLineH / 2 - 1, kPaneX - (kListX + kListW), 2, column_ == 0 ? (holding_ ? kBrass : kTeal) : kDim);
 }
@@ -662,7 +662,7 @@ void ModScreen::drawPick(SDL_Renderer* r, const Fonts& fonts) const {
         if (line > 0) fill(r, kPaneX + 8, y, kPaneW - 16, 1, kLine);
         if (cursor) {
             fill(r, kPaneX + 2, y + 1, kPaneW - 4, kPickLineH - 1, kPanel2);
-            outline(r, kPaneX + 2, y + 1, kPaneW - 4, kPickLineH - 1, kBrass, 2);
+            outline(r, kPaneX + 2, y + 1, kPaneW - 4, kPickLineH - 1, kBrass, 3);
         }
         int targets[8], count = 0;
         pickLineTargets(t, line, targets, &count);
@@ -750,7 +750,7 @@ void ModScreen::drawStepsPane(SDL_Renderer* r, const Fonts& fonts) const {
             std::snprintf(text, sizeof text, "%d", i + 1);
             fonts.fixed().small.draw(r, static_cast<float>(x), static_cast<float>(kStepsMiddle + kStepsHalf + 8), text, in ? kDim : kLine);
         }
-        if (cursor) outline(r, x - 2, kStepsTop - 4, kStepBarW + 4, 2 * kStepsHalf + 9, accent, 2);
+        if (cursor) outline(r, x - 2, kStepsTop - 4, kStepBarW + 4, 2 * kStepsHalf + 9, accent, 3);
     }
     std::snprintf(text, sizeof text, "%d", modLength(s.length));
     drawRow(r, fonts, stepsRowY(0), "LENGTH", text, 0.f, kModSteps, modLength(s.length) - 1, false, column_ == kLength);

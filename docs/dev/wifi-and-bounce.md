@@ -163,6 +163,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   The plan shows each landing as PARENT / NAME. The server already took two-level uploads
   (`safeSamplePath`, `foldersMade`); `looseFolder` with a NEW FOLDER typed takes `folder/inner` too.
   Not tried in a browser.
+- **A folder's heading makes folders inside it.** Each first-level folder's heading has its own + NEW
+  FOLDER: the name starts inside (`PROPHET/`, type `brass`); the foot button still makes top-level
+  ones (or `folder/inner` typed whole). `subPrefix` (in the `plan-folders.js` block, pinned by
+  `wifi_plan.js`); the button and the pre-filled box are page chrome, read, not tried in a browser.
 - **The WiFi server's thread never touches the `Project`.** What it did to a
   recording goes on a list (`Transfer::takeChanges`), put there BEFORE
   `received()` goes up; `Session::update` reads it and calls
