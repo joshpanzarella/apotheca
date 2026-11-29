@@ -421,6 +421,11 @@ public:
     void readyLane(int track, int lane);     // its sound read, if it has not been yet (the edit view draws it)
     bool normalizeLane(int track, int lane); // GAIN so the part played peaks at kNormalDb. False: silence
     bool trimLaneSilence(int track, int lane); // START and END at the first and last sound. False: silence
+    struct ZoneView { // one zone's picture: the sampler's picture follows the picked note without rereading it
+        std::string name;            // the file it was read from
+        std::vector<float> peaks;    // its outline, as peaks are
+        float seconds = 0.f;         // ...and how long it lasts
+    };
     struct LaneSound {
         // Each as its file has it (STEREO, 2026-11-28): a stereo recording keeps its two sides all the way to the engine,
         // unless MONO mixes them to one (in the shape).
@@ -442,6 +447,7 @@ public:
         int fittedSteps = 0;
         int zones = 0;            // a sampler's multisample: how many recordings play (0: one, as always)
         int layers = 0;           // ...and the most velocity layers on one of its notes (1: none)
+        std::vector<ZoneView> zoneViews; // ...each zone's picture, for the picked note (peaks only: the guard counts clips, not these)
         unsigned version = 0;     // goes up whenever the lane's sound changes
         // SLICES AT THE HITS: its hits as found (slice_rule.hpp), once a shape: `hitsOf` is the shape they were found in.
         std::vector<slices::Found> hits;
@@ -1433,6 +1439,7 @@ private:
         std::unique_ptr<sampler::SampleZoneSet> set; // the set, built on the thread (null: one recording, or none)
         Clip single;           // ...the picked one alone, where the set collapsed to it (or is missing: empty)
         std::vector<float> peaks; // the picked one's outline, for drawing
+        std::vector<ZoneView> views; // each zone's, drawn from the set on the thread (installing outlines on the app thread: 48 files' worth)
         float seconds = 0.f;
         bool missing = false; // the picked file would not read
         std::atomic<bool> dropped{false}; // handed off: no longer wanted (the thread stops after its file)
