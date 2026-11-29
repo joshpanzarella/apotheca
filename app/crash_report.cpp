@@ -104,6 +104,8 @@ void report(int sig, siginfo_t* info, void* context, bool stall) {
 #else
     (void)context;
 #endif
+    fsync(fd); // the header is safe before the backtrace: backtrace_symbols_fd uses malloc, and a
+               // crash with a broken heap can die inside it (then at least the signal stands here)
     put(fd, "--- call chain\n");
     void* frames[64];
     const int count = backtrace(frames, 64);
