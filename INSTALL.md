@@ -190,7 +190,7 @@ image**, and **flashing deletes everything on the card**. First:
 
 | You see | Do this |
 | --- | --- |
-| A green light blinking evenly, alone, never red, for more than ten seconds | Hold the power key to turn it off. Flash the other image, [apotheca-rg40xxv-lpddr3.img.gz](https://github.com/joshpanzarella/apotheca/raw/main/dist/firmware/apotheca-rg40xxv-lpddr3.img.gz) (for the other kind of memory some units have), and try again |
+| A green light blinking evenly, alone, never red, for more than ten seconds | Hold the power key to turn it off, flash the image again (a card written badly does this), and try again. If it does it again, open an issue on GitHub with which handheld you have |
 | Stops on the start-up picture | It switches to drawing without the graphics chip by itself after two failed starts. Or put an empty file named **`gpu-off`** in the `apotheca` folder |
 | Anything else | Send every `.txt` file at the top of the **APOTHBOOT** drive |
 
