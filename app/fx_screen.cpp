@@ -921,7 +921,7 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
             }
         }
         if (moves) fill(r, kListX + 1, y + kLineH - 3, kListW - 2, 2, kPurple);
-        if (cursor) outline(r, kListX - 1, y - 1, kListW + 2, kLineH + 2, holding_ ? kBrass : kTeal, 2);
+        if (cursor) outline(r, kListX - 1, y - 1, kListW + 2, kLineH + 2, holding_ ? kBrass : kTeal, 3);
     }
     // A tongue from the line to what is on the right, so the two read as one thing.
     fill(r, kListX + kListW, lineY(row_) + kLineH / 2 - 1, kPaneX - (kListX + kListW), 2, column_ == 0 ? (holding_ ? kBrass : kTeal) : kDim);
@@ -954,7 +954,7 @@ void FxScreen::drawSends(SDL_Renderer* r, const Fonts& fonts) const {
             fill(r, kPaneX + 12, y + kSendLineY, kPaneW - 24, 2, kPurple);
             fonts.small.draw(r, kPaneX + 12.f, static_cast<float>(y + kSendWordsY), "moves with the pattern", kPurple);
         }
-        if (cursor) outline(r, kPaneX - 1, y - 1, kPaneW + 2, kSendH + 2, accent, 2);
+        if (cursor) outline(r, kPaneX - 1, y - 1, kPaneW + 2, kSendH + 2, accent, 3);
     }
     if (modKnob_.held()) drawModPanel(r, fonts); // X held on a send: its MOD in the other send's row
 }
@@ -1018,7 +1018,7 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
             if (i > 0) fill(r, kPaneX + 8, y, kPaneW - 16, 1, kLine);
             if (cursor) {
                 fill(r, kPaneX + 2, y + 1, kPaneW - 4, kPickLineH - 1, kPanel2);
-                outline(r, kPaneX + 2, y + 1, kPaneW - 4, kPickLineH - 1, kBrass, 2);
+                outline(r, kPaneX + 2, y + 1, kPaneW - 4, kPickLineH - 1, kBrass, 3);
             }
             const float my = y + (kPickLineH - fonts.medium.capHeight()) / 2.f - 1.f;
             fonts.medium.draw(r, static_cast<float>(kPickNameX), my, i == 0 ? "EMPTY" : effectFamily(family), cursor ? kBrass : kText);
@@ -1094,7 +1094,7 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
             if (px > 0) fill(r, x + kMeterX + kMeterW - px, kMeterY, px, kMeterH, kBrass);
         }
         if (automated) fill(r, x + 6, kAutoY, kDialW - 12, 2, kPurple);
-        if (cursor) outline(r, x - 1, kDialY - 1, kDialW + 2, kDialH + 2, accent, 2);
+        if (cursor) outline(r, x - 1, kDialY - 1, kDialW + 2, kDialH + 2, accent, 3);
     }
 }
 
