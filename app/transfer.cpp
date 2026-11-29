@@ -291,6 +291,11 @@ function note(what, state, cls) {
   li.append(w, s); $('log').prepend(li); $('activity').classList.remove('hid');
   return {li, state: s, what: w};
 }
+function queued(n) { // a file waiting to send goes under the ones waiting before it: the list reads in send order, the one sending now on top
+  let under = null;
+  for (const li of $('log').children) if (li != n.li && li.classList.contains('busy')) under = li;
+  if (under) under.after(n.li);
+}
 $('clear').onclick = () => { for (const li of [...$('log').children]) if (!li.classList.contains('busy')) li.remove(); if (!$('log').children.length) $('activity').classList.add('hid'); };
 
 // ---- what is on the handheld ----
@@ -438,7 +443,7 @@ function send(files, folder) {
 }
 function add(name, url, file, replaces) {
   const n = note(name, 'waiting', 'busy'), bar = el('div', 'bar'), fill = el('i');
-  bar.append(fill); n.li.append(bar);
+  bar.append(fill); n.li.append(bar); queued(n);
   queue.push({url, file, replaces, n, fill});
   if (!busy) run();
 }
@@ -614,7 +619,7 @@ function showPlan(p, title) {
 function sendPlan(p, title) {
   if (!p.jobs.length) return;
   const n = note(title, 'waiting', 'busy'), bar = el('div', 'bar'), fill = el('i'), stop = el('button', '', 'Stop');
-  n.li.append(stop, bar); bar.append(fill);
+  n.li.append(stop, bar); bar.append(fill); queued(n);
   const lot = {title, total: p.jobs.length, done: 0, failed: 0, silent: 0, bytes: p.bytes, sent: 0, n, stop, stopped: false};
   stop.onclick = () => { // what has gone stays; the rest is not sent
     if (lot.stopped) return;
