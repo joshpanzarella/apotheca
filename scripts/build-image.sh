@@ -89,6 +89,11 @@ export BR2_DL_DIR="$work/dl"
 export APOTHECA_DTB="$dtb"
 APOTHECA_COMMIT=$(git -C "$here" describe --always --dirty 2>/dev/null || echo unknown)
 export APOTHECA_COMMIT
+# The image's BUILD N (main's commits plus one, as dist/firmware/IMAGE_BUILD): post-build.sh
+# writes it into the image for the SET page. Empty where main is not known: then nothing is written.
+APOTHECA_IMAGE_BUILD=""
+if main_now=$(git -C "$here" rev-list --count main 2>/dev/null) && [ -n "$main_now" ]; then APOTHECA_IMAGE_BUILD=$((main_now + 1)); fi
+export APOTHECA_IMAGE_BUILD
 
 make -C "$br" O="$out" BR2_EXTERNAL="$external" apotheca_rg40xxv_defconfig
 

@@ -1101,6 +1101,39 @@ void testStripCountsWithTheGrid() {
     CHECK(stripHas("13", ui::kText, 119.f, 155.f, 380.f, 452.f) && !stripHas("17", ui::kText, 119.f, 155.f, 380.f, 452.f));
 }
 
+// SET shows the app's build and, where the card image names its own, the image's beside it.
+void testSetShowsBothBuilds() {
+    const std::string folder = tempFolder("imagebuild");
+    CHECK(writeTextFile(folder + "/image-build", "1020\n"));
+    CHECK(writeTextFile(folder + "/dirty", "  1031  \nmore\n"));
+    CHECK(writeTextFile(folder + "/junk", "v3\n"));
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    Rig rig;
+    Session& session = rig.app.session();
+    session.view = View::Settings;
+    const auto headingHas = [&](const char* words) {
+        DrawLog log;
+        gDrawLog = &log;
+        rig.app.draw(canvas.r, *canvas.fonts);
+        gDrawLog = nullptr;
+        for (const DrawLog::Text& drawn : log.texts)
+            if (drawn.words.find(words) != std::string::npos) return true;
+        return false;
+    };
+    session.useImageBuildFile(folder + "/missing"); // desk, stock firmware: no image file
+    CHECK(session.imageBuild().empty());
+    CHECK(headingHas("APOTHECA BUILD ") && !headingHas("IMAGE"));
+    session.useImageBuildFile(folder + "/image-build"); // our own card: both builds
+    CHECK(session.imageBuild() == "1020");
+    CHECK(headingHas("IMAGE 1020"));
+    session.useImageBuildFile(folder + "/dirty"); // the first line, trimmed
+    CHECK(session.imageBuild() == "1031");
+    session.useImageBuildFile(folder + "/junk"); // anything but digits is no build at all
+    CHECK(session.imageBuild().empty());
+}
+
 void testNudgingWithTheOuterShoulderButtons() {
     // ---- the piano roll -----------------------------------------------------------
     std::unique_ptr<Rig> rig(onNotes());
@@ -15065,6 +15098,7 @@ int main(int argc, char** argv) {
     testTheRollsTempo();
     testCellsOfSeveralBars();
     testStripCountsWithTheGrid();
+    testSetShowsBothBuilds();
     testNudgingWithTheOuterShoulderButtons();
     testAFreeLengthReachesTheEngine();
     testAllFourShoulderButtonsIsPanic();

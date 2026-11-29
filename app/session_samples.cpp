@@ -371,6 +371,27 @@ std::string Session::memoryLine() const {
     return text;
 }
 
+const std::string& Session::imageBuild() {
+    if (!imageBuildRead_) {
+        imageBuildRead_ = true;
+        std::string text;
+        if (readTextFile(imageBuildFile_, text)) {
+            const std::size_t end = text.find_first_of("\r\n");
+            text = text.substr(0, end);
+            const std::size_t first = text.find_first_not_of(" \t"), last = text.find_last_not_of(" \t");
+            imageBuild_ = first == std::string::npos ? "" : text.substr(first, last - first + 1);
+            if (imageBuild_.empty() || imageBuild_.find_first_not_of("0123456789") != std::string::npos) imageBuild_.clear();
+        }
+    }
+    return imageBuild_;
+}
+
+void Session::useImageBuildFile(const std::string& path) {
+    imageBuildFile_ = path;
+    imageBuildRead_ = false;
+    imageBuild_.clear();
+}
+
 long long Session::laneNeeds(std::size_t frames, int channels, const LaneEdit& edit, int fitSteps, Make make) const {
     const double side = static_cast<double>(sizeof(float));
     // The shape: START to END, at the speed PITCH plays it (makeShape), MONO's sides mixed to one.
