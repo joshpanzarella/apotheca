@@ -4561,6 +4561,49 @@ void testMultisampleZones() {
     CHECK(pitchOf(60) == 0.0); // silence: no crossings at all
 }
 
+// Stepping to another note of the set moves the picture to that note's zone (kept when the set
+// was built: no file read on the step), through a song sent again too.
+void testPictureFollowsThePickedNote() {
+    const std::string folder = tempFolder("samples");
+    writeWav(folder + "/Soft C3.wav", toneAt(200.f, 1.f, 0.1f), 48000);
+    writeWav(folder + "/Loud C4.wav", toneAt(400.f, 1.f, 0.9f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    rig.project().track = 1;
+    const auto loudest = [&](const std::vector<float>& peaks) {
+        float top = 0.f;
+        for (float p : peaks) top = p > top ? p : top;
+        return top;
+    };
+    session.setTrackSample(1, "Soft C3");
+    session.finishStretching();
+    CHECK(session.trackSound(1).zones == 2 && !session.trackLoading(1));
+    CHECK(std::fabs(loudest(session.trackSound(1).peaks) - 0.1f) < 0.02f); // the soft note's picture
+    session.setTrackSample(1, "Loud C4");
+    session.finishStretching();
+    CHECK(std::strcmp(rig.project().tracks[1].sample, "Loud C4") == 0);
+    CHECK(!session.trackLoading(1) && session.trackSound(1).zones == 2);
+    CHECK(std::fabs(loudest(session.trackSound(1).peaks) - 0.9f) < 0.02f); // the loud note's picture
+    session.setTrackSample(1, "Soft C3");
+    session.finishStretching();
+    CHECK(std::fabs(loudest(session.trackSound(1).peaks) - 0.1f) < 0.02f); // and back again
+    // A song sent again reads the set in place: the picture still follows.
+    session.sendSong();
+    CHECK(session.trackSound(1).zones == 2);
+    session.setTrackSample(1, "Loud C4");
+    session.finishStretching();
+    CHECK(std::fabs(loudest(session.trackSound(1).peaks) - 0.9f) < 0.02f);
+    // The loud file gone from the card: stepping to it still shows it (nothing read on the step).
+    session.setTrackSample(1, "Soft C3");
+    session.finishStretching();
+    CHECK(std::remove((folder + "/Loud C4.wav").c_str()) == 0);
+    session.setTrackSample(1, "Loud C4");
+    session.finishStretching();
+    CHECK(!session.trackLoading(1) && session.trackSound(1).zones == 2);
+    CHECK(std::fabs(loudest(session.trackSound(1).peaks) - 0.9f) < 0.02f); // from memory: the file is gone
+}
+
 void testMultisampleCap() {
     const std::string folder = tempFolder("samples");
     static const char* semitone[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
@@ -6205,6 +6248,7 @@ int main(int argc, char** argv) {
     testATapOnFitFitsItsBars();
     testNoteNames();
     testMultisampleZones();
+    testPictureFollowsThePickedNote();
     testMultisampleCap();
     testLayerNames();
     testVelocityLayers();
