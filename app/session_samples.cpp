@@ -1210,6 +1210,9 @@ void Session::startLoadJob(int track, const std::string& name, ZonePlan plan) {
                                     [](const std::vector<ZoneCandidate>& layers) { return layers.empty(); }),
                      plan.notes.end());
     job->plan = std::move(plan);
+    job->filesTotal = 1; // the picked one, then each other note's file (the picked one among them is that same read)
+    for (const std::vector<ZoneCandidate>& layers : job->plan.notes)
+        for (const ZoneCandidate& c : layers) job->filesTotal += c.name != name;
     job->thread = std::thread([job] {
         Clip main;
         if (!readRecording(job->folder, job->name, main) || main.empty()) { // gone or broken: missing
@@ -1217,6 +1220,7 @@ void Session::startLoadJob(int track, const std::string& name, ZonePlan plan) {
             job->done.store(true);
             return;
         }
+        ++job->filesDone;
         job->seconds = static_cast<float>(main.size()) / kSampleRate;
         outlineOf(main, job->peaks);
         std::unique_ptr<sampler::SampleZoneSet> set(new sampler::SampleZoneSet);
@@ -1229,7 +1233,11 @@ void Session::startLoadJob(int track, const std::string& name, ZonePlan plan) {
                 }
                 Clip data;
                 if (c.name == job->name) data = std::move(main); // (given back below if it ends up alone)
-                else if (!readRecording(job->folder, c.name, data) || data.empty()) continue; // gone or broken: skipped
+                else {
+                    const bool ok = readRecording(job->folder, c.name, data) && !data.empty();
+                    ++job->filesDone;
+                    if (!ok) continue; // gone or broken: skipped
+                }
                 read.push_back(sampler::SampleZone());
                 if (data.stereo()) read.back().right = std::move(data.right); // STEREO: each note as its file has it
                 read.back().data = std::move(data.left());

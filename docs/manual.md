@@ -204,7 +204,9 @@ the picture says how many play (3 ZONES).
 list with its count (12 NOTES, or 12 NOTES, 3 LAYERS where notes have layers,
 and MULTISAMPLE beside it under the cursor). A on the folder picks the set
 whole, played from its note nearest middle C; RIGHT goes in, to pick one
-file (it plays as part of the set: PART OF 12 NOTES).
+file (it plays as part of the set: PART OF 12 NOTES). A set reads in the
+background: the picture says LOADING 5/17 until it lands, and the track
+plays what it had meanwhile.
 
 **Velocity layers**: several recordings of one note, played soft to hard.
 A harder note plays a harder recording. The layer is read from a word in the
