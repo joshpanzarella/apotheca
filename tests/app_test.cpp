@@ -11326,6 +11326,7 @@ void testTheHintsFitAndSayWhatTheyDo() {
         CHECK(draw());
         CHECK(hintKeyed(canvas, scratch, "HOLD B", "delete") && !hintKeyed(canvas, scratch, "B", "delete"));
         CHECK(hintKeyed(canvas, scratch, "A", "place") && !hintKeyed(canvas, scratch, "HOLD A", "place"));
+        CHECK(hintKeyed(canvas, scratch, "HOLD L1", "bars")); // the hold, not the tap: a tap visibly zooms
         // The sampler's SOUND: a tap of A opens the list of recordings, as the KIT's SOUND says (hint audit, 2026-11-28);
         // PRESET's hold of A steps the presets.
         CHECK(session.addTrack(TrackKind::Sampler));

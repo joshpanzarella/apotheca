@@ -1886,9 +1886,10 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
         if (!under && !chordUnder) hint("HOLD B", "delete"); // (on a note, B's own hint says it)
         // Up and down past a bar's ends move across the cell's bars (up from the very top is the TEMPO stop, then BARS).
         // Said instead of the zoom there: the bar has no room for both.
+        // The hold, not the tap: a tap visibly zooms, but nothing says L1 held works the bars (owner, 2026-11-29).
         if (step_ == 0) hint("UP", project_.bar == 0 ? "tempo" : "prev bar");
         else if (step_ == kSteps - 1 && project_.current().barAfter(project_.scene, project_.bar, 1) != 0) hint("DOWN", "next bar"); // (the FILL after the last)
-        else hint("L1", "zoom");
+        else hint("HOLD L1", "bars");
     }
     hints(r, fonts, list, count);
 }
