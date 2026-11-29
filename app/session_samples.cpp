@@ -4,6 +4,7 @@
 #include "text.hpp"
 #include "ui.hpp"
 
+#include <map>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -1058,8 +1059,42 @@ bool Session::putPresetRecording(int track, const std::string& name) {
     return true;
 }
 
+// Another note of the multisample the track already plays: is it the same set? It is where both spell notes, are in
+// one folder, and every note file of that folder is in the set (no more notes than kMaxZoneNotes, no note with more
+// layers than it is given room for): multisampleOf then builds the very same set, whichever note is picked.
+bool Session::sameMultisample(int track, const std::string& name) const {
+    const TrackData& t = project.tracks[track];
+    const LaneSound& now = sounds_[track][0];
+    if (now.zones <= 0 || now.missing || now.noMemory || !t.sample[0]) return false;
+    const std::string was = t.sample, folder = sampleFolderOf(name);
+    if (sampleFolderOf(was) != folder || sampleNote(was) < 0 || sampleNote(name) < 0) return false;
+    std::map<int, int> layers; // note -> its files
+    for (const std::string& have : sampleNames())
+        if (sampleFolderOf(have) == folder) {
+            const int note = sampleNote(have);
+            if (note >= 0 && note <= 127) ++layers[note];
+        }
+    const int notes = static_cast<int>(layers.size());
+    if (notes > sampler::kMaxZoneNotes || notes == 0) return false;
+    int room = sampler::kMaxZones / notes;
+    room = room > sampler::kMaxLayers ? sampler::kMaxLayers : room;
+    for (const auto& note : layers)
+        if (note.second > room) return false;
+    return true;
+}
+
 void Session::setTrackSample(int track, const std::string& name) {
     if (track < 0 || track >= kNumTracks || !holdsRecording(project.tracks[track].kind)) return;
+    // Stepping through the notes of the multisample already on (the list's cursor, one note after another): the set
+    // is the same, so nothing is read or freed again; only the picked note changes (it is what is previewed, at its
+    // own note: samplerHearKey). It was read whole, every note, and the last set freed, on every step, on the app
+    // thread: 3 s with no frame and no button on the handheld for a 12-note stereo set, twice in a row, and the
+    // system stuck after (owner, 2026-11-29: crash.txt, multisampleOf / readWav, then collectGarbage / free).
+    if (!keepNames_ && !name.empty() && name != project.tracks[track].sample && project.tracks[track].kind == TrackKind::Sampler &&
+        sameMultisample(track, name)) {
+        std::snprintf(project.tracks[track].sample, sizeof project.tracks[track].sample, "%s", name.c_str());
+        return;
+    }
     // THE MEMORY GUARD, as a lane's (setLaneSample): a pick that would not fit changes nothing.
     if (!keepNames_ && !name.empty() && name != project.tracks[track].sample) {
         LaneEdit edit = project.tracks[track].samplerEdit;

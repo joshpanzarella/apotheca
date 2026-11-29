@@ -4502,6 +4502,19 @@ void testMultisampleZones() {
     CHECK(std::strcmp(rig.project().tracks[1].sample, "Piano C3") == 0);
     session.sendSong();
     CHECK(session.trackSound(1).zones == 3 && std::fabs(pitchOf(36) - 100.0) < 5.0);
+    // Another note of the same set (the list's cursor stepping through it): nothing read or freed again, the set
+    // plays on as it was, only the picked name changes (owner, 2026-11-29: 3 s stalls on each step).
+    {
+        const unsigned before = session.trackSound(1).version;
+        session.setTrackSample(1, "Piano C2");
+        CHECK(std::strcmp(rig.project().tracks[1].sample, "Piano C2") == 0);
+        CHECK(session.trackSound(1).version == before && session.trackSound(1).zones == 3);
+        CHECK(std::fabs(pitchOf(36) - 100.0) < 5.0 && std::fabs(pitchOf(60) - 400.0) < 5.0);
+        session.setTrackSample(1, "Piano C4");
+        CHECK(session.trackSound(1).version == before);
+        session.setTrackSample(1, "Piano C3");
+        CHECK(session.trackSound(1).version == before);
+    }
 
     // The picked one with no note in its name plays at ROOT; one note twice keeps it.
     session.setTrackSample(1, "Piano pad");
