@@ -193,6 +193,8 @@ struct Command {
         SetTempo,       // value = beats per minute
         SetSceneTempo,  // scene, value = its own tempo (0: the song's)
         SetSceneMeter,  // scene, a = steps in its bars (1..16)
+        SetBarTempo,    // scene, a = bar: its own tempo, value = beats per minute (0: the scene's)
+        SetBarMeter,    // scene, a = bar, b = steps in it (1..16; 0: the scene's)
         SetVolume,      // the last thing before the output: value = linear gain, 0..1. Catch hears the sound before it.
         SetTrackLevel,  // track (or kMasterTrack), value = linear gain. It glides over kSendGlideSeconds, so it does not
                         //   click. A track's usual is kUsualTrackLevel; the master's is 1, after its slots, before the ceiling.
@@ -1102,6 +1104,11 @@ private:
     float songTempo_ = 120.f;
     float sceneTempo_[kMaxScenes] = {}; // ...a scene's own (0: the song's)
     float sceneTempoNow(int scene) const { return scene >= 0 && scene < kMaxScenes && sceneTempo_[scene] > 0.f ? sceneTempo_[scene] : songTempo_; }
+    float barTempo_[kMaxScenes][kMaxBars] = {}; // ...and a bar's own (0: its scene's)
+    float barTempoNow(int scene, int bar) const {
+        const float t = scene >= 0 && scene < kMaxScenes && bar >= 0 && bar < kMaxBars ? barTempo_[scene][bar] : 0.f;
+        return t >= 1.f ? t : sceneTempoNow(scene);
+    }
     void useTempo(float bpm); // play at this tempo from here (the step keeps its place, as SetTempo always did)
     double samplesPerStep_ = 6000.0;
     double untilStep_ = 0.0; // samples left before the next step fires
@@ -1117,6 +1124,17 @@ private:
     int meterOf(int scene) const {
         const int m = scene >= 0 && scene < kMaxScenes ? meter_[scene] : kSteps;
         return m < 1 ? kSteps : (m > kSteps ? kSteps : m);
+    }
+    int barMeter_[kMaxScenes][kMaxBars] = {}; // ...and in one bar (0: its scene's)
+    int barMeterOf(int scene, int bar) const {
+        const int m = scene >= 0 && scene < kMaxScenes && bar >= 0 && bar < kMaxBars ? barMeter_[scene][bar] : 0;
+        if (m >= 1 && m <= kSteps) return m;
+        return meterOf(scene);
+    }
+    int barStartsAt(int scene, int bar) const {
+        int at = 0;
+        for (int k = 0; k < bar && k < kMaxBars; ++k) at += barMeterOf(scene, k);
+        return at;
     }
     std::atomic<int> playStep_{-1};
     std::atomic<unsigned> playScene_{0}; // the scene playing + 1 in its low byte, movesHeard_ above it: one read gives both

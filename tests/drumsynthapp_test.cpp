@@ -486,7 +486,7 @@ void testTheSourceColumn() {
         CHECK(says(0, "SYNTH", ui::kTeal) && says(1, "BUILT IN", ui::kBrass) && says(kLane, "SAMPLE", ui::kPurple));
         CHECK(!says(0, "SYNTH", ui::kBrass) && !says(1, "BUILT IN", ui::kTeal));
         const float tagY = KitScreen::kLaneTop + KitScreen::kLaneRowH + (KitScreen::kLaneRowH - KitScreen::kLaneGap - canvas.fonts->small.capHeight()) / 2.f; // (lane 2's)
-        CHECK(!inked(canvas, scratch, 0, 8.f + 250.f - 8.f - canvas.fonts->small.width("BUILT IN"), tagY, "BUILT IN", ui::kLine)); // (the faint tag is gone)
+        CHECK(!inked(canvas, scratch, 0, KitScreen::kSoundX + KitScreen::kSoundW - 8.f - canvas.fonts->small.width("BUILT IN"), tagY, "BUILT IN", ui::kLine)); // (the faint tag is gone)
         CHECK(barSays(canvas, scratch, "sample list") && ui::gHintsOver == 0); // the name's A names its source
     }
     session.setTheme(kThemeBrown);

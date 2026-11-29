@@ -225,6 +225,35 @@ void SongScreen::stepSceneMeter(int scene, int by) {
     session_.say(text);
 }
 
+// The strip's bar, X held on the scene's repeats: its tempo a beat (from the scene's, first), its
+// meter a step (from the scene's), each stopping at its end; X + B back to following the scene.
+void SongScreen::stepBarTempo(int scene, int bar, int by) {
+    const float from = project_.barTempo[scene][bar] > 0.f ? project_.barTempo[scene][bar]
+                     : project_.sceneTempo[scene] > 0.f     ? project_.sceneTempo[scene]
+                                                            : project_.tempo;
+    session_.setBarTempo(scene, bar, from + by);
+    char text[48];
+    std::snprintf(text, sizeof text, "BAR %d TEMPO %d", bar + 1, static_cast<int>(project_.barTempo[scene][bar]));
+    session_.say(text);
+}
+
+void SongScreen::stepBarMeter(int scene, int bar, int by) {
+    const int to = project_.barMeterOf(scene, bar) + by;
+    if (to < 1 || to > kSteps) return; // (following the scene again is X + B's)
+    session_.setBarMeter(scene, bar, to);
+    char text[48];
+    std::snprintf(text, sizeof text, "BAR %d: %d STEPS", bar + 1, project_.barMeterOf(scene, bar));
+    session_.say(text);
+}
+
+void SongScreen::clearBarTiming(int scene, int bar) {
+    session_.setBarTempo(scene, bar, 0.f);
+    session_.setBarMeter(scene, bar, 0);
+    char text[48];
+    std::snprintf(text, sizeof text, "BAR %d FOLLOWS THE SCENE", bar + 1);
+    session_.say(text);
+}
+
 // A or L1 held on a repeat count: the stick does what the D-pad does there (gesture audit G14, 2026-11-24),
 // one job a push, however far it is pushed (owner, 2026-11-25). A: up / down the repeat count (at twice the
 // held D-pad's pace, the cursor's), left / right the scene's steps (a click at once, then kSceneStepsPerSecond:
@@ -416,6 +445,15 @@ void SongScreen::onButton(const ButtonEvent& event, const Input& input) {
         return;
     }
 
+    if (xOnRepeat_ && event.down && (b == Button::L1 || b == Button::R1)) { // the picked bar's meter, a step
+        stepBarMeter(scene_, barPick_, b == Button::R1 ? 1 : -1);
+        return;
+    }
+    if (xOnRepeat_ && b == Button::A) return; // A does nothing in the strip (no hold armed)
+    if (xOnRepeat_ && b == Button::B) {       // X + B empties the picked bar, as it empties what X shows
+        if (event.down) clearBarTiming(scene_, barPick_);
+        return;
+    }
     if (mixerButton(event, input, deleteCalledOff)) return;
     if (headButton(event, input)) return;
     if (b == Button::A) {
@@ -428,6 +466,19 @@ void SongScreen::onButton(const ButtonEvent& event, const Input& input) {
     if (onCell() && event.down && !holding_ && (b == Button::X || b == Button::Y)) {
         if (b == Button::Y) session_.setMuted(column_, !project_.tracks[column_].muted);
         if (b == Button::X) session_.setSolo(column_, !project_.tracks[column_].solo);
+        return;
+    }
+    if (b == Button::X && !onCell()) {
+        // X on a repeat count: held, the scene's bars' own tempo and meter (the strip). Not with
+        // another hold: A or L1 already held keep their job. Anywhere else X does nothing, as ever.
+        xOnRepeat_ = event.down && column_ == kRepeatColumn && !onSongEnd() && !holding_ && !input.held(Button::L1);
+        if (event.down && xOnRepeat_) {
+            dropTrackHold(false); // (as any other press: a B held somewhere is called off)
+            sceneHold_ = false;
+            sceneHoldPart_ = 0.f;
+            if (barPick_ >= project_.sceneBars(scene_)) barPick_ = project_.sceneBars(scene_) - 1;
+            if (barPick_ < 0) barPick_ = 0;
+        }
         return;
     }
     if (b == Button::R1) {
@@ -799,6 +850,13 @@ void SongScreen::directionButton(Button b) {
         else if (b == Button::Down) stepSceneTempo(scene_, -1);
         else if (b == Button::Right) stepSceneMeter(scene_, 1);
         else if (b == Button::Left) stepSceneMeter(scene_, -1);
+    } else if (xOnRepeat_ && column_ == kRepeatColumn && !onSongEnd()) {
+        // X held there: left and right pick one of the scene's bars, up and down its tempo.
+        const int bars = project_.sceneBars(scene_) < 1 ? 1 : project_.sceneBars(scene_);
+        if (b == Button::Left) barPick_ = barPick_ > 0 ? barPick_ - 1 : 0;
+        else if (b == Button::Right) barPick_ = barPick_ + 1 < bars ? barPick_ + 1 : bars - 1;
+        else if (b == Button::Up) stepBarTempo(scene_, barPick_, 1);
+        else if (b == Button::Down) stepBarTempo(scene_, barPick_, -1);
     } else {
         moveCursor(b, true);
     }
@@ -822,6 +880,7 @@ void SongScreen::update(const Input& input, Uint32 nowMs) {
     if (!input.held(Button::R1)) cellPasteArmed_ = false; // (one it never saw pastes nothing either)
     if (!input.held(Button::L1) || !onHead_) l1OnHead_ = false;
     if (!input.held(Button::L1) || column_ != kRepeatColumn || onSongEnd()) l1OnRepeat_ = false;
+    if (!input.held(Button::X) || column_ != kRepeatColumn || onSongEnd()) xOnRepeat_ = false;
     if (!l1OnHead_ || !input.held(Button::R1)) dupArmed_ = false; // (a let go this screen never saw copies nothing)
     if (!input.held(Button::R1)) scenePasteArmed_ = false; // (one it never saw pastes nothing either)
     if (!input.held(Button::R1) || !onHead_) nameArmed_ = false; // (one it never saw names nothing; nor does one that left the heads)
@@ -1016,6 +1075,9 @@ void SongScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
 
     drawMixCard(r, fonts);
 
+    // ---- the bars' own tempo and meter -------------------------------------------
+    if (xOnRepeat_ && column_ == kRepeatColumn && !onSongEnd() && !listing_ && !choosing_) drawBarStrip(r, fonts);
+
     // ---- the list of songs --------------------------------------------------------
     if (listing_) {
         drawSongList(r, fonts);
@@ -1165,7 +1227,7 @@ void SongScreen::drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int 
     box(r, rx, y, kRepeatW - 4, kRowH - 4, kBg, inSong ? kLine : kPanel);
     const int repeats = project_.repeats[scene];
     std::snprintf(text, sizeof text, "x%d", repeats);
-    const bool odd = project_.sceneSteps(scene) != project_.sceneBars(scene) * project_.meterOf(scene); // a scene cut short says how many steps it lasts, under its count
+    const bool odd = project_.sceneSteps(scene) != project_.barStartsAt(scene, project_.sceneBars(scene)); // a scene cut short says how many steps it lasts, under its count
     const bool end = scene == songEndRow(); // where the song ends: what it does there, not a count
     if (end) drawSongEnd(r, rx + (kRepeatW - 4) / 2, y + (kRowH - 4) / 2, project_.songEnd, project_.songEnd == kSongStop ? kBrass : kDim);
     else fonts.small.drawCentered(r, rx + (kRepeatW - 4) / 2.f, y + (playingHere || odd ? 6.f : 15.f), text, inSong ? kText : kDim);
@@ -1173,10 +1235,14 @@ void SongScreen::drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int 
         std::snprintf(text, sizeof text, "%d", project_.sceneSteps(scene));
         fonts.small.drawCentered(r, rx + (kRepeatW - 4) / 2.f, y + 22.f, text, kBrass);
     }
+    bool barTiming = false; // a bar with its own tempo or meter: a brass corner, as a value changed from its usual
+    for (int bar = 0; bar < kMaxBars && !barTiming; ++bar)
+        barTiming = project_.barTempo[scene][bar] > 0.f || project_.barMeter[scene][bar] > 0;
+    if (barTiming && !end) fill(r, rx + kRepeatW - 4 - 6, y + 2, 4, 4, kBrass);
     if (playingHere) {
         // One block per pass, filling as the bar goes by.
             sceneProgress(r, rx + 4, y + kRowH - 14, kRepeatW - 12, 6, repeats, project_.roundPlaying(), // (looped too)
-                      project_.playBar * project_.meterOf(scene) + playStep, project_.sceneSteps(scene));
+                      project_.barStartsAt(scene, project_.playBar) + playStep, project_.sceneSteps(scene));
     }
     if (column_ == kRepeatColumn && scene == scene_ && !onMaster_) {
         if (holding_) fill(r, rx + 1, y + 1, (kRepeatW - 6) * repeats / kMaxRepeats, kRowH - 6, faded(kBrass, 110));
@@ -1452,6 +1518,39 @@ void SongScreen::drawInstrumentList(SDL_Renderer* r, const Fonts& fonts) const {
     return;
 }
 
+// X held on a repeat count: the scene's bars, each its tempo over its meter (dim where it follows
+// the scene's), the picked one brass-edged and named above with its values.
+void SongScreen::drawBarStrip(SDL_Renderer* r, const Fonts& fonts) const {
+    const int scene = scene_;
+    const int bars = project_.sceneBars(scene) < 1 ? 1 : project_.sceneBars(scene);
+    const int pick = barPick_ < bars ? barPick_ : bars - 1;
+    const int x0 = 8, w0 = 624, h0 = 58, y0 = ui::kScreenH - ui::kHintsH - 4 - h0;
+    box(r, x0, y0, w0, h0, kPanel, kLine);
+    char text[64];
+    std::snprintf(text, sizeof text, "SCENE %d  BAR %d OF %d", scene + 1, pick + 1, bars);
+    fonts.small.draw(r, x0 + 8.f, y0 + 4.f, text, kDim);
+    const bool ownTempo = project_.barTempo[scene][pick] > 0.f, ownMeter = project_.barMeter[scene][pick] > 0;
+    if (ownTempo) std::snprintf(text, sizeof text, "TEMPO %d", static_cast<int>(project_.barTempo[scene][pick]));
+    else std::snprintf(text, sizeof text, "TEMPO FOLLOW");
+    fonts.small.draw(r, x0 + 210.f, y0 + 4.f, text, ownTempo ? kText : kDim);
+    if (ownMeter) std::snprintf(text, sizeof text, "%d STEPS", project_.barMeter[scene][pick]);
+    else std::snprintf(text, sizeof text, "METER FOLLOW");
+    fonts.small.draw(r, x0 + 370.f, y0 + 4.f, text, ownMeter ? kText : kDim);
+    const int cw = (w0 - 16 - (bars - 1) * 4) / bars, cy = y0 + 18, ch = h0 - 23;
+    for (int b = 0; b < bars; ++b) {
+        const int cx = x0 + 8 + b * (cw + 4);
+        box(r, cx, cy, cw, ch, b == pick ? kPanel2 : kPanel, kLine);
+        std::snprintf(text, sizeof text, "%d", b + 1);
+        fonts.small.draw(r, cx + 4.f, cy + 2.f, text, kDim);
+        const bool tempo = project_.barTempo[scene][b] > 0.f, meter = project_.barMeter[scene][b] > 0;
+        std::snprintf(text, sizeof text, "%.0f", tempo ? project_.barTempo[scene][b] : project_.barTempoNow(scene, b));
+        fonts.small.drawCentered(r, cx + cw / 2.f, cy + 3.f, text, tempo ? kText : kDim);
+        std::snprintf(text, sizeof text, "%d", meter ? project_.barMeter[scene][b] : project_.barMeterOf(scene, b));
+        fonts.small.drawCentered(r, cx + cw / 2.f, cy + 3.f + fonts.small.capHeight() + 2.f, text, meter ? kText : kDim);
+        if (b == pick) outline(r, cx - 1, cy - 1, cw + 2, ch + 2, kBrass, 2);
+    }
+}
+
 void SongScreen::drawHints(SDL_Renderer* r, const Fonts& fonts) const {
     // ---- hints -------------------------------------------------------------------
     Hint list[8];
@@ -1490,6 +1589,11 @@ void SongScreen::drawHints(SDL_Renderer* r, const Fonts& fonts) const {
         hint("UP / DOWN", "scene tempo");
         hint("LEFT / RIGHT", "steps in a bar");
         hint("B", "usual tempo, 16");
+    } else if (xOnRepeat_ && column_ == kRepeatColumn && !onSongEnd()) {
+        hint("LEFT / RIGHT", "bar");
+        hint("UP / DOWN", "tempo");
+        hint("L1 / R1", "meter");
+        hint("X + B", "follow");
     } else if (onSongEnd() || column_ == kRepeatColumn) {
         if (onSongEnd()) hint("A", project_.songEnd == kSongStop ? "song end: stop" : "song end: loop");
         else {

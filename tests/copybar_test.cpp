@@ -953,7 +953,7 @@ void testTheWordsFit() {
     rig.project().track = 0;
     rig.frames(1);
     const ui::Hint cell[] = {{"A", "place"}, {"HOLD Y", "chord"}, {"HOLD R1", "paint"}, {"HOLD B", "delete"}, {"UP", "tempo"}};
-    const ui::Hint cellDown[] = {{"A", "place"}, {"HOLD Y", "chord"}, {"HOLD R1", "paint"}, {"HOLD B", "delete"}, {"L1", "zoom"}};
+    const ui::Hint cellDown[] = {{"A", "place"}, {"HOLD Y", "chord"}, {"HOLD R1", "paint"}, {"HOLD B", "delete"}, {"HOLD L1", "bars"}};
     rig.project().track = 1;
     rig.app.notes().moveCursorTo(60, 0);
     rig.project().bar = 0;

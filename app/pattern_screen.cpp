@@ -341,7 +341,7 @@ void PatternScreen::setSlicing(bool on) {
 
 float PatternScreen::ownStart(int step) const {
     const int bar = project_.ownBarOf(project_.track, project_.scene, project_.bar); // (the FILL: the bar it plays instead of)
-    return cutAt(bar * project_.meterOf(project_.scene) + step); // (bars of the scene's meter; round again past the last)
+    return cutAt(project_.barStartsAt(project_.scene, bar) + step); // (each bar lasts its own meter; round again past the last)
 }
 
 float PatternScreen::cutAt(int k) const { return session_.laneCutAt(project_.track, lane_, k); }
@@ -1305,7 +1305,7 @@ void PatternScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts, bool onName, b
     for (int s = 0; s < kSteps; ++s) {
         // Counted through the cell, as the piano roll counts: bar 2 reads 17 to 32; past the scene's end, "-".
         // The FILL counts as the scene's last bar, where it plays (sceneBar).
-        if (s < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", sceneBar() * project_.meterOf(project_.scene) + s + 1);
+        if (s < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", project_.barStartsAt(project_.scene, sceneBar()) + s + 1);
         else std::snprintf(text, sizeof text, "-");
         fonts.small.drawCentered(r, kGridLeft + s * kStepW + kCellW / 2.f, 36.f, text, s % 4 == 0 ? kText : kDim);
     }
@@ -1480,7 +1480,7 @@ void PatternScreen::drawHitStrip(SDL_Renderer* r, const Fonts& tight) const {
     };
     tight.small.draw(r, 8.f, stripY, "LANE", kDim);
     tight.fit(laneLabel(lane_), 104.f).draw(r, 8.f, stripY + 16.f, laneLabel(lane_), kText);
-    std::snprintf(text, sizeof text, "%d", sceneBar() * project_.meterOf(project_.scene) + step_ + 1);
+    std::snprintf(text, sizeof text, "%d", project_.barStartsAt(project_.scene, sceneBar()) + step_ + 1);
     field(120.f, "STEP", text, kText);
     if (!hitHere()) {
         field(190.f, "LEVEL", "-", kDim);

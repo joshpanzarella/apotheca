@@ -1,5 +1,6 @@
 #include "note_screen.hpp"
 
+#include "apotheca/sampler.hpp"
 #include "note_marks.hpp"
 #include "scales.hpp"
 
@@ -114,6 +115,10 @@ void NoteScreen::eraseHere() {
 }
 
 int NoteScreen::visibleKeys() const { return session_.octavesShown() * 12; }
+
+bool NoteScreen::choppedOnly() const {
+    return project_.current().kind == TrackKind::Sampler && project_.current().samplerChop && session_.trackSound(project_.track).zones == 0;
+}
 // Wider keys are taller keys, so a keyboard zoomed in still looks like one.
 // The grid starts just under them, lower when they are taller.
 int NoteScreen::keysH() const { return session_.octavesShown() == 1 ? 24 : session_.octavesShown() == 2 ? 22 : 16; }
@@ -1099,6 +1104,15 @@ void NoteScreen::update(const Input& input, Uint32 nowMs) {
     lastMs_ = nowMs;
     if (std::round(tempoExact_) != project_.tempo) tempoExact_ = project_.tempo; // the tempo set from elsewhere (SEL + D-pad, a song opened, the drum grid)
     if (!project_.current().barThere(project_.scene, project_.bar)) project_.bar = 0; // the cell was shortened, or it is another cell (its FILL is a bar to stand on)
+    // Onto a chopped sampler (or chopped just turned on): the cursor starts at the first slice, where
+    // the notes sound. Only then: placed there, it is left where the player puts it.
+    {
+        const bool chopped = choppedOnly();
+        if ((project_.track != chopTrack_ || chopped != chopWas_) && chopped && (pitch_ < sampler::kChopBase || pitch_ >= sampler::kChopBase + sampler::kChopSlices))
+            moveCursorTo(sampler::kChopBase, step_);
+        chopTrack_ = project_.track;
+        chopWas_ = chopped;
+    }
     float x = input.stickX(), y = input.stickY();
     {
         // The view follows the bar playing, unless the player is at the controls (follow_bar.hpp); the FILL
@@ -1317,6 +1331,7 @@ void NoteScreen::drawKeyboard(SDL_Renderer* r, const Fonts& fonts, SDL_Color cur
         }
     }
     // ---- which octave: a band over each, from its C ------------------------------------
+    const bool chopped = choppedOnly();
     for (int pitch = low_; pitch < low_ + visibleKeys(); ++pitch) {
         if (pitch != low_ && pitch % 12 != 0) continue;
         const int c = pitch - ((pitch % 12) + 12) % 12; // this octave's C, perhaps off to the left
@@ -1326,10 +1341,19 @@ void NoteScreen::drawKeyboard(SDL_Renderer* r, const Fonts& fonts, SDL_Color cur
         const SDL_Color color = mine ? cursorColor : kDim;
         fill(r, x0, kOctaveTop + kOctaveH - 2, x1 - x0, 1, color);
         if (pitch % 12 == 0) fill(r, x0, kOctaveTop + 2, 1, kOctaveH - 3, color); // the C end
+        // Chopped: the slice numbers stand where an octave's would, over C1-D#2 (below).
+        if (chopped && c < sampler::kChopBase + sampler::kChopSlices && c + 12 > sampler::kChopBase) continue;
         std::snprintf(text, sizeof text, x1 - x0 > 70 ? "OCTAVE %d" : "%d", c / 12 - 1);
         // (The words stand on the band's line, whatever their size: at LARGE that is kOctaveTop - 3.)
         if (x1 - x0 > 14) fonts.small.draw(r, x0 + 5.f, kOctaveTop + kOctaveH - 2.f - fonts.small.capHeight(), text, mine ? cursorColor : kText);
     }
+    if (chopped) // each slice under its number: 1 to 16 over C1 to D#2
+        for (int pitch = sampler::kChopBase; pitch < sampler::kChopBase + sampler::kChopSlices; ++pitch) {
+            if (!keyShows(pitch)) continue;
+            std::snprintf(text, sizeof text, "%d", pitch - sampler::kChopBase + 1);
+            fonts.small.drawCentered(r, keyX(pitch) + cellW() / 2.f, kOctaveTop + kOctaveH - 2.f - fonts.small.capHeight(), text,
+                                     !offGrid() && pitch == pitch_ ? cursorColor : kText);
+        }
 }
 
 void NoteScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts) const {
@@ -1338,9 +1362,9 @@ void NoteScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts) const {
     // The numbers at the left have the 25 pixels before the grid. Three figures at XL do not fit
     // them (bars 7 and 8 of a cell): such a bar's numbers are at LARGE, all sixteen of them.
     bool numbersFit = true;
-    const int meter = project_.meterOf(project_.scene);
+    const int atBar = project_.barStartsAt(project_.scene, sceneBar());
     for (int step = 0; step < kSteps; ++step) {
-        const int number = sceneBar() * meter + step + 1;
+        const int number = atBar + step + 1;
         std::snprintf(text, sizeof text, "%d", number);
         numbersFit = numbersFit && fonts.small.width(text) <= kGridLeft - (number >= 100 ? 3.f : 7.f);
     }
@@ -1349,10 +1373,10 @@ void NoteScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts) const {
     for (int step = 0; step < kSteps; ++step) {
         // Counted through the cell: bar 2 reads 17 to 32. A step past the scene's end (a scene of
         // 25 steps: 26 to 32) is never played and reads "-".
-        if (step < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", sceneBar() * meter + step + 1); // (the FILL: the scene's last bar's)
+        if (step < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", atBar + step + 1); // (the FILL: the scene's last bar's)
         else std::snprintf(text, sizeof text, "-");
         // Three figures (bars 7 and 8) need the room: they stand four pixels nearer the grid.
-        numberFont.drawRight(r, kGridLeft - (sceneBar() * meter + step + 1 >= 100 ? 3.f : 7.f), stepY(step) + (kCellH - numberFont.capHeight()) / 2.f, text,
+        numberFont.drawRight(r, kGridLeft - (atBar + step + 1 >= 100 ? 3.f : 7.f), stepY(step) + (kCellH - numberFont.capHeight()) / 2.f, text,
                               step == step_ ? kTeal : (step % 4 == 0 ? kText : kDim));
         for (int pitch = low_; pitch < low_ + visibleKeys(); ++pitch) {
             const SDL_Color inside = isBlackKey(pitch) ? kBg : (step % 4 == 0 ? kPanel2 : kPanel);
@@ -1437,10 +1461,13 @@ void NoteScreen::drawEarlierNotes(SDL_Renderer* r) const {
 }
 
 void NoteScreen::drawNotesAndChords(SDL_Renderer* r, const Fonts& fonts, bool held, const NoteEvent* under, const ChordEvent* chordUnder) const {
+    const bool chopped = choppedOnly();
     for (const NoteEvent& n : pat().notes) {
         if (n.velocity <= 0.f || !keyShows(n.pitch)) continue;
         const bool live = held && &n == under;
-        drawBlock(r, n.pitch, n.step, n.length, n.velocity, live ? kTeal : kDim, live ? kTeal : kText, n.nudge);
+        // Chopped: off the slices a note is silent, and drawn dim (a held one stays teal: it is under the hand).
+        const bool silent = chopped && (n.pitch < sampler::kChopBase || n.pitch >= sampler::kChopBase + sampler::kChopSlices);
+        drawBlock(r, n.pitch, n.step, n.length, n.velocity, live ? kTeal : (silent ? kLine : kDim), live ? kTeal : (silent ? kDim : kText), n.nudge);
     }
     for (int i = 0; i < kMaxChords; ++i) {
         const ChordEvent& c = pat().chords[i];
@@ -1710,7 +1737,7 @@ void NoteScreen::drawNoteStrip(SDL_Renderer* r, const Fonts& tight, int stripY, 
     }
     if (onBars_ && onFill()) std::snprintf(text, sizeof text, "%s", project_.current().fillOn(project_.scene) ? "FILL" : "FILL OFF");
     else if (onBars_) std::snprintf(text, sizeof text, "%d OF %d", project_.bar + 1, cellBars());
-    else std::snprintf(text, sizeof text, "%d", sceneBar() * project_.meterOf(project_.scene) + step_ + 1); // as the numbers at the left read
+    else std::snprintf(text, sizeof text, "%d", project_.barStartsAt(project_.scene, sceneBar()) + step_ + 1); // as the numbers at the left read
     if (!chordFx && !onTempo_) field(100.f, onBars_ ? "BAR" : "STEP", text, onBars_ ? cursorColor : kText);
     if (!onTempo_) drawStripValues(r, tight, stripY, under, chordUnder, chordFx); // (TEMPO: the tempo alone, as the drum grid's strip)
 }
@@ -1878,6 +1905,10 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
         hint("L2 / R2", "nudge early / late");
     } else {
         // On a note or a chord A turns only held: a tap does nothing there (hint audit, 2026-11-28).
+        // Chopped, off the slices and editing nothing: where they are (on a note, or on them, the
+        // bar is full already and the numbers take over: never dropped for it).
+        if (choppedOnly() && !under && !chordUnder && (pitch_ < sampler::kChopBase || pitch_ >= sampler::kChopBase + sampler::kChopSlices))
+            hint("C1-D#2", "slices");
         hint(under || chordUnder ? "HOLD A" : "A", under || chordUnder ? "level / length" : "place");
         if (under || chordUnder) hint("B", "delete");
         hint("HOLD Y", pat().chordAt(step_) >= 0 ? "swap" : "chord");
@@ -1886,9 +1917,10 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
         if (!under && !chordUnder) hint("HOLD B", "delete"); // (on a note, B's own hint says it)
         // Up and down past a bar's ends move across the cell's bars (up from the very top is the TEMPO stop, then BARS).
         // Said instead of the zoom there: the bar has no room for both.
+        // The hold, not the tap: a tap visibly zooms, but nothing says L1 held works the bars (owner, 2026-11-29).
         if (step_ == 0) hint("UP", project_.bar == 0 ? "tempo" : "prev bar");
         else if (step_ == kSteps - 1 && project_.current().barAfter(project_.scene, project_.bar, 1) != 0) hint("DOWN", "next bar"); // (the FILL after the last)
-        else hint("L1", "zoom");
+        else hint("HOLD L1", "bars");
     }
     hints(r, fonts, list, count);
 }

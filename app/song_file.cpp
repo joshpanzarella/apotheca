@@ -753,6 +753,24 @@ void putHead(std::string& out, const ProjectHead& project) {
             if (project.sceneMeter[s] != kSteps) count = s + 1;
         for (int s = 0; s < count; ++s) put(out, " %.0f", static_cast<double>(project.meterOf(s)));
     }
+    // bartempo / barmeter: one scene's bars' own (0: the scene's). A line per scene that has any.
+    for (int s = 0; s < kMaxScenes; ++s) {
+        int tempoBars = 0, meterBars = 0;
+        for (int b = 0; b < kMaxBars; ++b) {
+            if (project.barTempo[s][b] > 0.f) tempoBars = b + 1;
+            if (project.barMeter[s][b] > 0) meterBars = b + 1;
+        }
+        if (tempoBars > 0) {
+            out += "\nbartempo";
+            put(out, " %.0f", s);
+            for (int b = 0; b < tempoBars; ++b) put(out, " %.0f", project.barTempo[s][b]);
+        }
+        if (meterBars > 0) {
+            out += "\nbarmeter";
+            put(out, " %.0f", s);
+            for (int b = 0; b < meterBars; ++b) put(out, " %.0f", project.barMeter[s][b]);
+        }
+    }
     out += "\n";
     if (project.chordPack[0]) out += std::string("pack ") + project.chordPack + "\n";
     // songend N: what the song does at its end (1: STOP). Left out at LOOP, so a song that loops is
@@ -969,6 +987,18 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
         } else if (word == "meter") {
             double m;
             for (int i = 0; i < kMaxScenes && (in >> m); ++i) head.sceneMeter[i] = wholeIn(m, 1, kSteps);
+        } else if (word == "bartempo") {
+            double s, t;
+            if (in >> s) {
+                const int scene = wholeIn(s, 0, kMaxScenes - 1);
+                for (int i = 0; i < kMaxBars && (in >> t); ++i) head.barTempo[scene][i] = t < 1.0 ? 0.f : fractionIn(t, kMinTempo, kMaxTempo);
+            }
+        } else if (word == "barmeter") {
+            double s, m;
+            if (in >> s) {
+                const int scene = wholeIn(s, 0, kMaxScenes - 1);
+                for (int i = 0; i < kMaxBars && (in >> m); ++i) head.barMeter[scene][i] = m < 1.0 ? 0 : wholeIn(m, 1, kSteps);
+            }
         } else if (word == "pack") {
             std::string name;
             skipSpace(in);

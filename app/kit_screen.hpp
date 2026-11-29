@@ -101,17 +101,24 @@ constexpr int kLaneFitCount = sizeof kLaneFits / sizeof kLaneFits[0];
 // "OFF", "4 STEPS", "1 BAR", "2 BARS": bars of the scene's meter, `meter` steps a bar (12 in 3/4 reads 1 BAR;
 // batch S1: it counted 16-step bars, so 12 read 12 STEPS and 48 read 3 BARS in 3/4).
 void laneFitText(int steps, int meter, char* text, std::size_t size);
+// ...where bars differ: 1, 2 and 4 bars are `s1`, `s2` and `s4` steps. A fit that is none of them
+// reads STEPS (in a regular scene the multiples read BARS, as above).
+void laneFitTextBars(int steps, int s1, int s2, int s4, char* text, std::size_t size);
 // A tap of A on FIT (gesture audit G45): the steps a sound `seconds` long fills at `tempo` (a step is
 // 15 / tempo seconds), rounded to FIT's stops in a meter of `meter` steps a bar: a stop under a bar (1,
 // 2, 3, 4, 6, 8 or 12 steps), or 1, 2 or 4 bars; the nearest by ratio, since a stretch is one (24 steps in
 // 4/4 are 2 bars, not 1). 0 where any of the three is not above 0.
 int laneFitFor(float seconds, float tempo, int meter);
+// ...where 1, 2 and 4 bars are `s1`, `s2` and `s4` steps (a stop under the first bar stays under it).
+int laneFitForBars(float seconds, float tempo, int s1, int s2, int s4);
 // THE TEMPO FROM THIS LOOP (batch S1; hold A + LEFT / RIGHT on FIT): the whole tempo at which a loop
 // `seconds` long fills 1, 2 or 4 bars of `meter` steps, within kMinTempo..kMaxTempo. `by` 0: the one
 // nearest `tempo` by ratio. `by` +1 / -1: from a tempo that is one of them already, the one with twice /
 // half the bars (faster / slower); from any other tempo, the nearest. Writes the bars into `bars`. 0 where
 // none is in the tempo's range, or past the end (4 bars and +1, 1 bar and -1: nothing changes).
 float loopTempo(float seconds, float tempo, int meter, int by, int* bars = nullptr);
+// ...where 1, 2 and 4 bars are `s1`, `s2` and `s4` steps.
+float loopTempoBars(float seconds, float tempo, int s1, int s2, int s4, int by, int* bars = nullptr);
 const char* laneChokeText(int group);                      // "NONE", "1", "2"
 
 class KitScreen : public Screen {
@@ -145,7 +152,8 @@ public:
     static constexpr int kLaneRowH = (ui::kAboveScope + kLaneGap - kLaneTop) / kDrumLanes;
     // The columns at the right of SOUND: FIT TO, CHOKE, SOURCE, the sound's picture (to the screen's edge, 8 in).
     // SOURCE stands where THE RECORDING's heading was (owner, 2026-11-28); the picture is narrower for it.
-    static constexpr int kFitX = 262, kFitW = 96, kChokeX = kFitX + kFitW + 4, kChokeW = 70, kSourceX = kChokeX + kChokeW + 4, kSourceW = 86;
+    static constexpr int kSoundX = 8, kSoundW = 190; // (was 250: the drum names left a lot of room; EDIT takes it)
+    static constexpr int kFitX = kSoundX + kSoundW + 4, kFitW = 96, kChokeX = kFitX + kFitW + 4, kChokeW = 70, kSourceX = kChokeX + kChokeW + 4, kSourceW = 86;
     static constexpr int kWaveX = kSourceX + kSourceW + 4, kWaveW = ui::kScreenW - 8 - kWaveX;
     SamplePicker& picker() { return picker_; }
     const SamplePicker& picker() const { return picker_; }

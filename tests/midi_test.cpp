@@ -800,6 +800,34 @@ void testMidiFileMeter() {
     if (m2.notes.size() == 1) CHECK(m2.notes[0].pitch == 38 && m2.notes[0].start == 12 * 120);
 }
 
+void testMidiFileBarTempoMeter() {
+    Project song;
+    song.tempo = 120.f;
+    song.tracks[0].kind = TrackKind::Drums;
+    song.tracks[0].bars[0] = 2;
+    song.barTempo[0][1] = 60.f;
+    song.barMeter[0][1] = 8;
+    song.tracks[0].drums[0][0].level[0][0] = 1.f;
+    song.tracks[0].drums[0][1].level[0][0] = 1.f;
+    song.tracks[0].drums[0][1].level[0][7] = 1.f;
+    song.tracks[0].drums[0][1].level[0][10] = 1.f; // past the bar's 8 steps: never played
+    const MidFile mid = readMidiFile(midiFileBytes(song, "song"));
+    CHECK(mid.ok && mid.tempi.size() == 2);
+    if (mid.tempi.size() == 2) {
+        CHECK(mid.tempi[0].first == 0 && mid.tempi[0].second == 500000);
+        CHECK(mid.tempi[1].first == 16 * 120 && mid.tempi[1].second == 1000000);
+    }
+    CHECK(mid.sigs.size() == 2);
+    if (mid.sigs.size() == 2) { // 4/4, then 8 sixteenths: 2/4
+        CHECK(std::get<0>(mid.sigs[0]) == 0 && std::get<1>(mid.sigs[0]) == 4 && std::get<2>(mid.sigs[0]) == 4);
+        CHECK(std::get<0>(mid.sigs[1]) == 16 * 120 && std::get<1>(mid.sigs[1]) == 2 && std::get<2>(mid.sigs[1]) == 4);
+    }
+    CHECK(mid.notes.size() == 3);
+    if (mid.notes.size() == 3) {
+        CHECK(mid.notes[0].start == 0 && mid.notes[1].start == 16 * 120 && mid.notes[2].start == 23 * 120);
+    }
+}
+
 void testMidiBounceJob() {
     Rig rig;
     Session& session = rig.app.session();
@@ -833,6 +861,7 @@ int main() {
     testMidiFileChords();
     testMidiFileSceneTempo();
     testMidiFileMeter();
+    testMidiFileBarTempoMeter();
     testMidiBounceJob();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);

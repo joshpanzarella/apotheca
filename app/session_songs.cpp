@@ -487,6 +487,35 @@ void Session::setSceneMeter(int scene, int steps) {
     engine.send(c);
 }
 
+void Session::setBarTempo(int scene, int bar, float bpm) {
+    if (scene < 0 || scene >= kMaxScenes || bar < 0 || bar >= kMaxBars) return;
+    bpm = bpm != bpm ? project.barTempo[scene][bar] : std::round(bpm);
+    bpm = bpm < 1.f ? 0.f : (bpm < kMinTempo ? kMinTempo : (bpm > kMaxTempo ? kMaxTempo : bpm));
+    if (bpm == project.barTempo[scene][bar]) return;
+    project.barTempo[scene][bar] = bpm;
+    noteEdit(); // a step of undo: undo restores it, so changing it must mark one
+    Command c;
+    c.type = Command::SetBarTempo;
+    c.scene = scene;
+    c.a = bar;
+    c.value = bpm;
+    engine.send(c);
+}
+
+void Session::setBarMeter(int scene, int bar, int steps) {
+    if (scene < 0 || scene >= kMaxScenes || bar < 0 || bar >= kMaxBars) return;
+    steps = steps < 0 ? 0 : (steps > kSteps ? kSteps : steps);
+    if (steps == project.barMeter[scene][bar]) return;
+    project.barMeter[scene][bar] = steps;
+    noteEdit(); // a step of undo: undo restores it, so changing it must mark one
+    Command c;
+    c.type = Command::SetBarMeter;
+    c.scene = scene;
+    c.a = bar;
+    c.b = steps;
+    engine.send(c);
+}
+
 void Session::tapTempo(Uint32 ms) {
     const float bpm = taps_.tap(ms);
     char text[48];

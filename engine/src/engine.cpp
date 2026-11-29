@@ -1265,7 +1265,7 @@ void Engine::startPlaying(const Command& c) {
         track.chordAsked = -1;
         for (long& asked : track.feelAsked) asked = -1;
     }
-    useTempo(sceneTempoNow(scene_)); // playing starts at the scene's tempo (or the song's)
+    useTempo(barTempoNow(scene_, 0)); // playing starts at the first bar's tempo (or the scene's, or the song's)
 }
 
 void Engine::apply(const Command& c) {
@@ -1561,6 +1561,10 @@ bool Engine::applySong(const Command& c) {
                     steps_[scene] = steps_[scene - c.b];
                     sceneTempo_[scene] = sceneTempo_[scene - c.b];
                     meter_[scene] = meter_[scene - c.b];
+                    for (int bar = 0; bar < kMaxBars; ++bar) {
+                        barTempo_[scene][bar] = barTempo_[scene - c.b][bar];
+                        barMeter_[scene][bar] = barMeter_[scene - c.b][bar];
+                    }
                 }
                 repeats_[made] = c.c < 1 ? 1 : (c.c > kMaxRepeats ? kMaxRepeats : c.c);
                 steps_[made] = c.d < 0 ? 0 : (c.d > kMaxBars * kSteps ? kMaxBars * kSteps : c.d);
@@ -1629,7 +1633,7 @@ bool Engine::applySong(const Command& c) {
             countAt_ = 0;
             untilCount_ = 0.0;
             const int at = validScene(c.a) ? c.a : 0; // it counts at the tempo it is counting into
-            useTempo(sceneTempoNow(c.b == 0 && at >= sceneCount_ ? 0 : at));
+            useTempo(barTempoNow(c.b == 0 && at >= sceneCount_ ? 0 : at, 0));
             break;
         }
         countSteps_ = 0; // (a Play straight after one counting in starts at once)
@@ -1674,17 +1678,26 @@ bool Engine::applySong(const Command& c) {
     case Command::SetTempo:
         if (std::isfinite(c.value)) {
             songTempo_ = c.value < kMinTempo ? kMinTempo : (c.value > kMaxTempo ? kMaxTempo : c.value);
-            useTempo(sceneTempoNow(scene_));
+            useTempo(barTempoNow(scene_, bar_));
         }
         break;
     case Command::SetSceneTempo:
         if (validScene(c.scene) && std::isfinite(c.value)) {
             sceneTempo_[c.scene] = c.value < 1.f ? 0.f : (c.value > kMaxTempo ? kMaxTempo : c.value);
-            if (c.scene == scene_) useTempo(sceneTempoNow(scene_));
+            if (c.scene == scene_) useTempo(barTempoNow(scene_, bar_));
         }
         break;
     case Command::SetSceneMeter:
         if (validScene(c.scene)) meter_[c.scene] = c.a < 1 ? kSteps : (c.a > kSteps ? kSteps : c.a);
+        break;
+    case Command::SetBarTempo:
+        if (validScene(c.scene) && c.a >= 0 && c.a < kMaxBars && std::isfinite(c.value)) {
+            barTempo_[c.scene][c.a] = c.value < 1.f ? 0.f : (c.value > kMaxTempo ? kMaxTempo : c.value);
+            if (c.scene == scene_ && c.a == bar_) useTempo(barTempoNow(scene_, bar_));
+        }
+        break;
+    case Command::SetBarMeter:
+        if (validScene(c.scene) && c.a >= 0 && c.a < kMaxBars) barMeter_[c.scene][c.a] = c.b < 0 ? 0 : (c.b > kSteps ? kSteps : c.b);
         break;
     case Command::RemoveInstrument:
         if (validTrack(c.track)) {
@@ -2071,7 +2084,7 @@ int Engine::sceneBars(int scene) const {
 
 // How many steps a scene lasts: every step of its longest cell, or fewer if it has been cut short.
 int Engine::sceneSteps(int scene) const {
-    const int whole = sceneBars(scene) * meterOf(scene);
+    const int whole = barStartsAt(scene, sceneBars(scene));
     return steps_[scene] > 0 && steps_[scene] < whole ? steps_[scene] : whole;
 }
 
@@ -2079,7 +2092,8 @@ int Engine::sceneSteps(int scene) const {
 // the last of each REPEATS of its rounds (loopPass_).
 bool Engine::fillTimeAt(const Position& at) const {
     if (!validScene(at.scene)) return false; // (never so; it tells GCC, which warned of steps_[] past its end)
-    return fillTime(at.bar, meterOf(at.scene), sceneSteps(at.scene), loopScene_ ? at.pass : at.repeat, repeats_[at.scene]);
+    return fillTimeSpan(barStartsAt(at.scene, at.bar), barMeterOf(at.scene, at.bar), sceneSteps(at.scene), loopScene_ ? at.pass : at.repeat,
+                        repeats_[at.scene]);
 }
 
 // A bar line, for Catch: the bar that has just ended is the last whole bar (where it began and
@@ -2135,12 +2149,12 @@ void Engine::stopPlaying(bool byHand) {
 // AT END STOP: the step about to begin is the one after the song's last (the last scene's last
 // bar, its last time round). Not for a scene alone, and not for a bounce, which stops itself.
 bool Engine::songEndsNow() const {
-    return songStop_ && !loopScene_ && !once_ && !firstStep_ && nextStep_ == 0 && (bar_ + 1) * meterOf(scene_) >= sceneSteps(scene_) &&
+    return songStop_ && !loopScene_ && !once_ && !firstStep_ && nextStep_ == 0 && barStartsAt(scene_, bar_ + 1) >= sceneSteps(scene_) &&
            repeat_ + 1 >= repeats_[scene_] && scene_ + 1 >= sceneCount_;
 }
 
 Engine::Position Engine::afterThisBar() const {
-    if ((bar_ + 1) * meterOf(scene_) < sceneSteps(scene_)) return {scene_, repeat_, bar_ + 1, loopPass_}; // further into the scene
+    if (barStartsAt(scene_, bar_ + 1) < sceneSteps(scene_)) return {scene_, repeat_, bar_ + 1, loopPass_}; // further into the scene
     if (loopScene_) return {scene_, repeat_, 0, loopPass_ + 1 >= repeats_[scene_] ? 0 : loopPass_ + 1}; // (round its REPEATS, for the FILL)
     if (repeat_ + 1 < repeats_[scene_]) return {scene_, repeat_ + 1, 0, 0};
     return {(scene_ + 1) % sceneCount_, 0, 0, 0};
@@ -2204,7 +2218,7 @@ void Engine::askAgain(bool endChanged) {
     const int followingScene = following == 0 ? after.scene : scene_;
     const int followingBar = following == 0 ? after.bar : bar_;
     const bool fillThen = fillTimeAt(following == 0 ? after : Position{scene_, repeat_, bar_, loopPass_});
-    const bool lastStep = following == 0 && (bar_ + 1) * meterOf(scene_) >= sceneSteps(scene_) && repeat_ + 1 >= repeats_[scene_] && scene_ + 1 >= sceneCount_;
+    const bool lastStep = following == 0 && barStartsAt(scene_, bar_ + 1) >= sceneSteps(scene_) && repeat_ + 1 >= repeats_[scene_] && scene_ + 1 >= sceneCount_;
     const bool pastEnd = playsOnce() && lastStep;
     if (endChanged && !lastStep) return; // (AT END switched anywhere else: nothing asked depends on it)
     const double elapsed = samplesPerStep_ - untilStep_ > 0.0 ? samplesPerStep_ - untilStep_ : 0.0;
@@ -2262,7 +2276,8 @@ void Engine::fireStep() {
         repeat_ = next.repeat;
         bar_ = next.bar;
         loopPass_ = next.pass;
-        if (sceneTempoNow(scene_) != tempo_) useTempo(sceneTempoNow(scene_)); // a scene with its own tempo
+        const float now = barTempoNow(scene_, bar_);
+        if (now != tempo_) useTempo(now); // a scene or a bar with its own tempo
     }
     // The very first step after Play. A hit or note on step 1 that is pushed
     // EARLY would have started just before the bar, and there was no
@@ -2280,8 +2295,8 @@ void Engine::fireStep() {
     const double now = static_cast<double>(stepsFired_++); // this step, counted from Play
 
     // A scene may be cut short, to any number of steps: its last bar then ends early.
-    const int meter = meterOf(scene_);
-    const int left = sceneSteps(scene_) - bar_ * meter; // steps this bar has (at least one: the bar would not have begun otherwise)
+    const int meter = barMeterOf(scene_, bar_);
+    const int left = sceneSteps(scene_) - barStartsAt(scene_, bar_); // steps this bar has (at least one: the bar would not have begun otherwise)
     const int following = (nextStep_ + 1) % (left >= meter ? meter : (left < 1 ? 1 : left));
     // An early hit on step 1 belongs to whichever scene the next bar plays.
     const Position after = afterThisBar();
@@ -2292,7 +2307,8 @@ void Engine::fireStep() {
     const bool fillThen = following == 0 ? fillTimeAt(after) : fillNow;
     // Played once through (a bounce, or a song that stops at its end), the song's last step asks for nothing of its first: an
     // early hit or note there would sound in the song's last moments, and ring on after them.
-    const bool pastEnd = playsOnce() && following == 0 && (bar_ + 1) * meter >= sceneSteps(scene_) && repeat_ + 1 >= repeats_[scene_] && scene_ + 1 >= sceneCount_;
+    const bool pastEnd = playsOnce() && following == 0 && barStartsAt(scene_, bar_ + 1) >= sceneSteps(scene_) && repeat_ + 1 >= repeats_[scene_] &&
+                         scene_ + 1 >= sceneCount_;
 
     for (Track& track : tracks_) {
         if (track.hasDrums) {
@@ -3287,7 +3303,7 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
                 trackCaughtR_[(chunkAt_ + static_cast<std::uint64_t>(i)) % kCatchFrames].store(0.f, std::memory_order_relaxed);
             }
         caughtCount_.store(at, std::memory_order_relaxed);
-        barFramesNow_.store(static_cast<int>(samplesPerStep_ * kSteps), std::memory_order_relaxed);
+        barFramesNow_.store(static_cast<int>(samplesPerStep_ * barMeterOf(scene_, bar_)), std::memory_order_relaxed);
     };
     if (gate_ == Gate::Open) {
         for (int i = 0; i < frames; ++i) {

@@ -232,7 +232,9 @@ a moment to load.
 **CHOP (L1)** cuts the one recording into 16 even slices, C1 up: each key
 plays its slice at its own pitch, PITCH moving every slice together. START,
 END and LOOP work within the slice played. Not with a multisample: where one
-is loaded its zones play instead.
+is loaded its zones play instead. On the piano roll the slices are numbered
+1 to 16 over C1 to D#2, the cursor starts at the first, and notes off them
+draw dim (they are silent).
 
 **START and END are where a note begins and ends in the recording**, in
 percent of it: a note plays from START to END and stops, and with LOOP on it
@@ -935,6 +937,12 @@ turned. Only the first steps of a pattern bar play in a short bar; the rest
 are shaded on the grids and kept, as past a cut. The metronome clicks the
 downbeat and every fourth step; a bounce and a MIDI file follow each scene
 (a MIDI file writes the tempo and time signature where they change).
+
+**One bar can have its own**: on the `x2` box, **hold X: left / right pick
+the bar, up / down its tempo, L1 / R1 the steps in it**, each from the
+scene's first. A brass corner on the box says a scene has bars of its own.
+**X + B** puts the picked bar back to following the scene. A bounce and a
+MIDI file follow each bar.
 
 ## Next scene: carry on from a copy
 

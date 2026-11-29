@@ -38,7 +38,7 @@ void Session::togglePlay(bool song) {
     c.type = project.playing ? Command::Play : Command::Stop;
     c.a = project.scene;
     c.b = project.playing ? (song ? 0 : 1) : 1; // a stop by hand (not a bounce, not the song's end): its samples fade out fast
-    if (c.type == Command::Play && countsIn()) c.d = project.meterOf(project.scene); // COUNT IN: a bar of clicks first
+    if (c.type == Command::Play && countsIn()) c.d = project.barMeterOf(project.scene, 0); // COUNT IN: the first bar's clicks first
     syncClick(); // (CLICK at RECORDING: on before the Play, so its first beat clicks)
     if (engine.send(c) && c.type == Command::Play) ++playsSent_;
     project.playLoop = !song;
@@ -565,7 +565,7 @@ void Session::setSceneSteps(int scene, int steps) {
     if (scene < 0 || scene >= kMaxScenes) return;
     // Any number from one step to every step of its longest cell; "all of them" is kept as 0,
     // so the scene grows again if a cell in it is made longer.
-    const int whole = project.sceneBars(scene) * project.meterOf(scene);
+    const int whole = project.barStartsAt(scene, project.sceneBars(scene));
     steps = steps < 1 ? 1 : (steps >= whole ? 0 : steps);
     if (project.steps[scene] == steps) return;
     project.steps[scene] = steps;
@@ -739,6 +739,8 @@ Session::SceneCopy Session::copyScene(int scene) {
     sceneClip_->steps = project.steps[scene];
     sceneClip_->tempo = project.sceneTempo[scene];
     sceneClip_->meter = project.meterOf(scene);
+    std::memcpy(sceneClip_->barTempo, project.barTempo[scene], sizeof sceneClip_->barTempo);
+    std::memcpy(sceneClip_->barMeter, project.barMeter[scene], sizeof sceneClip_->barMeter);
     ++sceneCopies_;
     return SceneCopy::Done;
 }
@@ -747,7 +749,9 @@ Session::SceneCopy Session::pasteScene(int scene) {
     if (scene < 0 || scene >= kMaxScenes) return SceneCopy::NoScene;
     if (!sceneClip_->has) return SceneCopy::NothingCopied;
     // Only what would be pasted counts: a track whose instrument changed since to another kind is skipped below.
-    bool same = project.repeats[scene] == sceneClip_->repeats && project.steps[scene] == sceneClip_->steps && project.sceneTempo[scene] == sceneClip_->tempo && project.meterOf(scene) == sceneClip_->meter;
+    bool same = project.repeats[scene] == sceneClip_->repeats && project.steps[scene] == sceneClip_->steps && project.sceneTempo[scene] == sceneClip_->tempo && project.meterOf(scene) == sceneClip_->meter &&
+                std::memcmp(project.barTempo[scene], sceneClip_->barTempo, sizeof sceneClip_->barTempo) == 0 &&
+                std::memcmp(project.barMeter[scene], sceneClip_->barMeter, sizeof sceneClip_->barMeter) == 0;
     for (int t = 0; t < kNumTracks && same; ++t) {
         const TrackData& target = project.tracks[t];
         const SceneClip::Track& clip = sceneClip_->tracks[t];
@@ -779,6 +783,8 @@ Session::SceneCopy Session::pasteScene(int scene) {
     project.steps[scene] = sceneClip_->steps;
     project.sceneTempo[scene] = sceneClip_->tempo;
     project.sceneMeter[scene] = sceneClip_->meter;
+    std::memcpy(project.barTempo[scene], sceneClip_->barTempo, sizeof sceneClip_->barTempo);
+    std::memcpy(project.barMeter[scene], sceneClip_->barMeter, sizeof sceneClip_->barMeter);
     Command c;
     c.type = Command::SetSceneRepeats;
     c.scene = scene;
@@ -793,6 +799,16 @@ Session::SceneCopy Session::pasteScene(int scene) {
     c.type = Command::SetSceneMeter;
     c.a = sceneClip_->meter;
     engine.send(c);
+    for (int bar = 0; bar < kMaxBars; ++bar) {
+        c.type = Command::SetBarTempo;
+        c.a = bar;
+        c.value = sceneClip_->barTempo[bar];
+        engine.send(c);
+        c.type = Command::SetBarMeter;
+        c.value = 0.f;
+        c.b = sceneClip_->barMeter[bar];
+        engine.send(c);
+    }
     if (scene == project.scene) project.bar = 0;
     endOwnUndoStep();
     // Spent: a paste clears the copy, and its brass mark with it (a Same, or a refusal, keeps it; the owner,
@@ -834,6 +850,7 @@ std::string Session::sceneCopyWords(SceneCopy answer, bool paste, int scene) {
 Session::SceneClear Session::clearScene(int scene) {
     if (scene < 0 || scene >= kMaxScenes) return SceneClear::NoScene;
     bool empty = project.repeats[scene] == 1 && project.steps[scene] == 0 && project.sceneTempo[scene] <= 0.f && project.meterOf(scene) == kSteps;
+    for (int bar = 0; bar < kMaxBars && empty; ++bar) empty = project.barTempo[scene][bar] <= 0.f && project.barMeter[scene][bar] <= 0;
     for (int t = 0; t < kNumTracks && empty; ++t)
         empty = project.tracks[t].bars[scene] == 1 && !project.tracks[t].holdsPieces(scene) && project.tracks[t].fill[scene] == kFillNone;
     if (empty) return SceneClear::AlreadyEmpty; // nothing to do, and no step of undo
@@ -867,6 +884,8 @@ Session::SceneClear Session::clearScene(int scene) {
     project.steps[scene] = 0;
     project.sceneTempo[scene] = 0.f;
     project.sceneMeter[scene] = kSteps;
+    std::memset(project.barTempo[scene], 0, sizeof project.barTempo[scene]);
+    std::memset(project.barMeter[scene], 0, sizeof project.barMeter[scene]);
     Command r;
     r.type = Command::SetSceneRepeats;
     r.scene = scene;
@@ -881,6 +900,16 @@ Session::SceneClear Session::clearScene(int scene) {
     r.type = Command::SetSceneMeter;
     r.a = kSteps;
     engine.send(r);
+    for (int bar = 0; bar < kMaxBars; ++bar) {
+        r.type = Command::SetBarTempo;
+        r.a = bar;
+        r.value = 0.f;
+        engine.send(r);
+        r.type = Command::SetBarMeter;
+        r.value = 0.f;
+        r.b = 0;
+        engine.send(r);
+    }
     if (scene == project.scene) project.bar = 0;
     endOwnUndoStep();
     return SceneClear::Done;
@@ -1611,6 +1640,8 @@ void Session::moveScenesHere(int from, int by, const StepRead* last) {
         project.steps[to] = project.steps[scene];
         project.sceneTempo[to] = project.sceneTempo[scene];
         project.sceneMeter[to] = project.sceneMeter[scene];
+        std::memcpy(project.barTempo[to], project.barTempo[scene], sizeof project.barTempo[to]);
+        std::memcpy(project.barMeter[to], project.barMeter[scene], sizeof project.barMeter[to]);
     };
     if (by > 0) {
         // Everything a scene holds, moved down one from the end (the last falls off); then `from` is
@@ -1642,6 +1673,13 @@ void Session::moveScenesHere(int from, int by, const StepRead* last) {
     project.steps[end] = last ? last->head.steps[end] : 0;
     project.sceneTempo[end] = last ? last->head.sceneTempo[end] : 0.f;
     project.sceneMeter[end] = last ? last->head.sceneMeter[end] : kSteps;
+    if (last) {
+        std::memcpy(project.barTempo[end], last->head.barTempo[end], sizeof project.barTempo[end]);
+        std::memcpy(project.barMeter[end], last->head.barMeter[end], sizeof project.barMeter[end]);
+    } else {
+        std::memset(project.barTempo[end], 0, sizeof project.barTempo[end]);
+        std::memset(project.barMeter[end], 0, sizeof project.barMeter[end]);
+    }
 }
 
 // ...and the engine, told in one command (Engine::moveScenes): which scene is which, the one
@@ -1663,6 +1701,16 @@ void Session::tellScenesMoved(int from, int by) {
     madeTempo.value = 0.f;
     madeTempo.a = project.meterOf(made);
     engine.send(madeTempo);
+    for (int bar = 0; bar < kMaxBars; ++bar) { // the made scene's bars, as its tempo and meter
+        madeTempo.type = Command::SetBarTempo;
+        madeTempo.a = bar;
+        madeTempo.value = project.barTempo[made][bar];
+        engine.send(madeTempo);
+        madeTempo.type = Command::SetBarMeter;
+        madeTempo.value = 0.f;
+        madeTempo.b = project.barMeter[made][bar];
+        engine.send(madeTempo);
+    }
     sentSceneCount_ = count;
     ++movesSent_;
     moves_.push_back({from, by});
@@ -1874,6 +1922,26 @@ void Session::restorePatterns(const std::string& text, int movedFrom, int movedB
         c.a = project.sceneMeter[scene];
         engine.send(c);
     }
+    for (int scene = 0; scene < kMaxScenes && !asItWas; ++scene) // a bar's own, where it was not already that
+        for (int bar = 0; bar < kMaxBars; ++bar) {
+            if (project.barTempo[scene][bar] != was.head.barTempo[scene][bar]) {
+                project.barTempo[scene][bar] = was.head.barTempo[scene][bar];
+                c.type = Command::SetBarTempo;
+                c.scene = scene;
+                c.a = bar;
+                c.value = project.barTempo[scene][bar];
+                engine.send(c);
+            }
+            if (project.barMeter[scene][bar] != was.head.barMeter[scene][bar]) {
+                project.barMeter[scene][bar] = was.head.barMeter[scene][bar];
+                c.type = Command::SetBarMeter;
+                c.scene = scene;
+                c.a = bar;
+                c.value = 0.f;
+                c.b = project.barMeter[scene][bar];
+                engine.send(c);
+            }
+        }
     restoreSounds(was, same); // effects, sends, sounds, GLIDE FROM, the master and the buses
     if (!project.current().barThere(project.scene, project.bar)) project.bar = 0;
     syncSong();
@@ -2581,6 +2649,16 @@ void Session::sendSong() {
         c.type = Command::SetSceneMeter;
         c.a = project.sceneMeter[scene];
         engine.send(c);
+        for (int bar = 0; bar < kMaxBars; ++bar) { // every one, zeros too: the last song's bars must not linger
+            c.type = Command::SetBarTempo;
+            c.a = bar;
+            c.value = project.barTempo[scene][bar];
+            engine.send(c);
+            c.type = Command::SetBarMeter;
+            c.value = 0.f;
+            c.b = project.barMeter[scene][bar];
+            engine.send(c);
+        }
     }
     c = Command();
     c.type = Command::SetTempo;
