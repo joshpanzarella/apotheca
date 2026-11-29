@@ -6113,7 +6113,7 @@ void testPreviewColumnSaysLoading() {
     CHECK(session.trackSound(1).zones == 2);
     rig.app.draw(landed.r, *landed.fonts);
     CHECK(ink(landed) != ink(loading));
-    rig.tap(LEFT); // out, on the set folder: "..."
+    rig.tap(LEFT); // out, on the set folder: its count, neither LOADING nor the picture
     CHECK(list.under() && list.under()->name == "set");
     rig.app.draw(dots.r, *dots.fonts);
     CHECK(ink(dots) != ink(loading) && ink(dots) != ink(landed));

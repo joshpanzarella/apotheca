@@ -800,6 +800,34 @@ void Session::finishRecording() {
 // kMaxZoneNotes notes, the nearest to the picked one's; as many layers on each as kMaxZones leaves room for, up to
 // kMaxLayers, spread from the softest to the loudest; the picked one always among them. multisampleOf and
 // startLoadJob share it, so a pick plans the same set whichever way it is read.
+std::string Session::multisampleFrom(const std::vector<std::string>& have, const std::string& folder) {
+    // Played from the folder's note nearest middle C (a lower one first on a tie): the kept
+    // window sits in the middle, where it is played, not off one end.
+    std::string from;
+    int nearest = -1;
+    for (const std::string& name : have) {
+        if (sampleFolderOf(name) != folder) continue;
+        const int note = sampleNote(name);
+        if (note < 0 || note > 127) continue;
+        if (nearest < 0 || std::abs(note - 60) < std::abs(nearest - 60) || (std::abs(note - 60) == std::abs(nearest - 60) && note < nearest)) {
+            nearest = note;
+            from = name;
+        }
+    }
+    return from;
+}
+
+std::string Session::multisampleCount(const ZonePlan& plan) {
+    const int notes = static_cast<int>(plan.notes.size());
+    int layers = 0;
+    for (const std::vector<ZoneCandidate>& note : plan.notes)
+        layers = static_cast<int>(note.size()) > layers ? static_cast<int>(note.size()) : layers;
+    char text[32];
+    if (layers > 1) std::snprintf(text, sizeof text, "%d NOTE%s, %d LAYERS", notes, notes == 1 ? "" : "S", layers);
+    else std::snprintf(text, sizeof text, "%d NOTE%s", notes, notes == 1 ? "" : "S");
+    return text;
+}
+
 Session::ZonePlan Session::planMultisample(const std::vector<std::string>& have, const std::string& name) {
     const std::string folder = sampleFolderOf(name), stem = sampleLayerStem(name);
     const int mainNote = sampleNote(name), mainRoot = mainNote >= 0 ? mainNote : 60;

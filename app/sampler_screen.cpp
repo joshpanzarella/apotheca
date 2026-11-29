@@ -273,6 +273,7 @@ void SamplerScreen::openPicker() {
     jobs.used = [this, track](const std::string& name) { return session_.sampleUses(name) - (name == project_.tracks[track].sample ? 1 : 0); };
     jobs.catchBar = [this] { catchBar(); }; // (an empty list: as Y and R1 on SOUND)
     jobs.record = [this] { record(); };
+    jobs.multisamples = true; // folders of notes are sets, picked whole with A
     picker_.open(session_.sampleNames(), session_.sampleFolders(), trk().sample, "THE SAMPLER: PICK ITS RECORDING", "NO RECORDING", jobs);
     sampleFilesSeen_ = session_.sampleFiles();
 }

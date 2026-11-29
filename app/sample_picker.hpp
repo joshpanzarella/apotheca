@@ -38,7 +38,9 @@
 //                  folder showing (SAMPLES itself: out of every folder). The top line says where
 //                  it would go. Nothing goes on the lane meanwhile. B with R1 held calls it off.
 //                  Every saved song and rev that names it follows (Session::moveSample).
-//   A              on a recording: keep it. On a folder: into it. On + NEW FOLDER (the last row
+//   A              on a recording: keep it. On a folder: into it; on a multisample folder
+//                  (the sampler's list only): the set whole, played from its note nearest
+//                  middle C (RIGHT goes in, to pick one file). On + NEW FOLDER (the last row
 //                  of SAMPLES and of a first-level folder): the name keys (name_keys.hpp: A types,
 //                  Y deletes, B or START makes it; nothing typed, B leaves).
 //   B              a tap: put back what was there before the list was opened. Where holding B does
@@ -113,6 +115,16 @@ public:
         // off besides the name goes back too (a lane's cut: each recording put on gives its lane the whole, the
         // one it had as well). Given that recording's name as it is now ("": deleted meanwhile). May be empty.
         std::function<void(const std::string&)> putBack;
+        // Multisamples (the sampler: a kit's lane and CLOUD take one recording, never a set). A folder
+        // whose files spell notes is marked with its count, says MULTISAMPLE under the cursor, and A
+        // picks it whole.
+        bool multisamples = false;
+    };
+    // A folder's set, as a pick of it would play: planned from the names alone (Session::planMultisample),
+    // played from `from` (the folder's note nearest middle C, a lower one first on a tie).
+    struct FolderSet {
+        Session::ZonePlan plan;
+        std::string from;
     };
     // A row of a column.
     enum class Kind { First, Folder, Recording, NewFolder };
@@ -160,6 +172,7 @@ public:
     void callOffDelete() { deleting_ = refusing_ = false, deletePart_ = 0.f; }
     const std::string& carried() const { return carried_; }         // the recording being carried ("": none)
     std::string carryTo() const;                                    // the folder it would go to if R1 were let go now ("": out of every folder)
+    const FolderSet* folderSet(const std::string& folder) const; // the folder's set (null: none, or no multisamples)
     bool typing() const { return keys_.isOpen(); }                  // a new folder's name is being typed: every button is its
     const std::string& typed() const { return keys_.typed(); }
     const std::string& said() const { return said_; }               // what the top line says just now ("": the title)
@@ -197,6 +210,8 @@ private:
     bool nothing() const { return all_.empty() && dirs_.empty(); } // no recording and no folder on the card
     void quiet() { if (jobs_.hear) jobs_.hear(Hear::Quiet); } // what the list started stops (the cursor moved on)
     void drawPreview(SDL_Renderer* r, const Fonts& fonts, const Row* row) const; // the third column: a recording's picture
+    void drawMultisample(SDL_Renderer* r, const Fonts& fonts, const FolderSet& set) const; // ...or a set's count
+    static int setFiles(const Session::ZonePlan& plan); // how many files play (the preview's line)
     bool emptyFolder(const Row& row) const;  // a folder hold B deletes
     bool carries(const Row* row) const { return row && row->kind == Kind::Recording && jobs_.move && !flat(); } // hold R1 carries it
     void index();                            // all_ or dirs_ changed: the counts again
@@ -212,6 +227,10 @@ private:
     std::string here_;
     std::vector<Row> rows_;          // the middle column
     std::map<std::string, int> counts_; // how many recordings are under each folder, its inner folders' too
+    std::map<std::string, FolderSet> sets_; // each folder's set, planned in index() (multisamples only)
+    mutable int partChanges_ = -1; // PART OF's memo: the changes_ and row its count was planned for
+    mutable std::string partRow_;
+    mutable int partNotes_ = 0;
     int loose_ = 0, changes_ = 0;       // the recordings in no folder; how many times the card's lists changed
     mutable int rowsMade_ = 0;
     mutable std::vector<Row> leftRows_, rightRows_; // the side columns as last drawn: made again only when the place or the card changes
