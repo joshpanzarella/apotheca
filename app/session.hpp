@@ -1448,6 +1448,8 @@ private:
         bool missing = false; // the picked file would not read
         std::atomic<bool> dropped{false}; // handed off: no longer wanted (the thread stops after its file)
         std::atomic<bool> done{false};
+        std::atomic<int> filesDone{0}; // read so far, for LOADING's count (attempted: one unreadable counts too)
+        int filesTotal = 0;            // ...of this many (set before the thread starts; the app thread reads it)
         std::thread thread;
     };
     std::unique_ptr<LoadJob> loadJob_;
@@ -1460,6 +1462,13 @@ public:
     bool jobUnderWay() const { return job_ != nullptr; }              // (for tests)
     // A recording being read for this track, its sound not yet in (the screens wait with it: LOADING).
     bool trackLoading(int track) const { return loadJob_ != nullptr && loadJob_->track == track; }
+    // How far that read has got (files read of files to read): LOADING's count. False: none under way.
+    bool trackLoadCount(int track, int& done, int& total) const {
+        if (!trackLoading(track)) return false;
+        done = loadJob_->filesDone.load();
+        total = loadJob_->filesTotal;
+        return true;
+    }
     std::size_t loadsLeftRunning() const { return leftLoads_.size(); } // (for tests)
 private:
     float steadyTempo_ = 0.f;  // the tempo, once it has stopped moving

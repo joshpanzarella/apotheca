@@ -221,6 +221,8 @@ if(APOTHECA_BUILD_APP)
     if(NODE_EXECUTABLE)
       add_test(NAME wifiplan COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/wifi_plan.js ${CMAKE_SOURCE_DIR}/app/transfer.cpp)
       set_tests_properties(wifiplan PROPERTIES TIMEOUT 60)
+      add_test(NAME wifiqueue COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/wifi_queue.js ${CMAKE_SOURCE_DIR}/app/transfer.cpp)
+      set_tests_properties(wifiqueue PROPERTIES TIMEOUT 60)
     endif()
     # PHYSIC's added presets played through their whole sound (slots, sends, MODs), each held to a
     # loudness window, no clip, a tail that ends and MODs that move (docs/plans/physic-plan.md, section 17).

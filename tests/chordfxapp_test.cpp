@@ -149,8 +149,8 @@ bool samePlay(const ChordPlay& a, const ChordPlay& b) { return std::memcmp(&a, &
 // ---- the list, a click, the words (chord_effects.hpp) ----------------------------------------------
 
 void testTheList() {
-    const char* names[] = {"RATCHET", "STRUM", "ORDER", "HUMAN TIME", "HUMAN LEVEL", "LENGTHS", "GLIDE"};
-    CHECK(kChordEffects == 7 && kFxRatchet == 0 && kFxStrum == 1 && kFxOrder == 2 && kFxTime == 3 && kFxLevel == 4 && kFxLengths == 5 && kFxGlide == 6);
+    const char* names[] = {"RATCHET", "GLIDE", "STRUM", "ORDER", "HUMAN TIME", "HUMAN LEVEL", "LENGTHS"};
+    CHECK(kChordEffects == 7 && kFxRatchet == 0 && kFxGlide == 1 && kFxStrum == 2 && kFxOrder == 3 && kFxTime == 4 && kFxLevel == 5 && kFxLengths == 6);
     for (int e = 0; e < kChordEffects; ++e) CHECK(std::string(chordEffectName(e)) == names[e]);
     CHECK(std::string(chordEffectName(-1)) == "RATCHET" && std::string(chordEffectName(7)) == "RATCHET");
 
@@ -255,6 +255,8 @@ void testTheLine() {
     c.play.level = 0;
     c.play.lengths = 100;
     CHECK(line() == "LENGTHS 100%");
+    c.glide = kGlideHalf;
+    CHECK(line() == "GLIDE 1/2 STEP +1"); // GLIDE stands before LENGTHS in the list
 }
 
 // ---- the dice ----------------------------------------------------------------------------------------
@@ -361,7 +363,7 @@ void testTheGesture() {
         CHECK(roll.effectPicked() == e);
     }
     rig.tap(DOWN);
-    CHECK(roll.effectPicked() == kFxGlide);
+    CHECK(roll.effectPicked() == kFxLengths); // it stops at the end: LENGTHS, past the scroll
     for (int e = kChordEffects - 2; e >= 0; --e) {
         rig.tap(UP);
         CHECK(roll.effectPicked() == e);
@@ -373,7 +375,7 @@ void testTheGesture() {
     CHECK(c.ratchet == 2);
     rig.tap(LEFT, 3);
     CHECK(c.ratchet == 0);
-    rig.tap(DOWN);
+    rig.tap(DOWN, 2); // past GLIDE, to STRUM
     rig.tap(RIGHT, 2);
     CHECK(c.play.strum == kStrumWide && c.ratchet == 0);
     rig.tap(DOWN);
@@ -447,14 +449,14 @@ void testTheGesture() {
     rig.frames(1);
     rig.key(STICK_DOWN, true);
     rig.frames(1);
-    CHECK(roll.effectPicked() == kFxStrum);
+    CHECK(roll.effectPicked() == kFxGlide);
     rig.frames(3);
-    CHECK(roll.effectPicked() == kFxStrum); // a click, not a run
+    CHECK(roll.effectPicked() == kFxGlide); // a click, not a run
     rig.key(STICK_DOWN, false);
     rig.frames(1);
     rig.key(STICK_RIGHT, true);
     rig.frames(1);
-    CHECK(c.play.strum == kStrumTight);
+    CHECK(c.glide == kGlideQuarter);
     rig.key(STICK_RIGHT, false);
     rig.frames(1);
     rig.key(STICK_UP, true);
@@ -464,7 +466,7 @@ void testTheGesture() {
     rig.frames(1);
     rig.key(STICK_LEFT, true);
     rig.frames(1);
-    CHECK(c.ratchet == 0 && c.play.strum == kStrumTight); // (a ratchet is already at its least)
+    CHECK(c.ratchet == 0 && c.glide == kGlideQuarter); // (a ratchet is already at its least)
     rig.key(STICK_LEFT, false);
     rig.key(X, false);
     rig.frames(2);
@@ -691,10 +693,14 @@ void testGlide() {
     Session& session = rig.app.session();
     NoteScreen& roll = rig.app.notes();
     ChordEvent& c = rig.chord(0, 60, 2);
-    // Down past LENGTHS: GLIDE, set like a note's, shortest first.
+    // One down from RATCHET: GLIDE, set like a note's, shortest first.
     rig.key(X, true);
     CHECK(roll.effectPicked() == kFxRatchet);
-    rig.tap(DOWN, 6);
+    rig.tap(DOWN);
+    CHECK(roll.effectPicked() == kFxGlide);
+    rig.tap(DOWN, 5);
+    CHECK(roll.effectPicked() == kFxLengths); // five more: LENGTHS, the one past the scroll
+    rig.tap(UP, 5);
     CHECK(roll.effectPicked() == kFxGlide);
     rig.tap(RIGHT);
     CHECK(c.glide == kGlideQuarter);
@@ -1167,6 +1173,43 @@ void testTheScreen() {
     CHECK(differ(shot(), arp, 0, 0, 640, stripTop) > 0); // (and is, as soon as it would be)
     c.play = ChordPlay();
     c.ratchet = 0;
+    // GLIDE's purple corner is on every key, as a note's; the light one stays off (the corner is one).
+    c.glide = kGlideQuarter;
+    const std::vector<Uint32> gliding = shot();
+    int purpleNew = 0, lightNew = 0;
+    for (int y = 0; y < stripTop; ++y)
+        for (int x = 0; x < 640; ++x) {
+            const std::size_t i = static_cast<std::size_t>(y * 640 + x);
+            if (gliding[i] == plain[i]) continue;
+            purpleNew += gliding[i] == Canvas::colour(ui::kPurple);
+            lightNew += gliding[i] == Canvas::colour(ui::kText);
+        }
+    CHECK(purpleNew > 0 && lightNew == 0);
+    for (int i = 0; i < n; ++i) CHECK(differ(gliding, plain, key[static_cast<std::size_t>(i)].first, 0, key[static_cast<std::size_t>(i)].second, stripTop) > 0);
+    c.glide = kGlideOff;
+    // A chord's glide draws its lines too: each key's slides in from the note before, starting
+    // rows above anything the chord draws itself.
+    rig.pattern().notes[0] = NoteEvent{0, 60, 1.f, 0.f, 0.8f};
+    c.step = 8;
+    const std::vector<Uint32> still = shot();
+    c.velocity = 0.f;
+    const std::vector<Uint32> noChord = shot();
+    c.velocity = 0.7f;
+    int chordTop = stripTop;
+    for (int y = 0; y < stripTop && chordTop == stripTop; ++y)
+        if (differ(still, noChord, 0, y, 640, y + 1)) chordTop = y;
+    c.glide = kGlideFull;
+    const std::vector<Uint32> sliding = shot();
+    int trailTop = stripTop;
+    for (int y = 0; y < stripTop && trailTop == stripTop; ++y)
+        for (int x = 0; x < 640; ++x) {
+            const std::size_t i = static_cast<std::size_t>(y * 640 + x);
+            if (sliding[i] != still[i] && sliding[i] == Canvas::colour(ui::kPurple)) { trailTop = y; break; }
+        }
+    CHECK(chordTop < stripTop && trailTop + 40 < chordTop);
+    rig.pattern().notes[0] = NoteEvent();
+    c.step = 2;
+    c.glide = kGlideOff;
 
     // X held: the strip is the six, and each one picked reads differently; nothing is drawn
     // past the right margin, at its fullest.
@@ -1181,7 +1224,7 @@ void testTheScreen() {
         strips.push_back(shot());
         CHECK(differ(strips.back(), letGo, 0, stripTop, 640, hintsTop) > 200);
         for (int before = 0; before < effect; ++before) CHECK(differ(strips[static_cast<std::size_t>(before)], strips.back(), 0, stripTop, 640, hintsTop) > 40);
-        // The marker: a brass bar left of the picked row, in its column (six shown; past LENGTHS it scrolls).
+        // The marker: a brass bar left of the picked row, in its column (six shown; past LEVEL it scrolls).
         const int pos = effect - (effect <= 5 ? 0 : effect - 5);
         const int x = static_cast<int>(kChordFxListX + (pos / 3) * kChordFxColumn) - 8, y = 400 + kChordFxRowTop + (pos % 3) * kChordFxRowH;
         int brass = 0;
@@ -1303,7 +1346,8 @@ void testTheStripsEdges() {
     c.play = ChordPlay();
     rig.key(X, true);
     const auto letters = [&](const std::vector<Uint32>& s, SDL_Color colour) {
-        const int x0 = static_cast<int>(kChordFxListX), y0 = stripTop + kChordFxRowTop + (kFxOrder % 3) * kChordFxRowH;
+        const int pos = kFxOrder; // first is 0 either way: ORDER stands in the open six, second column
+        const int x0 = static_cast<int>(kChordFxListX + (pos / 3) * kChordFxColumn), y0 = stripTop + kChordFxRowTop + (pos % 3) * kChordFxRowH;
         int n = 0;
         for (int y = y0 + 1; y < y0 + kChordFxRowH - 3; ++y)
             for (int x = x0; x < x0 + static_cast<int>(kChordFxColumn) - 12; ++x) n += s[static_cast<std::size_t>(y * 640 + x)] == Canvas::colour(colour);

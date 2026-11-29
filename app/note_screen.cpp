@@ -1469,7 +1469,8 @@ void NoteScreen::drawNotesAndChords(SDL_Renderer* r, const Fonts& fonts, bool he
 // on the side of the key it comes from... (the side it slides in from is not known here; the corner is on the left).
 // A note drawn inside another (below) is narrower by `inset` each side, and its marks with it.
 // A chord with a chord effect set (STRUM, HUMAN TIME and the rest): a light corner at the top
-// of each of its keys, where a note has its glide's purple one (a chord does not glide).
+// of each of its keys, where a note has its glide's purple one; a chord with GLIDE set wears
+// the purple one instead, on every key (drawChordMarks).
 void NoteScreen::drawMarks(SDL_Renderer* r, int pitch, int step, float nudge, float length, int ratchet, bool glide, int throwTo, int inset, bool chord, bool plays) const {
     if (!keyShows(pitch)) return;
     const int pad = inset ? 1 : 0; // the dark edge it has above and below
@@ -1511,10 +1512,11 @@ void NoteScreen::drawChordMarks(SDL_Renderer* r, const Fonts& fonts, const Chord
     // the name: where the name sits on that key (a chord on the first step, or one nudged early)
     // they go on the next key clear of it, and the name is drawn again on top of whatever is
     // left. THROW's foot stays on every key: it is at each key's end, where nothing else is.
-    // A ratchet that is not played (the chord is an arpeggio) is not drawn.
+    // GLIDE's purple corner is on every key too, as a note's (the light one only with no glide:
+    // the corner is one). A ratchet that is not played (the chord is an arpeggio) is not drawn.
     for (int slot = 0; slot < kMaxChords; ++slot) {
         const ChordEvent& c = pat().chords[slot];
-        if (c.velocity <= 0.f || (c.ratchet < 2 && !c.throwTo && !chordPlays(c))) continue;
+        if (c.velocity <= 0.f || (c.ratchet < 2 && !c.throwTo && !chordPlays(c) && c.glide == kGlideOff)) continue;
         int keys[kChordNotes];
         const int count = c.pitches(keys);
         SDL_Rect name;
@@ -1531,7 +1533,8 @@ void NoteScreen::drawChordMarks(SDL_Renderer* r, const Fonts& fonts, const Chord
             }
         }
         const int ratchet = chordEffectWaits(c, kFxRatchet) ? 0 : c.ratchet;
-        for (int i = 0; i < count; ++i) drawMarks(r, keys[i], c.step, c.nudge, c.length, i == once ? ratchet : 0, false, c.throwTo, 0, true, i == once && chordPlays(c));
+        const bool glide = c.glide != kGlideOff;
+        for (int i = 0; i < count; ++i) drawMarks(r, keys[i], c.step, c.nudge, c.length, i == once ? ratchet : 0, glide, c.throwTo, 0, true, i == once && chordPlays(c) && !glide);
         if (named) drawChord(r, fonts, c, (shaping_ && &c == chordUnder) || (picking_ && slot == editing_), false, true);
     }
 }
@@ -1560,11 +1563,16 @@ void NoteScreen::drawGlideLines(SDL_Renderer* r) const {
     // slide. (Which key and how long: the engine's own rule, Project::glideLines.) A line may
     // start bars before its note, or before the top of the first bar, which is the end of the
     // scene: so every bar's lines are drawn here, wherever they cross the bar shown
-    // (glideShifts). A key off the side of the roll is where the line runs off it.
+    // (glideShifts). A key off the side of the roll is where the line runs off it. A chord's
+    // keys glide too (each from its own, GLIDE FROM): the bars' notes rendered, as the engine
+    // has them, so their lines are drawn with the loose notes'.
     {
         bool any = false;
-        for (int b = 0; b < cellBars() && !any; ++b)
-            for (const NoteEvent& n : project_.current().notes[project_.scene][b].notes) any = any || (n.velocity > 0.f && n.glide);
+        for (int b = 0; b < cellBars() && !any; ++b) {
+            const NotePattern& in = project_.current().notes[project_.scene][b];
+            for (const NoteEvent& n : in.notes) any = any || (n.velocity > 0.f && n.glide);
+            for (const ChordEvent& c : in.chords) any = any || (c.velocity > 0.f && c.glide != kGlideOff);
+        }
         if (any && !onFill()) { // (the FILL's are not drawn: it is not one of the cell's bars in order, Project::glideLines)
             GlideLine lines[kMaxBars * kMaxNotes];
             project_.glideLines(project_.track, project_.scene, lines);
@@ -1586,8 +1594,10 @@ void NoteScreen::drawGlideLines(SDL_Renderer* r) const {
                 int shifts[kGlideShifts];
                 const int count = glideShifts(bar, project_.bar, cellBars(), project_.sceneSteps(project_.scene), rows, shifts);
                 const NotePattern& in = project_.current().notes[project_.scene][bar];
+                NoteEvent rendered[kMaxNotes]; // as the engine has them: a chord's keys glide each from its own
+                in.render(rendered);
                 for (int slot = 0; slot < kMaxNotes; ++slot) {
-                    const NoteEvent& n = in.notes[slot];
+                    const NoteEvent& n = rendered[slot];
                     const GlideLine& line = lines[bar * kMaxNotes + slot];
                     if (n.velocity <= 0.f || line.from < 0) continue;
                     for (int k = 0; k < count; ++k) {
@@ -1667,7 +1677,7 @@ void NoteScreen::drawNoteStrip(SDL_Renderer* r, const Fonts& tight, int stripY, 
         const ChordEvent& c = *chordUnder;
         chordEffectValue(c, fxPick_, text, sizeof text);
         field(kChordFxPickedX, chordEffectName(fxPick_), text, chordEffectWaits(c, fxPick_) ? kDim : chordEffectSet(c, fxPick_) ? kBrass : kText);
-        // Six at a time, the picked one marked; past LENGTHS the list scrolls to GLIDE. One that
+        // Six at a time, the picked one marked; past LEVEL the list scrolls to LENGTHS. One that
         // waits on another (ORDER with no STRUM) is dimmer still.
         const int first = fxPick_ <= 5 ? 0 : fxPick_ - 5;
         for (int pos = 0; pos < 6 && first + pos < kChordEffects; ++pos) {

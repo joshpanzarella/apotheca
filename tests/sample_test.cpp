@@ -6162,6 +6162,83 @@ void testPreviewColumnSaysLoading() {
     CHECK(ink(dots) != ink(loading) && ink(dots) != ink(landed));
 }
 
+// A read's count: files read of files to read while one is under way, none after it lands.
+void testLoadCountGivesFilesReadOfFilesToRead() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/set").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 1.f, 0.5f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 1.f, 0.5f), 48000);
+    writeWav(folder + "/solo.wav", toneAt(150.f, 1.f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    int done = -1, total = -1;
+    CHECK(!session.trackLoadCount(1, done, total)); // nothing under way
+    session.setTrackSample(1, "set/P C3");
+    CHECK(session.trackLoading(1));
+    CHECK(session.trackLoadCount(1, done, total) && total == 2 && done >= 0 && done <= total);
+    session.finishStretching();
+    CHECK(!session.trackLoading(1) && !session.trackLoadCount(1, done, total)); // landed: no count
+    session.setTrackSample(1, "solo");                                          // one recording: one file
+    CHECK(session.trackLoading(1));
+    CHECK(session.trackLoadCount(1, done, total) && total == 1 && done >= 0 && done <= total);
+    session.finishStretching();
+    CHECK(!session.trackLoadCount(1, done, total));
+}
+
+// The sampler screen while a set is read: LOADING and how far in the picture's room, not the old
+// sound's picture; the picture again once it lands. (A multisample folder is seconds on a card:
+// without it the controls read as frozen.)
+void testSamplerScreenSaysLoadingWhileASetReads() {
+    const std::string folder = tempFolder("samples");
+    mkdir((folder + "/set").c_str(), 0755);
+    mkdir((folder + "/old").c_str(), 0755);
+    writeWav(folder + "/set/P C3.wav", toneAt(200.f, 1.f, 0.5f), 48000);
+    writeWav(folder + "/set/P C4.wav", toneAt(400.f, 1.f, 0.5f), 48000);
+    writeWav(folder + "/old/solo.wav", toneAt(150.f, 1.f, 0.5f), 48000);
+    Rig rig(folder);
+    Session& session = rig.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    rig.project().track = 1;
+    session.view = View::Device;
+    session.setTrackSample(1, "old/solo");
+    session.finishStretching();
+    SamplerScreen& screen = rig.app.sampler();
+    SamplePicker& list = screen.picker();
+    Canvas before, loading, landed, single;
+    CHECK(before.ok && loading.ok && landed.ok && single.ok);
+    if (!before.ok || !loading.ok || !landed.ok || !single.ok) return;
+    rig.app.draw(before.r, *before.fonts);
+    const int midY = SamplerScreen::kWaveY + SamplerScreen::kWaveH / 2;
+    const auto ink = [&](Canvas& c) { // (the sound box's ground is kPanel, not kBg)
+        std::string marks;
+        for (int x = 15; x < 617; ++x) marks += c.is(x, midY, ui::kPanel) ? '.' : '#';
+        return marks;
+    };
+    const auto span = [&](const std::string& marks) { return marks.rfind('#') - marks.find('#'); };
+    const std::string was = ink(before);
+    CHECK(was.find('#') != std::string::npos && span(was) > 400); // the old sound's picture, full width
+    rig.tap(A);                                                   // the list, in old/ on the solo
+    rig.tap(LEFT);                                                // out, on old
+    rig.tap(DOWN);                                                // on set
+    rig.tap(A);                                                   // the folder whole: on its way, the list shut (no frame since)
+    CHECK(!list.isOpen() && session.trackLoading(1));
+    rig.app.draw(loading.r, *loading.fonts);
+    const std::string waiting = ink(loading);
+    CHECK(waiting.find('#') != std::string::npos);
+    CHECK(span(waiting) < 200 && waiting.find('#') > 150 && waiting.rfind('#') < waiting.size() - 150); // short words, centred
+    CHECK(waiting != was);
+    session.finishStretching(); // ...then the set's own picture
+    CHECK(session.trackSound(1).zones == 2);
+    rig.app.draw(landed.r, *landed.fonts);
+    CHECK(span(ink(landed)) > 400 && ink(landed) != waiting);
+    session.setTrackSample(1, "old/solo"); // one recording: LOADING with no count (no frame since)
+    CHECK(session.trackLoading(1));
+    rig.app.draw(single.r, *single.fonts);
+    const std::string one = ink(single);
+    CHECK(one.find('#') != std::string::npos && span(one) < 200 && one != ink(landed));
+}
+
 // A multisample's file previews as itself (owner, 2026-11-29: "an A1 or an A4, it plays the same sample"): the
 // sampler is heard at the picked file's own spelled note, moved as ROOT moves the set; anything else at middle C.
 void testAMultisamplePreviewsTheFilePicked() {
@@ -6204,6 +6281,8 @@ int main(int argc, char** argv) {
     testUndoDuringARead();
     testBigSetsFreeInSlices();
     testPreviewColumnSaysLoading();
+    testLoadCountGivesFilesReadOfFilesToRead();
+    testSamplerScreenSaysLoadingWhileASetReads();
     testTheSamplePicker();
     testTheColumnsStandStill();
     testFoldersInTheSamplePicker();
