@@ -61,6 +61,11 @@ int samplerHearKey(bool chopped, int zones, const std::string& sample, int root)
 }
 
 void SamplerScreen::hear(bool held) {
+    if (session_.trackLoading(project_.track)) { // a recording being read: heard when it lands, never the old sound
+        hearPending_ = held ? HearPending::Held : HearPending::Tap;
+        hearTrack_ = project_.track;
+        return;
+    }
     ++timesHeard_;
     // A line runs across the recording's picture while it sounds: from START, at the speed ROOT and
     // TUNE give middle C, until the key is let go and the release has run.
@@ -86,11 +91,17 @@ void SamplerScreen::hear(bool held) {
 // C), stopped as soon as the cursor moves on; X on it plays on to the end (to END: with LOOP on,
 // once round).
 void SamplerScreen::hearFromList(SamplePicker::Hear how) {
-    if (how == SamplePicker::Hear::Held) return hear(true);
+    if (how == SamplePicker::Hear::Held) return hear(true); // (heard when the sound is in, where one is read)
     if (how == SamplePicker::Hear::Quiet) {
+        hearPending_ = HearPending::None; // moved on (or the list closed): nothing to play
         session_.stopHeard(this);
         head_.since = 0; // its line goes with it
         headHeld_ = false;
+        return;
+    }
+    if (session_.trackLoading(project_.track)) { // the first preview plays when the sound is in, never a stale note
+        hearPending_ = how == SamplePicker::Hear::Preview ? HearPending::Preview : HearPending::Held;
+        hearTrack_ = project_.track;
         return;
     }
     if (how == SamplePicker::Hear::Preview) hear(true); // begun as X begins it, and let go at once (below)
@@ -250,6 +261,7 @@ void SamplerScreen::openPicker() {
     jobs.sounding = [this] { return session_.hearingOn(this) && head_.at(lastMs_) >= 0.f; }; // (its line still running: not ended by itself)
     jobs.playhead = [this] { return &head_; };
     jobs.sound = [this, track] { return &session_.trackSound(track); };
+    jobs.loading = [this, track] { return session_.trackLoading(track); };
     jobs.remove = [this](const std::string& name) { return session_.deleteSample(name); };
     jobs.move = [this](const std::string& from, const std::string& to) { return session_.moveSample(from, to); };
     jobs.makeFolder = [this](const std::string& name) { return session_.makeSampleFolder(name); };
@@ -434,6 +446,16 @@ void SamplerScreen::update(const Input& input, Uint32 nowMs) {
         // X let go (App told the Session): the line goes on for what is still heard, and the release.
         headHeld_ = false;
         head_.lasts = (session_.heardEnds() > head_.since ? static_cast<float>(session_.heardEnds() - head_.since) / 1000.f : 0.f) + release_; // (release_ is above 0: never "to the end")
+    }
+    if (hearPending_ != HearPending::None) {
+        if (hearTrack_ != project_.track) hearPending_ = HearPending::None; // another track up: nothing to play
+        else if (!session_.trackLoading(hearTrack_)) {
+            const HearPending pending = hearPending_; // a sound asked for while read: heard now that it is in
+            hearPending_ = HearPending::None;
+            if (pending == HearPending::Preview) hearFromList(SamplePicker::Hear::Preview);
+            else if (pending == HearPending::Held && input.held(Button::X)) hear(true);
+            else hear();
+        }
     }
     picker_.update(input, nowMs, project_.playing);
     if (picker_.isOpen()) return;

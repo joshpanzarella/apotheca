@@ -1330,6 +1330,19 @@ private:
     std::string lastRecorded_;
     void loadTrackSample(int track);
     std::unique_ptr<sampler::SampleZoneSet> multisampleOf(const std::string& name, Clip& main);
+    // A multisample's plan: the picked file's set as its names spell it (planMultisample), the notes nearest
+    // the picked one's capped to kMaxZoneNotes, each note's layers softest first culled to what kMaxZones leaves
+    // room for. Pure names: the app thread plans, the guard asks, and a job thread (or the LoadAll path in place)
+    // reads.
+    struct ZoneCandidate {
+        std::string name;
+        int note = 60, layer = 5;
+    };
+    struct ZonePlan {
+        std::vector<std::vector<ZoneCandidate>> notes; // each note's layers, culled
+        bool single = true;                            // one note of one layer: no set, one recording
+    };
+    static ZonePlan planMultisample(const std::vector<std::string>& have, const std::string& name);
     // THE MEMORY GUARD. What a lane's sound will take, in bytes, of `frames` frames of `channels` sides as the
     // program keeps them: the copies asked for (`Make`) as EDIT and FIT make them, and the engine's (with the
     // level's while it is made). A load adds what reading the file holds (WavSize::readingBytes).
@@ -1394,9 +1407,37 @@ private:
     // away: review 2026-11-23.)
     std::vector<std::unique_ptr<Job>> leftJobs_;
     void reapJobs(bool wait);
+    // A sampler track's recording being read off the app thread (startLoadJob, collected in update): one
+    // file or a multisample's set. The pick's name is on at once and the track plays what it had until the
+    // sound lands whole. A newer pick hands it off (leftLoads_, joined when done, never installed): the stale
+    // result is dropped. The thread touches only the job (names in, sounds out); the guard is asked first.
+    struct LoadJob {
+        int track = 0;
+        unsigned version = 0;  // the sound's, at the pick: installed only while it still is
+        std::string name;      // the picked recording: installed only while the track still names it
+        std::string folder;    // the samples folder, to read by whole path
+        ZonePlan plan;         // the set's notes and layers, guard-approved
+        long long bytes = 0;   // the approved notes' clips, counted by recordingBytes until it lands or is dropped
+        std::unique_ptr<sampler::SampleZoneSet> set; // the set, built on the thread (null: one recording, or none)
+        Clip single;           // ...the picked one alone, where the set collapsed to it (or is missing: empty)
+        std::vector<float> peaks; // the picked one's outline, for drawing
+        float seconds = 0.f;
+        bool missing = false; // the picked file would not read
+        std::atomic<bool> dropped{false}; // handed off: no longer wanted (the thread stops after its file)
+        std::atomic<bool> done{false};
+        std::thread thread;
+    };
+    std::unique_ptr<LoadJob> loadJob_;
+    std::vector<std::unique_ptr<LoadJob>> leftLoads_;
+    void startLoadJob(int track, const std::string& name, ZonePlan plan);
+    void collectLoadJob(bool wait);
+    void reapLoads(bool wait);
 public:
     std::size_t jobsLeftRunning() const { return leftJobs_.size(); } // (for tests)
     bool jobUnderWay() const { return job_ != nullptr; }              // (for tests)
+    // A recording being read for this track, its sound not yet in (the screens wait with it: LOADING).
+    bool trackLoading(int track) const { return loadJob_ != nullptr && loadJob_->track == track; }
+    std::size_t loadsLeftRunning() const { return leftLoads_.size(); } // (for tests)
 private:
     float steadyTempo_ = 0.f;  // the tempo, once it has stopped moving
     float seenTempo_ = 0.f;

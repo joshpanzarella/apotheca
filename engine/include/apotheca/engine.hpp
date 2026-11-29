@@ -446,8 +446,12 @@ public:
     static long long bytesOf(const SampleData& sample);
     static long long bytesOf(const sampler::SampleZoneSet& zones);
     // Free what the audio thread has handed back (removed synths, used
-    // images). Call now and then from the control thread.
+    // images). Call now and then from the control thread. A multisample set over
+    // kFreeAtOnceBytes is freed a few zones a call (freeBig), so one frame never
+    // frees a whole set: 3 s with no frame on the handheld for a 12-note stereo
+    // set (owner, 2026-11-29: crash.txt, collectGarbage / free).
     void collectGarbage();
+    static const long long kFreeAtOnceBytes = 8 * 1024 * 1024; // a set over this frees in slices across frames
 
     // From the control thread. Returns false if the queue is full.
     // A command that writes into a scene of a track that has nothing there yet is sent after a
@@ -1159,6 +1163,9 @@ private:
     struct Trash { bool isImage = false; void* pointer = nullptr; bool isSample = false; bool isZones = false; bool isEffect = false; bool isMove = false; bool isStore = false; }; // isImage: a SceneSet
     SpscQueue<Trash, 1024> trash_;
     void destroy(const Trash& trash); // (counts the recordings freed: sampleBytes)
+    // A set too big to free in one frame, being freed a few zones a call (collectGarbage): the control thread's alone.
+    std::vector<Trash> big_;
+    void freeBig(long long budget); // zones worth up to `budget` bytes, at least one (progress every call)
     // What found the trash full waits here (the audio thread's alone) and is
     // handed on at the end of a chunk (binHeld), as an effect fading out is.
     // Only if this is full too is a thing lost (leaked, and counted): never

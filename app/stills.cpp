@@ -387,6 +387,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
                     break;
                 }
         if (!pick.empty()) app.session().setTrackSample(app.project().track, pick);
+        app.session().finishStretching(); // the pick lands off the app thread: waited for, as FITs are
         app.session().setSamplerSetting(app.project().track, sampler::Start, 12);
         app.session().setSamplerSetting(app.project().track, sampler::End, 80); // (its mark too)
         app.session().view = View::Device;

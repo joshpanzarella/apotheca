@@ -484,6 +484,16 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.press(Y);
     rig.run(3000);
 
+    rig.part = "the sampler: a set read lands with no button held";
+    rig.byHand([&] {
+        s.addTrack(TrackKind::Sampler);
+        rig.project().track = rig.project().trackCount() - 1;
+    });
+    rig.run(300);
+    rig.byHand([&] { s.setTrackSample(rig.project().track, "set/Q C3"); });
+    rig.run(2000);
+    CHECK(!s.trackLoading(rig.project().track) && s.trackSound(rig.project().track).zones == 2);
+
     // CLOUD (granular-plan.md): MAIN's picture has a tick at each grain sounding, which move by
     // themselves while a key sounds and go when it ends. At LEVEL 0 nothing is heard, so SIGNAL
     // stands still and only the grains (the readout) say the picture moved.
@@ -773,6 +783,9 @@ int main(int argc, char** argv) {
         wave.resize(wave.size() + 24000, 0.f); // and half a second of nothing: the line runs on where SIGNAL is still
         writeWav(samples + name, wave, 48000);
     }
+    mkdir((samples + "/set").c_str(), 0755); // two notes of a set, read off the app thread below
+    writeWav(samples + "/set/Q C3.wav", tone(0.5f, 0.25f), 48000);
+    writeWav(samples + "/set/Q C4.wav", tone(0.5f, 0.25f), 48000);
 
     if (first == "--measure") {
         measure(samples);

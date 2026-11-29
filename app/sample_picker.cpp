@@ -702,7 +702,8 @@ void SamplePicker::drawPreview(SDL_Renderer* r, const Fonts& fonts, const Row* r
     box(r, wx, wy, ww, wh, kBg, kLine);
     if (!row) return;
     const Session::LaneSound* sound = jobs_.sound ? jobs_.sound() : nullptr;
-    if (row->kind == Kind::Recording && !waiting_ && row->name == on_ && sound && !sound->peaks.empty()) { // (carried over another: that one is not on)
+    const bool loading = row->kind == Kind::Recording && !waiting_ && row->name == on_ && jobs_.loading && jobs_.loading();
+    if (row->kind == Kind::Recording && !waiting_ && row->name == on_ && sound && !sound->peaks.empty() && !loading) { // (carried over another: that one is not on)
         const int n = static_cast<int>(sound->peaks.size());
         for (int px = 0; px < ww - 4; ++px) {
             const float p = sound->peaks[static_cast<std::size_t>(px * n / (ww - 4))];
@@ -713,7 +714,7 @@ void SamplePicker::drawPreview(SDL_Renderer* r, const Fonts& fonts, const Row* r
         std::snprintf(text, sizeof text, "%.2f S", static_cast<double>(sound->seconds));
         fonts.fixed().small.drawRight(r, wx + ww - 6.f, wy + 5.f, text, kText); // (over the recording's picture: always at LARGE)
     } else {
-        const char* words = row->kind == Kind::First ? first_.c_str() : "...";
+        const char* words = row->kind == Kind::First ? first_.c_str() : (loading ? "LOADING" : "...");
         const Font& font = fonts.within(&Fonts::small, words, ww - 12.f);
         font.drawCentered(r, wx + ww / 2.f, wy + (wh - font.capHeight()) / 2.f, words, kDim);
     }

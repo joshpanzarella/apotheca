@@ -195,9 +195,12 @@ bool Session::putSoundBack(int track) {
     TrackData& t = project.tracks[track];
     TrackData& was = *kept_.was;
     if (t.kind != was.kind || t.kind == TrackKind::None) return false;
+    // The recording first, outside the LoadAll: it goes on the job thread (never a stall), and another
+    // note of the set already on is only renamed (sameMultisample; in a LoadAll that fast path is off, and B after
+    // browsing a set read the whole set again). Refused for memory, the track keeps what it has, said.
+    if (holdsRecording(t.kind) && std::strcmp(t.sample, was.sample) != 0) setTrackSample(track, was.sample);
     LoadAll all(*this); // (THE MEMORY GUARD: put back, never refused; what does not fit is NOT LOADED)
     if (t.kind == TrackKind::Drums && kitText(t) != kitText(was)) putKit(track, was);
-    if (holdsRecording(t.kind) && std::strcmp(t.sample, was.sample) != 0) setTrackSample(track, was.sample);
     if (t.kind == TrackKind::Sampler) {
         for (int id = 0; id < sampler::kSettings; ++id) setSamplerSetting(track, id, was.sampler[id]);
         if (t.samplerChop != was.samplerChop) setSamplerChop(track, was.samplerChop);

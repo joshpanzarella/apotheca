@@ -1752,6 +1752,7 @@ void testTheOtherScreens() {
         CHECK(drew(shorter.c_str()) && capAtXl(shorter.c_str()) == 17.f);
     }
     session.setTrackSample(project.track, longest);
+    session.finishStretching();
     rig.frames(2);
     holds(rig, "the sampler, the longest name");
     for (int stop = 0; stop <= SamplerScreen::kPictureStop; ++stop) { // (the picture too, S4)
@@ -1764,6 +1765,7 @@ void testTheOtherScreens() {
     {
         SamplerScreen& screen = rig.app.sampler();
         session.setTrackSample(project.track, deep); // (the longest name a file can have: EDIT needs the file)
+        session.finishStretching();
         screen.goTo(SamplerScreen::kPictureStop);
         rig.frames(1);
         rig.tap(A);
@@ -1790,6 +1792,7 @@ void testTheOtherScreens() {
         session.setSamplerSetting(project.track, sampler::Loop, 0);
         session.setSamplerSetting(project.track, sampler::LoopStart, 0);
         session.setTrackSample(project.track, longest);
+        session.finishStretching();
     }
     // Its own preset (gesture audit G01, G10): the name keys at their longest, saying save and then replace; what
     // is said after, a long own name on PRESET, and the bar while B deletes it, which says it cannot be undone.
@@ -1830,6 +1833,7 @@ void testTheOtherScreens() {
         session.usePresetFolder(tempFolder("textsize-sampler-presets-clean"));
     }
     session.setTrackSample(project.track, "not there");
+    session.finishStretching();
     rig.frames(2);
     holds(rig, "the sampler, its recording gone");
     CHECK(drew("NOT IN THE SAMPLES FOLDER. THIS TRACK IS SILENT UNTIL IT IS."));
