@@ -471,10 +471,31 @@ struct ProjectHead {
     int steps[kMaxScenes]; // how many steps each scene lasts, if it is cut short: 23 is a bar and seven steps. 0: every step of its longest cell
     float sceneTempo[kMaxScenes]; // each scene's own tempo, or 0: the song's (a scene just plays at the song's tempo until it is given one)
     int sceneMeter[kMaxScenes];   // steps in each scene's bars, 1..16 (a bar of 12 is 3/4: only the first steps of a pattern bar play, the rest are kept, as past a cut)
+    float barTempo[kMaxScenes][kMaxBars] = {}; // a bar's own tempo, or 0: its scene's (X held on the song's repeats)
+    int barMeter[kMaxScenes][kMaxBars] = {};   // ...and steps in it, 1..16, or 0: its scene's
     // Steps in a scene's bars, held to 1..16.
     int meterOf(int s) const {
         const int m = s >= 0 && s < kMaxScenes ? sceneMeter[s] : kSteps;
         return m < 1 ? kSteps : (m > kSteps ? kSteps : m);
+    }
+    // Steps in one of its bars: the bar's own, or the scene's where it has none.
+    int barMeterOf(int s, int b) const {
+        const int m = s >= 0 && s < kMaxScenes && b >= 0 && b < kMaxBars ? barMeter[s][b] : 0;
+        if (m >= 1 && m <= kSteps) return m;
+        return meterOf(s);
+    }
+    // The tempo one of its bars plays at: the bar's own, or the scene's, or the song's.
+    float barTempoNow(int s, int b) const {
+        const float t = s >= 0 && s < kMaxScenes && b >= 0 && b < kMaxBars ? barTempo[s][b] : 0.f;
+        if (t >= 1.f) return t;
+        return s >= 0 && s < kMaxScenes && sceneTempo[s] > 0.f ? sceneTempo[s] : tempo;
+    }
+    // Steps before one of its bars: each bar lasts its own meter. Bars past a scene cut short
+    // never play (their starts are past its steps all the same).
+    int barStartsAt(int s, int b) const {
+        int at = 0;
+        for (int k = 0; k < b && k < kMaxBars; ++k) at += barMeterOf(s, k);
+        return at;
     }
     EffectData masterEffects[kMasterSlots]; // on everything, after the tracks are mixed
     EffectData busEffects[kBuses];          // what the ECHO and the SPACE bus hold: one effect each, its MIX read as LEVEL
@@ -544,17 +565,20 @@ struct Project : ProjectHead {
     // How many steps a scene lasts, and how many of them fall in one of its bars (its meter, fewer in the bar it ends in, none after).
     int sceneSteps(int s) const {
         if (s < 0 || s >= kMaxScenes) return 0; // (never asked; it tells GCC so, which warned of steps[] past its end)
-        const int whole = sceneBars(s) * meterOf(s);
+        const int whole = barStartsAt(s, sceneBars(s));
         return steps[s] > 0 && steps[s] < whole ? steps[s] : whole;
     }
     int barSteps(int s, int barIndex) const {
-        const int left = sceneSteps(s) - barIndex * meterOf(s), meter = meterOf(s);
+        const int left = sceneSteps(s) - barStartsAt(s, barIndex), meter = barMeterOf(s, barIndex);
         return left > meter ? meter : (left < 0 ? 0 : left);
     }
     // The scene's last bar, the one its last step is in: where a cell's FILL plays (fill_rule.hpp's fillTime).
     int lastBar(int s) const {
         const int steps = sceneSteps(s);
-        return steps > 0 ? (steps - 1) / meterOf(s) : 0;
+        if (steps <= 0) return 0;
+        int bar = 0;
+        while (bar + 1 < kMaxBars && barStartsAt(s, bar + 1) < steps) ++bar;
+        return bar;
     }
     // Bar `bar` of track `t`'s cell in scene `s`, as the grids count it: the bar of the scene it is in (its own
     // place; its FILL, the scene's last bar), for the step numbers and the shading past a scene's end...
@@ -596,7 +620,7 @@ struct Project : ProjectHead {
         if (playScene < 0 || playScene >= kMaxScenes || t < 0 || t >= kNumTracks) return -1;
         const TrackData& track = tracks[t];
         const int s = playScene, bars = track.bars[s] < 1 ? 1 : track.bars[s];
-        return cellBarOf(bars, track.fillOn(s), playBar, fillTime(playBar, meterOf(s), sceneSteps(s), roundPlaying(), repeats[s]));
+        return cellBarOf(bars, track.fillOn(s), playBar, fillTimeSpan(barStartsAt(s, playBar), barMeterOf(s, playBar), sceneSteps(s), roundPlaying(), repeats[s]));
     }
     TrackData& current() { return tracks[track]; }
     const TrackData& current() const { return tracks[track]; }

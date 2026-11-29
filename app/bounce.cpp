@@ -105,13 +105,16 @@ void addMidiNote(std::vector<MidiNote>& out, long songStep, float length, float 
 // REPEATS (from 0): on its last a cell's FILL plays in the scene's last bar (fill_rule.hpp, as the engine has it).
 void gatherMidiScene(const Project& song, int track, int scene, std::vector<MidiNote>& out, int round) {
     const TrackData& t = song.tracks[track];
-    const int steps = song.sceneSteps(scene), meter = song.meterOf(scene);
+    const int steps = song.sceneSteps(scene);
     const int bars = t.bars[scene] < 1 ? 1 : (t.bars[scene] > kMaxBars ? kMaxBars : t.bars[scene]);
-    // A bar is the scene's METER of steps, as the engine plays it (a bar of 12 is 3/4): its steps past
+    // A bar is its own METER of steps, as the engine plays it (a bar of 12 is 3/4): its steps past
     // the meter are never played (review 2026-11-23: they were written, and the bars after slid).
     for (int i = 0; i < steps; ++i) {
-        const int sceneBar = i / meter;
-        const int cellBar = cellBarOf(bars, t.fillOn(scene), sceneBar, fillTime(sceneBar, meter, steps, round, song.repeats[scene])), st = i % meter;
+        int sceneBar = 0;
+        while (sceneBar + 1 < kMaxBars && song.barStartsAt(scene, sceneBar + 1) <= i) ++sceneBar;
+        const int st = i - song.barStartsAt(scene, sceneBar);
+        const int cellBar = cellBarOf(bars, t.fillOn(scene), sceneBar,
+                                      fillTimeSpan(song.barStartsAt(scene, sceneBar), song.barMeterOf(scene, sceneBar), steps, round, song.repeats[scene]));
         if (t.kind == TrackKind::Drums) {
             const DrumPattern& bar = t.drums[scene][cellBar];
             for (int lane = 0; lane < kDrumLanes; ++lane) {
@@ -209,7 +212,6 @@ std::string midiTrackBytes(const char* name, int channel, const std::vector<Midi
 } // namespace
 
 std::string midiFileBytes(const Project& song, const std::string& title) {
-    const float tempo = song.tempo > 0.f ? song.tempo : 120.f;
     const auto mpqOf = [](float bpm) { return static_cast<unsigned>(std::llround(60000000.0 / static_cast<double>(bpm))); };
     const int scenes = song.sceneCount();
     std::string file = "MThd";
@@ -244,40 +246,44 @@ std::string midiFileBytes(const Project& song, const std::string& title) {
     bool firstScene = true;
     long sceneBase = 0;
     for (int s = 0; s < scenes; ++s) {
-        const int num = song.meterOf(s);
-        const unsigned mpq = mpqOf(song.sceneTempo[s] > 0.f ? song.sceneTempo[s] : tempo);
-        const long tick = sceneBase * kMidiTicksPerStep;
-        if (firstScene || num != lastNum) {
-            putVarLen(conductor, static_cast<unsigned>(tick - conductorAt));
-            conductorAt = tick;
-            int top = num, den = 16; // ...as music counts it: 12 steps are 3/4, 16 are 4/4
-            while (top % 2 == 0 && den > 4) {
-                top /= 2;
-                den /= 2;
+        const int steps = song.sceneSteps(s);
+        for (int rep = 0; rep < song.repeats[s]; ++rep)
+            for (int bar = 0; bar < kMaxBars && song.barStartsAt(s, bar) < steps; ++bar) {
+                const int num = song.barMeterOf(s, bar);
+                const unsigned mpq = mpqOf(song.barTempoNow(s, bar));
+                const long tick = (sceneBase + static_cast<long>(rep) * steps + song.barStartsAt(s, bar)) * kMidiTicksPerStep;
+                if (firstScene || num != lastNum) {
+                    putVarLen(conductor, static_cast<unsigned>(tick - conductorAt));
+                    conductorAt = tick;
+                    int top = num, den = 16; // ...as music counts it: 12 steps are 3/4, 16 are 4/4
+                    while (top % 2 == 0 && den > 4) {
+                        top /= 2;
+                        den /= 2;
+                    }
+                    int denPow = 0;
+                    for (int d = den; d > 1; d /= 2) ++denPow;
+                    conductor += static_cast<char>(0xff);
+                    conductor += '\x58';
+                    conductor += '\x04';
+                    conductor += static_cast<char>(top);
+                    conductor += static_cast<char>(denPow);
+                    conductor += '\x18';
+                    conductor += '\x08';
+                    lastNum = num;
+                }
+                if (firstScene || mpq != lastMpq) {
+                    putVarLen(conductor, static_cast<unsigned>(tick - conductorAt));
+                    conductorAt = tick;
+                    conductor += static_cast<char>(0xff);
+                    conductor += '\x51';
+                    conductor += '\x03';
+                    conductor += static_cast<char>((mpq >> 16) & 255);
+                    conductor += static_cast<char>((mpq >> 8) & 255);
+                    conductor += static_cast<char>(mpq & 255);
+                    lastMpq = mpq;
+                }
+                firstScene = false;
             }
-            int denPow = 0;
-            for (int d = den; d > 1; d /= 2) ++denPow;
-            conductor += static_cast<char>(0xff);
-            conductor += '\x58';
-            conductor += '\x04';
-            conductor += static_cast<char>(top);
-            conductor += static_cast<char>(denPow);
-            conductor += '\x18';
-            conductor += '\x08';
-            lastNum = num;
-        }
-        if (firstScene || mpq != lastMpq) {
-            putVarLen(conductor, static_cast<unsigned>(tick - conductorAt));
-            conductorAt = tick;
-            conductor += static_cast<char>(0xff);
-            conductor += '\x51';
-            conductor += '\x03';
-            conductor += static_cast<char>((mpq >> 16) & 255);
-            conductor += static_cast<char>((mpq >> 8) & 255);
-            conductor += static_cast<char>(mpq & 255);
-            lastMpq = mpq;
-        }
-        firstScene = false;
         sceneBase += static_cast<long>(song.repeats[s]) * song.sceneSteps(s);
     }
     putVarLen(conductor, 0);
@@ -393,13 +399,16 @@ void removeHalfBounces(const std::string& folder) {
 
 } // namespace
 
-// How many frames the song lasts, start to finish, once through (each scene at its own tempo, or the song's).
+// How many frames the song lasts, start to finish, once through (each bar at its own tempo, or its scene's, or the song's).
 long long songFrames(const Project& project, float sampleRate) {
-    const float songTempo = project.tempo > 0.f ? project.tempo : 120.f;
     double frames = 0.0;
     for (int scene = 0; scene < project.sceneCount(); ++scene) {
-        const float tempo = project.sceneTempo[scene] > 0.f ? project.sceneTempo[scene] : songTempo;
-        frames += static_cast<long long>(project.repeats[scene]) * project.sceneSteps(scene) * sampleRate * 60.0 / tempo / 4.0;
+        const int steps = project.sceneSteps(scene);
+        for (int bar = 0; bar < kMaxBars && project.barStartsAt(scene, bar) < steps; ++bar) {
+            const int at = project.barStartsAt(scene, bar);
+            const int len = project.barMeterOf(scene, bar) < steps - at ? project.barMeterOf(scene, bar) : steps - at;
+            frames += static_cast<long long>(project.repeats[scene]) * len * sampleRate * 60.0 / project.barTempoNow(scene, bar) / 4.0;
+        }
     }
     return static_cast<long long>(std::llround(frames));
 }
@@ -444,13 +453,20 @@ long long BounceTail::keep() const {
 // BOUNCE THIS TRACK INTO SAMPLES (batch S3; Session::Bounce::ToSamples): the track alone, its scene played round
 // as a loop by an engine nobody hears, the second time round kept, in stereo (STEREO, 2026-11-28: it was mono), 1, 2 or 4 whole bars of it.
 int samplesBounceSteps(const Project& song, int scene, float rate) {
-    const int steps = song.sceneSteps(scene), meter = song.meterOf(scene);
-    const float tempo = song.sceneTempo[scene] > 0.f ? song.sceneTempo[scene] : (song.tempo > 0.f ? song.tempo : 120.f);
-    const double stepFrames = rate * 60.0 / tempo / 4.0;
-    if (steps < meter) return steps; // under a bar: all of it
-    for (int bars = 4; bars >= 1; bars /= 2)
-        if (bars * meter <= steps && bars * meter * stepFrames <= kCatchLongest + 0.5) return bars * meter;
-    return meter; // (a bar is 6 s at the slowest: always fits)
+    const int steps = song.sceneSteps(scene);
+    if (steps < song.barMeterOf(scene, 0)) return steps; // under a bar: all of it
+    for (int bars = 4; bars >= 1; bars /= 2) {
+        const int span = song.barStartsAt(scene, bars);
+        double frames = 0.0;
+        for (int bar = 0; bar < bars && song.barStartsAt(scene, bar) < steps; ++bar) {
+            const int at = song.barStartsAt(scene, bar);
+            const int left = steps - at;
+            const int len = song.barMeterOf(scene, bar) < left ? song.barMeterOf(scene, bar) : left;
+            frames += len * rate * 60.0 / song.barTempoNow(scene, bar) / 4.0;
+        }
+        if (span <= steps && frames <= kCatchLongest + 0.5) return span;
+    }
+    return song.barMeterOf(scene, 0); // (a bar is 6 s at the slowest: always fits)
 }
 
 void Session::bounceToSamples(BounceJob& job) {
@@ -458,10 +474,19 @@ void Session::bounceToSamples(BounceJob& job) {
     const float rate = 48000.f;
     const int scene = job.scene >= 0 && job.scene < kMaxScenes ? job.scene : 0;
     const int steps = samplesBounceSteps(song, scene, rate);
-    const float tempo = song.sceneTempo[scene] > 0.f ? song.sceneTempo[scene] : (song.tempo > 0.f ? song.tempo : 120.f);
-    const double stepFrames = rate * 60.0 / tempo / 4.0;
-    const long long round = std::llround(song.sceneSteps(scene) * stepFrames); // once round the scene
-    const long long keep = std::llround(steps * stepFrames);
+    const auto framesFor = [&](int count) { // the first `count` steps in frames, each bar at its own tempo
+        double frames = 0.0;
+        for (int bar = 0, at = 0; at < count && bar < kMaxBars; ++bar) {
+            const int start = song.barStartsAt(scene, bar);
+            if (start >= count) break;
+            const int len = song.barMeterOf(scene, bar) < count - start ? song.barMeterOf(scene, bar) : count - start;
+            frames += len * rate * 60.0 / song.barTempoNow(scene, bar) / 4.0;
+            at = start + len;
+        }
+        return std::llround(frames);
+    };
+    const long long round = framesFor(song.sceneSteps(scene)); // once round the scene
+    const long long keep = framesFor(steps);
     std::unique_ptr<Engine> engine(new Engine);
     engine->prepare(rate);
     engine->setFlushDenormals(true);

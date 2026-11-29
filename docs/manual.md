@@ -936,6 +936,12 @@ are shaded on the grids and kept, as past a cut. The metronome clicks the
 downbeat and every fourth step; a bounce and a MIDI file follow each scene
 (a MIDI file writes the tempo and time signature where they change).
 
+**One bar can have its own**: on the `x2` box, **hold X: left / right pick
+the bar, up / down its tempo, L1 / R1 the steps in it**, each from the
+scene's first. A brass corner on the box says a scene has bars of its own.
+**X + B** puts the picked bar back to following the scene. A bounce and a
+MIDI file follow each bar.
+
 ## Next scene: carry on from a copy
 
 You have a loop going and want the next part of the song to start from it.

@@ -1338,9 +1338,9 @@ void NoteScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts) const {
     // The numbers at the left have the 25 pixels before the grid. Three figures at XL do not fit
     // them (bars 7 and 8 of a cell): such a bar's numbers are at LARGE, all sixteen of them.
     bool numbersFit = true;
-    const int meter = project_.meterOf(project_.scene);
+    const int atBar = project_.barStartsAt(project_.scene, sceneBar());
     for (int step = 0; step < kSteps; ++step) {
-        const int number = sceneBar() * meter + step + 1;
+        const int number = atBar + step + 1;
         std::snprintf(text, sizeof text, "%d", number);
         numbersFit = numbersFit && fonts.small.width(text) <= kGridLeft - (number >= 100 ? 3.f : 7.f);
     }
@@ -1710,7 +1710,7 @@ void NoteScreen::drawNoteStrip(SDL_Renderer* r, const Fonts& tight, int stripY, 
     }
     if (onBars_ && onFill()) std::snprintf(text, sizeof text, "%s", project_.current().fillOn(project_.scene) ? "FILL" : "FILL OFF");
     else if (onBars_) std::snprintf(text, sizeof text, "%d OF %d", project_.bar + 1, cellBars());
-    else std::snprintf(text, sizeof text, "%d", sceneBar() * project_.meterOf(project_.scene) + step_ + 1); // as the numbers at the left read
+    else std::snprintf(text, sizeof text, "%d", project_.barStartsAt(project_.scene, sceneBar()) + step_ + 1); // as the numbers at the left read
     if (!chordFx && !onTempo_) field(100.f, onBars_ ? "BAR" : "STEP", text, onBars_ ? cursorColor : kText);
     if (!onTempo_) drawStripValues(r, tight, stripY, under, chordUnder, chordFx); // (TEMPO: the tempo alone, as the drum grid's strip)
 }

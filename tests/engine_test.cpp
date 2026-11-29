@@ -3641,6 +3641,65 @@ static void testCellsOfSeveralBars() {
     CHECK(heard(3) == std::vector<int>({0, 16, 32}));
 }
 
+// ---- a bar's own tempo and meter ------------------------------------------------------
+
+// Bar 1 at half tempo and 8 steps long: its steps are twice as far apart, its back half never
+// plays, and the scene comes round after 24 steps, not 32.
+static void testBarTempoAndMeter() {
+    std::unique_ptr<Engine> engine(new Engine);
+    CHECK(engine->setLaneSample(0, 0, twoHalves(1000, 0.2f, 0.2f)));
+    const auto at = [&](int bar, int stepIndex, float velocity) {
+        Command c = step(0, stepIndex, velocity);
+        c.scene = 0;
+        c.bar = bar;
+        engine->send(c);
+    };
+    Command bars = make(Command::SetCellBars, 0, 2);
+    bars.scene = 0;
+    engine->send(bars);
+    Command tempo = make(Command::SetBarTempo, 0, 1, 0, 60.f);
+    tempo.scene = 0;
+    engine->send(tempo);
+    Command meter = make(Command::SetBarMeter, 0, 1, 8);
+    meter.scene = 0;
+    engine->send(meter);
+    at(0, 0, 1.f);
+    at(0, 15, 1.f);
+    at(1, 0, 1.f);
+    at(1, 7, 1.f);
+    at(1, 15, 1.f); // past the bar's 8 steps: never heard
+    engine->send(make(Command::Play, 0, 0, 1));
+    const int slow = 2 * kStep; // a step at 60 BPM
+    const int bar1 = 16 * kStep, wrap = bar1 + 8 * slow;
+    std::vector<float> out = renderFrames(*engine, wrap + 14 * kStep + 2000);
+    const auto struck = [&](int frame) {
+        for (int f = frame; f <= frame + 2; ++f)
+            if (out[2 * static_cast<std::size_t>(f)] != 0.f) return true;
+        return false;
+    };
+    CHECK(struck(0) && struck(15 * kStep) && struck(bar1) && struck(bar1 + 7 * slow));
+    CHECK(!struck(bar1 + 7 * kStep) && !struck(bar1 + 8 * kStep)); // not where plain steps would be
+    CHECK(struck(wrap));                                          // round again after 16 + 8 steps
+    CHECK(!struck(wrap + 14 * kStep));                            // ...and bar 1's step 16 unplayed
+    CHECK(engine->playBar() == 0 && engine->playStep() == 14);
+    // Back to the scene's: the bar plays whole again, at the song's tempo.
+    Command plainTempo = make(Command::SetBarTempo, 0, 1, 0, 0.f);
+    plainTempo.scene = 0;
+    engine->send(plainTempo);
+    Command plainMeter = make(Command::SetBarMeter, 0, 1, 0);
+    plainMeter.scene = 0;
+    engine->send(plainMeter);
+    engine->send(make(Command::Stop));
+    engine->send(make(Command::Play, 0, 0, 1));
+    out = renderFrames(*engine, 32 * kStep + 2000);
+    const auto struck2 = [&](int frame) {
+        for (int f = frame; f <= frame + 2; ++f)
+            if (out[2 * static_cast<std::size_t>(f)] != 0.f) return true;
+        return false;
+    };
+    CHECK(struck2(bar1 + 7 * kStep) && struck2(bar1 + 15 * kStep) && struck2(32 * kStep));
+}
+
 // Nine keys held on the sampler's eight voices: the ninth takes the OLDEST. Letting go of the first
 // key then fades nothing (it was taken), and letting go of the eighth fades one voice.
 // END stops a note on its sample, whatever blocks the sound is cut into (the sampler reads its
@@ -4142,6 +4201,7 @@ int main(int argc, char** argv) {
     testScenesHaveStoresWhenWritten();
     testAPresetPutsTheMacrosRestBack();
     testCellsOfSeveralBars();
+    testBarTempoAndMeter();
     testANoteNudgedOffItsStep();
     testTheSampler();
     testTheSamplersEndInAnyBlocks();

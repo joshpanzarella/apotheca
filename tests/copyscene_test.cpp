@@ -35,6 +35,7 @@ static int failures = 0;
 namespace {
 
 const SDL_Keycode A = SDLK_x, B = SDLK_z, L1 = SDLK_q, R1 = SDLK_w, L2 = SDLK_1, R2 = SDLK_2, DOWN = SDLK_DOWN, SELECT = SDLK_BACKSPACE;
+const SDL_Keycode X = SDLK_s;
 const SDL_Keycode UP = SDLK_UP, LEFT = SDLK_LEFT, RIGHT = SDLK_RIGHT;
 const int kStep = 6000; // 120 BPM at 48 kHz
 
@@ -604,6 +605,76 @@ void testSceneMeterCarry() {
     CHECK(rig.project().meterOf(3) == 16);
 }
 
+void testBarStripUI() {
+    Rig rig;
+    Session& session = rig.session();
+    SongScreen& song = rig.app.song();
+    rig.track(0).kind = TrackKind::Drums;
+    rig.track(0).bars[0] = 2;
+    rig.track(0).drums[0][0].level[0][0] = 0.9f;
+    song.moveCursorTo(0, -1); // the repeats of scene 0
+    // X held: the strip, bar 1 picked; left and right move the pick, up and down its tempo.
+    rig.key(X, true);
+    CHECK(song.barTimingOpen() && song.barPicked() == 0);
+    rig.tap(RIGHT);
+    CHECK(song.barPicked() == 1);
+    rig.tap(RIGHT);
+    CHECK(song.barPicked() == 1); // stops at the scene's last bar
+    rig.tap(UP);
+    CHECK(rig.project().barTempo[0][1] == 121.f && rig.said() == "BAR 2 TEMPO 121");
+    rig.tap(DOWN);
+    CHECK(rig.project().barTempo[0][1] == 120.f);
+    // L1 and R1: its meter, a step (from the scene's, first).
+    rig.key(L1, true);
+    rig.key(L1, false);
+    CHECK(rig.project().barMeter[0][1] == 15);
+    rig.key(R1, true);
+    rig.key(R1, false);
+    CHECK(rig.project().barMeter[0][1] == 16);
+    // X + B empties the picked bar, back to following the scene.
+    rig.tap(B);
+    CHECK(rig.project().barTempo[0][1] == 0.f && rig.project().barMeter[0][1] == 0);
+    CHECK(rig.said() == "BAR 2 FOLLOWS THE SCENE");
+    // The strip shows while X is held, and its hints fit the bar.
+    Canvas held, letGo;
+    CHECK(held.ok && letGo.ok);
+    if (!held.ok || !letGo.ok) return;
+    rig.frames(1);
+    held.clear();
+    rig.app.draw(held.r, *held.fonts);
+    CHECK(ui::gHintsOver == 0.f);
+    const int stripTop = ui::kScreenH - ui::kHintsH - 4 - 58; // (the strip's room, drawBarStrip)
+    int strip = 0;
+    for (int y = stripTop; y < stripTop + 58; ++y)
+        for (int x = 8; x < 632; ++x) strip += held.all()[static_cast<std::size_t>(y * 640 + x)] == Canvas::colour(ui::kBrass);
+    CHECK(strip > 100); // the picked bar's brass edge, in the strip's room
+    rig.key(X, false);
+    rig.frames(1);
+    CHECK(!song.barTimingOpen());
+    letGo.clear();
+    rig.app.draw(letGo.r, *letGo.fonts);
+    int gone = 0;
+    for (int y = stripTop; y < stripTop + 58; ++y)
+        for (int x = 8; x < 632; ++x) gone += held.all()[static_cast<std::size_t>(y * 640 + x)] != letGo.all()[static_cast<std::size_t>(y * 640 + x)];
+    CHECK(gone > 1000); // ...and goes with it
+    // A scene with a bar timing of its own marks its repeats box: brass, top right.
+    session.setBarTempo(0, 0, 100);
+    rig.frames(1);
+    Canvas marked;
+    CHECK(marked.ok);
+    if (!marked.ok) return;
+    marked.clear();
+    rig.app.draw(marked.r, *marked.fonts);
+    int brass = 0, other = 0;
+    for (int y = 0; y < 480; ++y)
+        for (int x = 0; x < 80; ++x) {
+            const std::size_t i = static_cast<std::size_t>(y * 640 + x);
+            if (marked.all()[i] == letGo.all()[i]) continue;
+            ++(marked.all()[i] == Canvas::colour(ui::kBrass) ? brass : other);
+        }
+    CHECK(brass == 16 && other == 0);
+}
+
 void testSceneMeterFile() {
     Project song;
     song.tracks[0].kind = TrackKind::Drums;
@@ -619,6 +690,75 @@ void testSceneMeterFile() {
     CHECK(songText(plain).find("meter") == std::string::npos);
     std::unique_ptr<Project> older(new Project);
     CHECK(parseSong(songText(plain), *older) && older->meterOf(1) == 16);
+}
+
+void testBarTempoMeter() {
+    Rig rig;
+    Session& session = rig.session();
+    rig.track(0).kind = TrackKind::Drums;
+    rig.track(0).bars[0] = 2;
+    CHECK(rig.project().sceneSteps(0) == 32 && rig.project().barStartsAt(0, 1) == 16);
+    session.setBarTempo(0, 1, 60);
+    session.setBarMeter(0, 1, 8);
+    CHECK(rig.project().barTempoNow(0, 1) == 60.f && rig.project().barMeterOf(0, 1) == 8);
+    CHECK(rig.project().barTempoNow(0, 0) == 120.f && rig.project().barMeterOf(0, 0) == 16); // the rest follow
+    CHECK(rig.project().sceneSteps(0) == 24 && rig.project().barSteps(0, 0) == 16 && rig.project().barSteps(0, 1) == 8);
+    // Out of range is held: bars past the eighth, a tempo past the song's, a meter past 16.
+    session.setBarTempo(0, 8, 60);
+    session.setBarTempo(0, 1, 100000);
+    session.setBarMeter(0, 1, 99);
+    session.setBarMeter(-1, 0, 4);
+    CHECK(rig.project().barTempoNow(0, 1) == 240.f && rig.project().barMeterOf(0, 1) == 16);
+    CHECK(rig.project().sceneSteps(0) == 32);
+    // A copy carries the bars; clearing takes them; a bar alone is something to clear.
+    session.setBarTempo(0, 1, 90);
+    session.setBarMeter(0, 1, 12);
+    CHECK(session.copyScene(0) == Session::SceneCopy::Done && session.pasteScene(2) == Session::SceneCopy::Done);
+    CHECK(rig.project().barTempoNow(2, 1) == 90.f && rig.project().barMeterOf(2, 1) == 12);
+    CHECK(session.clearScene(2) == Session::SceneClear::Done);
+    CHECK(rig.project().barTempoNow(2, 1) == 120.f && rig.project().barMeterOf(2, 1) == 16);
+    session.setBarTempo(3, 0, 90);
+    CHECK(session.clearScene(3) == Session::SceneClear::Done);
+    CHECK(rig.project().barTempoNow(3, 0) == 120.f);
+    // Undone, bar by bar.
+    session.setBarTempo(0, 0, 100);
+    rig.frames(60);
+    session.setBarMeter(0, 0, 12);
+    rig.frames(60);
+    CHECK(session.undo());
+    CHECK(rig.project().barMeterOf(0, 0) == 16 && rig.project().barTempoNow(0, 0) == 100.f);
+    CHECK(session.undo());
+    CHECK(rig.project().barTempoNow(0, 0) == 120.f);
+}
+
+void testBarTempoMeterFile() {
+    Project song;
+    song.tracks[0].kind = TrackKind::Drums;
+    song.tracks[0].drums[0][0].level[0][0] = 0.9f;
+    song.barTempo[1][1] = 90.f;
+    song.barMeter[1][1] = 12;
+    song.barMeter[1][3] = 4;
+    const std::string text = songText(song);
+    CHECK(text.find("\nbartempo 1 0 90") != std::string::npos);
+    CHECK(text.find("\nbarmeter 1 0 12 0 4") != std::string::npos);
+    std::unique_ptr<Project> back(new Project);
+    CHECK(parseSong(text, *back));
+    CHECK(back->barTempoNow(1, 1) == 90.f && back->barMeterOf(1, 1) == 12 && back->barMeterOf(1, 3) == 4);
+    CHECK(back->barTempoNow(1, 0) == 120.f && back->barMeterOf(1, 0) == 16);
+    // A song from before has no such lines: every bar follows.
+    Project plain;
+    plain.tracks[0].kind = TrackKind::Drums;
+    CHECK(songText(plain).find("bartempo") == std::string::npos && songText(plain).find("barmeter") == std::string::npos);
+    std::unique_ptr<Project> older(new Project);
+    older->barTempo[1][1] = 90.f;
+    older->barMeter[1][1] = 12;
+    CHECK(parseSong(songText(plain), *older) && older->barTempoNow(1, 1) == 120.f && older->barMeterOf(1, 1) == 16);
+    // Past the ends is held, not kept.
+    std::string odd = text;
+    odd += "\nbartempo 1 0 0 0 0 0 0 0 0 99999\nbarmeter 2 99\n";
+    std::unique_ptr<Project> held(new Project);
+    CHECK(parseSong(odd, *held));
+    CHECK(held->barTempo[1][7] == 0.f && held->barMeter[2][0] == 16);
 }
 
 void testCellCopyCleared() {
@@ -1294,6 +1434,9 @@ int main(int argc, char** argv) {
         {"testSceneMeter", testSceneMeter},
         {"testSceneMeterCarry", testSceneMeterCarry},
         {"testSceneMeterFile", testSceneMeterFile},
+        {"testBarTempoMeter", testBarTempoMeter},
+        {"testBarTempoMeterFile", testBarTempoMeterFile},
+        {"testBarStripUI", testBarStripUI},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

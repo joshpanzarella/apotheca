@@ -1690,7 +1690,7 @@ Session::Cut Session::cutLaneAtHits(int track, int lane, int sense) {
     // review, 2026-11-25: the stored eighth bar put a 1-bar cell's FILL at FIT 32 on slices 17 to 32).
     moveLaneHits(track, lane, [&](int scene, int bar, int step, float start) {
         const int ownBar = project.ownBarOf(track, scene, bar);
-        const int own = (ownBar * project.meterOf(scene) + step) % even;
+        const int own = (project.barStartsAt(scene, ownBar) + step) % even;
         if (std::fabs(start - slices::cutStart(was, even, own)) <= slices::kHair) return slices::cutStart(now, even, own);
         return slices::cutStart(now, even, slices::sliceAt(now, even, start));
     });
@@ -1811,7 +1811,7 @@ void Session::setLaneFit(int track, int lane, int steps) {
 bool Session::setTempoFromLoop(int track, int lane, float bpm, int bars) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return false;
     if (!(bpm >= kMinTempo && bpm <= kMaxTempo) || bars < 1) return false;
-    const int fit = bars * project.meterOf(project.scene);
+    const int fit = project.barStartsAt(project.scene, bars);
     if (bpm == project.tempo && project.tracks[track].laneFit[lane] == fit) return true; // (as it is: no step)
     // Its own step: what was being edited just before is a step already, and nothing after joins this one. The
     // step keeps the tempo to put back (no other tempo change is undone: songs-and-undo.md); only FIT moving,

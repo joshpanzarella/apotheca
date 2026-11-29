@@ -900,6 +900,9 @@ public:
     void setSceneTempo(int scene, float bpm);
     // Steps in one scene's bars, 1..16. No step of undo either.
     void setSceneMeter(int scene, int steps);
+    // One bar's own tempo (0: its scene's), and steps in it (0: its scene's). As their scene's.
+    void setBarTempo(int scene, int bar, float bpm);
+    void setBarMeter(int scene, int bar, int steps);
     // TAP TEMPO (tap_tempo.hpp): A tapped on a TEMPO row, `ms` the frame's clock. The second tap of a
     // run on sets the tempo; each from the second says what it did in the App's box (TAPPED: 120 BPM).
     void tapTempo(Uint32 ms);
@@ -986,6 +989,8 @@ public:
         int repeats = 1, steps = 0;
         float tempo = 0.f; // the scene's own (0: the song's)
         int meter = kSteps;
+        float barTempo[kMaxBars] = {}; // ...and its bars' (0: the scene's)
+        int barMeter[kMaxBars] = {};
     };
     SceneCopy copyScene(int scene);
     SceneCopy pasteScene(int scene);
@@ -1264,7 +1269,7 @@ private:
     int designSpecPresets_ = -1, designSpecTrack_ = -1;
     unsigned designSpecSound_ = 0;  // the sampler's recording's version (LaneSound::version) it was made from
     unsigned designSpecFx_ = 0;     // the slots', buses' and master's effects it was made from (their kinds, hashed)
-    int designSpecMeter_ = 0; // the scene's meter the spec was made in (FIT TO reads bars of it: batch S1)
+    int designSpecBars_[3] = {0, 0, 0}; // 1, 2 and 4 bars' steps the spec was made in (FIT TO reads bars of them)
     std::string designSpecText_ = "{}";
     unsigned designSpecSerial_ = 0; // goes up whenever designSpecText_ changes: the page asks for it again
     // The recordings a sampler's page is offered: read from the card on this thread, when the page
