@@ -245,7 +245,6 @@ function btn(text, act, cls) { const b = el('button', cls, text); b.dataset.act 
 function urlOf(kind, name) { return base + '/' + kind + '/' + name.split('/').map(encodeURIComponent).join('/'); }
 function split(name) { const i = name.lastIndexOf('/'); return i < 0 ? ['', name] : [name.slice(0, i), name.slice(i + 1)]; }
 function sizeText(n) { return n == null ? '' : n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
-function bytes(s) { return new TextEncoder().encode(s).length; }
 // The same rules the handheld holds a name to. '' if it is fine, or what is wrong with it.
 function wrong(name, longest) {
   if (!name) return 'it needs a name';
@@ -494,10 +493,14 @@ $('pickUpdate').onclick = () => $('update').click();
 $('update').onchange = () => { const file = $('update').files[0]; if (file && file.size > 30 * 1048576) note('update: ' + file.name, 'refused: too big: 30 MB at most', 'no'); else if (file) add('update: ' + file.name, base + '/update/apotheca', file, false); $('update').value = ''; if (file) $('updateBox').classList.add('hid'); };
 document.addEventListener('keydown', e => { if (e.key == 'Escape') $('updateBox').classList.add('hid'); });
 
-// ---- a whole folder: every recording in it, however deep, each into ONE folder here ----
-// Each folder there becomes ONE folder here, so "Drums/Kicks/808.wav" arrives as folder
-// "Kicks", file "808". (The handheld takes folders two deep since 2026-11-14; the import does not
-// make them yet.) Names are made to fit, and nothing is sent until it has been shown.
+// ---- a whole folder: every recording in it, however deep ----
+// A dropped folder keeps its shape here. Loose files go where RECORDINGS GO IN says. One folder
+// goes under its first level (JupiPoly/ with MULTISAMPLES chosen lands MULTISAMPLES/JupiPoly/; with
+// MULTISAMPLES/Other chosen, beside Other: never mixed into another folder). Two folders keep both,
+// whatever is chosen; three or more flatten the rest into the second with spaces (Pack/Keys/Poly/
+// lands Pack/Keys Poly/). Names are made to fit, and nothing is sent until it has been shown.
+// plan-folders.js: tidy, fit, bytes and planFolders are pure (no DOM) and tested from node.
+function bytes(s) { return new TextEncoder().encode(s).length; }
 function tidy(s) { return s.replace(/[\x00-\x1f\x7f\/\\:"<>|?*]/g, ' ').replace(/\.\.+/g, '.').replace(/\s+/g, ' ').replace(/^[. ]+/, '').trim(); }
 function fit(s, room) { // to `room` bytes. Whole words go first, from the middle: a pack's names differ at the start and the end ("Kick ... 01")
   s = tidy(s);
@@ -512,9 +515,10 @@ function fit(s, room) { // to `room` bytes. Whole words go first, from the middl
   return tidy(head.join('').trimEnd() + end);
 }
 // entries: [{file, path}], path as on the computer ("Pack/Drums/Kicks/808.wav"). loose: the folder
-// here for files that came with no folder of their own. have: the names already on the handheld.
+// here for files that came with no folder of their own (RECORDINGS GO IN: '', 'a' or 'a/b'). have:
+// the names already on the handheld.
 function planFolders(entries, loose, have) {
-  const p = {jobs: [], other: 0, big: [], changed: 0, replaces: 0, bytes: 0, folders: new Map()};
+  const p = {jobs: [], other: 0, big: [], changed: 0, replaces: 0, tight: false, bytes: 0, folders: new Map()};
   const byDir = new Map();
   for (const e of entries) {
     const parts = e.path.split('/').filter(Boolean), file = parts.pop() || '', dir = parts.join('/');
@@ -523,24 +527,35 @@ function planFolders(entries, loose, have) {
     if (!byDir.has(dir)) byDir.set(dir, []);
     byDir.get(dir).push({file: e.file, was: file, path: e.path});
   }
-  // A folder here for each folder there: its own name, or with its parent's in front where two share one.
-  const dirs = [...byDir.keys()].sort(), last = d => fit(d.split('/').pop(), 24) || 'imported', count = new Map();
-  for (const d of dirs) if (d) count.set(last(d).toLowerCase(), (count.get(last(d).toLowerCase()) || 0) + 1);
-  const used = new Set(), named = new Map();
+  // Where each folder there lands here. One folder goes under RECORDINGS GO IN's first level (with
+  // MULTISAMPLES/Other chosen: beside Other, never mixed into it). Two keep both, whatever is chosen;
+  // three or more flatten the rest into the second with spaces. A landing that is taken already in
+  // this plan gets a number (landing in a folder on the card instead merges: that is how a set is
+  // sent into MULTISAMPLES).
+  const first = loose.split('/')[0], one = s => fit(s, 24) || 'imported';
+  const landing = d => {
+    if (!d) return loose;
+    const segs = d.split('/');
+    if (segs.length == 1) return first ? first + '/' + one(segs[0]) : one(segs[0]);
+    if (segs.length == 2) return one(segs[0]) + '/' + one(segs[1]);
+    return one(segs[0]) + '/' + one(segs.slice(1).join(' '));
+  };
+  const dirs = [...byDir.keys()].sort(), used = new Set(), named = new Map();
   for (const d of dirs) {
-    if (!d) { named.set(d, loose); continue; }
-    let name = last(d);
-    if (count.get(name.toLowerCase()) > 1 && d.includes('/')) {
-      const parent = d.split('/').slice(-2)[0], room = 24 - 1 - bytes(name);
-      if (room >= 3) name = tidy(fit(parent, room) + ' ' + name);
+    let name = landing(d);
+    for (let n = 2, plain = name; name && used.has(name.toLowerCase()); n++) {
+      const cut = plain.lastIndexOf('/'), head = cut < 0 ? '' : plain.slice(0, cut + 1), tail = cut < 0 ? plain : plain.slice(cut + 1);
+      name = head + fit(tail, 24 - 1 - String(n).length) + ' ' + n;
     }
-    for (let n = 2, plain = name; used.has(name.toLowerCase()); n++) name = fit(plain, 24 - 1 - String(n).length) + ' ' + n;
-    used.add(name.toLowerCase()); named.set(d, name);
+    if (name) used.add(name.toLowerCase());
+    named.set(d, name);
   }
   const taken = new Map(); // folder -> the names in it, in lower case (a card does not tell Kick from kick)
   const old = new Set((have || []).map(n => n.toLowerCase()));
   for (const d of dirs) {
-    const folder = named.get(d), key = folder.toLowerCase(), room = folder ? 32 : 56;
+    const folder = named.get(d), key = folder.toLowerCase();
+    const room = folder ? Math.min(32, 63 - bytes(folder) - 1) : 56; // the whole name in 63 letters: long folders leave less
+    if (room < 32) p.tight = true;
     if (!taken.has(key)) taken.set(key, new Set());
     const names = taken.get(key);
     if (!p.folders.has(folder)) p.folders.set(folder, {from: [], files: []});
@@ -559,20 +574,21 @@ function planFolders(entries, loose, have) {
   }
   return p;
 }
+// end plan-folders.js
 function showPlan(p, title) {
   const box = $('plan'), n = p.jobs.length, mb = p.bytes / 1048576;
   box.textContent = '';
   box.append(el('h3', '', title + ': ' + n + ' recording' + (n == 1 ? '' : 's') + ' into ' + p.folders.size + ' folder' + (p.folders.size == 1 ? '' : 's') + ', ' + sizeText(p.bytes)));
   if (all.free >= 0 && mb > all.free) box.append(el('p', 'warn', 'TOO BIG FOR THE CARD: ' + sizeText(p.bytes) + ' to send, ' + all.free + ' MB free. Choose a smaller folder.'));
   else if (all.free >= 0) box.append(el('p', '', 'Free on the card: ' + (all.free >= 1024 ? (all.free / 1024).toFixed(1) + ' GB' : all.free + ' MB') + '.'));
-  box.append(el('p', '', 'Sub-folders become one folder each here.'));
-  if (p.changed) box.append(el('p', 'warn', p.changed + ' name' + (p.changed == 1 ? ' is' : 's are') + ' shortened or tidied to fit (32 letters at most). Open a folder below to see them.'));
+  box.append(el('p', '', 'Folders keep their shape: one goes under RECORDINGS GO IN, two stay as they are, deeper ones flatten with spaces.'));
+  if (p.changed) box.append(el('p', 'warn', p.changed + ' name' + (p.changed == 1 ? ' is' : 's are') + ' shortened or tidied to fit (32 letters at most' + (p.tight ? ', fewer with long folders' : '') + '). Open a folder below to see them.'));
   if (p.replaces) box.append(el('p', 'warn', p.replaces + ' will take the place of a recording of the same name already on the handheld.'));
   if (p.other) box.append(el('p', '', p.other + ' other file' + (p.other == 1 ? '' : 's') + ' left out (not .wav).'));
   if (p.big.length) box.append(el('p', 'warn', p.big.length + ' left out, over 30 MB: ' + p.big.slice(0, 5).join(', ') + (p.big.length > 5 ? ', ...' : '')));
   for (const [folder, row] of [...p.folders].sort((a, b) => a[0].localeCompare(b[0]))) {
     const d = el('details'), sum = el('summary'), changed = row.files.filter(f => f.differs).length;
-    sum.append(el('b', '', folder || 'UNSORTED'), el('span', '', row.files.length + ' file' + (row.files.length == 1 ? '' : 's') + (changed ? ', ' + changed + ' renamed' : '')), el('span', 'was', '  from ' + row.from.join(', ')));
+    sum.append(el('b', '', folder ? folder.replace('/', ' / ') : 'UNSORTED'), el('span', '', row.files.length + ' file' + (row.files.length == 1 ? '' : 's') + (changed ? ', ' + changed + ' renamed' : '')), el('span', 'was', '  from ' + row.from.join(', ')));
     d.append(sum);
     d.addEventListener('toggle', () => { // a folder's files are drawn when it is opened: thousands stay quick
       if (!d.open || d.querySelector('ul')) return;
@@ -618,7 +634,11 @@ async function readDropped(roots) {
   for (const r of roots) await walk(r, '');
   return out;
 }
-function looseFolder() { return $('into').value == NEW ? ($('intoNew').value.trim() && !wrong($('intoNew').value.trim(), 24) ? $('intoNew').value.trim() : '') : $('into').value; }
+function looseFolder() {
+  if ($('into').value != NEW) return $('into').value;
+  const typed = $('intoNew').value.trim();
+  return typed && !wrongFolder(typed) ? typed : ''; // a new folder, or a folder/inner, typed but not made yet
+}
 $('pickFolder').onclick = () => $('dir').click();
 $('dir').onchange = () => {
   const files = [...$('dir').files];
