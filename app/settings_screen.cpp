@@ -770,7 +770,8 @@ void SettingsScreen::rowValue(int row, char (&text)[96], char (&said)[96], const
         break;
     case kMidi:
         std::snprintf(text, sizeof text, "%s", session_.midiRecording() ? "PLAY + RECORD" : "PLAY ONLY");
-        note = session_.midiKeyboards() > 0 ? "a keyboard is plugged in" : "none plugged in just now";
+        note = session_.midiRecording() ? "MIDI and X pads write"
+                                        : session_.midiKeyboards() > 0 ? "a keyboard is plugged in" : "none plugged in just now";
         break;
     case kClick: {
         static const char* const what[Session::kClickModes] = {"OFF", "ON", "RECORDING"};

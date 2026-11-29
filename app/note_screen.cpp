@@ -950,6 +950,10 @@ void NoteScreen::pickButton(const ButtonEvent& event) {
         int keys[kChordNotes];
         const int count = chord.pitches(keys);
         session_.auditionHeld(project_.track, keys, count, chord.velocity, this);
+        for (int i = 0; i < count; ++i) session_.padNoteOn(keys[i], chord.velocity);
+        for (int i = 0; i < count; ++i) xHeldPitches_[i] = keys[i];
+        xHeldCount_ = count;
+        xHeldSinceMs_ = 0;
     } else if (b == Button::B) {
         putPickBack(); // as it was when Y went down (G26: it broke the chord up)
         picking_ = false;
@@ -1042,8 +1046,15 @@ void NoteScreen::holdX(const Input& input) {
         int keys[kChordNotes];
         const int count = chord->pitches(keys);
         session_.auditionHeld(project_.track, keys, count, chord->velocity, this);
+    } else if (noteHere()) {
+        session_.auditionHeld(project_.track, pitch_, noteHere()->velocity, this);
     } else {
-        session_.auditionHeld(project_.track, pitch_, noteHere() ? noteHere()->velocity : kNewLevel, this);
+        // Empty: X is a key. It plays, and while recording (PLAY + RECORD) it writes, as a MIDI key does.
+        session_.auditionHeld(project_.track, pitch_, kNewLevel, this);
+        session_.padNoteOn(pitch_, kNewLevel);
+        xHeldPitches_[0] = pitch_;
+        xHeldCount_ = 1;
+        xHeldSinceMs_ = 0;
     }
     // On a note or a chord it is also a hold: the stick or D-pad then sets what it does besides play.
     fxHeld_ = (noteHere() || chordHere()) && !shaping_ && !painting_ && !picking_ && carrying_ == Carry::Nothing;
@@ -1063,6 +1074,14 @@ void NoteScreen::update(const Input& input, Uint32 nowMs) {
     if (!input.held(Button::B)) erasing_ = false;
     if (!input.held(Button::R1)) carrying_ = Carry::Nothing;
     if (!input.held(Button::R1)) copyBarArmed_ = false;
+    if (xHeldCount_ > 0) { // X let go ends what it wrote, as a key's let-go does (a hold missed while hidden ends nothing)
+        if (input.held(Button::X)) xHeldSinceMs_ = nowMs;
+        else {
+            if (xHeldSinceMs_ == 0 || nowMs - xHeldSinceMs_ <= 100)
+                for (int i = 0; i < xHeldCount_; ++i) session_.padNoteOff(xHeldPitches_[i]);
+            xHeldCount_ = 0;
+        }
+    }
     if (carrying_ != Carry::Nothing) { // what R1 carries went from under it (an undo): it carries nothing
         const NotePattern& p = static_cast<const Project&>(project_).current().notes[project_.scene][carriedBar_];
         if ((carrying_ == Carry::Note ? p.notes[carried_].velocity : p.chords[carried_].velocity) <= 0.f) carrying_ = Carry::Nothing;
