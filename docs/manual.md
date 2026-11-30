@@ -1801,8 +1801,10 @@ A **cell** (one track in one scene) can be **1, 2, 4 or 8 bars** long.
   bar draws them (up from the top lane on the drums, from step 1 of bar 1 on
   the roll; **left** is BARS, **right** the tempo, down back to the grid). On
   BARS hold A with up / down sets the cell's count, and hold A with left /
-  right shows the bar before or after. The bottom bar
-  says so while you are there. Quicker, from anywhere on either grid:
+  right shows the bar before or after. **A tap of Y on the BARS stop rolls
+  the dice for the whole bar's step effects at once** (every hit's on the
+  drums, every note's and chord's on the roll), one step of undo. The bottom
+  bar says so while you are there. Quicker, from anywhere on either grid:
   **hold L1, up / down** turns to the bar before or after, and **hold L1,
   left / right** sets the cell's count.
 - On the piano roll **a note may run on over the bar lines**, to the end of
@@ -2126,7 +2128,8 @@ no chance, no maybe hit.
 **Left of the tempo is the BARS stop** (left goes to it, right back to the
 tempo): hold A with left / right turns to the bar before or after, round the
 ends (held, they run on; Y held does the same); hold A with up / down sets the
-cell's bars, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A).
+cell's bars, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). A tap
+of Y there rolls every hit's step effects, as X + Y rolls one hit's.
 
 Hold **R1** and drag to paint hits at one level (the level of the hit you
 started on, or 90%). **Add R2 while R1 is held** and the brush paints
@@ -2710,6 +2713,7 @@ is loud; holding A shapes it the way it is drawn.
 | Hold A, **stick** up / down | Length, freely: the note's end follows the stick to any point in a step |
 | Hold A, **D-pad** up / down | Length by whole steps: the end goes to the next step line, or the one before |
 | Hold A, **L2 / R2** | Nudge: the note a tenth of a step early (L2) or late (R2), up to half a step. It sits a little above or below its line. |
+| Hold A, **Y** | **CHANCE**: the note plays 100, 75, 50 or 25% of the times round, and round again, as a drum hit's. On a chord, each key rolls on its own, so a chord thins out. Said, and drawn as a ghost with its edge kept. A is held first so Y does not pick a chord instead. |
 | B | Delete the note under the cursor |
 | X | Hear the key, the note or the chord **for as long as X is held** (a tap: a moment), and over the song while it plays. A key the song plays too stays held while X is; letting X go leaves the song's own note playing. ACID plays one note at a time, so its song's next note takes the key from X. On an empty key, while the song plays with PLAY + RECORD on, it writes what it plays (on a note or a chord it only listens) |
 | Hold R1 and drag | Paint a note on every step crossed |
@@ -2724,7 +2728,7 @@ is loud; holding A shapes it the way it is drawn.
 | Hold L1, up / down | The bar before or after, round the ends (through the FILL, once there is one), from anywhere on the grid |
 | Hold L1, left / right | The cell's count, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). One step of undo |
 | **TEMPO** (up from step 1 of bar 1, as up from the top lane on the drum grid) | The top bar's tempo, outlined. **Left** is BARS; down is the grid again, up comes round to the bottom of the cell. **A tapped in time sets it** (from the second tap: the beat of the last five taps; a pause of two seconds starts again). **Hold A, up / down**: a beat a minute; **left / right**: ten at a time; **the stick** up / down: freely, fast. The same as the drum grid's tempo; no step of undo (SELECT + B does not put a tempo back) |
-| BARS (left of TEMPO) | **Hold A, left / right**: the bar before or after, round the ends. **Hold A, up / down**: the cell's count, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). One step of undo. Right is TEMPO again; down is the grid, up comes round to the bottom of the cell |
+| BARS (left of TEMPO) | **Hold A, left / right**: the bar before or after, round the ends. **Hold A, up / down**: the cell's count, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). One step of undo. **Tap Y**: the dice for every note's and chord's effects. Right is TEMPO again; down is the grid, up comes round to the bottom of the cell |
 | Hold L1, R1 / A | **Copy** the bar on screen (let go of R1 unmoved) / **paste** it over the bar on screen (see "Copy a bar, paste it on another"). The tap's zoom does not happen as well |
 | Hold L1, Y | **The FILL**: made as a copy of the bar on screen and shown; on it, off and on; from another bar, gone to (see "A FILL: one bar for the scene's last time round"). No chord is picked or placed, and the tap's zoom does not happen |
 
@@ -2746,7 +2750,7 @@ play, one click per push. The strip at the bottom shows the values.
 | **RATCHET** (left / right) | The note 2, 3 or 4 times, evenly, inside its first step. Each is let go just before the next. The last is held for the rest of the note. | Yes: the whole chord repeats. It is one of a chord's seven effects (see "Chord effects") |
 | **GLIDE** (up = longer, down = shorter) | The note starts at the pitch of the note before it and slides to its own. How long the slide takes is the setting: OFF, 1/4 STEP, 1/2 STEP, 1 STEP, 2 STEPS or FULL. | Yes: each key slides, each from its own (see "Chord effects") |
 | **THROW** (A) | The track is sent in full to ECHO, SPACE or both for as long as the note lasts (see "THROW" under PATTERN, drums). A foot at the note's end: on the left for ECHO, the right for SPACE. | Yes: the whole chord |
-| **Dice** (Y) | Rolls a ratchet, a glide of some length, or both. Always something, and never what it was. THROW is left as it is. | Rolls among the chord's seven |
+| **Dice** (Y) | Rolls a ratchet, a glide of some length, or both. Always something, and never what it was. THROW and CHANCE are left as they are. | Rolls among the chord's seven |
 | **Empty** (B) | RATCHET, GLIDE and THROW off; the note stays. One step of undo. | All seven and THROW off |
 
 - A note with an effect carries a mark, so it can be told from a plain one.

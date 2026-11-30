@@ -481,6 +481,57 @@ void testTurnedWhileItPlays() {
 
 // ---- the dice and the copy ---------------------------------------------------------------------
 
+// Y tapped on the BARS stop: the dice for every hit's step effects, as X + Y rolls one hit's.
+// Each gets something, and something else on a second tap; THROWs are kept, levels untouched;
+// one step of undo takes it back. On the TEMPO stop or an empty bar, nothing happens.
+void testRollTheBar() {
+    // An empty bar: nothing, and no step of undo.
+    {
+        Rig rig;
+        Session& session = rig.app.session();
+        rig.drums().moveCursorTo(0, 0);
+        rig.tap(SDLK_UP);
+        rig.tap(SDLK_LEFT);
+        rig.tap(Y);
+        CHECK(!session.undo());
+    }
+    Rig rig;
+    Session& session = rig.app.session();
+    PatternScreen& drums = rig.drums();
+    drums.setStep(0, 0, 0.8f);
+    drums.setStep(3, 9, 0.8f);
+    drums.setStep(1, 4, 0.7f);
+    StepFx thrown;
+    thrown.throwTo = kThrowEcho;
+    drums.setFx(1, 4, thrown);
+    rig.settle();
+    DrumPattern& bar = rig.kit().drums[0][0];
+    const auto rolled = [](const StepFx& fx) { return fx.pitch != 0 || fx.hits() > 1 || fx.reverse != 0 || fx.cut != 0; }; // besides its THROW
+    const auto same = [](const StepFx& a, const StepFx& b) { return a.pitch == b.pitch && a.hits() == b.hits() && a.reverse == b.reverse && a.cut == b.cut; };
+    // On the TEMPO stop a tap of Y is not a roll.
+    drums.moveCursorTo(0, 0);
+    rig.tap(SDLK_UP);
+    rig.tap(Y);
+    CHECK(!rolled(bar.fx[0][0]) && !rolled(bar.fx[3][9]) && !rolled(bar.fx[1][4]));
+    // On BARS it is: every hit something, the THROW kept, the levels as they were.
+    rig.tap(SDLK_LEFT);
+    rig.tap(Y);
+    CHECK(rolled(bar.fx[0][0]) && rolled(bar.fx[3][9]) && rolled(bar.fx[1][4]));
+    CHECK(bar.fx[1][4].throwTo == kThrowEcho);
+    CHECK(drums.level(0, 0) == 0.8f && drums.level(3, 9) == 0.8f && drums.level(1, 4) == 0.7f);
+    const StepFx first0 = bar.fx[0][0], first3 = bar.fx[3][9], first1 = bar.fx[1][4];
+    // Again: something else than it was, on every hit.
+    rig.tap(Y);
+    CHECK(rolled(bar.fx[0][0]) && !same(bar.fx[0][0], first0) && rolled(bar.fx[3][9]) && !same(bar.fx[3][9], first3) && rolled(bar.fx[1][4]) && !same(bar.fx[1][4], first1));
+    CHECK(bar.fx[1][4].throwTo == kThrowEcho);
+    // One step of undo takes the second roll back, another the first.
+    CHECK(session.undo());
+    CHECK(same(bar.fx[0][0], first0) && same(bar.fx[3][9], first3) && same(bar.fx[1][4], first1));
+    CHECK(session.undo());
+    CHECK(!rolled(bar.fx[0][0]) && !rolled(bar.fx[3][9]) && !rolled(bar.fx[1][4]));
+    CHECK(bar.fx[1][4].throwTo == kThrowEcho);
+}
+
 void testTheDiceAndTheCopy() {
     Rig rig;
     PatternScreen& drums = rig.drums();
@@ -1165,7 +1216,7 @@ int main(int argc, char** argv) {
     const Test tests[] = {
         {"testTheGesture", testTheGesture}, {"testTurnedWhileItPlays", testTurnedWhileItPlays}, {"testTheDiceAndTheCopy", testTheDiceAndTheCopy}, {"testTheStrip", testTheStrip}, {"testTheSongFile", testTheSongFile},
         {"testUndoAndASongSentAgain", testUndoAndASongSentAgain}, {"testABounce", testABounce}, {"testXStillHears", testXStillHears}, {"testXLetGoFirst", testXLetGoFirst},
-        {"testSwing", testSwing}, {"testSwingKept", testSwingKept},
+        {"testSwing", testSwing}, {"testSwingKept", testSwingKept}, {"testRollTheBar", testRollTheBar},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

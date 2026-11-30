@@ -516,9 +516,11 @@ void putNoteScenes(std::string& out, const TrackData& track) {
                 put(out, " %.6g", n.length);
                 put(out, " %.6g", n.velocity);
                 // early or late, in steps; and then its THROW (1 ECHO, 2 SPACE, 3 both), which
-                // has the nudge written before it even at 0, so that it is the sixth number
-                if (n.nudge != 0.f || n.throwTo) put(out, " %.6g", n.nudge);
-                if (n.throwTo) put(out, " %.0f", n.throwTo);
+                // has the nudge written before it even at 0, so that it is the sixth number;
+                // and its CHANCE seventh, with the THROW (even 0) before it
+                if (n.nudge != 0.f || n.throwTo || n.chance < 1.f) put(out, " %.6g", n.nudge);
+                if (n.throwTo || n.chance < 1.f) put(out, " %.0f", n.throwTo);
+                if (n.chance < 1.f) put(out, " %.6g", n.chance);
                 out += "\n";
                 // notefx STEP KEY RATCHET GLIDE: what the note does besides play, if anything
                 if (n.ratchet >= 2 || n.glide) {
@@ -539,6 +541,7 @@ void putNoteScenes(std::string& out, const TrackData& track) {
                 out += c.name[0] ? c.name : "?";
                 for (int i = 0; i < c.count; ++i) put(out, " %.0f", c.intervals[i]);
                 if (c.nudge != 0.f) put(out, " nudge %.6g", c.nudge);
+                if (c.chance < 1.f) put(out, " chance %.6g", c.chance);
                 out += "\n";
                 if (c.ratchet >= 2 || c.throwTo || c.glide) { // chordfx STEP RATCHET [THROW] [GLIDE]: left off at 0 (THROW written as 0 where GLIDE follows)
                     put(out, "chordfx %.0f", c.step + 1);
@@ -1270,9 +1273,9 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             fx.cut = static_cast<std::uint8_t>(cut >= 1 && cut < kCutChoices ? cut : 0);
             fx.throwTo = static_cast<std::uint8_t>(thrown >= 1 && thrown < kThrowChoices ? thrown : 0);
         } else if (word == "note" && isSynth(track->kind)) {
-            double step, pitch, length, level, nudge = 0, thrown = 0;
+            double step, pitch, length, level, nudge = 0, thrown = 0, chance = 1;
             if (!(in >> step >> pitch >> length >> level)) continue;
-            in >> nudge >> thrown;
+            in >> nudge >> thrown >> chance;
             if (!(step >= 1) || step > kSteps || !isWhole(step) || pitch < 0 || pitch > 127 || !(level > 0)) continue;
             NotePattern& p = track->notes[scene][bar];
             const int slot = p.freeSlot();
@@ -1284,6 +1287,7 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             p.notes[slot].velocity = fractionIn(level, 0.05f, 1.f);
             p.notes[slot].nudge = fractionIn(nudge, -0.5f, 0.5f);
             p.notes[slot].throwTo = static_cast<std::uint8_t>(thrown >= 1 && thrown < kThrowChoices ? thrown : 0);
+            p.notes[slot].chance = fractionIn(chance, 0.05f, 1.f);
         } else if (word == "notefx" && isSynth(track->kind)) {
             // For the note of this bar that starts on that step and key (it comes just before this line).
             double step, pitch, ratchet = 1, glide = 0;
@@ -1336,11 +1340,15 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             while (c.count < kChordNotes && (in >> interval)) {
                 if (interval >= 0 && interval <= 48) c.intervals[c.count++] = static_cast<int>(interval);
             }
-            // After its notes, perhaps "nudge" and how far.
+            // After its notes, perhaps "nudge" and "chance" with their values, in either order.
             in.clear();
             std::string extra;
-            double nudge = 0;
-            if ((in >> extra) && extra == "nudge" && (in >> nudge)) c.nudge = fractionIn(nudge, -0.5f, 0.5f);
+            double nudge = 0, chance = 1;
+            while ((in >> extra)) {
+                if (extra == "nudge" && (in >> nudge)) c.nudge = fractionIn(nudge, -0.5f, 0.5f);
+                else if (extra == "chance" && (in >> chance)) c.chance = fractionIn(chance, 0.05f, 1.f);
+                else break;
+            }
             // Not one with no notes, not a seventeenth, not two at once, and
             // not past the sixty-four notes.
             int keys[kChordNotes];

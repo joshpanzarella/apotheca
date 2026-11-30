@@ -175,6 +175,7 @@ private:
     void setLength(float length);
     void stepLength(int by);
     void nudgeBy(float steps);
+    void stepChance(); // hold A, tap Y: the chance a step down (100, 75, 50, 25, round again)
     void paintHere();
 
     // onButton(), in its parts (note_screen.cpp).
@@ -192,7 +193,7 @@ private:
     bool choppedOnly() const;
     void drawKeyboard(SDL_Renderer* r, const Fonts& fonts, SDL_Color cursorColor) const;
     void drawGrid(SDL_Renderer* r, const Fonts& fonts) const;
-    void drawBlock(SDL_Renderer* r, int pitch, int step, float length, float level, SDL_Color edge, SDL_Color inside, float nudge = 0.f) const;
+    void drawBlock(SDL_Renderer* r, int pitch, int step, float length, float level, SDL_Color edge, SDL_Color inside, float nudge = 0.f, float chance = 1.f) const;
     bool chordNameBox(const Fonts& fonts, const ChordEvent& c, SDL_Rect* box) const;
     void drawChord(SDL_Renderer* r, const Fonts& fonts, const ChordEvent& c, bool live, bool ghost, bool nameOnly = false) const;
     void drawEarlierNotes(SDL_Renderer* r) const;
@@ -262,6 +263,8 @@ private:
         int slot = 0, bar = 0, pitch = 0, step = 0;
     } carryWas_;
     void fxRoll();                      // with X held, Y: the dice set the ratchet and the glide
+    void rollNoteFx(NoteEvent& n);      // one roll of those dice (the bar's: rollBar)
+    void rollBar();                     // Y tapped on the BARS stop: the dice for every note's and chord's effects
     void fxThrow();                     // with X held, A: the note's or the chord's THROW a step round
     void fxFrom(int by);                // with X held on a note, L1 (-1) / R1 (+1): the track's GLIDE FROM, a click
     void fxEmpty();                     // with X held, B: what X shows emptied, the note or chord kept

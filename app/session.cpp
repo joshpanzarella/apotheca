@@ -1252,6 +1252,16 @@ void Session::sendNoteBar(int track, int scene, int bar) {
         c.play = notes[slot].play;
         c.e = (notes[slot].ratchet >= 2 ? notes[slot].ratchet : 0) + (notes[slot].glide ? 256 : 0) + ((notes[slot].throwTo & 3) << 9) + (notes[slot].glide >= 2 ? glideKind(notes[slot].glide) << 11 : 0);
         engine.send(c);
+        if (notes[slot].velocity > 0.f && notes[slot].chance < 1.f) {
+            Command chance; // (SetNote writes the slot whole, its chance back to 1)
+            chance.type = Command::SetNoteChance;
+            chance.track = track;
+            chance.scene = scene;
+            chance.bar = bar;
+            chance.a = slot;
+            chance.value = notes[slot].chance;
+            engine.send(chance);
+        }
     }
 }
 
@@ -2409,6 +2419,7 @@ void sceneInto(const TrackData& track, int scene, float (*level)[kDrumLanes][kSt
             to[bar][i].ratchet = n.ratchet;
             to[bar][i].glide = n.glide;
             to[bar][i].throwTo = n.throwTo;
+            to[bar][i].chance = n.chance;
             to[bar][i].play = n.play;
         }
     }

@@ -287,11 +287,13 @@ struct Command {
         SetCellFill,    // a cell's FILL (fill_rule.hpp; appended after SetClick): track, scene, a = 1 on, 0 off. On,
                         //   the cell's eighth bar (kFillSlot) plays in place of its own in the scene's last bar on
                         //   its last time round. A cell of kMaxBars bars plays none. Taken on the step it lands in.
-        SetLaneCuts     // SLICES AT THE HITS (slice_rule.hpp, batch S2; appended after SetCellFill): a drum lane's own cuts, three at most a
+        SetLaneCuts,    // SLICES AT THE HITS (slice_rule.hpp, batch S2; appended after SetCellFill): a drum lane's own cuts, three at most a
                         //   command: track, a = lane, c = how many the lane has (0: none, its ONE SLICE the even
                         //   share as it always was), b = the first place this command writes, d = how many (0..3),
                         //   value, extra, shift = the places b, b + 1, b + 2 (0..1 of the sound, rising). With
                         //   some, a hit that plays ONE SLICE plays from its start to the next cut.
+        SetNoteChance   // how likely a note plays (appended after SetLaneCuts): track, scene, bar, a = slot (0..63),
+                        //   value = 0..1. A chord's keys carry their chord's, each its own roll.
     };
     Type type = Trigger;
     int track = 0;
@@ -333,7 +335,7 @@ inline int autoSlotOfLane(int lane) { return lane >= 8 && lane < 8 + 4 * kTrackS
 inline int autoLaneOfSend(int bus) { return kAutoSendLane + bus; }
 
 // A note as the engine is handed it (TrackImage::Note).
-struct ImageNote { std::uint8_t step = 0, pitch = 0; float length = 0.f; float velocity = 0.f; float nudge = 0.f; std::uint8_t ratchet = 0, glide = 0, throwTo = 0; ChordPlay play; }; // length in steps, not only whole ones
+struct ImageNote { std::uint8_t step = 0, pitch = 0; float length = 0.f; float velocity = 0.f; float nudge = 0.f; float chance = 1.f; std::uint8_t ratchet = 0, glide = 0, throwTo = 0; ChordPlay play; }; // length in steps, not only whole ones
 
 // One scene of one track: for Engine::moveScenes, and a TrackImage's scenes.
 struct SceneImage {
@@ -671,6 +673,7 @@ private:
         float length = 0.f;   // in steps; a note may end part-way through one
         float nudge = 0.f;    // early or late, -0.5..0.5 of a step
         float velocity = 0.f; // 0 = empty slot
+        float chance = 1.f;   // 0..1: how likely it plays each time round, as a drum hit's
         std::uint8_t ratchet = 0; // 2..4: that many notes, evenly, inside its first step
         std::uint8_t glide = 0;   // it slides to its pitch from the note before it on the track: for how long
                                   // (kGlideHalf and the rest, glide_rule.hpp). 0: it does not.

@@ -457,6 +457,7 @@ bool Engine::send(const Command& command) {
     case Command::SetStepStart:
     case Command::SetStepFx:
     case Command::SetNote:
+    case Command::SetNoteChance:
     case Command::SetCellBars:
     case Command::SetCellFill:
     case Command::SetAutomation: {
@@ -595,6 +596,7 @@ void Engine::sceneIn(SceneStore& to, const float (*level)[kDrumLanes][kSteps], c
             note.ratchet = static_cast<std::uint8_t>(sound ? (from.ratchet > kMaxRatchet ? kMaxRatchet : from.ratchet) : 0);
             note.glide = static_cast<std::uint8_t>(sound ? glideKind(from.glide) : kGlideOff);
             note.throwTo = static_cast<std::uint8_t>(sound ? from.throwTo & 3 : 0);
+            note.chance = sound && std::isfinite(from.chance) ? (from.chance < 0.f ? 0.f : (from.chance > 1.f ? 1.f : from.chance)) : 1.f;
             note.play = chordPlayChecked(from.play, 8);
         }
     }
@@ -875,6 +877,12 @@ void Engine::startNote(Track& track, const Note& note, double delaySamples, doub
     if (telling_) {
         track.trail.tellComing(note.pitch, at, asking_); // (only a pattern's own notes come here: never a ratchet's later piece, never a chord's spread key)
         return;
+    }
+    // CHANCE, as a drum hit's: one roll for the note. A ratchet's pieces come back through here;
+    // they are not rolled again (piece: the note's own is 0), so a ratchet plays whole or not at all.
+    if (note.piece == 0 && note.chance < 1.f) {
+        dice_ = dice_ * 1664525u + 1013904223u;
+        if (static_cast<float>(dice_ >> 8) * (1.f / 16777216.f) >= note.chance) return;
     }
     // A ratchet: the note several times over, evenly, inside its first step. Each is let go just
     // before the next, so it is heard to start again; the last is held for what is left of the
@@ -1448,10 +1456,16 @@ bool Engine::applySound(const Command& c) {
             // 256: it glides. For how long is above THROW's two bits; nothing there is half a step, as it was.
             note.glide = static_cast<std::uint8_t>(sound && (c.e & 256) != 0 ? ((c.e >> 11) & 7 ? glideKind((c.e >> 11) & 7) : kGlideHalf) : kGlideOff);
             note.throwTo = static_cast<std::uint8_t>(sound ? (c.e >> 9) & 3 : 0);
+            note.chance = 1.f; // (a SetNoteChance follows for a note with less: SetNote writes the slot whole)
             note.play = chordPlayChecked(c.play, 8);
             // An arpeggio of this bar looks, before its next note, whether its chord is still there.
             for (auto& arp : tracks_[c.track].arps)
                 if (arp.on && arp.slot == slotFor(c)) arp.look = true;
+        }
+        break;
+    case Command::SetNoteChance:
+        if (validTrack(c.track) && slotFor(c) >= 0 && c.a >= 0 && c.a < kMaxNotes && std::isfinite(c.value) && writable(c)) {
+            writable(c)->notes[c.bar][c.a].chance = c.value < 0.f ? 0.f : (c.value > 1.f ? 1.f : c.value);
         }
         break;
     case Command::SetGlideFrom:

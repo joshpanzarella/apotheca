@@ -272,6 +272,8 @@ private:
     const char* cutsWord(char* text, int size) const; // EVEN, AT HITS 5, BY HAND, FINDING...
     void fxTurn(Button direction);   // with X held: one click of pitch (up / down) or ratchet (left / right)
     void fxRoll();                   // with X held, Y: the dice set the hit's step effects
+    StepFx rollStepFx(const StepFx& before); // one roll of those dice (the bar's: rollBar)
+    void rollBar();                    // Y tapped on the BARS stop: the dice for every hit's step effects
     void fxThrow();                  // with X held, A: its THROW a step round (off, ECHO, SPACE, both)
     void fxEmpty();                  // with X held, B: what X shows emptied (a hit's effects; a lane's FEEL and SWING), the hit kept
     void hearHit();                  // the hit under the cursor, as the pattern would play it

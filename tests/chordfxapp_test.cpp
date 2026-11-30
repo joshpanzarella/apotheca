@@ -345,6 +345,201 @@ void testTheDice() {
 
 // ---- the gesture ---------------------------------------------------------------------------------------
 
+// Y tapped on the BARS stop: the dice for every note's and chord's effects, as X + Y rolls one's.
+// Each gets something, and something else on a second tap; THROWs, pitches, places and levels are
+// kept; one step of undo takes it back. An empty bar is left alone.
+void testRollTheBar() {
+    {
+        Rig rig;
+        rig.roll();
+        NoteScreen& roll = rig.app.notes();
+        roll.moveCursorTo(60, 0);
+        rig.tap(UP);
+        rig.tap(LEFT);
+        rig.tap(Y);
+        rig.frames(2);
+        CHECK(rig.pattern().notes[0].velocity <= 0.f);
+    }
+    Rig rig;
+    rig.roll();
+    NoteScreen& roll = rig.app.notes();
+    Session& session = rig.app.session();
+    NoteEvent first, second;
+    first.step = 0, first.pitch = 60, first.length = 2.f, first.velocity = 0.9f;
+    second.step = 8, second.pitch = 64, second.length = 1.f, second.velocity = 0.8f, second.throwTo = 2;
+    rig.pattern().notes[0] = first;
+    rig.pattern().notes[1] = second;
+    ChordEvent& c = rig.chord(0, 72, 4);
+    c.throwTo = 1;
+    session.sendNoteBar(1, 0, 0);
+    rig.frames(2);
+    const ChordEvent plain = c;
+    roll.moveCursorTo(60, 0);
+    rig.tap(UP);
+    rig.tap(LEFT);
+    rig.tap(Y);
+    rig.frames(2);
+    NotePattern& bar = rig.pattern();
+    const auto noteRolled = [](const NoteEvent& n) { return n.ratchet >= 2 || n.glide != kGlideOff; };
+    CHECK(noteRolled(bar.notes[0]) && noteRolled(bar.notes[1]));
+    CHECK(bar.chords[0].ratchet >= 2 || bar.chords[0].glide != kGlideOff || chordPlays(bar.chords[0]));
+    CHECK(bar.notes[1].throwTo == 2 && bar.chords[0].throwTo == 1); // the dice do not throw
+    CHECK(bar.notes[0].step == 0 && bar.notes[0].pitch == 60 && bar.notes[0].length == 2.f && bar.notes[0].velocity == 0.9f);
+    CHECK(bar.notes[1].step == 8 && bar.notes[1].pitch == 64 && bar.notes[1].length == 1.f && bar.notes[1].velocity == 0.8f);
+    ChordEvent rest = bar.chords[0];
+    rest.ratchet = plain.ratchet, rest.glide = plain.glide, rest.play = plain.play;
+    CHECK(std::memcmp(&rest, &plain, sizeof rest) == 0);
+    const NoteEvent rolled0 = bar.notes[0], rolled1 = bar.notes[1];
+    const ChordEvent rolledC = bar.chords[0];
+    // Again: something else than it was, on every note and the chord.
+    rig.tap(Y);
+    rig.frames(2);
+    const auto noteSame = [](const NoteEvent& a, const NoteEvent& b) { return a.ratchet == b.ratchet && a.glide == b.glide; };
+    CHECK(noteRolled(bar.notes[0]) && !noteSame(bar.notes[0], rolled0) && noteRolled(bar.notes[1]) && !noteSame(bar.notes[1], rolled1));
+    CHECK(bar.chords[0].ratchet != rolledC.ratchet || bar.chords[0].glide != rolledC.glide || !samePlay(bar.chords[0].play, rolledC.play));
+    // One step of undo takes the second roll back, another the first.
+    CHECK(session.undo());
+    CHECK(noteSame(bar.notes[0], rolled0) && noteSame(bar.notes[1], rolled1) && bar.chords[0].ratchet == rolledC.ratchet && samePlay(bar.chords[0].play, rolledC.play));
+    CHECK(session.undo());
+    CHECK(!noteRolled(bar.notes[0]) && !noteRolled(bar.notes[1]));
+    CHECK(bar.chords[0].ratchet == plain.ratchet && bar.chords[0].glide == plain.glide && samePlay(bar.chords[0].play, plain.play));
+}
+
+// Hold A, tap Y: the note's (or chord's) chance a step down, 100, 75, 50, 25 and round
+// again, as a drum hit's. Said, drawn as a ghost (its edge kept), heard by the engine, one
+// step of undo a tap, and kept in the song file. On an empty step the note A places gets it.
+void testChance() {
+    Rig rig;
+    rig.roll();
+    NoteScreen& roll = rig.app.notes();
+    Session& session = rig.app.session();
+    roll.moveCursorTo(60, 0);
+    rig.key(A, true);
+    rig.key(A, false); // a note, through the screen: the undo steps below start from it
+    rig.frames(60);
+    roll.moveCursorTo(72, 4);
+    rig.key(Y, true);
+    rig.key(Y, false); // a C chord the same way
+    rig.frames(60);
+    CHECK(rig.pattern().notes[0].velocity > 0.f && rig.pattern().chords[0].velocity > 0.f);
+    const auto chanceTap = [&] {
+        rig.key(A, true);
+        rig.frames(1);
+        rig.key(Y, true);
+        rig.key(Y, false);
+        rig.key(A, false);
+        rig.frames(60); // a burst of its own: one step of undo a tap
+    };
+    // A note: 100, 75, 50, 25 and round again, said each time.
+    roll.moveCursorTo(60, 0);
+    chanceTap();
+    CHECK(rig.pattern().notes[0].chance == 0.75f && std::strcmp(rig.app.undoSaid(), "CHANCE 75%") == 0);
+    chanceTap();
+    CHECK(rig.pattern().notes[0].chance == 0.5f && std::strcmp(rig.app.undoSaid(), "CHANCE 50%") == 0);
+    chanceTap();
+    chanceTap();
+    CHECK(rig.pattern().notes[0].chance == 1.f && std::strcmp(rig.app.undoSaid(), "CHANCE 100%") == 0);
+    // ...and back with undo, a tap at a time.
+    CHECK(session.undo() && rig.pattern().notes[0].chance == 0.25f);
+    CHECK(session.undo() && rig.pattern().notes[0].chance == 0.5f);
+    CHECK(session.undo() && rig.pattern().notes[0].chance == 0.75f);
+    CHECK(session.undo() && rig.pattern().notes[0].chance == 1.f);
+    // A chord: the same, the whole chord.
+    roll.moveCursorTo(72, 4);
+    chanceTap();
+    CHECK(rig.pattern().chords[0].chance == 0.75f && std::strcmp(rig.app.undoSaid(), "CHANCE 75%") == 0);
+    chanceTap();
+    CHECK(rig.pattern().chords[0].chance == 0.5f);
+    CHECK(session.undo() && rig.pattern().chords[0].chance == 0.75f);
+    CHECK(session.undo() && rig.pattern().chords[0].chance == 1.f);
+    // On an empty step: the note A places gets the chance.
+    roll.moveCursorTo(64, 8);
+    chanceTap();
+    const NoteEvent* placed = nullptr;
+    for (const NoteEvent& n : rig.pattern().notes)
+        if (n.velocity > 0.f && n.step == 8 && n.pitch == 64) placed = &n;
+    CHECK(placed && placed->chance == 0.75f);
+    // The song file: the note's seventh number, the chord's "chance" word; and back.
+    rig.pattern().notes[0].chance = 0.5f;
+    rig.pattern().chords[0].chance = 0.25f;
+    const std::string text = songText(rig.project());
+    CHECK(text.find("note 1 60 1 0.9 0 0 0.5\n") != std::string::npos);
+    CHECK(text.find(" chance 0.25\n") != std::string::npos);
+    std::unique_ptr<Project> song(new Project);
+    CHECK(parseSong(text, *song));
+    CHECK(song->tracks[1].notes[0][0].notes[0].chance == 0.5f && song->tracks[1].notes[0][0].chords[0].chance == 0.25f);
+    // ...and a song from before them reads as always.
+    CHECK(parseSong("apotheca-song 1\ntrack fm6\nscene 1\nnote 1 60 2 0.9\n", *song));
+    CHECK(song->tracks[0].notes[0][0].notes[0].chance == 1.f);
+    // Drawn as a ghost: the body's shade changes, and it is still there to find.
+    {
+        Canvas canvas;
+        CHECK(canvas.ok);
+        if (!canvas.ok) return;
+        Rig seen;
+        seen.roll();
+        seen.app.notes().moveCursorTo(60, 0);
+        NoteEvent g;
+        g.step = 0, g.pitch = 60, g.length = 4.f, g.velocity = 0.9f;
+        seen.pattern().notes[0] = g;
+        const auto shot = [&] {
+            seen.frames(1);
+            canvas.clear();
+            seen.app.draw(canvas.r, *canvas.fonts);
+            SDL_RenderPresent(canvas.r);
+            return canvas.all();
+        };
+        const auto differ = [&](const std::vector<Uint32>& a, const std::vector<Uint32>& b) {
+            int n = 0;
+            for (int y = 0; y < 404; ++y)
+                for (int x = 0; x < 640; ++x) n += a[static_cast<std::size_t>(y * 640 + x)] != b[static_cast<std::size_t>(y * 640 + x)];
+            return n;
+        };
+        const std::vector<Uint32> full = shot();
+        seen.pattern().notes[0].chance = 0.25f;
+        const std::vector<Uint32> ghost = shot();
+        seen.pattern().notes[0].velocity = 0.f;
+        const std::vector<Uint32> empty = shot();
+        const int drawn = differ(full, empty);
+        CHECK(drawn > 100 && differ(ghost, full) > drawn / 2 && differ(ghost, empty) > drawn / 2);
+    }
+    // Heard by the engine: a note at half chance over forty bars, a chord's keys thinning on their own.
+    {
+        Rig heard;
+        heard.roll();
+        NoteEvent h;
+        h.step = 0, h.pitch = 60, h.length = 1.f, h.velocity = 0.9f, h.chance = 0.5f;
+        heard.pattern().notes[0] = h;
+        heard.listen();
+        heard.log.clear();
+        heard.app.session().togglePlay(false);
+        heard.render(40L * kBar);
+        heard.app.session().togglePlay(false);
+        CHECK(heard.log.size() > 8 && heard.log.size() < 32); // (the spy logs begun notes only)
+    }
+    {
+        Rig heard;
+        heard.roll();
+        ChordEvent& thin = heard.chord(0, 60, 0);
+        thin.length = 1.f;
+        thin.chance = 0.25f;
+        heard.listen();
+        int keys[kChordNotes];
+        const int n = thin.pitches(keys);
+        heard.app.session().togglePlay(false);
+        int partial = 0, total = 0;
+        for (int bar = 0; bar < 20; ++bar) {
+            heard.log.clear();
+            heard.render(kBar);
+            const int on = static_cast<int>(heard.log.size());
+            total += on;
+            partial += on > 0 && on < n ? 1 : 0;
+        }
+        heard.app.session().togglePlay(false);
+        CHECK(n >= 3 && total > 5 && total < 35 && partial > 0);
+    }
+}
+
 void testTheGesture() {
     Rig rig;
     rig.roll();
@@ -1373,6 +1568,7 @@ int main(int argc, char** argv) {
         {"testTheList", testTheList}, {"testTheLine", testTheLine}, {"testTheDice", testTheDice}, {"testTheGesture", testTheGesture}, {"testGlide", testGlide},
         {"testThroughTheSession", testThroughTheSession}, {"testTheSongFile", testTheSongFile}, {"testUndo", testUndo},
         {"testSwapBreakAndDrag", testSwapBreakAndDrag}, {"testBPutsTheChordBack", testBPutsTheChordBack}, {"testScenes", testScenes}, {"testTheScreen", testTheScreen}, {"testABounce", testABounce}, {"testTheStripsEdges", testTheStripsEdges},
+        {"testRollTheBar", testRollTheBar}, {"testChance", testChance},
     };
     for (const Named& t : all) {
         bool wanted = argc < 2;

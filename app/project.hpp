@@ -54,6 +54,8 @@ struct NoteEvent {
                               // and the rest, apotheca/glide_rule.hpp; 1, which was "on", is half a step). 0: it does not
     std::uint8_t throwTo = 0; // THROW: 1 ECHO, 2 SPACE, 3 both. The track's send to that bus is full while the note lasts
     std::uint8_t spare = 0;   // (so the note has no bytes that are not set: it is compared and hashed whole)
+    float chance = 1.f;   // 0.05..1: how likely it is to play each time round, as a drum hit's.
+                          // (last of the plain fields, so the brace-lists that make notes still fit)
     ChordPlay play;           // only on a chord's note as NotePattern::render gives it: which key of the chord it is,
                               // and the chord's effects (apotheca/chord_rule.hpp). A loose note's is all nothing.
 };
@@ -85,6 +87,8 @@ struct ChordEvent {
     std::uint8_t throwTo = 0;   // THROW, as a note's: every key of the chord is thrown
     std::uint8_t glide = 0;     // GLIDE, as a note's: every key slides, each from the track's GLIDE FROM pick (0: off)
     std::uint8_t spare = 0;
+    float chance = 1.f;   // 0.05..1: how likely each of its keys is to play each time round.
+                          // (last of the plain fields, as a note's: after what any brace-list sets)
     // CHORD EFFECTS (hold X on it, apotheca/chord_rule.hpp): STRUM, ORDER, HUMAN TIME, HUMAN LEVEL,
     // LENGTHS. Its `index` and `count` are not used here: render() fills them in for each key.
     ChordPlay play;
@@ -158,6 +162,7 @@ struct NotePattern {
                 out[next].ratchet = c.ratchet;
                 out[next].glide = c.glide;
                 out[next].throwTo = c.throwTo;
+                out[next].chance = c.chance; // each key its own roll: a chord at half chance thins out
                 out[next].play = c.play;
                 out[next].play.index = static_cast<std::uint8_t>(k);
                 out[next].play.count = static_cast<std::uint8_t>(n);

@@ -107,9 +107,7 @@ void PatternScreen::fxThrow() {
 // With X held on a hit, Y rolls the dice for what it does: each roll is something, and
 // something else than it was. Mostly one effect, sometimes two; small pitches more often than big.
 // The dice do not throw: a hit's THROW is left as the player set it.
-void PatternScreen::fxRoll() {
-    if (!hitHere()) return;
-    const StepFx before = pat().fx[lane_][step_];
+StepFx PatternScreen::rollStepFx(const StepFx& before) {
     const auto roll = [&](std::uint32_t outOf) {
         dice_ = dice_ * 1664525u + 1013904223u;
         return (dice_ >> 12) % outOf;
@@ -127,8 +125,27 @@ void PatternScreen::fxRoll() {
         if (fx.any() && !same) break;
     }
     fx.throwTo = before.throwTo;
-    setFx(lane_, step_, fx);
+    return fx;
+}
+
+void PatternScreen::fxRoll() {
+    if (!hitHere()) return;
+    setFx(lane_, step_, rollStepFx(pat().fx[lane_][step_]));
     if (!project_.playing) hearHit();
+}
+
+// Y tapped on the BARS stop: the dice for every hit's step effects, as X + Y rolls one hit's.
+// One step of undo; a bar with no hits is left alone.
+void PatternScreen::rollBar() {
+    bool any = false;
+    for (int lane = 0; lane < kDrumLanes && !any; ++lane)
+        for (int step = 0; step < kSteps && !any; ++step) any = pat().level[lane][step] > 0.f;
+    if (!any) return;
+    session_.beginOwnUndoStep();
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step)
+            if (pat().level[lane][step] > 0.f) setFx(lane, step, rollStepFx(pat().fx[lane][step]));
+    session_.endOwnUndoStep();
 }
 
 // With X held on a lane's name, one click of its FEEL. Left and right: HUMAN TIME. Up and down:
@@ -1043,6 +1060,8 @@ void PatternScreen::yButton(const ButtonEvent& event) {
         }
     } else if (!yDidSomething_ && !onTempo_ && !onBars_ && step_ == kLaneName) {
         diceReshuffle(); // a plain tap on a lane's name rolls the dice
+    } else if (!yDidSomething_ && onBars_) {
+        rollBar(); // ...and on the BARS stop, every hit's step effects
     } else if (!yDidSomething_ && hitHere()) {
         // A plain tap on a hit steps its chance down a quarter, and round again.
         const float now = pat().chance[lane_][step_];
@@ -1633,6 +1652,7 @@ void PatternScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, bool onName, 
         hint("HOLD A", "more / fewer");
         hint("START", project_.playing ? "stop" : "play");
         hint("RIGHT", "tempo"); // TEMPO is right of BARS (owner, 2026-11-28; LEFT / RIGHT showed the bar: hold A now)
+        hint("TAP Y", "roll bar");
     } else if (onTempo_) {
         hint("A", "tap");
         hint("HOLD A", "tempo");
