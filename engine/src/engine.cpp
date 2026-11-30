@@ -2277,7 +2277,6 @@ void Engine::askDividedDrums(Track& track, int scene, bool fillNow, bool fillThe
     const double start = aheadOnly ? track.divStep_ - rate : track.divStep_;
     const double end = start + rate;
     if (advancePhase) track.divStep_ = end;
-    const double now = static_cast<double>(stepsFired_ - 1); // this step, counted from Play
     if (!aheadOnly) {
         for (long s = track.divDue_ + 1; static_cast<double>(s) < end; ++s) {
             const int divStep = static_cast<int>(s % kSteps);
