@@ -1588,8 +1588,8 @@ void NoteScreen::drawChordMarks(SDL_Renderer* r, const Fonts& fonts, const Chord
     // the name: where the name sits on that key (a chord on the first step, or one nudged early)
     // they go on the next key clear of it, and the name is drawn again on top of whatever is
     // left. THROW's foot stays on every key: it is at each key's end, where nothing else is.
-    // GLIDE's purple corner is on every key too, as a note's (the light one only with no glide:
-    // the corner is one). A ratchet that is not played (the chord is an arpeggio) is not drawn.
+    // GLIDE's purple corner is on every key the name leaves alone, as a note's (the light one only
+    // with no glide: the corner is one). A ratchet that is not played (the chord is an arpeggio) is not drawn.
     for (int slot = 0; slot < kMaxChords; ++slot) {
         const ChordEvent& c = pat().chords[slot];
         if (c.velocity <= 0.f || (c.ratchet < 2 && !c.throwTo && !chordPlays(c) && c.glide == kGlideOff)) continue;
@@ -1598,19 +1598,25 @@ void NoteScreen::drawChordMarks(SDL_Renderer* r, const Fonts& fonts, const Chord
         SDL_Rect name;
         const bool named = chordNameBox(fonts, c, &name);
         const int top = stepY(c.step) + 1 + static_cast<int>(std::round(c.nudge * kRowH));
+        // A key the name covers shows no glide corner: it would paint through the name (a nudged
+        // chord's marks move up into it). The ratchet and the light corner go on the first key the
+        // name leaves alone, or the lowest when it covers every key (its purple edge and the name,
+        // repainted over the marks, still show); THROW's feet stay on every key.
+        bool covered[kChordNotes] = {};
         int once = -1;
         for (int i = 0; i < count; ++i) {
             if (!keyShows(keys[i])) continue;
             if (once < 0) once = i; // (if the name is over every key, the lowest all the same)
-            const bool under = named && keyX(keys[i]) + cellW() > name.x && keyX(keys[i]) < name.x + name.w && top < name.y + name.h && top + kRowH > name.y;
-            if (!under) {
+            covered[i] = named && keyX(keys[i]) + cellW() > name.x && keyX(keys[i]) < name.x + name.w && top < name.y + name.h && top + kRowH > name.y;
+            if (!covered[i]) {
                 once = i;
                 break;
             }
         }
         const int ratchet = chordEffectWaits(c, kFxRatchet) ? 0 : c.ratchet;
         const bool glide = c.glide != kGlideOff;
-        for (int i = 0; i < count; ++i) drawMarks(r, keys[i], c.step, c.nudge, c.length, i == once ? ratchet : 0, glide, c.throwTo, 0, true, i == once && chordPlays(c) && !glide);
+        for (int i = 0; i < count; ++i)
+            drawMarks(r, keys[i], c.step, c.nudge, c.length, i == once ? ratchet : 0, !covered[i] && glide, c.throwTo, 0, true, i == once && chordPlays(c) && !glide);
         if (named) drawChord(r, fonts, c, (shaping_ && &c == chordUnder) || (picking_ && slot == editing_), false, true);
     }
 }
