@@ -428,13 +428,14 @@ int Engine::scenesGiven(int track) const {
 
 // Would this write leave a scene with no store of its own as the blank one has it? (Then it needs
 // none: the audio thread finds the blank store and leaves it be.) Each is exactly what the
-// command's case in apply() would write: a step emptied, a nudge of 0, a chance of 1, a start of 0,
-// an empty note, a cell of one bar, a step of automation with nothing on it.
+// command's case in apply() would write: a step emptied, a nudge of 0, a chance of 1, a condition
+// of 0, a start of 0, an empty note, a cell of one bar, a step of automation with nothing on it.
 bool Engine::leavesBlank(const Command& c) {
     switch (c.type) {
     case Command::SetStep: return !(c.value > 0.f);
     case Command::SetStepNudge: return c.value == 0.f;
     case Command::SetStepChance: return c.value >= 1.f;
+    case Command::SetStepCond: return c.value < 0.5f;
     case Command::SetStepStart: return c.value <= 0.f;
     case Command::SetNote: return !(c.value > 0.f);
     case Command::SetCellBars: return c.a <= 1;
@@ -504,7 +505,7 @@ bool Engine::send(const Command& command) {
             SceneStore* store = new SceneStore;
             set->scenes[scene] = store;
             if (from) {
-                sceneIn(*store, from->level, from->nudge, from->chance, from->start, from->fx, from->notes, image.bars[scene], image.fill[scene], from->automation);
+                sceneIn(*store, from->level, from->nudge, from->chance, from->start, from->cond, from->fx, from->notes, image.bars[scene], image.fill[scene], from->automation);
             } else { // (nothing in it but its length, or its FILL on)
                 store->bars = static_cast<std::uint8_t>(image.bars[scene] < 1 ? 1 : (image.bars[scene] > kMaxBars ? kMaxBars : image.bars[scene]));
                 store->fill = image.fill[scene] ? 1 : 0;
@@ -551,7 +552,7 @@ bool Engine::moveScenes(int from, int by, const std::unique_ptr<SceneImage>* sce
         if (!scenes[t]) continue;
         const SceneImage& image = *scenes[t];
         move->scenes[t] = new SceneStore;
-        sceneIn(*move->scenes[t], image.level, image.nudge, image.chance, image.start, image.fx, image.notes, image.bars, image.fill, image.automation);
+        sceneIn(*move->scenes[t], image.level, image.nudge, image.chance, image.start, image.cond, image.fx, image.notes, image.bars, image.fill, image.automation);
     }
     Command c;
     c.type = Command::ScenesMoved;
@@ -568,8 +569,8 @@ bool Engine::moveScenes(int from, int by, const std::unique_ptr<SceneImage>* sce
 }
 
 void Engine::sceneIn(SceneStore& to, const float (*level)[kDrumLanes][kSteps], const float (*nudge)[kDrumLanes][kSteps], const float (*chance)[kDrumLanes][kSteps],
-                     const float (*start)[kDrumLanes][kSteps], const StepFx (*fx)[kDrumLanes][kSteps], const TrackImage::Note (*notes)[kMaxNotes], int bars, bool fill,
-                     const float* automation) {
+                     const float (*start)[kDrumLanes][kSteps], const std::uint8_t (*cond)[kDrumLanes][kSteps], const StepFx (*fx)[kDrumLanes][kSteps],
+                     const TrackImage::Note (*notes)[kMaxNotes], int bars, bool fill, const float* automation) {
     to.bars = static_cast<std::uint8_t>(bars < 1 ? 1 : (bars > kMaxBars ? kMaxBars : bars));
     to.fill = fill ? 1 : 0;
     for (int bar = 0; bar < kMaxBars; ++bar) {
@@ -579,6 +580,7 @@ void Engine::sceneIn(SceneStore& to, const float (*level)[kDrumLanes][kSteps], c
                 to.drums[bar].nudge[lane][step] = nudge[bar][lane][step];
                 to.drums[bar].chance[lane][step] = chance[bar][lane][step];
                 to.drums[bar].start[lane][step] = start[bar][lane][step];
+                to.drums[bar].cond[lane][step] = cond[bar][lane][step] < kCondChoices ? cond[bar][lane][step] : kCondOff;
                 to.drums[bar].fx[lane][step] = fx[bar][lane][step];
             }
         for (int slot = 0; slot < kMaxNotes; ++slot) {
@@ -597,6 +599,7 @@ void Engine::sceneIn(SceneStore& to, const float (*level)[kDrumLanes][kSteps], c
             note.glide = static_cast<std::uint8_t>(sound ? glideKind(from.glide) : kGlideOff);
             note.throwTo = static_cast<std::uint8_t>(sound ? from.throwTo & 3 : 0);
             note.chance = sound && std::isfinite(from.chance) ? (from.chance < 0.f ? 0.f : (from.chance > 1.f ? 1.f : from.chance)) : 1.f;
+            note.cond = static_cast<std::uint8_t>(sound && from.cond < kCondChoices ? from.cond : kCondOff);
             note.play = chordPlayChecked(from.play, 8);
         }
     }
@@ -848,7 +851,7 @@ void Engine::closeThrows() {
 }
 
 namespace {
-constexpr std::uint8_t kLaterPiece = 255; // Note::piece of a ratchet's second, third or fourth note
+constexpr std::uint8_t kLaterPiece = 255; // Note::piece of a ratchet's notes after its first
 }
 
 namespace {
@@ -872,6 +875,12 @@ double arpMoved(const ChordPlay& play, std::uint32_t seed, long m, double sample
 // Play a pattern's note now, or set it waiting.
 void Engine::startNote(Track& track, const Note& note, double delaySamples, double at, double strikeAt) {
     if (strikeAt == kSameStrike) strikeAt = at;
+    // CLOCK DIVIDE (div_rule.hpp): a step of its own is this many of the song's (1: as ever, exactly).
+    const double divScale = 1.0 / track.divRate_;
+    // A CONDITIONAL TRIG (cond_rule.hpp): this pass plays it or not. Before the telling and the
+    // chance: conditioned out is as if not there (its keys are no glide-from), and consumes no
+    // dice, so the chance rolls after it are as they would have been.
+    if (note.piece == 0 && !condFires(note.cond, condPass_, condFillNow_)) return;
     // A PAIRED track's step, the first time through: the note is only told as coming, so that
     // the first note of a moment to begin knows the whole moment (glide_rule.hpp).
     if (telling_) {
@@ -902,7 +911,7 @@ void Engine::startNote(Track& track, const Note& note, double delaySamples, doub
             const float left = note.length - static_cast<float>(k) * apart;
             if (left < kShortestNote) break; // a note shorter than its ratchet: as many as fit
             one.length = k + 1 < hits && left > apart * 0.85f ? apart * 0.85f : left;
-            double wait = delaySamples + static_cast<double>(k) * apart * samplesPerStep_;
+            double wait = delaySamples + static_cast<double>(k) * apart * samplesPerStep_ * divScale;
             // (No note reaches this today: the two that carry kWholeFrames, a chord's key and an
             // arpeggio's, come with ratchet 0, since startChordNote counts a chord's pieces itself.
             // An abort here passed every test, 2026-11-15. Kept as a guard, as aheadIsNow is.)
@@ -925,22 +934,22 @@ void Engine::startNote(Track& track, const Note& note, double delaySamples, doub
         const GlideTrail::From from = glides ? track.trail.from(track.glideFrom, note.pitch, at, takeSeed(glideSeed(trackIndex, at), take_)) : GlideTrail::From();
         // The strike's roll (a synth with dice: PHYSIC), from where and which time it is struck.
         track.synth->noteSeed(takeSeed(physic::strikeSeed(trackIndex, note.pitch, strikeAt), take_));
-        track.synth->noteStep(samplesPerStep_ / sampleRate_);
+        track.synth->noteStep(samplesPerStep_ * divScale / sampleRate_);
         // From the note's own key: a tie for a synth that asks for it (ACID), a plain note for the rest.
         if (glides && from.pitch >= 0 && (from.pitch != note.pitch || track.synth->tiesSameKey())) {
-            const double steps = glideSteps(note.glide, at - from.at, note.piece);
+            const double steps = glideSteps(note.glide, (at - from.at) / divScale, note.piece) * divScale;
             track.synth->noteOnFrom(note.pitch, note.velocity, from.pitch, static_cast<float>(steps * samplesPerStep_ / sampleRate_));
         } else {
             track.synth->noteOn(note.pitch, note.velocity);
         }
         if (note.piece != kLaterPiece && !(note.how & kUntold)) track.trail.began(note.pitch, at); // (a ratchet's later pieces are the same note still)
-        track.offIn[note.pitch] = static_cast<double>(note.length) * samplesPerStep_;
+        track.offIn[note.pitch] = static_cast<double>(note.length) * samplesPerStep_ * divScale;
         if (note.how & kWholeFrames) track.offIn[note.pitch] = std::ceil(track.offIn[note.pitch]);
         track.keysHeld.set(note.pitch);
         // THROW: the track's send to the bus is held open from here for as long as the note lasts.
         for (int bus = 0; bus < kBuses; ++bus) {
             if (!((note.throwTo >> bus) & 1)) continue;
-            const double open = static_cast<double>(note.hold > 0.f ? note.hold : note.length) * samplesPerStep_;
+            const double open = static_cast<double>(note.hold > 0.f ? note.hold : note.length) * samplesPerStep_ * divScale;
             if (open > track.throwLeft[bus]) track.throwLeft[bus] = open;
         }
         return;
@@ -970,6 +979,10 @@ void Engine::startNote(Track& track, const Note& note, double delaySamples, doub
 // HUMAN TIME moves it, its level and its length this time round (chord_rule.hpp). Every
 // roll is worked out from where the chord is and which time it is being played.
 void Engine::startChordNote(Track& track, int slot, const Note& note, bool top, double stepAt, double wait) {
+    // A CONDITIONAL TRIG, as a note's: the chord whole or not at all (every key carries its
+    // condition, so pieces asked below answer alike). Before the telling, as a note's.
+    if (!condFires(note.cond, condPass_, condFillNow_)) return;
+    const double divScale = 1.0 / track.divRate_; // CLOCK DIVIDE (div_rule.hpp): its steps in the song's
     const ChordPlay& play = note.play;
     const double nudge = top && note.nudge < 0.f ? 0.0 : static_cast<double>(note.nudge); // (nothing is before the top)
     const double at = stepAt + nudge;                  // the chord's own moment, in steps since Play
@@ -1035,7 +1048,8 @@ void Engine::startChordNote(Track& track, int slot, const Note& note, bool top, 
             arp->glide = note.glide;
             arp->ahead = asking_;
             arp->at = at;
-            arp->moved = arpMoved(play, seed, 0, static_cast<double>(sampleRate_) / 1000.0, samplesPerStep_);
+            arp->rate = track.divRate_;
+            arp->moved = arpMoved(play, seed, 0, static_cast<double>(sampleRate_) / 1000.0, samplesPerStep_ / track.divRate_);
             if (own + arp->moved < 0.0) arp->moved = -own;
             arp->wait = own + arp->moved;
         }
@@ -1051,7 +1065,7 @@ void Engine::startChordNote(Track& track, int slot, const Note& note, bool top, 
         double piece = note.length;
         if (hits > 1 && 1.0 / hits < piece) piece = 1.0 / hits;
         double gap = strumMs(play.strum) * perMs;
-        const double room = kStrumMostOfChord * piece * samplesPerStep_;
+        const double room = kStrumMostOfChord * piece * samplesPerStep_ * divScale;
         if (gap * (play.count - 1) > room) gap = room / (play.count - 1);
         late = gap * strumPlace(play.order, play.index, play.count, seed, track.strokes);
     }
@@ -1061,11 +1075,11 @@ void Engine::startChordNote(Track& track, int slot, const Note& note, bool top, 
         const int hits = note.ratchet >= 2 ? (note.ratchet > kMaxRatchet ? kMaxRatchet : note.ratchet) : 1;
         int lastHit = 0;
         while (lastHit + 1 < hits && note.length - static_cast<float>(lastHit + 1) / static_cast<float>(hits) >= kShortestNote) ++lastHit;
-        const double room = (static_cast<double>(note.length - static_cast<float>(lastHit) / static_cast<float>(hits)) - kShortestNote) * samplesPerStep_;
+        const double room = (static_cast<double>(note.length - static_cast<float>(lastHit) / static_cast<float>(hits)) - kShortestNote) * samplesPerStep_ * divScale;
         if (late > room) late = room > 0.0 ? room : 0.0;
     }
     late = std::ceil(late);
-    const double delay = own + late, off = late / samplesPerStep_;
+    const double delay = own + late, off = late / samplesPerStep_ / divScale;
     Note one = note;
     one.how = static_cast<std::uint8_t>(kWholeFrames | (play.timed() ? kUntold : 0));
     one.ratchet = 0;
@@ -1093,7 +1107,7 @@ void Engine::startChordNote(Track& track, int slot, const Note& note, bool top, 
             one.hold = hold;
             one.piece = k > 0 ? kLaterPiece : static_cast<std::uint8_t>(hits);
         }
-        startNote(track, one, std::ceil(delay + static_cast<double>(k) * apart * samplesPerStep_), at, at + static_cast<double>(static_cast<float>(k) * apart));
+        startNote(track, one, std::ceil(delay + static_cast<double>(k) * apart * samplesPerStep_ * divScale), at, at + static_cast<double>(static_cast<float>(k) * apart));
     }
 }
 
@@ -1128,7 +1142,7 @@ void Engine::fireArps() {
             one.pitch = arp.pitch[arpeggioKey(arp.play.order, m, arp.keys, arp.seed)];
             one.velocity = humanLevel(arp.velocity, arp.play, arp.seed, static_cast<int>(m));
             // Held until the next one's own moment (or the chord's end), wherever it began itself.
-            double length = (left < gap ? left : gap) - arp.moved / samplesPerStep_;
+            double length = (left < gap ? left : gap) - arp.moved / samplesPerStep_ * arp.rate;
             length *= 1.0 - arp.play.lengths * 0.01 * kLengthsMost * chordUnit(arp.seed, kRollLengths, static_cast<int>(m));
             one.length = static_cast<float>(length > kShortestNote ? length : kShortestNote);
             one.throwTo = arp.throwTo;
@@ -1139,8 +1153,8 @@ void Engine::fireArps() {
             if (static_cast<double>(m + 1) * gap > arp.length - kShortestNote) {
                 arp.on = false;
             } else {
-                const double moved = arpMoved(arp.play, arp.seed, m + 1, static_cast<double>(sampleRate_) / 1000.0, samplesPerStep_);
-                arp.wait += gap * samplesPerStep_ + moved - arp.moved;
+                const double moved = arpMoved(arp.play, arp.seed, m + 1, static_cast<double>(sampleRate_) / 1000.0, samplesPerStep_ / arp.rate);
+                arp.wait += gap * samplesPerStep_ / arp.rate + moved - arp.moved;
                 arp.moved = moved;
             }
         }
@@ -1272,6 +1286,8 @@ void Engine::startPlaying(const Command& c) {
         track.strokes = -1;  // ...and its first strum goes up
         track.chordAsked = -1;
         for (long& asked : track.feelAsked) asked = -1;
+        track.divStep_ = 0.0; // a divided track starts its cell from the top, nothing asked
+        track.divDue_ = track.divAhead_ = -1;
     }
     useTempo(barTempoNow(scene_, 0)); // playing starts at the first bar's tempo (or the scene's, or the song's)
 }
@@ -1384,6 +1400,12 @@ bool Engine::applyDrums(const Command& c) {
             writable(c)->drums[c.bar].chance[c.a][c.b] = c.value < 0.f ? 0.f : (c.value > 1.f ? 1.f : c.value);
         }
         break;
+    case Command::SetStepCond:
+        if (validTrack(c.track) && slotFor(c) >= 0 && validCell(c.a, c.b) && std::isfinite(c.value) && writable(c)) {
+            const float v = c.value < 0.f ? 0.f : (c.value > static_cast<float>(kCondChoices - 1) ? static_cast<float>(kCondChoices - 1) : c.value);
+            writable(c)->drums[c.bar].cond[c.a][c.b] = static_cast<std::uint8_t>(v + 0.5f);
+        }
+        break;
     case Command::SetLaneFeel:
         if (validTrack(c.track) && c.a >= 0 && c.a < kDrumLanes) tracks_[c.track].feel[c.a] = laneFeelOf(c.b, c.c);
         break;
@@ -1457,6 +1479,7 @@ bool Engine::applySound(const Command& c) {
             note.glide = static_cast<std::uint8_t>(sound && (c.e & 256) != 0 ? ((c.e >> 11) & 7 ? glideKind((c.e >> 11) & 7) : kGlideHalf) : kGlideOff);
             note.throwTo = static_cast<std::uint8_t>(sound ? (c.e >> 9) & 3 : 0);
             note.chance = 1.f; // (a SetNoteChance follows for a note with less: SetNote writes the slot whole)
+            note.cond = kCondOff; // (a SetNoteCond follows for a trig with one)
             note.play = chordPlayChecked(c.play, 8);
             // An arpeggio of this bar looks, before its next note, whether its chord is still there.
             for (auto& arp : tracks_[c.track].arps)
@@ -1466,6 +1489,28 @@ bool Engine::applySound(const Command& c) {
     case Command::SetNoteChance:
         if (validTrack(c.track) && slotFor(c) >= 0 && c.a >= 0 && c.a < kMaxNotes && std::isfinite(c.value) && writable(c)) {
             writable(c)->notes[c.bar][c.a].chance = c.value < 0.f ? 0.f : (c.value > 1.f ? 1.f : c.value);
+        }
+        break;
+    case Command::SetNoteCond:
+        if (validTrack(c.track) && slotFor(c) >= 0 && c.a >= 0 && c.a < kMaxNotes && std::isfinite(c.value) && writable(c)) {
+            const float v = c.value < 0.f ? 0.f : (c.value > static_cast<float>(kCondChoices - 1) ? static_cast<float>(kCondChoices - 1) : c.value);
+            writable(c)->notes[c.bar][c.a].cond = static_cast<std::uint8_t>(v + 0.5f);
+        }
+        break;
+    case Command::SetSongSwing:
+        if (std::isfinite(c.value)) songSwing_ = laneSwingOf(static_cast<int>(c.value + 0.5f));
+        break;
+    case Command::SetTrackDivide:
+        if (validTrack(c.track) && std::isfinite(c.value)) {
+            Track& track = tracks_[c.track];
+            track.divRate_ = divSnap(c.value);
+            // Its phase continues in place (the steps since Play, at the new rate: seamless across song
+            // loops, where the bar and step start over); what is ahead is asked again under it, and the
+            // old asks' marks are nobody's.
+            track.divStep_ = static_cast<double>(stepsFired_) * track.divRate_;
+            track.divDue_ = track.divAhead_ = static_cast<long>(std::floor(track.divStep_)) - 1;
+            track.chordAsked = -1;
+            for (long& asked : track.feelAsked) asked = -1;
         }
         break;
     case Command::SetGlideFrom:
@@ -1618,6 +1663,7 @@ bool Engine::applySong(const Command& c) {
                     for (int step = 0; step < kSteps; ++step) {
                         scene.level[lane][step] = scene.nudge[lane][step] = scene.start[lane][step] = 0.f;
                         scene.chance[lane][step] = 1.f;
+                        scene.cond[lane][step] = kCondOff;
                         scene.fx[lane][step] = StepFx();
                     }
                 for (Note& note : store->notes[bar]) note = Note();
@@ -1975,9 +2021,10 @@ void Engine::clearPending() {
 // way every time it plays, by a roll worked out from where the hit is and which time this is. A
 // lane with SWING plays every second sixteenth late. A lane with none of them goes exactly the way
 // it always did.
-bool Engine::schedule(Track& track, int lane, const DrumScene& scene, int step, double delaySamples, int bar, long stepAt, bool ahead, bool fill) {
+bool Engine::schedule(Track& track, int lane, const DrumScene& scene, int step, double delaySamples, int bar, long stepAt, bool ahead, bool fill,
+                      int swingStep) {
     const LaneFeel feel = track.feel[lane];
-    const int swing = track.swing[lane];
+    const int swing = laneSwingOf(track.swing[lane] + songSwing_); // the lane's own, and the song's under it
     bool whole = false;
     double late = 0.0; // SWING's part of the wait
     if (feel.time != 0 || swing != 0) {
@@ -1994,8 +2041,9 @@ bool Engine::schedule(Track& track, int lane, const DrumScene& scene, int step, 
             const std::uint32_t seed = takeSeed(feelSeed(static_cast<int>(&track - tracks_), lane, headAt / kSteps, head, stepAt - back), take_);
             moved += feelSamples(feel.time, head, seed, static_cast<double>(sampleRate_) / 1000.0, samplesPerStep_);
         }
-        // SWING: by the run's first hit too, so a break in order is one sound, swung or not as a whole.
-        late = swingSamples(swing, head, samplesPerStep_);
+        // SWING: by the run's first hit too, so a break in order is one sound, swung or not as a whole
+        // (a divided track's ask-global instead: its swing is the song's grid, half-time landing straight).
+        late = swingSamples(swing, swingStep >= 0 ? swingStep : head, samplesPerStep_);
         delaySamples = std::ceil(moved + late);
         if (delaySamples < 0.0) {
             if (ahead) return false; // (asked again after a scene move, and its moment has gone by)
@@ -2003,6 +2051,9 @@ bool Engine::schedule(Track& track, int lane, const DrumScene& scene, int step, 
         }
         whole = true;
     }
+    // A CONDITIONAL TRIG (cond_rule.hpp): this pass plays it or not. Before CHANCE: a trig that is
+    // out consumes no dice, so the chance rolls after it are as they would have been.
+    if (!condFires(scene.cond[lane][step], condPass_, condFillNow_)) return true;
     const float chance = scene.chance[lane][step];
     if (chance < 1.f) {
         dice_ = dice_ * 1664525u + 1013904223u;
@@ -2020,18 +2071,20 @@ bool Engine::schedule(Track& track, int lane, const DrumScene& scene, int step, 
 // comes, whichever is first.
 void Engine::playHit(Track& track, int lane, float velocity, float start, float part, const StepFx& fx, double delaySamples, bool audition, bool whole, double late) {
     const int hits = fx.hits();
+    // CLOCK DIVIDE (div_rule.hpp): its ratchet spans its step, its cut lasts its steps (1: as ever, exactly).
+    const double divScale = 1.0 / track.divRate_;
     // (`whole`, a lane with HUMAN TIME or SWING: a ratchet's pieces are whole samples apart, as its wait
     // is. A swung one is squeezed into what is left of its step, `late` less: so its last piece ends
     // on the next step line, as an unswung ratchet's does, and does not cut the next step's hit.)
-    const double span = samplesPerStep_ - late;
-    const double gap = whole && hits > 1 ? (std::floor(span / hits) < 1.0 ? 1.0 : std::floor(span / hits)) : samplesPerStep_ / hits;
+    const double span = samplesPerStep_ * divScale - late;
+    const double gap = whole && hits > 1 ? (std::floor(span / hits) < 1.0 ? 1.0 : std::floor(span / hits)) : samplesPerStep_ * divScale / hits;
     HitPlay how;
     how.audition = audition;
     how.rate = fx.pitch == 0 ? 1.f : std::exp2(static_cast<float>(fx.pitch) / 12.f);
     how.reverse = fx.reverse != 0;
     how.throwTo = fx.throwTo & 3; // every hit of a ratchet is thrown: they are all this one hit
     if (fx.cut != 0) {
-        const double life = static_cast<double>(fx.cutSteps()) * samplesPerStep_;
+        const double life = static_cast<double>(fx.cutSteps()) * samplesPerStep_ * divScale;
         how.life = static_cast<int>(life < gap ? life : gap);
         if (how.life < 1) how.life = 1;
     }
@@ -2189,7 +2242,7 @@ void Engine::askAheadHits(Track& track, const DrumScene& then, int bar, int foll
         if (then.nudge[lane][following] < 0.f || felt) {
             // (A felt or swung hit counts in whole samples from the sample its asking step began on, so
             // asked again part way through the step it comes on the very sample it would have.)
-            const bool whole = felt || track.swing[lane] != 0;
+            const bool whole = felt || track.swing[lane] != 0 || songSwing_ != 0;
             const double wait = (1.0 + then.nudge[lane][following]) * samplesPerStep_ - (whole ? std::floor(elapsed) : elapsed);
             if (!felt && wait < 0.0) continue;
             // Taken: not begun again on its own step. (Asked again too late for its early moment,
@@ -2200,6 +2253,130 @@ void Engine::askAheadHits(Track& track, const DrumScene& then, int bar, int foll
     asking_ = false;
 }
 
+// CLOCK DIVIDE (div_rule.hpp): the slot a divided track's ahead step reads. Its track bar, in the
+// sounding scene: the scene's, or the next scene's when it sounds a global or more past a scene
+// line. The FILL where the FILL's time says (the next bar's, past a line).
+int Engine::divAheadSlot(Track& track, long sAhead, double start, int scene, bool fillThen, int following) {
+    const double soundOut = (static_cast<double>(sAhead) - start) / track.divRate_;
+    const Position after = afterThisBar();
+    const bool crossed = following == 0 && soundOut >= 1.0 && after.scene != scene;
+    const int useScene = crossed ? after.scene : scene;
+    const bool useFill = crossed ? fillTimeAt(after) : fillThen;
+    return slotOf(track, useScene, static_cast<int>(sAhead / kSteps), useFill);
+}
+
+// CLOCK DIVIDE (div_rule.hpp): a divided drum track's asks for this global step. Its phase counts
+// its steps; the whole ones this global spans are asked (their early hits were asked ahead), and
+// the next one ahead for its early hits. A hit sounds in globals after now; its swing is the
+// ask-global's (half-time lands on straight eighths).
+void Engine::askDividedDrums(Track& track, int scene, bool fillNow, bool fillThen, int following, bool veryFirst, bool pastEnd, bool advancePhase, bool aheadOnly,
+                             double elapsed) {
+    const double rate = track.divRate_, scale = 1.0 / rate;
+    // This global's window of its steps (a telling pass reads the same window it will not store;
+    // asked again, the step's window again).
+    const double start = aheadOnly ? track.divStep_ - rate : track.divStep_;
+    const double end = start + rate;
+    if (advancePhase) track.divStep_ = end;
+    const double now = static_cast<double>(stepsFired_ - 1); // this step, counted from Play
+    if (!aheadOnly) {
+        for (long s = track.divDue_ + 1; static_cast<double>(s) < end; ++s) {
+            const int divStep = static_cast<int>(s % kSteps);
+            const int slot = slotOf(track, scene, static_cast<int>(s / kSteps), fillNow);
+            const DrumScene& at = track.drumScenes[slot];
+            const double atGlobal = (static_cast<double>(s) - start) * scale;
+            for (int lane = 0; lane < kDrumLanes; ++lane) {
+                if (at.level[lane][divStep] <= 0.f) continue;
+                const float nudge = at.nudge[lane][divStep];
+                const bool felt = track.feel[lane].time != 0; // HUMAN TIME may bring it early: asked ahead
+                if ((nudge < 0.f || felt) && !(veryFirst && s == 0)) continue;
+                double wait = (atGlobal + nudge * scale) * samplesPerStep_; // (its swing is schedule's, by the ask-global)
+                if (veryFirst && s == 0 && wait < 0.0) wait = 0.0; // nothing is before the top
+                schedule(track, lane, at, divStep, wait, slot % kMaxBars, stepsFired_ - 1 + static_cast<long>(atGlobal), false, fillSlot(track, slot), nextStep_);
+            }
+            if (!telling_) track.divDue_ = s; // (a telling pass tells what the real one will ask)
+        }
+    }
+    // The next one ahead: its early hits (and HUMAN TIME's), or nothing yet. Played once through,
+    // the song's last step asks for nothing past its end (as askAheadHits is not called then).
+    const long sAhead = static_cast<long>(std::floor(end + 0.5));
+    const int aheadSlot = divAheadSlot(track, sAhead, start, scene, fillThen, following);
+    if (!pastEnd && sAhead > track.divDue_ && (aheadOnly || sAhead > track.divAhead_)) {
+        const int divStep = static_cast<int>(sAhead % kSteps);
+        const DrumScene& at = track.drumScenes[aheadSlot];
+        asking_ = true;
+        for (int lane = 0; lane < kDrumLanes; ++lane) {
+            if (at.level[lane][divStep] <= 0.f) continue;
+            if (at.nudge[lane][divStep] >= 0.f && track.feel[lane].time == 0) continue;
+            const double wait = ((static_cast<double>(sAhead) - start) * scale + at.nudge[lane][divStep] * scale) * samplesPerStep_ - elapsed;
+            if (wait < 0.0) continue; // asked again after a scene move, and its moment has gone by
+            schedule(track, lane, at, divStep, wait, aheadSlot % kMaxBars, stepsFired_ + static_cast<long>((static_cast<double>(sAhead) - start) * scale), true,
+                     fillSlot(track, aheadSlot), following);
+        }
+        asking_ = false;
+        if (!telling_) track.divAhead_ = sAhead;
+    }
+    track.askedFrom = track.scenes[aheadSlot / kMaxBars];
+    track.askedBar = aheadSlot % kMaxBars;
+}
+
+// CLOCK DIVIDE (div_rule.hpp): a divided synth track's asks, one telling pass of them (the caller
+// loops the passes, as for askAheadNotes). Due first, then ahead, as the drums'.
+void Engine::askDividedNotes(Track& track, int scene, bool fillNow, bool fillThen, int following, bool veryFirst, bool pastEnd, bool advancePhase, bool aheadOnly,
+                             double elapsed) {
+    const double rate = track.divRate_, scale = 1.0 / rate;
+    // This global's window of its steps (a telling pass reads the same window it will not store;
+    // asked again, the step's window again).
+    const double start = aheadOnly ? track.divStep_ - rate : track.divStep_;
+    const double end = start + rate;
+    if (advancePhase) track.divStep_ = end;
+    const double now = static_cast<double>(stepsFired_ - 1); // this step, counted from Play
+    if (!aheadOnly) {
+        for (long s = track.divDue_ + 1; static_cast<double>(s) < end; ++s) {
+            const int divStep = static_cast<int>(s % kSteps);
+            const int slot = slotOf(track, scene, static_cast<int>(s / kSteps), fillNow);
+            const double atGlobal = (static_cast<double>(s) - start) * scale;
+            for (const Note& note : track.notes[slot]) {
+                if (note.velocity <= 0.f || note.step != divStep) continue;
+                const bool chordFx = note.play.count && !note.play.atRest();
+                const bool chordAhead = chordFx && (note.nudge < 0.f || note.play.time > 0);
+                if ((note.nudge < 0.f || chordAhead) && !(veryFirst && s == 0)) continue; // asked ahead (at the top: with the rest)
+                double wait = (atGlobal + note.nudge * scale) * samplesPerStep_ + swingSamples(songSwing_, nextStep_, samplesPerStep_);
+                if (veryFirst && s == 0 && wait < 0.0) wait = 0.0; // nothing is before the top
+                const double at = now + atGlobal + note.nudge * scale;
+                if (chordFx) startChordNote(track, slot, note, true, now + atGlobal, wait);
+                else startNote(track, note, wait, at);
+            }
+            if (!telling_) track.divDue_ = s; // (a telling pass tells what the real one will ask)
+        }
+        if (!telling_) { // (what the asking ahead changes, kept, in case a scene move takes it back)
+            track.strokesBefore = track.strokes;
+            track.lastChordBefore = track.lastChord;
+            track.chordAskedBefore = track.chordAsked;
+        }
+    }
+    const long sAhead = static_cast<long>(std::floor(end + 0.5));
+    const int aheadSlot = divAheadSlot(track, sAhead, start, scene, fillThen, following);
+    if (!pastEnd && sAhead > track.divDue_ && (aheadOnly || sAhead > track.divAhead_)) {
+        const int divStep = static_cast<int>(sAhead % kSteps);
+        asking_ = true;
+        for (const Note& note : track.notes[aheadSlot]) {
+            if (note.velocity <= 0.f || note.step != divStep) continue;
+            const bool chordAhead = note.play.count && !note.play.atRest() && (note.nudge < 0.f || note.play.time > 0);
+            const bool early = note.nudge < 0.f && !(note.play.count && !note.play.atRest());
+            if (!chordAhead && !early) continue;
+            const double wait = ((static_cast<double>(sAhead) - start) * scale + note.nudge * scale) * samplesPerStep_ - elapsed +
+                                swingSamples(songSwing_, following, samplesPerStep_);
+            if (wait < 0.0) continue; // asked again after a scene move, and its moment has gone by
+            if (chordAhead) startChordNote(track, aheadSlot, note, false, now + (static_cast<double>(sAhead) - start) * scale, wait);
+            else startNote(track, note, wait, now + (static_cast<double>(sAhead) - start) * scale + note.nudge * scale);
+        }
+        asking_ = false;
+        if (!telling_) track.divAhead_ = sAhead;
+    }
+    track.askedFrom = track.scenes[aheadSlot / kMaxBars];
+    track.askedBar = aheadSlot % kMaxBars;
+}
+
 // The early notes and the chords asked ahead of step `following` of the cell bar `slotThen`.
 void Engine::askAheadNotes(Track& track, int slotThen, int following, double now, double elapsed) {
     asking_ = true;
@@ -2208,9 +2385,10 @@ void Engine::askAheadNotes(Track& track, int slotThen, int following, double now
         const bool chordAhead = note.play.count && !note.play.atRest() && (note.nudge < 0.f || note.play.time > 0);
         if (chordAhead) {
             if (elapsed > 0.0 && (1.0 + (note.nudge < 0.f ? note.nudge : 0.f)) * samplesPerStep_ < elapsed) continue; // (its moment has gone by)
-            startChordNote(track, slotThen, note, false, now + 1.0, samplesPerStep_ - elapsed);
+            startChordNote(track, slotThen, note, false, now + 1.0, samplesPerStep_ - elapsed + swingSamples(songSwing_, following, samplesPerStep_));
         } else if (note.nudge < 0.f && !(note.play.count && !note.play.atRest())) {
-            const double wait = (1.0 + note.nudge) * samplesPerStep_ - elapsed;
+            // SONG SWING, as a drum hit's: the step after's, this one asked ahead for it.
+            const double wait = (1.0 + note.nudge) * samplesPerStep_ - elapsed + swingSamples(songSwing_, following, samplesPerStep_);
             if (wait < 0.0) continue;
             startNote(track, note, wait, (now + 1.0) + note.nudge);
         } else {
@@ -2237,9 +2415,13 @@ void Engine::askAgain(bool endChanged) {
     if (endChanged && !lastStep) return; // (AT END switched anywhere else: nothing asked depends on it)
     const double elapsed = samplesPerStep_ - untilStep_ > 0.0 ? samplesPerStep_ - untilStep_ : 0.0;
     const double now = static_cast<double>(stepsFired_ - 1); // the step playing
+    condPass_ = following == 0 ? (loopScene_ ? after.pass : after.repeat) : (loopScene_ ? loopPass_ : repeat_); // the asks ahead read the step after's
+    condFillNow_ = fillThen;
     for (Track& track : tracks_) {
         if (!track.hasInstrument()) continue;
-        const int slotThen = slotOf(track, followingScene, followingBar, fillThen);
+        const bool divided = track.divRate_ != 1.f; // CLOCK DIVIDE: its ahead step, not the step after
+        const int slotThen = divided ? divAheadSlot(track, static_cast<long>(std::floor(track.divStep_ + 0.5)), track.divStep_ - track.divRate_, scene_, fillThen, following)
+                                     : slotOf(track, followingScene, followingBar, fillThen);
         if (!endChanged && track.askedFrom == track.scenes[slotThen / kMaxBars] && track.askedBar == slotThen % kMaxBars) continue; // the same bar: as asked
         for (auto& p : track.pendingNotes)
             if (p.ahead) p = Track::PendingNote();
@@ -2262,12 +2444,15 @@ void Engine::askAgain(bool endChanged) {
         track.askedFrom = track.scenes[slotThen / kMaxBars];
         track.askedBar = slotThen % kMaxBars;
         if (pastEnd) continue;
-        if (track.hasDrums) {
+        if (track.hasDrums && !divided) {
             askAheadHits(track, track.drumScenes[slotThen], slotThen % kMaxBars, following, elapsed, fillSlot(track, slotThen));
+        } else if (track.hasDrums) {
+            askDividedDrums(track, scene_, false, fillThen, following, false, pastEnd, false, true, elapsed);
         } else if (track.synth) {
             for (int pass = track.glideFrom == kFromPaired ? 0 : 1; pass < 2; ++pass) {
                 telling_ = pass == 0;
-                askAheadNotes(track, slotThen, following, now, elapsed);
+                if (divided) askDividedNotes(track, scene_, false, fillThen, following, false, pastEnd, false, true, elapsed);
+                else askAheadNotes(track, slotThen, following, now, elapsed);
             }
             telling_ = false;
         }
@@ -2319,13 +2504,20 @@ void Engine::fireStep() {
     // The FILL (fill_rule.hpp): a cell that has one on plays it in the scene's last bar, its last time round.
     const bool fillNow = fillTimeAt(Position{scene_, repeat_, bar_, loopPass_});
     const bool fillThen = following == 0 ? fillTimeAt(after) : fillNow;
+    // The trig conditions' pass (cond_rule.hpp): this step's, and the step after's (past a bar line, the
+    // next bar's: the asks ahead read it, as they read its FILL).
+    const int passNow = loopScene_ ? loopPass_ : repeat_;
+    const int passThen = following == 0 ? (loopScene_ ? after.pass : after.repeat) : passNow;
     // Played once through (a bounce, or a song that stops at its end), the song's last step asks for nothing of its first: an
     // early hit or note there would sound in the song's last moments, and ring on after them.
     const bool pastEnd = playsOnce() && following == 0 && barStartsAt(scene_, bar_ + 1) >= sceneSteps(scene_) && repeat_ + 1 >= repeats_[scene_] &&
                          scene_ + 1 >= sceneCount_;
 
     for (Track& track : tracks_) {
-        if (track.hasDrums) {
+        condPass_ = passNow; // this step's asks read this step's pass and FILL (the asks ahead set the step after's)
+        condFillNow_ = fillNow;
+        const bool divided = track.divRate_ != 1.f; // CLOCK DIVIDE: its own steps (asks nothing the same)
+        if (track.hasDrums && !divided) {
             const int slotNow = slotOf(track, scene_, bar_, fillNow), barNow = slotNow % kMaxBars;
             const int slotThen = slotOf(track, followingScene, followingBar, fillThen);
             const DrumScene& now = track.drumScenes[slotNow];
@@ -2341,8 +2533,12 @@ void Engine::fireStep() {
             }
             track.askedFrom = track.scenes[slotThen / kMaxBars];
             track.askedBar = slotThen % kMaxBars;
+            condPass_ = passThen; // the asks ahead read the step after's
+            condFillNow_ = fillThen;
             if (!pastEnd) askAheadHits(track, then, slotThen % kMaxBars, following, 0.0, fillSlot(track, slotThen));
-        } else if (track.synth) {
+        } else if (track.hasDrums) {
+            askDividedDrums(track, scene_, fillNow, fillThen, following, veryFirst, pastEnd, true, false, 0.0);
+        } else if (track.synth && !divided) {
             // The notes whose time was up have been let go already
             // (fireNoteOffs). Start this step's.
             // A late note waits; an early one belongs to the step after
@@ -2367,13 +2563,17 @@ void Engine::fireStep() {
             if (paired) track.trail.window(now);
             for (int pass = paired ? 0 : 1; pass < 2; ++pass) {
                 telling_ = pass == 0;
+                condPass_ = passNow; // each pass asks this step's notes anew (the asks ahead below set the step after's)
+                condFillNow_ = fillNow;
                 for (const Note& note : track.notes[slotNow]) {
                     if (note.play.count && asked) continue; // (begun a step ago, or waiting since)
                     if (note.play.count && !note.play.atRest()) {
-                        if (note.velocity > 0.f && note.step == nextStep_) startChordNote(track, slotNow, note, true, now, 0.0);
+                        // SONG SWING, as a drum hit's: every second sixteenth late, on this step's count.
+                        if (note.velocity > 0.f && note.step == nextStep_) startChordNote(track, slotNow, note, true, now, swingSamples(songSwing_, nextStep_, samplesPerStep_));
                         continue;
                     }
-                    if (note.velocity > 0.f && note.step == nextStep_ && note.nudge >= 0.f) startNote(track, note, note.nudge * samplesPerStep_, now + note.nudge);
+                    if (note.velocity > 0.f && note.step == nextStep_ && note.nudge >= 0.f)
+                        startNote(track, note, note.nudge * samplesPerStep_ + swingSamples(songSwing_, nextStep_, samplesPerStep_), now + note.nudge);
                     else if (veryFirst && note.velocity > 0.f && note.step == 0) startNote(track, note, 0.0, now);
                 }
                 if (!telling_) { // (what the asking ahead changes, kept, in case a scene move takes it back)
@@ -2381,10 +2581,25 @@ void Engine::fireStep() {
                     track.lastChordBefore = track.lastChord;
                     track.chordAskedBefore = track.chordAsked;
                 }
+                condPass_ = passThen; // the asks ahead read the step after's
+                condFillNow_ = fillThen;
                 if (!pastEnd) askAheadNotes(track, slotThen, following, now, 0.0);
             }
             track.askedFrom = track.scenes[slotThen / kMaxBars];
             track.askedBar = slotThen % kMaxBars;
+            // (`telling_` is false again here: the last time through is the real one.)
+        } else if (track.synth) {
+            // CLOCK DIVIDE: its own steps, told first for a PAIRED track as ever (the phase moves once).
+            const bool paired = track.glideFrom == kFromPaired;
+            if (paired) track.trail.window(now);
+            for (int pass = paired ? 0 : 1; pass < 2; ++pass) {
+                telling_ = pass == 0;
+                condPass_ = passNow;
+                condFillNow_ = fillNow;
+                askDividedNotes(track, scene_, fillNow, fillThen, following, veryFirst, pastEnd, pass == 1, false, 0.0); // the phase moves on the real pass
+                condPass_ = passThen;
+                condFillNow_ = fillThen;
+            }
             // (`telling_` is false again here: the last time through is the real one.)
         }
     }
@@ -2392,7 +2607,10 @@ void Engine::fireStep() {
     autoPhase_ = 0.0;
     for (Track& track : tracks_) {
         if (!track.hasInstrument()) continue;
-        const int at = (slotOf(track, scene_, bar_, fillNow) % kMaxBars) * kSteps + nextStep_;
+        // CLOCK DIVIDE: a divided track's locks move with its notes (its automation is its steps too).
+        const int at = track.divRate_ != 1.f && track.divDue_ >= 0
+                           ? (slotOf(track, scene_, static_cast<int>(track.divDue_ / kSteps), fillNow) % kMaxBars) * kSteps + static_cast<int>(track.divDue_ % kSteps)
+                           : (slotOf(track, scene_, bar_, fillNow) % kMaxBars) * kSteps + nextStep_;
         for (int lane = 0; lane < kAutoLanes; ++lane) {
             if (track.autoWaits(lane)) { // the FX screen is trying another effect in the slot
                 track.autoGliding[lane] = false;

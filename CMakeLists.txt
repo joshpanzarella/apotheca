@@ -89,6 +89,14 @@ if(APOTHECA_BUILD_TESTS)
   add_executable(fill_test tests/fill_test.cpp)
   target_link_libraries(fill_test PRIVATE apotheca_engine)
   add_test(NAME fill COMMAND fill_test)
+  # CONDITIONAL TRIGS (cond_rule.hpp): a hit, note or chord that plays only on some passes.
+  add_executable(cond_test tests/cond_test.cpp)
+  target_link_libraries(cond_test PRIVATE apotheca_engine)
+  add_test(NAME cond COMMAND cond_test)
+  # TRACK CLOCK DIVIDE (div_rule.hpp): a track at its own speed under the song's clock.
+  add_executable(div_test tests/div_test.cpp)
+  target_link_libraries(div_test PRIVATE apotheca_engine)
+  add_test(NAME div COMMAND div_test)
   # SWING (feel_rule.hpp): every second sixteenth of a drum lane late, up to a triplet.
   add_executable(swing_test tests/swing_test.cpp)
   target_link_libraries(swing_test PRIVATE apotheca_engine)

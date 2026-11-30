@@ -2057,8 +2057,8 @@ static void testStepEffectRatchet() {
     // Heard by hand, with the song stopped: the whole ratchet, at the tempo.
     engine->send(hitWith(0, 3, false, 0));
     CHECK((clicksIn(renderFrames(*engine, 2 * kStep)) == std::vector<int>{0, 2000, 4000}));
-    engine->send(hitWith(0, 9, false, 0)); // more than four is four
-    CHECK(clicksIn(renderFrames(*engine, 2 * kStep)).size() == 4);
+    engine->send(hitWith(0, 9, false, 0)); // more than eight is eight
+    CHECK(clicksIn(renderFrames(*engine, 2 * kStep)).size() == 8);
     engine->send(hitWith(0, 1, false, 0));
     CHECK(clicksIn(renderFrames(*engine, 2 * kStep)).size() == 1);
 
@@ -2073,6 +2073,16 @@ static void testStepEffectRatchet() {
     CHECK(out[2 * 1400] != 0.f && out[2 * 2900] != 0.f && out[2 * 5900] != 0.f && out[2 * (kStep + 60)] == 0.f);
     // Each hit of a ratchet starts the sound again from where the hit starts.
     CHECK(about(out[2 * 1700], slopeAt(200)) && about(out[2 * 4700], slopeAt(200)));
+
+    // Eight: every 750 samples, each on its exact sample; round again the same.
+    std::unique_ptr<Engine> eight(new Engine);
+    CHECK(eight->setLaneSample(0, 0, click()));
+    eight->send(step(0, 0, 1.f));
+    eight->send(fxOf(0, 0, 8, false, 0));
+    eight->send(make(Command::Play));
+    const std::vector<int> eights = {0, 750, 1500, 2250, 3000, 3750, 4500, 5250};
+    CHECK(clicksIn(renderFrames(*eight, 16 * kStep)) == eights);
+    CHECK(clicksIn(renderFrames(*eight, 16 * kStep)) == eights);
 }
 
 static void testStepEffectsTravel() {
@@ -2080,16 +2090,24 @@ static void testStepEffectsTravel() {
     CHECK(engine->setLaneSample(0, 0, slope()));
     // Nonsense is held to what there is, or ignored.
     engine->send(step(0, 2, 1.f));
-    engine->send(fxOf(2, 99, 99, false, 99));
+    engine->send(fxOf(2, 99, 4, false, 99));
     engine->send(fxOf(99, 12, 2, true, 1)); // no such step
     engine->send(fxOf(2, 12, 2, true, 1, kDrumLanes)); // no such lane
     engine->send(make(Command::Play));
     std::vector<float> out = renderFrames(*engine, 8 * kStep);
     CHECK(about(out[2 * (2 * kStep + 1000)], slopeAt(2000))); // an octave up at most
-    CHECK(about(out[2 * (2 * kStep + 1500 + 1000)], slopeAt(2000))); // four hits at most: the second, a quarter of a step on
+    CHECK(about(out[2 * (2 * kStep + 1500 + 1000)], slopeAt(2000))); // the second, a quarter of a step on
     CHECK(out[2 * (6 * kStep)] != 0.f); // a cut that is not one of the three: not cut
     engine->send(make(Command::Stop));
     renderFrames(*engine, 40 * kStep);
+
+    // A ratchet past eight is eight, in the pattern too.
+    std::unique_ptr<Engine> clamped(new Engine);
+    CHECK(clamped->setLaneSample(0, 0, click()));
+    clamped->send(step(0, 0, 1.f));
+    clamped->send(fxOf(0, 0, 99, false, 0));
+    clamped->send(make(Command::Play));
+    CHECK((clicksIn(renderFrames(*clamped, kStep)) == std::vector<int>{0, 750, 1500, 2250, 3000, 3750, 4500, 5250}));
 
     // Emptying the cell takes the effects with the hits: a new hit on the same step is plain.
     engine->send(make(Command::ClearCell));
@@ -2181,7 +2199,8 @@ static void testANoteRatchets() {
     CHECK((play(2, 1.f) == std::vector<int>{kStep, kStep + 3000}));
     CHECK(near(play(3, 1.f), {kStep, kStep + 2000, kStep + 4000}));
     CHECK((play(4, 2.f) == std::vector<int>{kStep, kStep + 1500, kStep + 3000, kStep + 4500})); // inside its first step, however long it is
-    CHECK(play(9, 1.f).size() == 4 && play(1, 1.f).size() == 1);                                    // four at most; "one" is one
+    CHECK((play(8, 1.f) == std::vector<int>{kStep, kStep + 750, kStep + 1500, kStep + 2250, kStep + 3000, kStep + 3750, kStep + 4500, kStep + 5250})); // eight: every 750 samples
+    CHECK(play(9, 1.f).size() == 8 && play(1, 1.f).size() == 1);                                    // eight at most; "one" is one
     CHECK(play(4, 0.5f).size() == 2 && play(4, 0.52f).size() == 2);                                                              // a note shorter than its ratchet: as many as fit
     CHECK(near(play(3 + 256, 1.f), {kStep, kStep + 2000, kStep + 4000}));                         // with a glide as well: still three
 

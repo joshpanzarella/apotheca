@@ -1440,6 +1440,38 @@ static void testNoteChance() {
     }
 }
 
+// Two notes can share a step and play apart: the second nudged half a step late sounds
+// exactly halfway to the next step (two 32nd notes of different pitches, which no ratchet
+// plays). Early works the same way, half a step before the beat.
+static void testOffGridPair() {
+    Rig rig;
+    rig.note(0, 4, 60, 1.f);
+    rig.note(1, 4, 64, 1.f, 0, 0.5f);
+    rig.play();
+    rig.run(2L * kBar);
+    const std::vector<Sounded> n = rig.notes();
+    CHECK(n.size() == 4);
+    long c = -1, e = -1;
+    for (const Sounded& s : n) {
+        if (s.pitch == 60 && c < 0) c = s.on;
+        if (s.pitch == 64 && e < 0) e = s.on;
+    }
+    CHECK(c == 4 * kStep && e - c == kStep / 2);
+    Rig early;
+    early.note(0, 4, 60, 1.f);
+    early.note(1, 4, 64, 1.f, 0, -0.5f);
+    early.play();
+    early.run(2L * kBar);
+    const std::vector<Sounded> m = early.notes();
+    CHECK(m.size() == 4);
+    c = e = -1;
+    for (const Sounded& s : m) {
+        if (s.pitch == 60 && c < 0) c = s.on;
+        if (s.pitch == 64 && e < 0) e = s.on;
+    }
+    CHECK(c == 4 * kStep && c - e == kStep / 2);
+}
+
 static void testCommands() {
     // Nonsense in a command's play values is off, not a crash; a key that is not one of the chord's is a plain note.
     Rig rig;
@@ -1862,7 +1894,7 @@ int main(int argc, char** argv) {
         {"testArpeggio", testArpeggio}, {"testHumanTime", testHumanTime}, {"testTheRollsOfEveryBar", testTheRollsOfEveryBar}, {"testHumanLevel", testHumanLevel}, {"testLengths", testLengths},
         {"testTheSameEveryTime", testTheSameEveryTime}, {"testTheRealInstruments", testTheRealInstruments}, {"testOnAnyTrack", testOnAnyTrack},
         {"testStopAndPlay", testStopAndPlay}, {"testTempoMidChord", testTempoMidChord}, {"testTheScenesLength", testTheScenesLength},
-        {"testThrow", testThrow}, {"testGlideAfterAChord", testGlideAfterAChord}, {"testGlide", testGlide}, {"testCommands", testCommands}, {"testNoteChance", testNoteChance},
+        {"testThrow", testThrow}, {"testGlideAfterAChord", testGlideAfterAChord}, {"testGlide", testGlide}, {"testCommands", testCommands}, {"testNoteChance", testNoteChance}, {"testOffGridPair", testOffGridPair},
         {"testGlideBeforeAnAskedChord", testGlideBeforeAnAskedChord}, {"testOnceThrough", testOnceThrough}, {"testRatchetKeepsItsHits", testRatchetKeepsItsHits}, {"testThreeArpeggios", testThreeArpeggios},
         {"testTurnedWhilePlaying", testTurnedWhilePlaying}, {"testTurnedWhileStopped", testTurnedWhileStopped}, {"testAnArpeggioEndsWithItsChord", testAnArpeggioEndsWithItsChord},
     };

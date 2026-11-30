@@ -53,6 +53,8 @@
 #include "apotheca/mod_rule.hpp"
 #include "apotheca/glide_rule.hpp"
 #include "apotheca/fill_rule.hpp"
+#include "apotheca/cond_rule.hpp"
+#include "apotheca/div_rule.hpp"
 #include "apotheca/load_meter.hpp"
 #include "apotheca/instrument.hpp"
 #include "apotheca/phazed.hpp"
@@ -175,7 +177,7 @@ struct Command {
                         //   b = where in the sound to start, in ten-thousandths of its length
                         //   c = how much of the sound to play, in ten-thousandths (0: as the lane is set)
                         //   and the step effects, to hear a hit as the pattern would play it: d = pitch in
-                        //   semitones, bar = ratchet (2..4), scene = 1 for backwards, extra = cut (1, 2, 3)
+                        //   semitones, bar = ratchet (2..8), scene = 1 for backwards, extra = cut (1, 2, 3)
                         //   and, as in SetStepFx, 4 times its THROW added to `extra`.
                         //   e = 1: an audition heard while X is held; StopAudition fades it
         SetStep,        // write one pattern step:    track, scene, a = lane, b = step, value = velocity (0 clears)
@@ -292,8 +294,14 @@ struct Command {
                         //   share as it always was), b = the first place this command writes, d = how many (0..3),
                         //   value, extra, shift = the places b, b + 1, b + 2 (0..1 of the sound, rising). With
                         //   some, a hit that plays ONE SLICE plays from its start to the next cut.
-        SetNoteChance   // how likely a note plays (appended after SetLaneCuts): track, scene, bar, a = slot (0..63),
+        SetNoteChance,  // how likely a note plays (appended after SetLaneCuts): track, scene, bar, a = slot (0..63),
                         //   value = 0..1. A chord's keys carry their chord's, each its own roll.
+        SetStepCond,    // a hit's trig condition (appended after SetNoteChance): track, scene, a = lane, b = step,
+                        //   value = 0..8 (cond_rule.hpp)
+        SetNoteCond,    // a note's (a chord's keys carry their chord's): track, scene, bar, a = slot (0..63),
+                        //   value = 0..8
+        SetSongSwing,   // the song's swing (appended after SetNoteCond): value = 0..100, held
+        SetTrackDivide  // a track's clock divide (appended after SetSongSwing): track, value = the rate (div_rule.hpp)
     };
     Type type = Trigger;
     int track = 0;
@@ -306,7 +314,7 @@ struct Command {
     float value = 0.f;
     float extra = 0.f;       // SetNote only (and SetLaneCuts: its second place)
     float shift = 0.f;       // SetNote only: the note early or late, -0.5..0.5 of a step (SetLaneCuts: its third place)
-    int e = 0;               // SetNote (and Trigger: 1, a held audition): what the note does besides play. Its low byte: a ratchet (2..4:
+    int e = 0;               // SetNote (and Trigger: 1, a held audition): what the note does besides play. Its low byte: a ratchet (2..8:
                              //   that many notes, evenly, inside its first step). 256 added: it glides to its
                              //   pitch from the note before it. 512 added: it is thrown to ECHO; 1024: to
                              //   SPACE (THROW: the track's send to that bus is full for as long as the note lasts).
@@ -335,7 +343,7 @@ inline int autoSlotOfLane(int lane) { return lane >= 8 && lane < 8 + 4 * kTrackS
 inline int autoLaneOfSend(int bus) { return kAutoSendLane + bus; }
 
 // A note as the engine is handed it (TrackImage::Note).
-struct ImageNote { std::uint8_t step = 0, pitch = 0; float length = 0.f; float velocity = 0.f; float nudge = 0.f; float chance = 1.f; std::uint8_t ratchet = 0, glide = 0, throwTo = 0; ChordPlay play; }; // length in steps, not only whole ones
+struct ImageNote { std::uint8_t step = 0, pitch = 0; float length = 0.f; float velocity = 0.f; float nudge = 0.f; float chance = 1.f; std::uint8_t ratchet = 0, glide = 0, throwTo = 0, cond = 0; ChordPlay play; }; // length in steps, not only whole ones
 
 // One scene of one track: for Engine::moveScenes, and a TrackImage's scenes.
 struct SceneImage {
@@ -343,6 +351,7 @@ struct SceneImage {
     float nudge[kMaxBars][kDrumLanes][kSteps] = {};
     float chance[kMaxBars][kDrumLanes][kSteps];
     float start[kMaxBars][kDrumLanes][kSteps] = {};
+    std::uint8_t cond[kMaxBars][kDrumLanes][kSteps] = {}; // the trig condition (cond_rule.hpp), 0: always
     StepFx fx[kMaxBars][kDrumLanes][kSteps];
     int bars = 1; // how long the track's cell is in it
     bool fill = false; // ...and whether its FILL is on (fill_rule.hpp: its eighth bar, in the scene's last bar, last time round)
@@ -666,6 +675,7 @@ private:
         float nudge[kDrumLanes][kSteps] = {}; // -0.5..0.5 of a step
         float chance[kDrumLanes][kSteps];     // 0..1, set to 1 in the constructor
         float start[kDrumLanes][kSteps] = {}; // 0..1 of the sound's length
+        std::uint8_t cond[kDrumLanes][kSteps] = {}; // the trig condition (cond_rule.hpp), 0: always
         StepFx fx[kDrumLanes][kSteps];        // the step effects: pitch, ratchet, backwards, cut
     };
     struct Note {
@@ -674,12 +684,13 @@ private:
         float nudge = 0.f;    // early or late, -0.5..0.5 of a step
         float velocity = 0.f; // 0 = empty slot
         float chance = 1.f;   // 0..1: how likely it plays each time round, as a drum hit's
-        std::uint8_t ratchet = 0; // 2..4: that many notes, evenly, inside its first step
+        std::uint8_t ratchet = 0; // 2..8: that many notes, evenly, inside its first step
         std::uint8_t glide = 0;   // it slides to its pitch from the note before it on the track: for how long
                                   // (kGlideHalf and the rest, glide_rule.hpp). 0: it does not.
-        std::uint8_t piece = 0;   // inside the engine: 2..4, the first of a ratchet of that many (its slide is
+        std::uint8_t piece = 0;   // inside the engine: 2..8, the first of a ratchet of that many (its slide is
                                   // over by the second); kLaterPiece, one of the rest of a ratchet.
         std::uint8_t throwTo = 0; // THROW: the buses the track's send is opened to while it sounds (kThrowEcho, kThrowSpace)
+        std::uint8_t cond = 0;    // the trig condition (cond_rule.hpp), 0: always. A chord's keys carry their chord's.
         float hold = 0.f;         // inside the engine: how long that send stays open, in steps (the whole note, also
                                   // when it is the first piece of a ratchet). 0: for its own length.
         ChordPlay play;           // a chord's note: which of its keys, and the chord's effects (chord_rule.hpp)
@@ -731,8 +742,8 @@ private:
     void moveGiven(int from, int by, const std::unique_ptr<SceneImage>* scenes);
     // One scene's patterns read in, as the engine keeps them (from a TrackImage, or a SceneImage).
     static void sceneIn(SceneStore& to, const float (*level)[kDrumLanes][kSteps], const float (*nudge)[kDrumLanes][kSteps], const float (*chance)[kDrumLanes][kSteps],
-                        const float (*start)[kDrumLanes][kSteps], const StepFx (*fx)[kDrumLanes][kSteps], const TrackImage::Note (*notes)[kMaxNotes], int bars, bool fill,
-                        const float* automation);
+                        const float (*start)[kDrumLanes][kSteps], const std::uint8_t (*cond)[kDrumLanes][kSteps], const StepFx (*fx)[kDrumLanes][kSteps],
+                        const TrackImage::Note (*notes)[kMaxNotes], int bars, bool fill, const float* automation);
     // A chord whose notes do not all begin on its own moment (strummed, an arpeggio, HUMAN TIME)
     // is still ONE moment to a glide: what follows slides from its keys as written (which of
     // them, the track's GLIDE FROM says), as the roll draws.
@@ -845,6 +856,7 @@ private:
             bool look = false;            // that bar has been written to: see that the chord is still there
             bool ahead = false;           // asked a step ahead, from the step after the one playing
             double at = 0.0;              // the chord's own moment, in steps since Play (its note m is struck at + m gap: a roll each)
+            float rate = 1.f;             // the track's divide then: its gaps are its steps (div_rule.hpp)
         };
         Arp arps[3];
         // The step (counted from Play) whose chord has been asked for a step ahead: that chord
@@ -889,6 +901,12 @@ private:
         LaneFeel feel[kDrumLanes];
         std::uint8_t swing[kDrumLanes] = {}; // SWING: each lane's, 0..100 (feel_rule.hpp)
         long feelAsked[kDrumLanes] = {-1, -1, -1, -1, -1, -1, -1, -1};
+        // CLOCK DIVIDE (div_rule.hpp): the track's own speed under the song's clock. Its phase counts
+        // its steps from Play (rate a global); due through / ahead-asked through: the track steps
+        // asked (asks run in the track's steps, at most the next one ahead for its early notes).
+        float divRate_ = 1.f;
+        double divStep_ = 0.0;
+        long divDue_ = -1, divAhead_ = -1;
         // The lanes hit since the last chunk was worked out: bit 0 is lane 1. A hit
         // always lands on a chunk's first sample (render() ends a chunk where the
         // next one is due), so "which lanes" is all there is to say.
@@ -945,6 +963,16 @@ private:
     // `wait`: samples from now until it does.
     void startChordNote(Track& track, int slot, const Note& note, bool top, double stepAt, double wait);
     void fireArps();
+    // CLOCK DIVIDE (div_rule.hpp): a divided track's asks for this global step. `advancePhase` moves
+    // its phase (once a global: the paired loop calls with it only on its first pass); `aheadOnly`
+    // (a scene move asked again) asks the ahead one again, only.
+    void askDividedDrums(Track& track, int scene, bool fillNow, bool fillThen, int following, bool veryFirst, bool pastEnd, bool advancePhase, bool aheadOnly,
+                         double elapsed);
+    void askDividedNotes(Track& track, int scene, bool fillNow, bool fillThen, int following, bool veryFirst, bool pastEnd, bool advancePhase, bool aheadOnly,
+                         double elapsed);
+    // The slot a divided track's ahead step reads: its track bar in the sounding scene (the next
+    // scene's when it sounds past a scene line), or its FILL at the FILL's time.
+    int divAheadSlot(Track& track, long sAhead, double start, int scene, bool fillThen, int following);
 
     void apply(const Command& command);
     // apply()'s areas, each true where the command was its own (engine.cpp).
@@ -997,7 +1025,9 @@ private:
     // False: asked ahead, and not taken (its moment had gone by).
     // `fill`: the hit is in the cell's FILL (its eighth bar, played in place of its own): a run of slices begins
     // in it, as in a cell's first bar (the bar before it in its place, the seventh, is not the one played before).
-    bool schedule(Track& track, int lane, const DrumScene& scene, int step, double delaySamples, int bar, long stepAt, bool ahead, bool fill = false);
+    // `swingStep`: the step the swing reads (-1: the run's head, as ever; a divided track's ask-global).
+    bool schedule(Track& track, int lane, const DrumScene& scene, int step, double delaySamples, int bar, long stepAt, bool ahead, bool fill = false,
+                  int swingStep = -1);
     void firePending();
     void clearPending();
     void letGoOfNotes(bool stopping = false); // stopping: Stop (each synth's stopNotes), else Play and panic (allNotesOff)
@@ -1066,6 +1096,8 @@ private:
     // The step clock. Steps are sixteenth notes.
     bool playing_ = false;
     bool loopScene_ = false;
+    int songSwing_ = 0; // the song's swing, 0..100 (feel_rule.hpp amounts): every second sixteenth late,
+                        // on every track. A drum lane's own swing adds to it, up to 100.
     bool once_ = false;     // the song is played once and then stopped (a bounce): nothing of its start is asked for at its end
     bool songStop_ = false; // AT END STOP (SetSongEnd): the song, played as a song, stops by itself at its end
     unsigned playsTaken_ = 0; // Command::Play taken so far (the audio thread's)
@@ -1120,6 +1152,11 @@ private:
     int repeat_ = 0;
     int loopPass_ = 0; // a scene played alone: its time round, round and round through its REPEATS (its FILL's clock; repeat_ stays 0)
     int bar_ = 0;    // the bar of the scene now playing
+    int condPass_ = 0; // the pass the trig conditions read (cond_rule.hpp): the step being asked's, in a song its
+    bool condFillNow_ = false; // repeat, a scene alone its pass; and whether its FILL bar is the one playing. Set
+                               // where steps are asked (this step's asks, then the step after's): the gates run at ask
+                               // time, and everything asked later (a ratchet's pieces, a pending note, an arpeggio's)
+                               // carries no condition or comes back marked, so nothing is gated twice.
     int sceneCount_ = 1;
     int repeats_[kMaxScenes];
     int steps_[kMaxScenes]; // how many steps each scene lasts, if it has been cut short (0: every step of its longest cell)

@@ -26,6 +26,7 @@ struct DrumPattern {
     float chance[kDrumLanes][kSteps];      // 0.05..1
     float start[kDrumLanes][kSteps] = {};  // where in the lane's sound a hit begins, 0..1 of its length
     bool fromDice[kDrumLanes][kSteps] = {}; // hits the dice placed and nobody has touched since
+    std::uint8_t cond[kDrumLanes][kSteps] = {}; // each hit's trig condition (apotheca/cond_rule.hpp), 0: always
     StepFx fx[kDrumLanes][kSteps];          // each hit's step effects: pitch, ratchet, backwards, cut (drums.hpp)
     std::uint32_t diceSeed[kDrumLanes];
 
@@ -49,11 +50,12 @@ struct NoteEvent {
     float nudge = 0.f;    // early or late: -0.5..0.5 of a step
     float velocity = 0.f; // 0 = empty slot
     // What the note does besides play (hold X on it):
-    std::uint8_t ratchet = 0; // 2..4: that many notes, evenly, inside its first step. 0: the one
+    std::uint8_t ratchet = 0; // 2..8: that many notes, evenly, inside its first step. 0: the one
     std::uint8_t glide = 0;   // it slides to its pitch from the note before it on the track, for this long (kGlideHalf
                               // and the rest, apotheca/glide_rule.hpp; 1, which was "on", is half a step). 0: it does not
     std::uint8_t throwTo = 0; // THROW: 1 ECHO, 2 SPACE, 3 both. The track's send to that bus is full while the note lasts
-    std::uint8_t spare = 0;   // (so the note has no bytes that are not set: it is compared and hashed whole)
+    std::uint8_t cond = 0;    // the trig condition (apotheca/cond_rule.hpp), 0: always. (The spare byte, named: the
+                              // note still has no bytes that are not set, compared and hashed whole.)
     float chance = 1.f;   // 0.05..1: how likely it is to play each time round, as a drum hit's.
                           // (last of the plain fields, so the brace-lists that make notes still fit)
     ChordPlay play;           // only on a chord's note as NotePattern::render gives it: which key of the chord it is,
@@ -83,10 +85,10 @@ struct ChordEvent {
     int intervals[kChordNotes] = {}; // semitones above the root
     float velocity = 0.f; // 0 = empty slot
     char name[16] = {};
-    std::uint8_t ratchet = 0;   // 2..4: the whole chord that many times, evenly, inside its first step
+    std::uint8_t ratchet = 0;   // 2..8: the whole chord that many times, evenly, inside its first step
     std::uint8_t throwTo = 0;   // THROW, as a note's: every key of the chord is thrown
     std::uint8_t glide = 0;     // GLIDE, as a note's: every key slides, each from the track's GLIDE FROM pick (0: off)
-    std::uint8_t spare = 0;
+    std::uint8_t cond = 0;      // the trig condition, as a note's, the whole chord's (0: always)
     float chance = 1.f;   // 0.05..1: how likely each of its keys is to play each time round.
                           // (last of the plain fields, as a note's: after what any brace-list sets)
     // CHORD EFFECTS (hold X on it, apotheca/chord_rule.hpp): STRUM, ORDER, HUMAN TIME, HUMAN LEVEL,
@@ -163,6 +165,7 @@ struct NotePattern {
                 out[next].glide = c.glide;
                 out[next].throwTo = c.throwTo;
                 out[next].chance = c.chance; // each key its own roll: a chord at half chance thins out
+                out[next].cond = c.cond; // ...but the chord's condition, whole or not at all (it is deterministic)
                 out[next].play = c.play;
                 out[next].play.index = static_cast<std::uint8_t>(k);
                 out[next].play.count = static_cast<std::uint8_t>(n);
@@ -332,6 +335,7 @@ struct TrackFields {
     float send[kBuses] = {};         // how much of it goes to the ECHO and the SPACE bus, 0..1
     int mixDb = 0;                   // its level on the mixer, in dB from its usual (kMixLeastDb..kMixMostDb)
     int mixPan = 0;                  // ...and its pan, -kPanMost (left) .. kPanMost (right)
+    float divide = 1.f;              // CLOCK DIVIDE (apotheca/div_rule.hpp): its speed under the song's clock (/4, /2, x1, x2)
     std::uint8_t glideFrom = 0;      // GLIDE FROM, a synth track's: which key of the moment before its glides come from
                                      // (kFromTop, kFromPaired, kFromNearest, kFromRandom: apotheca/glide_rule.hpp)
     ModSettings mods[kModsPerTrack]; // MOD 1 and MOD 2: the track's, not a scene's (apotheca/mod_rule.hpp). One that is OFF is
@@ -505,6 +509,7 @@ struct ProjectHead {
     EffectData masterEffects[kMasterSlots]; // on everything, after the tracks are mixed
     EffectData busEffects[kBuses];          // what the ECHO and the SPACE bus hold: one effect each, its MIX read as LEVEL
     float tempo = 120.f;
+    int songSwing = 0; // the song's swing, 0..100 (the six feel amounts): every second sixteenth late, on every track
     int masterDb = 0, masterPan = 0; // the master's level and pan on the mixer, as a track's are
     int songEnd = 0; // AT END, played as a song: kSongLoop round to the first scene (as it always did), kSongStop stop there
     int scaleKey = 0;  // SCALE LOCK (scales.hpp): the song's key, 0 C .. 11 B

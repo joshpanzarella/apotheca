@@ -165,15 +165,15 @@ void testTheList() {
     CHECK(chordEffectWaits(c, kFxOrder)); // ORDER is the way STRUM runs: nothing to do with no STRUM
     for (int e : {kFxRatchet, kFxStrum, kFxTime, kFxLevel, kFxLengths}) CHECK(!chordEffectWaits(c, e));
 
-    // RATCHET: x1 (kept as 0) to x4, a click at a time, and it stops at each end.
+    // RATCHET: x1 (kept as 0) to x8, a click at a time, and it stops at each end.
     CHECK(!chordEffectStep(c, kFxRatchet, -1) && c.ratchet == 0);
-    for (int hits = 2; hits <= 4; ++hits) {
+    for (int hits = 2; hits <= 8; ++hits) {
         CHECK(chordEffectStep(c, kFxRatchet, 1) && c.ratchet == hits && chordEffectSet(c, kFxRatchet));
         CHECK(value(kFxRatchet) == std::string("x") + static_cast<char>('0' + hits));
     }
-    CHECK(!chordEffectStep(c, kFxRatchet, 1) && c.ratchet == 4);
+    CHECK(!chordEffectStep(c, kFxRatchet, 1) && c.ratchet == 8);
     CHECK(!chordPlays(c)); // a ratchet is not one of the five that are a chord's alone
-    for (int hits = 3; hits >= 2; --hits) CHECK(chordEffectStep(c, kFxRatchet, -1) && c.ratchet == hits);
+    for (int hits = 7; hits >= 2; --hits) CHECK(chordEffectStep(c, kFxRatchet, -1) && c.ratchet == hits);
     CHECK(chordEffectStep(c, kFxRatchet, -1) && c.ratchet == 0 && value(kFxRatchet) == "OFF" && !chordEffectSet(c, kFxRatchet));
 
     // STRUM: OFF, STRUM, WIDE STRUM, then the three that make an arpeggio.
@@ -538,6 +538,313 @@ void testChance() {
         heard.app.session().togglePlay(false);
         CHECK(n >= 3 && total > 5 && total < 35 && partial > 0);
     }
+}
+
+// Hold A, R1 / L1: the note's (or chord's) trig condition one on or back, round the ends
+// (ALWAYS, 1:2, 2:2, 1:4 ... 4:4, FILL, -FILL), as a drum hit's. Said, one step of undo a
+// tap, and heard by the engine whole (a chord's keys together: the condition is deterministic).
+void testCond() {
+    Rig rig;
+    rig.roll();
+    NoteScreen& roll = rig.app.notes();
+    Session& session = rig.app.session();
+    roll.moveCursorTo(60, 0);
+    rig.key(A, true);
+    rig.key(A, false); // a note, through the screen: the undo steps below start from it
+    rig.frames(60);
+    roll.moveCursorTo(72, 4);
+    rig.key(Y, true);
+    rig.key(Y, false); // a C chord the same way
+    rig.frames(60);
+    CHECK(rig.pattern().notes[0].velocity > 0.f && rig.pattern().chords[0].velocity > 0.f);
+    const auto condTap = [&](SDL_Keycode b) {
+        rig.key(A, true);
+        rig.frames(1);
+        rig.key(b, true);
+        rig.key(b, false);
+        rig.key(A, false);
+        rig.frames(60); // a burst of its own: one step of undo a tap
+    };
+    // A note: ALWAYS, 1:2, 2:2, said each time; L1 back.
+    roll.moveCursorTo(60, 0);
+    condTap(R1);
+    CHECK(rig.pattern().notes[0].cond == kCond1of2 && std::strcmp(rig.app.undoSaid(), "COND 1:2") == 0);
+    condTap(R1);
+    CHECK(rig.pattern().notes[0].cond == kCond2of2 && std::strcmp(rig.app.undoSaid(), "COND 2:2") == 0);
+    condTap(L1);
+    CHECK(rig.pattern().notes[0].cond == kCond1of2);
+    // ...and back with undo, a tap at a time.
+    CHECK(session.undo() && rig.pattern().notes[0].cond == kCond2of2);
+    CHECK(session.undo() && rig.pattern().notes[0].cond == kCond1of2);
+    CHECK(session.undo() && rig.pattern().notes[0].cond == kCondOff);
+    // A chord: the same, the whole chord.
+    roll.moveCursorTo(72, 4);
+    condTap(R1);
+    CHECK(rig.pattern().chords[0].cond == kCond1of2 && std::strcmp(rig.app.undoSaid(), "COND 1:2") == 0);
+    // Heard by the engine: over two passes a 2:2 note sounds the second, an ALWAYS chord both, whole.
+    {
+        Rig heard;
+        heard.roll();
+        NoteEvent h;
+        h.step = 0, h.pitch = 60, h.length = 1.f, h.velocity = 0.9f, h.cond = kCond2of2;
+        heard.pattern().notes[0] = h;
+        ChordEvent& c = heard.chord(0, 60, 4);
+        c.length = 1.f;
+        int keys[kChordNotes];
+        const int n = c.pitches(keys);
+        heard.listen();
+        heard.project().repeats[0] = 2;
+        Command rep;
+        rep.type = Command::SetSceneRepeats;
+        rep.scene = 0;
+        rep.a = 2;
+        CHECK(heard.engine->send(rep));
+        const std::vector<Began> on = heard.playBar(2 * kBar - 2000);
+        CHECK(static_cast<int>(on.size()) == 2 * n + 1);
+        int note = 0, chordFirst = 0, chordSecond = 0;
+        for (const Began& b : on) {
+            if (b.pitch == 60 && b.frame == kBar) ++note;
+            else if (b.frame == 4 * kStep) ++chordFirst;
+            else if (b.frame == kBar + 4 * kStep) ++chordSecond;
+            else CHECK(false); // nothing anywhere else
+        }
+        CHECK(note == 1 && chordFirst == n && chordSecond == n);
+    }
+}
+
+// X held on a note, right: the ratchet up a click at a time, to eight, and it stops.
+void testNoteRatchetTo8() {
+    Rig rig;
+    rig.roll();
+    NoteScreen& roll = rig.app.notes();
+    roll.moveCursorTo(60, 0);
+    rig.key(A, true);
+    rig.key(A, false);
+    rig.frames(1);
+    CHECK(rig.pattern().notes[0].velocity > 0.f);
+    rig.key(X, true);
+    rig.frames(1);
+    for (int hits = 2; hits <= 8; ++hits) {
+        rig.tap(RIGHT);
+        CHECK(rig.pattern().notes[0].ratchet == hits);
+    }
+    rig.tap(RIGHT);
+    CHECK(rig.pattern().notes[0].ratchet == 8);
+    rig.key(X, false);
+    rig.frames(1);
+}
+
+// Y held on TEMPO, up / down: the song's swing a click through the six amounts, said each
+// time, as the drum grid's. The cursor stays; letting go picks no chord.
+void testSongSwing() {
+    Rig rig;
+    rig.roll();
+    NoteScreen& roll = rig.app.notes();
+    roll.moveCursorTo(60, 0);
+    rig.tap(UP); // the TEMPO stop
+    const int amounts[6] = {0, 10, 25, 50, 75, 100};
+    rig.key(Y, true);
+    rig.frames(1);
+    for (int i = 1; i <= 6; ++i) {
+        rig.tap(UP);
+        CHECK(rig.project().songSwing == amounts[i > 5 ? 5 : i]);
+        CHECK(roll.cursorPitch() == 60 && roll.cursorStep() == 0);
+    }
+    CHECK(std::strcmp(rig.app.undoSaid(), "SWING 100%") == 0);
+    rig.tap(DOWN, 2);
+    CHECK(rig.project().songSwing == 50);
+    rig.key(Y, false);
+    rig.frames(1);
+    CHECK(rig.pattern().used() == 0); // no chord picked, nothing placed
+}
+
+// Y held on TEMPO, left / right: this track's divide a click (/4, /2, x1, x2), said each
+// time, as the drum grid's. The cursor stays; letting go picks no chord.
+void testDivide() {
+    Rig rig;
+    rig.roll();
+    NoteScreen& roll = rig.app.notes();
+    roll.moveCursorTo(60, 0);
+    rig.tap(UP); // the TEMPO stop
+    rig.key(Y, true);
+    rig.frames(1);
+    rig.tap(RIGHT);
+    CHECK(rig.project().tracks[1].divide == 2.f && std::strcmp(rig.app.undoSaid(), "DIVIDE x2") == 0);
+    rig.tap(LEFT);
+    CHECK(rig.project().tracks[1].divide == 1.f);
+    rig.tap(LEFT);
+    CHECK(rig.project().tracks[1].divide == 0.5f && std::strcmp(rig.app.undoSaid(), "DIVIDE /2") == 0);
+    CHECK(roll.cursorPitch() == 60 && roll.cursorStep() == 0);
+    rig.key(Y, false);
+    rig.frames(1);
+    CHECK(rig.pattern().used() == 0); // no chord picked, nothing placed
+}
+
+// R1 tapped on a note or chord selects it, one tap at a time (again: out); R1 held on one
+// of the set carries the whole set, rigid. Said, drawn brass, undone whole, put back with B.
+void testSelectAndMove() {
+    Rig rig;
+    rig.roll();
+    NoteScreen& roll = rig.app.notes();
+    Session& session = rig.app.session();
+    roll.moveCursorTo(60, 0);
+    rig.tap(A);
+    roll.moveCursorTo(64, 4);
+    rig.tap(A);
+    roll.moveCursorTo(67, 8);
+    rig.tap(A);
+    roll.moveCursorTo(72, 12);
+    rig.key(Y, true);
+    rig.key(Y, false);
+    rig.frames(60);
+    CHECK(rig.pattern().used() == 6); // three notes and a three-key chord
+    const auto at = [&](int pitch, int step) {
+        for (const NoteEvent& n : rig.pattern().notes)
+            if (n.velocity > 0.f && n.pitch == pitch && n.step == step) return true;
+        return false;
+    };
+    // Tap to build the set, tap again to take one out, tap empty to clear (placing nothing).
+    roll.moveCursorTo(60, 0);
+    rig.tap(R1);
+    CHECK(roll.selectedCount() == 1 && std::strcmp(rig.app.undoSaid(), "1 SELECTED") == 0);
+    roll.moveCursorTo(64, 4);
+    rig.tap(R1);
+    CHECK(roll.selectedCount() == 2 && std::strcmp(rig.app.undoSaid(), "2 SELECTED") == 0);
+    roll.moveCursorTo(60, 0);
+    rig.tap(R1);
+    CHECK(roll.selectedCount() == 1);
+    roll.moveCursorTo(60, 2);
+    rig.tap(R1);
+    CHECK(roll.selectedCount() == 0 && std::strcmp(rig.app.undoSaid(), "SELECTION CLEARED") == 0);
+    CHECK(rig.pattern().used() == 6); // (a tap paints nothing: A places)
+    // Hold on one of two and move: both go, rigid; drop, and one undo puts both back.
+    roll.moveCursorTo(60, 0);
+    rig.tap(R1);
+    roll.moveCursorTo(64, 4);
+    rig.tap(R1);
+    roll.moveCursorTo(60, 0);
+    rig.key(R1, true);
+    rig.frames(1);
+    rig.tap(RIGHT, 2);
+    rig.tap(DOWN, 1);
+    CHECK(at(62, 1) && at(66, 5) && at(67, 8));
+    rig.key(R1, false);
+    rig.frames(1);
+    CHECK(roll.selectedCount() == 0);
+    CHECK(session.undo());
+    CHECK(at(60, 0) && at(64, 4) && at(67, 8));
+    // A note and a chord together.
+    roll.moveCursorTo(64, 4);
+    rig.tap(R1);
+    roll.moveCursorTo(72, 12);
+    rig.tap(R1);
+    CHECK(roll.selectedCount() == 2);
+    roll.moveCursorTo(64, 4);
+    rig.key(R1, true);
+    rig.frames(1);
+    rig.tap(UP, 1);
+    rig.key(R1, false);
+    rig.frames(1);
+    CHECK(at(64, 3) && rig.pattern().chords[0].step == 11 && rig.pattern().chords[0].root == 72);
+    CHECK(session.undo());
+    CHECK(at(64, 4) && rig.pattern().chords[0].step == 12);
+    // Blocked: a note on the last step goes nowhere down, and stays selected.
+    roll.moveCursorTo(60, 15);
+    rig.tap(A);
+    rig.frames(60);
+    roll.moveCursorTo(60, 15);
+    rig.tap(R1);
+    rig.key(R1, true);
+    rig.frames(1);
+    rig.tap(DOWN, 1);
+    CHECK(at(60, 15) && roll.selectedCount() == 1);
+    rig.key(R1, false);
+    rig.frames(1);
+    // B puts the set back as R1 found it.
+    roll.moveCursorTo(60, 0);
+    rig.tap(R1);
+    roll.moveCursorTo(64, 4);
+    rig.tap(R1);
+    roll.moveCursorTo(60, 0);
+    rig.key(R1, true);
+    rig.frames(1);
+    rig.tap(RIGHT, 1);
+    CHECK(at(61, 0) && at(65, 4));
+    rig.tap(B);
+    CHECK(at(60, 0) && at(64, 4) && roll.selectedCount() == 0);
+    rig.key(R1, false);
+    rig.frames(1);
+    // Drawn brass while selected, plain again after.
+    {
+        Canvas canvas;
+        CHECK(canvas.ok);
+        if (!canvas.ok) return;
+        Rig seen;
+        seen.roll();
+        seen.app.notes().moveCursorTo(60, 0);
+        seen.tap(A);
+        seen.frames(1);
+        const auto shot = [&] {
+            seen.frames(1);
+            canvas.clear();
+            seen.app.draw(canvas.r, *canvas.fonts);
+            SDL_RenderPresent(canvas.r);
+            return canvas.all();
+        };
+        const auto differ = [&](const std::vector<Uint32>& a, const std::vector<Uint32>& b) {
+            int n = 0;
+            for (int y = 0; y < 404; ++y)
+                for (int x = 0; x < 640; ++x) n += a[static_cast<std::size_t>(y * 640 + x)] != b[static_cast<std::size_t>(y * 640 + x)];
+            return n;
+        };
+        seen.app.notes().moveCursorTo(64, 4); // off the note: the cursor's own teal is elsewhere
+        seen.frames(200); // past anything said (the said line draws on the strip)
+        const std::vector<Uint32> plain = shot();
+        seen.app.notes().moveCursorTo(60, 0);
+        seen.tap(R1);
+        seen.app.notes().moveCursorTo(64, 4);
+        seen.frames(200);
+        const std::vector<Uint32> picked = shot();
+        seen.app.notes().moveCursorTo(60, 0);
+        seen.tap(R1);
+        seen.app.notes().moveCursorTo(64, 4);
+        seen.frames(200);
+        CHECK(differ(picked, plain) > 10 && differ(shot(), plain) == 0); // brass edge on, brass edge off
+    }
+}
+
+// Two notes in one step (32nds of different pitches): both placed on the step, one held
+// with A and slid with R2 to half a step late. The engine plays them half a step apart
+// (chordfx_test's testOffGridPair); the file keeps the nudge.
+void testOffGridPair() {
+    Rig rig;
+    rig.roll();
+    NoteScreen& roll = rig.app.notes();
+    roll.moveCursorTo(60, 0);
+    rig.tap(A);
+    roll.moveCursorTo(64, 0);
+    rig.tap(A);
+    const NotePattern& bar = rig.pattern();
+    int at = 0;
+    for (const NoteEvent& n : bar.notes) at += n.velocity > 0.f && n.step == 0;
+    CHECK(at == 2);
+    roll.moveCursorTo(64, 0);
+    rig.key(A, true);
+    for (int i = 0; i < 5; ++i) rig.tap(R2);
+    rig.key(A, false);
+    rig.frames(2);
+    int slot = -1;
+    for (int i = 0; i < kMaxNotes; ++i)
+        if (bar.notes[i].velocity > 0.f && bar.notes[i].pitch == 64) slot = i;
+    CHECK(slot >= 0 && bar.notes[slot].nudge == 0.5f && bar.notes[slot].step == 0);
+    const std::string text = songText(rig.project());
+    CHECK(text.find("note 1 64 1 0.9 0.5\n") != std::string::npos);
+    std::unique_ptr<Project> song(new Project);
+    CHECK(parseSong(text, *song));
+    const NotePattern& back = song->tracks[1].notes[0][0];
+    bool kept = false;
+    for (const NoteEvent& n : back.notes) kept = kept || (n.velocity > 0.f && n.pitch == 64 && n.step == 0 && n.nudge == 0.5f);
+    CHECK(kept);
 }
 
 void testTheGesture() {
@@ -1568,7 +1875,8 @@ int main(int argc, char** argv) {
         {"testTheList", testTheList}, {"testTheLine", testTheLine}, {"testTheDice", testTheDice}, {"testTheGesture", testTheGesture}, {"testGlide", testGlide},
         {"testThroughTheSession", testThroughTheSession}, {"testTheSongFile", testTheSongFile}, {"testUndo", testUndo},
         {"testSwapBreakAndDrag", testSwapBreakAndDrag}, {"testBPutsTheChordBack", testBPutsTheChordBack}, {"testScenes", testScenes}, {"testTheScreen", testTheScreen}, {"testABounce", testABounce}, {"testTheStripsEdges", testTheStripsEdges},
-        {"testRollTheBar", testRollTheBar}, {"testChance", testChance},
+        {"testRollTheBar", testRollTheBar}, {"testChance", testChance}, {"testCond", testCond}, {"testNoteRatchetTo8", testNoteRatchetTo8},
+        {"testSongSwing", testSongSwing}, {"testDivide", testDivide}, {"testSelectAndMove", testSelectAndMove}, {"testOffGridPair", testOffGridPair},
     };
     for (const Named& t : all) {
         bool wanted = argc < 2;

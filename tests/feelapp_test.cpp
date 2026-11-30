@@ -44,7 +44,7 @@ static int failures = 0;
 
 namespace {
 
-const SDL_Keycode X = SDLK_s, A = SDLK_x, Y = SDLK_a, L1 = SDLK_q;
+const SDL_Keycode X = SDLK_s, A = SDLK_x, Y = SDLK_a, L1 = SDLK_q, R1 = SDLK_w;
 const int kBarTop = ui::kScreenH - ui::kHintsH, kChipTop = kBarTop + 5;
 const int kClickLane = 2;
 const int kStep = 6000, kBar = 16 * kStep; // 120 BPM at 48 kHz
@@ -509,11 +509,24 @@ void testRollTheBar() {
     DrumPattern& bar = rig.kit().drums[0][0];
     const auto rolled = [](const StepFx& fx) { return fx.pitch != 0 || fx.hits() > 1 || fx.reverse != 0 || fx.cut != 0; }; // besides its THROW
     const auto same = [](const StepFx& a, const StepFx& b) { return a.pitch == b.pitch && a.hits() == b.hits() && a.reverse == b.reverse && a.cut == b.cut; };
-    // On the TEMPO stop a tap of Y is not a roll.
+    // On the TEMPO stop a tap of Y rolls the kit, not the bar: every lane keeps its count, the empties
+    // fill, and no step effects roll anywhere. Undo takes the kit back, the THROW with it.
     drums.moveCursorTo(0, 0);
     rig.tap(SDLK_UP);
     rig.tap(Y);
-    CHECK(!rolled(bar.fx[0][0]) && !rolled(bar.fx[3][9]) && !rolled(bar.fx[1][4]));
+    int counts[kDrumLanes] = {};
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step) counts[lane] += bar.level[lane][step] > 0.f;
+    CHECK(counts[0] == 1 && counts[1] == 1 && counts[3] == 1);
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        if (lane != 0 && lane != 1 && lane != 3) CHECK(counts[lane] == 4); // kFirstRoll fills the empties
+    bool noFx = true;
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step) noFx = noFx && !rolled(bar.fx[lane][step]);
+    CHECK(noFx);
+    CHECK(session.undo());
+    CHECK(drums.level(0, 0) == 0.8f && drums.level(3, 9) == 0.8f && drums.level(1, 4) == 0.7f);
+    CHECK(bar.fx[1][4].throwTo == kThrowEcho);
     // On BARS it is: every hit something, the THROW kept, the levels as they were.
     rig.tap(SDLK_LEFT);
     rig.tap(Y);
@@ -612,6 +625,168 @@ void testRollTheFill() {
     for (int lane = 0; lane < kDrumLanes; ++lane)
         for (int step = 0; step < kSteps; ++step) kept += bar.level[lane][step] > 0.f;
     CHECK(kept == 2 && bar.level[0][0] == 0.8f && bar.level[1][4] == 0.8f);
+}
+
+void testRollTheKit() {
+    Rig rig;
+    Session& session = rig.app.session();
+    PatternScreen& drums = rig.drums();
+    drums.setStep(0, 0, 0.8f);
+    drums.setStep(1, 4, 0.7f);
+    rig.settle();
+    const uint32_t seed0 = rig.kit().drums[0][0].diceSeed[0];
+    // Y tapped on the TEMPO stop rolls every lane: both lanes keep their counts, both reseed, the empties fill.
+    drums.moveCursorTo(0, 0);
+    rig.tap(SDLK_UP);
+    rig.tap(Y);
+    const DrumPattern& bar = rig.kit().drums[0][0];
+    int counts[kDrumLanes] = {};
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step) counts[lane] += bar.level[lane][step] > 0.f;
+    CHECK(counts[0] == 1 && counts[1] == 1);
+    for (int lane = 2; lane < kDrumLanes; ++lane) CHECK(counts[lane] == 4); // kFirstRoll: a tap fills an empty lane
+    CHECK(bar.diceSeed[0] != seed0); // reseeded...
+    CHECK(bar.level[0][0] == 0.f || bar.level[1][4] == 0.f); // ...and at least one hit moved
+    // One step of undo takes the whole kit back.
+    CHECK(session.undo());
+    const DrumPattern& back = rig.kit().drums[0][0];
+    int kept = 0;
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step) kept += back.level[lane][step] > 0.f;
+    CHECK(kept == 2 && back.level[0][0] == 0.8f && back.level[1][4] == 0.7f);
+}
+
+void testStepCond() {
+    Rig rig;
+    Session& session = rig.app.session();
+    PatternScreen& drums = rig.drums();
+    drums.setStep(0, 0, 0.8f);
+    rig.settle();
+    drums.moveCursorTo(0, 0);
+    const auto step = [&](SDL_Keycode b) {
+        rig.key(Y, true);
+        rig.frames(1);
+        rig.key(b, true);
+        rig.key(b, false);
+        rig.key(Y, false);
+        rig.frames(60); // a burst of its own: one step of undo a tap
+    };
+    // Y held on a hit, R1: the condition on, said each time; L1 back.
+    step(R1);
+    CHECK(rig.kit().drums[0][0].cond[0][0] == kCond1of2 && std::strcmp(rig.app.undoSaid(), "COND 1:2") == 0);
+    step(R1);
+    CHECK(rig.kit().drums[0][0].cond[0][0] == kCond2of2 && std::strcmp(rig.app.undoSaid(), "COND 2:2") == 0);
+    step(L1);
+    CHECK(rig.kit().drums[0][0].cond[0][0] == kCond1of2);
+    // Round the ends: eight taps on from 1:2 is ALWAYS.
+    for (int i = 0; i < 8; ++i) step(R1);
+    CHECK(rig.kit().drums[0][0].cond[0][0] == kCondOff && std::strcmp(rig.app.undoSaid(), "COND ALWAYS") == 0);
+    // ...and back with undo, a tap at a time (the hit stays).
+    CHECK(session.undo() && rig.kit().drums[0][0].cond[0][0] == kCondNoFill);
+    CHECK(session.undo() && rig.kit().drums[0][0].cond[0][0] == kCondFill);
+    CHECK(rig.kit().drums[0][0].level[0][0] == 0.8f);
+    // Y's let go after stepping is no tap: the chance stays 100%.
+    CHECK(rig.kit().drums[0][0].chance[0][0] == 1.f);
+}
+
+void testRatchetTo8() {
+    Rig rig;
+    PatternScreen& drums = rig.drums();
+    drums.setStep(0, 0, 0.8f);
+    drums.moveCursorTo(0, 0);
+    // X held on a hit, right: the ratchet up a click at a time, to eight, and it stops.
+    rig.key(X, true);
+    rig.frames(1);
+    for (int hits = 2; hits <= 8; ++hits) {
+        rig.tap(SDLK_RIGHT);
+        CHECK(drums.fx(0, 0).ratchet == hits);
+    }
+    rig.tap(SDLK_RIGHT);
+    CHECK(drums.fx(0, 0).ratchet == 8);
+    rig.key(X, false);
+    rig.frames(1);
+}
+
+void testSongSwing() {
+    Rig rig;
+    Session& session = rig.app.session();
+    PatternScreen& drums = rig.drums();
+    drums.setStep(0, 0, 0.8f);
+    rig.settle();
+    drums.moveCursorTo(0, 0);
+    rig.tap(SDLK_UP); // the TEMPO stop
+    // Y held, up: the song's swing a click through the six amounts, said; down back. The cursor stays.
+    const int amounts[6] = {0, 10, 25, 50, 75, 100};
+    rig.key(Y, true);
+    rig.frames(1);
+    for (int i = 1; i <= 6; ++i) {
+        rig.tap(SDLK_UP);
+        CHECK(rig.project().songSwing == amounts[i > 5 ? 5 : i]);
+        CHECK(drums.cursorLane() == 0 && drums.cursorStep() == 0);
+    }
+    CHECK(std::strcmp(rig.app.undoSaid(), "SWING 100%") == 0);
+    for (int i = 4; i >= 3; --i) {
+        rig.tap(SDLK_DOWN);
+        CHECK(rig.project().songSwing == amounts[i]);
+    }
+    rig.key(Y, false);
+    rig.frames(1);
+    // Y's let go after turning is no tap: the kit stands as it was (one hit, not a roll).
+    int hits = 0;
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step) hits += rig.kit().drums[0][0].level[lane][step] > 0.f;
+    CHECK(hits == 1);
+    // No step of undo, as the tempo: undo takes the hit, not the swing.
+    CHECK(rig.project().songSwing == 50);
+    CHECK(session.undo());
+    CHECK(rig.kit().drums[0][0].level[0][0] == 0.f && rig.project().songSwing == 50);
+}
+
+void testDivide() {
+    Rig rig;
+    Session& session = rig.app.session();
+    PatternScreen& drums = rig.drums();
+    drums.moveCursorTo(0, 0);
+    rig.tap(SDLK_UP); // the TEMPO stop
+    // Y held, right: the track's divide a click (/4, /2, x1, x2), said each time; left back. The cursor stays.
+    rig.key(Y, true);
+    rig.frames(1);
+    rig.tap(SDLK_RIGHT);
+    CHECK(rig.kit().divide == 2.f && std::strcmp(rig.app.undoSaid(), "DIVIDE x2") == 0);
+    rig.tap(SDLK_RIGHT);
+    CHECK(rig.kit().divide == 2.f); // stops at the end
+    rig.tap(SDLK_LEFT);
+    CHECK(rig.kit().divide == 1.f && std::strcmp(rig.app.undoSaid(), "DIVIDE x1") == 0);
+    rig.tap(SDLK_LEFT);
+    CHECK(rig.kit().divide == 0.5f && std::strcmp(rig.app.undoSaid(), "DIVIDE /2") == 0);
+    rig.tap(SDLK_LEFT);
+    CHECK(rig.kit().divide == 0.25f && std::strcmp(rig.app.undoSaid(), "DIVIDE /4") == 0);
+    rig.tap(SDLK_LEFT);
+    CHECK(rig.kit().divide == 0.25f); // stops at the end
+    CHECK(drums.cursorLane() == 0 && drums.cursorStep() == 0);
+    rig.key(Y, false);
+    rig.frames(1);
+    // Y's let go after turning is no tap: the kit stands empty, not rolled.
+    int hits = 0;
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step) hits += rig.kit().drums[0][0].level[lane][step] > 0.f;
+    CHECK(hits == 0);
+    // Undone, as a track's setting is: one step takes the burst back to x1.
+    CHECK(session.undo() && rig.kit().divide == 1.f);
+    CHECK(session.redo() && rig.kit().divide == 0.25f);
+    CHECK(session.undo() && rig.kit().divide == 1.f);
+    // Heard by the engine: at half speed the odd steps land on even globals.
+    {
+        const TempFolder temp;
+        Rig heard(temp.path);
+        PatternScreen& d = heard.drums();
+        heard.app.session().setLaneSample(0, 0, "click");
+        for (int s = 1; s < kSteps; s += 2) d.setStep(0, s, 0.8f);
+        heard.frames(4);
+        heard.app.session().setTrackDivide(0, 0.5f);
+        heard.frames(4);
+        CHECK((heard.played(2) == std::vector<long>{2 * kStep, 6 * kStep, 10 * kStep, 14 * kStep, 18 * kStep, 22 * kStep, 26 * kStep, 30 * kStep}));
+    }
 }
 
 void testTheDiceAndTheCopy() {
@@ -1299,6 +1474,8 @@ int main(int argc, char** argv) {
         {"testTheGesture", testTheGesture}, {"testTurnedWhileItPlays", testTurnedWhileItPlays}, {"testTheDiceAndTheCopy", testTheDiceAndTheCopy}, {"testTheStrip", testTheStrip}, {"testTheSongFile", testTheSongFile},
         {"testUndoAndASongSentAgain", testUndoAndASongSentAgain}, {"testABounce", testABounce}, {"testXStillHears", testXStillHears}, {"testXLetGoFirst", testXLetGoFirst},
         {"testSwing", testSwing}, {"testSwingKept", testSwingKept}, {"testRollTheBar", testRollTheBar}, {"testRollTheFill", testRollTheFill},
+        {"testRollTheKit", testRollTheKit}, {"testStepCond", testStepCond}, {"testRatchetTo8", testRatchetTo8}, {"testSongSwing", testSongSwing},
+        {"testDivide", testDivide},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

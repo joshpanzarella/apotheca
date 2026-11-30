@@ -244,6 +244,128 @@ void testTextRoundTrip() {
     CHECK(two.notes[1][0].at(60, 0) >= 0 && two.notes[1][0].at(64, 0) >= 0 && two.notes[0][0].empty());
 }
 
+// Conditional trigs in the song file: a hit's and a note's eighth number, a chord's "cond"
+// word; and back. Songs from before them read as always (ALWAYS).
+void testCondRoundTrip() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\n"
+                    "track drums\nscene 1\n"
+                    "hit 1 1 0.8 0 1 0 0 2\n"   // cond 2:2, the start written for it
+                    "hit 2 2 0.8\n"              // short: ALWAYS
+                    "track fm6\nscene 1\n"
+                    "note 1 60 1 0.9 0 0 1 3\n" // cond 1:4
+                    "note 2 62 1 0.9\n"         // short: ALWAYS
+                    "chord 5 2 0.9 0 60 Cmaj 0 4 7 cond 7\n"
+                    "chord 9 2 0.9 0 60 Cmaj 0 4 7\n",
+                    *p));
+    CHECK(p->trackCount() == 2);
+    const DrumPattern& d = p->tracks[0].drums[0][0];
+    CHECK(d.cond[0][0] == kCond2of2 && d.cond[1][1] == kCondOff);
+    const NotePattern& n = p->tracks[1].notes[0][0];
+    const NoteEvent* first = nullptr;
+    const NoteEvent* second = nullptr;
+    for (const NoteEvent& e : n.notes) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 0 && e.pitch == 60) first = &e;
+        if (e.step == 1 && e.pitch == 62) second = &e;
+    }
+    CHECK(first && first->cond == kCond1of4 && second && second->cond == kCondOff);
+    const ChordEvent* fifth = nullptr;
+    const ChordEvent* ninth = nullptr;
+    for (const ChordEvent& e : n.chords) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 4) fifth = &e;
+        if (e.step == 8) ninth = &e;
+    }
+    CHECK(fifth && fifth->cond == kCondFill && ninth && ninth->cond == kCondOff);
+    // And back: what is written reads again as it was.
+    std::unique_ptr<Project> q(new Project);
+    CHECK(parseSong(songText(*p), *q));
+    CHECK(q->tracks[0].drums[0][0].cond[0][0] == kCond2of2 && q->tracks[0].drums[0][0].cond[1][1] == kCondOff);
+    const NotePattern& m = q->tracks[1].notes[0][0];
+    const NoteEvent* r1 = nullptr;
+    const NoteEvent* r2 = nullptr;
+    for (const NoteEvent& e : m.notes) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 0 && e.pitch == 60) r1 = &e;
+        if (e.step == 1 && e.pitch == 62) r2 = &e;
+    }
+    CHECK(r1 && r1->cond == kCond1of4 && r2 && r2->cond == kCondOff);
+    const ChordEvent* r5 = nullptr;
+    const ChordEvent* r9 = nullptr;
+    for (const ChordEvent& e : m.chords) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 4) r5 = &e;
+        if (e.step == 8) r9 = &e;
+    }
+    CHECK(r5 && r5->cond == kCondFill && r9 && r9->cond == kCondOff);
+}
+
+// A ratchet of eight travels in the song file, on a hit, a note and a chord; nine is held to eight.
+void testRatchet8File() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\n"
+                    "track drums\nscene 1\n"
+                    "hit 1 1 0.8\nstepfx 1 1 0 8 0 0\n"
+                    "hit 2 2 0.8\nstepfx 2 2 0 9 0 0\n"
+                    "track fm6\nscene 1\n"
+                    "note 1 60 1 0.9\nnotefx 1 60 8 0\n"
+                    "note 2 62 1 0.9\nnotefx 2 62 9 0\n"
+                    "chord 5 2 0.9 0 60 Cmaj 0 4 7\nchordfx 5 8\n"
+                    "chord 9 2 0.9 0 60 Cmaj 0 4 7\nchordfx 9 9\n",
+                    *p));
+    CHECK(p->tracks[0].drums[0][0].fx[0][0].ratchet == 8 && p->tracks[0].drums[0][0].fx[1][1].ratchet == 8);
+    const NotePattern& n = p->tracks[1].notes[0][0];
+    const NoteEvent* first = nullptr;
+    const NoteEvent* second = nullptr;
+    for (const NoteEvent& e : n.notes) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 0) first = &e;
+        if (e.step == 1) second = &e;
+    }
+    CHECK(first && first->ratchet == 8 && second && second->ratchet == 8);
+    const ChordEvent* fifth = nullptr;
+    const ChordEvent* ninth = nullptr;
+    for (const ChordEvent& e : n.chords) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 4) fifth = &e;
+        if (e.step == 8) ninth = &e;
+    }
+    CHECK(fifth && fifth->ratchet == 8 && ninth && ninth->ratchet == 8);
+}
+
+// The song's swing in the head: a "songswing" line, and back. Songs from before it read as 0.
+void testSongSwingFile() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\ntempo 120\nsongswing 50\ntrack drums\nscene 1\nhit 1 1 0.8\n", *p));
+    CHECK(p->songSwing == 50);
+    std::unique_ptr<Project> q(new Project);
+    CHECK(parseSong("apotheca-song 1\ntempo 120\ntrack drums\nscene 1\nhit 1 1 0.8\n", *q));
+    CHECK(q->songSwing == 0);
+    p->songSwing = 75;
+    const std::string text = songText(*p);
+    CHECK(text.find("songswing 75\n") != std::string::npos);
+    std::unique_ptr<Project> r(new Project);
+    CHECK(parseSong(text, *r));
+    CHECK(r->songSwing == 75);
+}
+
+// A track's divide in its lines, and back. Songs from before it read as x1; nonsense holds.
+void testDivideFile() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\ntrack drums\ndivide 0.5\nscene 1\nhit 1 1 0.8\ntrack fm6\ndivide 9\nscene 1\nnote 1 60 1 0.9\n", *p));
+    CHECK(p->tracks[0].divide == 0.5f && p->tracks[1].divide == 2.f);
+    std::unique_ptr<Project> q(new Project);
+    CHECK(parseSong("apotheca-song 1\ntrack drums\nscene 1\nhit 1 1 0.8\n", *q));
+    CHECK(q->tracks[0].divide == 1.f);
+    p->tracks[0].divide = 0.25f;
+    const std::string text = songText(*p);
+    CHECK(text.find("divide 0.25\n") != std::string::npos);
+    std::unique_ptr<Project> r(new Project);
+    CHECK(parseSong(text, *r));
+    CHECK(r->tracks[0].divide == 0.25f && r->tracks[1].divide == 2.f);
+}
+
 void testBadFiles() {
     std::unique_ptr<Project> p(new Project);
     p->tempo = 133.f;
@@ -1873,6 +1995,10 @@ int main(int, char**) {
     testTheSongListOnScreen();
     testFreeNoteLengthsAreKept();
     testChordsEndToEndLoadBack();
+    testCondRoundTrip();
+    testRatchet8File();
+    testSongSwingFile();
+    testDivideFile();
     testHiddenBarsAreKept();
     testSavedToTheCardBeforeItIsMoved();
     testADeletedSongIsNeverWrittenOver();

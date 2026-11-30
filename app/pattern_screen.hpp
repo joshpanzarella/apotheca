@@ -177,6 +177,8 @@ public:
     void setStep(int lane, int step, float level);
     void setNudge(int lane, int step, float nudge);   // -0.5..0.5 of a step
     void setChance(int lane, int step, float chance); // 0.05..1
+    void setCond(int lane, int step, std::uint8_t cond); // the trig condition (cond_rule.hpp)
+    void stepCond(int dir); // Y held on a hit, R1 / L1: its condition on or back, round the ends
     void setStart(int lane, int step, float start);   // 0..15/16 of the lane's sound
     float start(int lane, int step) const { return pat().start[lane][step]; }
     void moveCursorTo(int lane, int step); // step -1 is the lane's name
@@ -261,6 +263,8 @@ private:
     void nudgeExact(Button direction, bool withY);
     void setLaneLevel(float level);
     void setTempo(float bpm);
+    void songSwing(int by); // Y held on TEMPO, up / down: the song's swing a click through the six amounts
+    void stepDivide(int by); // ...left / right: this track's divide a click (/4, /2, x1, x2)
     void audition(int lane, float level, float start = 0.f, float part = 0.f, const StepFx& fx = StepFx()); // part: this much of the sound (0: as the lane is set)
     void sliceUpDown(int by);        // the slice view's up / down
     void saveSlice();                // ...Y held on a hit, R1: its slice saved as a new recording (batch S1)
@@ -276,6 +280,7 @@ private:
     StepFx rollStepFx(const StepFx& before); // one roll of those dice (the bar's: rollBar)
     void rollBar();                    // Y tapped on the BARS stop: the dice for every hit's step effects
     void rollFill();                   // ...on the FILL: a new fill from the dice (placement, levels, effects)
+    void rollKit();                    // ...on TEMPO: every lane's hits, as one lane's name rolls that lane's
     void fxThrow();                  // with X held, A: its THROW a step round (off, ECHO, SPACE, both)
     void fxEmpty();                  // with X held, B: what X shows emptied (a hit's effects; a lane's FEEL and SWING), the hit kept
     void hearHit();                  // the hit under the cursor, as the pattern would play it

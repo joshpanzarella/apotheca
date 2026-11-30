@@ -918,17 +918,17 @@ void testTheWordsFit() {
     rig.frames(100); // (1.5 s: gone)
     CHECK(rig.said().empty());
     // On TEMPO, LEFT advertises BARS exactly where it leads to it (owner, 2026-11-28: it was UP).
-    const ui::Hint tempo[] = {{"A", "tap"}, {"HOLD A", "tempo"}, {"START", "play"}, {"LEFT", "bars"}};
+    const ui::Hint tempo[] = {{"A", "tap"}, {"HOLD A", "tempo"}, {"START", "play"}, {"LEFT", "bars"}, {"TAP Y", "roll kit"}, {"HOLD Y", "swing"}};
     rig.project().track = 0;
     rig.app.drums().moveCursorTo(0, 0);
     rig.tap(UP);
     drawn();
-    CHECK(rig.app.drums().cursorOnTempo() && barIs(tempo, 4) && ui::gHintsOver == 0);
+    CHECK(rig.app.drums().cursorOnTempo() && barIs(tempo, 6) && ui::gHintsOver == 0);
     rig.tap(DOWN);
     drawn();
-    CHECK(!barIs(tempo, 4)); // back on the lanes: no LEFT bars
-    // The roll's TEMPO, up from its top step (owner, 2026-11-28): the drum grid's hints, word for word, and with A
-    // held the same one.
+    CHECK(!barIs(tempo, 6)); // back on the lanes: no LEFT bars
+    // The roll's TEMPO, up from its top step (owner, 2026-11-28): the drum grid's hints but no TAP Y
+    // (nothing to roll: notes have no dice), and with A held the same one.
     const ui::Hint tempoHeld[] = {{"UP / DOWN", "tempo"}};
     rig.app.drums().moveCursorTo(0, 0);
     rig.tap(UP);
@@ -943,7 +943,8 @@ void testTheWordsFit() {
     rig.frames(1);
     rig.tap(UP);
     drawn();
-    CHECK(rig.app.notes().cursorOnTempo() && barIs(tempo, 4) && ui::gHintsOver == 0);
+    const ui::Hint tempoRoll[] = {{"A", "tap"}, {"HOLD A", "tempo"}, {"START", "play"}, {"LEFT", "bars"}, {"HOLD Y", "swing"}};
+    CHECK(rig.app.notes().cursorOnTempo() && barIs(tempoRoll, 5) && ui::gHintsOver == 0);
     rig.key(A, true);
     rig.frames(1);
     drawn();

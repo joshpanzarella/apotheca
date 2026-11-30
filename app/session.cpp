@@ -1146,6 +1146,9 @@ void Session::sendDrumPattern(int track, int scene) {
                 c.type = Command::SetStepChance;
                 c.value = p.chance[lane][step];
                 engine.send(c);
+                c.type = Command::SetStepCond;
+                c.value = static_cast<float>(p.cond[lane][step]);
+                engine.send(c);
                 c.type = Command::SetStepStart;
                 c.value = p.start[lane][step];
                 engine.send(c);
@@ -1178,6 +1181,9 @@ void Session::sendDrumHit(int track, int scene, int bar, int lane, int step) {
     engine.send(c);
     c.type = Command::SetStepChance;
     c.value = p.chance[lane][step];
+    engine.send(c);
+    c.type = Command::SetStepCond;
+    c.value = static_cast<float>(p.cond[lane][step]);
     engine.send(c);
     c.type = Command::SetStepStart;
     c.value = p.start[lane][step];
@@ -1261,6 +1267,16 @@ void Session::sendNoteBar(int track, int scene, int bar) {
             chance.a = slot;
             chance.value = notes[slot].chance;
             engine.send(chance);
+        }
+        if (notes[slot].velocity > 0.f && notes[slot].cond != kCondOff) {
+            Command cond; // (its condition back to 0, the same: a chord's keys carry their chord's)
+            cond.type = Command::SetNoteCond;
+            cond.track = track;
+            cond.scene = scene;
+            cond.bar = bar;
+            cond.a = slot;
+            cond.value = static_cast<float>(notes[slot].cond);
+            engine.send(cond);
         }
     }
 }
@@ -1382,6 +1398,7 @@ std::uint64_t Session::cellMark() const {
             mix(p.level, sizeof p.level);
             mix(p.nudge, sizeof p.nudge);
             mix(p.chance, sizeof p.chance);
+            mix(p.cond, sizeof p.cond);
             mix(p.start, sizeof p.start);
             mix(p.fx, sizeof p.fx);
             mix(p.fromDice, sizeof p.fromDice);
@@ -1410,6 +1427,7 @@ std::uint64_t Session::soundMark() const {
         mix(track.effects, sizeof track.effects);
         mix(track.send, sizeof track.send);
         mix(&track.glideFrom, sizeof track.glideFrom);
+        mix(&track.divide, sizeof track.divide);
         mix(track.mods, sizeof track.mods);
         if (track.kind == TrackKind::Drums) mix(track.laneFeel, sizeof track.laneFeel), mix(track.laneSwing, sizeof track.laneSwing), mix(track.laneChoke, sizeof track.laneChoke), mix(track.laneEdit, sizeof track.laneEdit), mix(track.laneSynth, sizeof track.laneSynth), mix(track.laneLevel, sizeof track.laneLevel), mix(track.laneFit, sizeof track.laneFit), mix(track.laneOneSlice, sizeof track.laneOneSlice), mix(track.laneCuts, sizeof track.laneCuts);
         // A recording's name, to its end (what lies past it is whatever a longer name left there): a lane's
@@ -1525,6 +1543,7 @@ void Session::restoreSounds(const StepRead& was, const bool same[kNumTracks]) {
             engine.send(c);
         }
         if (now.glideFrom != then.glideFrom) setGlideFrom(t, then.glideFrom);
+        if (now.divide != then.divide) setTrackDivide(t, then.divide);
         if (now.kind == TrackKind::Drums)
             for (int lane = 0; lane < kDrumLanes; ++lane)
                 if (now.laneFeel[lane] != then.laneFeel[lane]) setLaneFeel(t, lane, then.laneFeel[lane].time, then.laneFeel[lane].level);
@@ -2311,6 +2330,28 @@ void Session::setLaneSwing(int track, int lane, int amount) {
     engine.send(c); // (lost to a full queue: the whole song is sent again, this with it)
 }
 
+void Session::setSongSwing(int amount) {
+    const int swing = laneSwingOf(amount);
+    if (swing == project.songSwing) return;
+    project.songSwing = swing;
+    Command c;
+    c.type = Command::SetSongSwing;
+    c.value = static_cast<float>(swing);
+    engine.send(c); // (no step of undo, as the tempo: it is the song's time, not its patterns)
+}
+
+void Session::setTrackDivide(int track, float rate) {
+    if (track < 0 || track >= kNumTracks || project.tracks[track].kind == TrackKind::None) return;
+    const float snapped = divSnap(rate);
+    if (snapped == project.tracks[track].divide) return;
+    project.tracks[track].divide = snapped;
+    Command c;
+    c.type = Command::SetTrackDivide;
+    c.track = track;
+    c.value = snapped;
+    engine.send(c);
+}
+
 void Session::setLaneLevel(int track, int lane, float level) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums || level != level) return;
     level = level < 0.f ? 0.f : (level > 1.f ? 1.f : level);
@@ -2395,7 +2436,7 @@ bool sceneHolds(const TrackData& track, int scene) {
 
 // The bars of one scene of a track, as the engine is handed them: into a TrackImage's place for that scene, or a SceneImage.
 void sceneInto(const TrackData& track, int scene, float (*level)[kDrumLanes][kSteps], float (*nudge)[kDrumLanes][kSteps], float (*chance)[kDrumLanes][kSteps],
-               float (*start)[kDrumLanes][kSteps], StepFx (*fx)[kDrumLanes][kSteps], TrackImage::Note (*to)[kMaxNotes]) {
+               float (*start)[kDrumLanes][kSteps], std::uint8_t (*cond)[kDrumLanes][kSteps], StepFx (*fx)[kDrumLanes][kSteps], TrackImage::Note (*to)[kMaxNotes]) {
     for (int bar = 0; bar < kMaxBars; ++bar) {
         const DrumPattern& drums = track.drums[scene][bar];
         for (int lane = 0; lane < kDrumLanes; ++lane)
@@ -2404,6 +2445,7 @@ void sceneInto(const TrackData& track, int scene, float (*level)[kDrumLanes][kSt
                 nudge[bar][lane][step] = drums.nudge[lane][step];
                 chance[bar][lane][step] = drums.chance[lane][step];
                 start[bar][lane][step] = drums.start[lane][step];
+                cond[bar][lane][step] = drums.cond[lane][step];
                 fx[bar][lane][step] = drums.fx[lane][step];
             }
         NoteEvent notes[kMaxNotes];
@@ -2420,6 +2462,7 @@ void sceneInto(const TrackData& track, int scene, float (*level)[kDrumLanes][kSt
             to[bar][i].glide = n.glide;
             to[bar][i].throwTo = n.throwTo;
             to[bar][i].chance = n.chance;
+            to[bar][i].cond = n.cond;
             to[bar][i].play = n.play;
         }
     }
@@ -2434,7 +2477,7 @@ std::unique_ptr<SceneImage> Session::sceneImage(int t, int scene) const {
     std::unique_ptr<SceneImage> image(new SceneImage);
     image->bars = track.bars[scene];
     image->fill = track.fillOn(scene);
-    sceneInto(track, scene, image->level, image->nudge, image->chance, image->start, image->fx, image->notes);
+    sceneInto(track, scene, image->level, image->nudge, image->chance, image->start, image->cond, image->fx, image->notes);
     std::memcpy(image->automation, track.automation[scene], sizeof track.automation[scene]);
     return image;
 }
@@ -2447,7 +2490,7 @@ std::unique_ptr<TrackImage> Session::trackImage(int t) const {
         image->fill[scene] = track.fillOn(scene);
         if (!sceneHolds(track, scene)) continue; // nothing in it: no scene for the engine to keep (scenes-plan.md)
         SceneImage& to = image->scene(scene);
-        sceneInto(track, scene, to.level, to.nudge, to.chance, to.start, to.fx, to.notes);
+        sceneInto(track, scene, to.level, to.nudge, to.chance, to.start, to.cond, to.fx, to.notes);
         std::memcpy(to.automation, track.automation[scene], sizeof to.automation);
     }
     for (int lane = 0; lane < kDrumLanes; ++lane) {
@@ -2637,6 +2680,15 @@ void Session::sendSong() {
             engine.send(c);
         }
     }
+    // Every track's clock divide, x1 too.
+    for (int track = 0; track < kNumTracks; ++track) {
+        if (project.tracks[track].kind == TrackKind::None) continue;
+        c = Command();
+        c.type = Command::SetTrackDivide;
+        c.track = track;
+        c.value = project.tracks[track].divide;
+        engine.send(c);
+    }
     // Every drum lane's own cuts (SLICES AT THE HITS), none too.
     for (int track = 0; track < kNumTracks; ++track) {
         if (project.tracks[track].kind != TrackKind::Drums) continue;
@@ -2674,6 +2726,9 @@ void Session::sendSong() {
     c = Command();
     c.type = Command::SetTempo;
     c.value = project.tempo;
+    engine.send(c);
+    c.type = Command::SetSongSwing;
+    c.value = static_cast<float>(project.songSwing);
     engine.send(c);
     syncSong(); // the song's length, if it differs from the last one's
     sendMutes(); // the song's mutes; nothing is soloed in a song just opened

@@ -562,20 +562,28 @@ void testDeletingAHitLeavesNothingBehind() {
     CHECK(rig.screen.level(0, 0) > 0.f);
 }
 
-void testYDoesNothingOnTheTempo() {
+void testYOnTheTempo() {
     Rig rig;
     rig.tap(SDLK_UP); // the tempo
     CHECK(rig.screen.cursorOnTempo());
+    // A tap rolls the whole kit (an empty lane gets its first four); quietly, and the tempo stands.
     rig.tap(Y);
+    for (int lane = 0; lane < kDrumLanes; ++lane) {
+        int hits = 0;
+        for (int step = 0; step < kSteps; ++step) hits += rig.screen.level(lane, step) > 0.f ? 1 : 0;
+        CHECK(hits == 4);
+    }
+    CHECK(rig.listen() == 0.f);
+    CHECK(rig.screen.tempo() == 120.f);
+    // Held, the stick is nothing; up and down on the D-pad swing the song instead.
     rig.key(Y, true);
     rig.key(STICK_UP, true);
     rig.frames(20);
     rig.key(STICK_UP, false);
+    CHECK(rig.project->songSwing == 0);
     rig.tap(SDLK_UP);
+    CHECK(rig.project->songSwing == 10);
     rig.key(Y, false);
-    for (int lane = 0; lane < kDrumLanes; ++lane)
-        for (int step = 0; step < kSteps; ++step) CHECK(rig.screen.level(lane, step) == 0.f);
-    CHECK(rig.listen() == 0.f);
     CHECK(rig.screen.tempo() == 120.f);
 }
 
@@ -1788,7 +1796,7 @@ int main(int argc, char** argv) {
     testYSetsTheChance();
     testTheEngineRollsTheChance();
     testDeletingAHitLeavesNothingBehind();
-    testYDoesNothingOnTheTempo();
+    testYOnTheTempo();
     testTapYOnALaneNameRollsTheDice();
     testHoldYOnALaneNameFillsAndDrains();
     testSteppingTheDiceIsNotATap();

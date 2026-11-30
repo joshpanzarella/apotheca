@@ -486,7 +486,9 @@ void testAChord() {
     CHECK(roll.carrying());
     rig.key(SDLK_w, false);
     rig.draw();
-    CHECK(!roll.effecting() && rig.plainBar(onAChord, 6));
+    // ...let go unmoved it is a tap instead: the chord selected, and the bar says R1 takes all.
+    const ui::Hint onAChordPicked[] = {{"HOLD A", "level / length"}, {"B", "delete"}, {"HOLD Y", "swap"}, {"R1", "all"}, {"HOLD X", "fx"}, {"HOLD L1", "bars"}};
+    CHECK(!roll.effecting() && rig.plainBar(onAChordPicked, 6));
 }
 
 } // namespace

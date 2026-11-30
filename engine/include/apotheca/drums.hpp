@@ -36,23 +36,24 @@ struct DrumKit {
     static const char* laneName(int lane);
 };
 
+constexpr int kMaxStepPitch = 12, kMaxRatchet = 8, kCutChoices = 4; // (above the struct: hits() holds to it)
+
 // The step effects: what one hit does besides play. Each hit of a pattern
 // has its own, and they combine (a hit can be an octave down, backwards and
 // played three times).
 struct StepFx {
     std::int8_t pitch = 0;    // semitones up or down, -12..12: the sound played faster or slower
-    std::uint8_t ratchet = 0; // 2, 3 or 4: that many hits, evenly, inside the step. 0 or 1: the one
+    std::uint8_t ratchet = 0; // 2..8: that many hits, evenly, inside the step. 0 or 1: the one
     std::uint8_t reverse = 0; // 1: backwards, from the end of what it would have played to its start
     std::uint8_t cut = 0;     // 1, 2, 3: stopped after a step, half a step, a quarter. 0: it rings on
     std::uint8_t throwTo = 0; // THROW: this hit alone is sent in full to a bus. kThrowEcho, kThrowSpace, or both (3)
     bool any() const { return pitch != 0 || ratchet > 1 || reverse != 0 || cut != 0 || throwTo != 0; }
-    int hits() const { return ratchet < 2 ? 1 : (ratchet > 4 ? 4 : ratchet); }
+    int hits() const { return ratchet < 2 ? 1 : (ratchet > kMaxRatchet ? kMaxRatchet : ratchet); }
     // How long a cut hit sounds, in steps (0: not cut).
     float cutSteps() const { return cut == 1 ? 1.f : cut == 2 ? 0.5f : cut == 3 ? 0.25f : 0.f; }
     // The cut and the THROW as the one number a command carries them in (Command::SetStepFx).
     float cutAndThrow() const { return static_cast<float>((cut & 3) + 4 * (throwTo & 3)); }
 };
-constexpr int kMaxStepPitch = 12, kMaxRatchet = 4, kCutChoices = 4;
 // THROW, on a drum hit or a note: 0 OFF, 1 ECHO, 2 SPACE, 3 BOTH. Bit `bus` is "to that bus".
 constexpr int kThrowEcho = 1, kThrowSpace = 2, kThrowChoices = 4;
 // The name of a THROW value, as the screens show it.

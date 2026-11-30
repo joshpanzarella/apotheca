@@ -2120,7 +2120,8 @@ to again.
 The stick does one of those per push. A places a hit, at 90% (a note or a
 chord on the piano roll starts there too, and X or A hears a sound at that level
 on every screen). Y places a "maybe"
-(50%), or steps a hit's chance 100, 75, 50, 25. B deletes. X hears the lane:
+(50%), or steps a hit's chance 100, 75, 50, 25. With Y held on a hit, R1 /
+L1 steps its trig condition instead (see "Conditional trigs"). B deletes. X hears the lane:
 on its name or an empty step, held, for as long as you hold it (a tap: a
 moment). On a hit X is heard as the pattern plays it, whole. On an
 empty step, while the song plays with PLAY + RECORD on, it writes what
@@ -2143,7 +2144,10 @@ ends (held, they run on; Y held does the same); hold A with up / down sets the
 cell's bars, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). A tap
 of Y there rolls every hit's step effects, as X + Y rolls one hit's; on the
 FILL it rolls a new fill instead (see "A FILL: one bar for the scene's last
-time round"). X there is LOCK mode, on and off again (see "Locks: a knob's
+time round"). A tap of Y on the tempo rolls the whole kit instead: every
+lane's hits anew, as a tap on a lane's name rolls that lane's (each lane
+keeps as many as it has; an empty lane gets four). One step of undo puts the
+kit back. X there is LOCK mode, on and off again (see "Locks: a knob's
 value, a step at a time").
 
 Hold **R1** and drag to paint hits at one level (the level of the hit you
@@ -2172,7 +2176,10 @@ from either is the bottom lane, down the top lane: the column goes round
 either way).
 On the tempo hold A + up / down turns it, and **A tapped in
 time sets it** (from the second tap: the beat of the last five taps; a pause of
-two seconds starts again). SETUP's TEMPO row taps the same way.
+two seconds starts again). SETUP's TEMPO row taps the same way. **Y held, up
+/ down** is the song's swing instead (see "FEEL"); **left / right** is this
+track's divide (see "Clock divide"); a tap of Y rolls the whole
+kit.
 
 On a lane's name, hold Y and push **right** to roll a new start for every
 hit on the lane, on the sixteenths of the sound. **Left** puts them all back
@@ -2230,7 +2237,7 @@ it changes:
 | Hold X and | Sets | On the block |
 | --- | --- | --- |
 | Up / down | **PITCH**: a semitone a click, an octave either way | A dash beside it, higher or lower |
-| Left / right | **RATCHET**: the hit played 2, 3 or 4 times inside its step | Split into that many slivers |
+| Left / right | **RATCHET**: the hit played 2 to 8 times inside its step | Split into that many slivers |
 | L1 | **REVERSE**: backwards, on and off | An arrow on its left |
 | R1 | **CUT**: stopped after a step, half a step, a quarter; off | A red edge |
 | A | **THROW**: this hit alone goes to ECHO, to SPACE, to both; off (see below) | A short bar above it: over its left half for ECHO, its right for SPACE |
@@ -2252,6 +2259,61 @@ it changes:
   deleted.
 - A synth's notes have their own: see "Note effects" under PATTERN, a
   synth.
+
+## Conditional trigs: some passes only
+
+A hit, a note or a chord can play only on some passes of the scene: the odd
+ones, the even ones, one in four, or the fill's moment. Where chance is a
+roll of the dice every time round, a condition is exact (Elektron's trig
+conditions). The two combine: a 1:2 hit at 50% plays about half the odd
+passes.
+
+With **Y held on a hit, R1 steps its condition on and L1 back**, round the
+ends; on the piano roll the same **with A held** on a note or a chord (A is
+held first so Y does not pick a chord instead; with A held, R1 and L1 do
+nothing else there). Each tap is said (COND 1:2) and is one step of undo. A
+conditioned hit wears a purple corner on the drum grid; the strip spells it
+(beside a ratchet: "1:2 x2").
+
+The conditions, in the order the taps go: **ALWAYS** (off), **1:2** (the odd
+passes), **2:2** (the even), **1:4**, **2:4**, **3:4**, **4:4**, **FILL** and
+**-FILL**. A pass is the scene's time round: in a song its repeat, a scene
+played alone its time round its REPEATS. **FILL is the fill's moment**, the
+last bar of the last pass, whether a fill is made or not; **-FILL is
+everywhere else**. On a multi-bar cell the fill's moment is the last bar
+only: for "the last pass, any bar" use the pass of it (2:2 with two repeats,
+4:4 with four).
+
+To hear the later passes the scene needs more than one: **its REPEATS on the
+SONG screen** (a repeat count, tap: 1, 2, 4, 8), or loop the scene. A scene
+played once has only pass one (1:2 plays, 2:2 never does). A chord's keys
+carry their chord's, so a chord plays whole or not at all; an early hit or
+note is gated by the pass it belongs to, and a ratchet plays whole or not at
+all, as with chance. A deleted hit leaves no condition for the next one, and
+a lane rolled anew plays every pass (conditions stay on the hits that stay).
+Kept in the song, undone by SELECT + B.
+
+Two recipes: a crash that lands only on the last time round (FILL on its
+hit, no fill made); a snare that answers every other loop (2:2) against one
+that holds the beat (ALWAYS).
+
+## Clock divide: a track at its own speed
+
+A track can play at its own speed under the song's clock: **/4** (a quarter
+speed), **/2** (half: a bass under full-speed drums), **x1** (as ever) or
+**x2** (double: double-time hats). With **Y held on TEMPO, left / right**
+steps it a click (on the drum grid and the piano roll alike), said each time
+(DIVIDE /2); the strip spells it beside the swing. One step of undo; kept in
+the song.
+
+Its pattern runs at its speed: notes, chords and hits, their lengths (a
+half-speed note sounds twice as long), ratchets (spanning its step), cuts,
+glides, arpeggios and its automation (its locks stay with their notes).
+What stays at the song's: the swing (a half-time part lands on straight
+eighths, as it should), MODs and tempo-synced effects, and the scenes going
+by. It keeps its phase through scenes and repeats, so a half-speed pattern
+plays whole over two passes, and starts from the top on Play. Turning it
+while the song plays continues in place.
 
 ## FEEL: a lane played by a hand
 
@@ -2314,6 +2376,12 @@ round (it is not a roll). The main beats are never swung.
 | 100% | 1/3 of a step late: each eighth played long and short, 2 to 1, as a triplet | 66.7% |
 
 - It adds to a hit's own nudge and to HUMAN TIME.
+- **The song has its own swing**, under every lane's: with **Y held on
+  TEMPO, up / down** steps it through the same six amounts (on the drum grid
+  and the piano roll alike). Every second sixteenth plays late on every
+  track, drums and synths; a lane's own swing adds to it, up to 100%. The
+  strip spells it beside the tempo. No step of undo, as the tempo; kept in
+  the song.
 - A ratcheted hit that is swung squeezes its hits into what is left of its
   step, so the last one ends before the next step's hit.
 - **Slices in order still play as one unbroken sound**: a run takes the
@@ -2728,21 +2796,24 @@ is loud; holding A shapes it the way it is drawn.
 | Hold A, **stick** up / down | Length, freely: the note's end follows the stick to any point in a step |
 | Hold A, **D-pad** up / down | Length by whole steps: the end goes to the next step line, or the one before |
 | Hold A, **L2 / R2** | Nudge: the note a tenth of a step early (L2) or late (R2), up to half a step. It sits a little above or below its line. |
+| Two notes in one step | 32nd notes of different pitches (a ratchet repeats the one): place both on the step, hold **A** on the later and press **R2** five times, to half a step late. It plays exactly halfway to the next step. Drums the same: hold **A** on the hit, **R2** five times |
 | Hold A, **Y** | **CHANCE**: the note plays 100, 75, 50 or 25% of the times round, and round again, as a drum hit's. On a chord, each key rolls on its own, so a chord thins out. Said, and drawn as a ghost with its edge kept. A is held first so Y does not pick a chord instead. |
+| Hold A, **R1 / L1** | **CONDITION**: the note (or chord) plays only on some passes: ALWAYS, 1:2, 2:2, 1:4 ... 4:4, FILL, -FILL, round the ends, as a drum hit's (see "Conditional trigs"). Said, and spelled in the strip. A chord plays whole or not at all. |
 | B | Delete the note under the cursor |
 | X | Hear the key, the note or the chord **for as long as X is held** (a tap: a moment), and over the song while it plays. A key the song plays too stays held while X is; letting X go leaves the song's own note playing. ACID plays one note at a time, so its song's next note takes the key from X. On an empty key, while the song plays with PLAY + RECORD on, it writes what it plays (on a note or a chord it only listens) |
-| Hold R1 and drag | Paint a note on every step crossed |
+| Hold R1 and drag | Paint a note on every step crossed (the first move paints: let go unmoved it is a tap instead, clearing the set below) |
 | Hold B and drag | Delete every note (or chord) the cursor crosses |
-| **Hold X on a note**, left / right | **RATCHET**: the note played 2, 3 or 4 times inside its first step |
+| **Hold X on a note**, left / right | **RATCHET**: the note played 2 to 8 times inside its first step |
 | **Hold X on a note**, up / down | **GLIDE**: up is one length longer, down one shorter, down to OFF. The note slides in from the note before it |
 | **Hold X on a note**, A | **THROW**: the note goes to ECHO, to SPACE, to both; off |
 | **Hold X on a note**, L1 / R1 | **GLIDE FROM**, for the whole track: which key of a chord its glides come from. R1 is the next of TOP, PAIRED, NEAREST, RANDOM; L1 the one before. It stops at each end |
 | **Hold X on a note**, B | **Empty** what X shows: RATCHET, GLIDE and THROW go off. The note stays, its level, length and nudge as they were (the track's GLIDE FROM too). One step of undo. Let go of X and B deletes, as ever |
 | **Hold R1 on a note or a chord** and move | **Carry it anywhere in the cell**, whole: its length, level and effects go with it. R1 on any key of a chord, on any of its steps, takes the whole chord (loose notes go one at a time). **D-pad:** a key or a step a press (with a SCALE on, a note goes to the scale's next key). **Stick:** the same, twice as fast, both ways at once (a diagonal goes across and along). **L1 held:** left / right an octave (the stick one octave a push). It goes over the bar lines into the cell's other bars (the screen follows it), and over a note or chord in its way to the next free place. It stops at the keyboard's ends and at the cell's start and end, with all of it inside: nothing is cut. **Let go: it is there. B with R1 still held puts it back** where it was. |
+| **R1 tapped** (let go unmoved) on a note or a chord | **Select it**: one tap at a time, notes and chords together (again: back out). Each tap says how many (2 SELECTED); the set wears brass edges. **Hold R1 on one of them and move: the whole set goes, rigid** (a chord in it goes whole too; with a SCALE on, the grabbed one leads to the scale's next key and the rest follow by the same step). Refused whole where any of it would not fit or falls off (a note on the last step goes nowhere down). Let go: it is there, the set clears; B with R1 still held puts every one back. One step of undo moves the whole set back. Tap R1 on empty to clear the set (it paints nothing: A places single notes, as ever). |
 | L1 | Zoom: a tap goes closer (2 octaves, 1, then round to 3). Only a tap: anything done while L1 is held, a stick move included, zooms nothing |
 | Hold L1, up / down | The bar before or after, round the ends (through the FILL, once there is one), from anywhere on the grid |
 | Hold L1, left / right | The cell's count, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). One step of undo |
-| **TEMPO** (up from step 1 of bar 1, as up from the top lane on the drum grid) | The top bar's tempo, outlined. **Left** is BARS; down is the grid again, up comes round to the bottom of the cell. **A tapped in time sets it** (from the second tap: the beat of the last five taps; a pause of two seconds starts again). **Hold A, up / down**: a beat a minute; **left / right**: ten at a time; **the stick** up / down: freely, fast. The same as the drum grid's tempo; no step of undo (SELECT + B does not put a tempo back) |
+| **TEMPO** (up from step 1 of bar 1, as up from the top lane on the drum grid) | The top bar's tempo, outlined. **Left** is BARS; down is the grid again, up comes round to the bottom of the cell. **A tapped in time sets it** (from the second tap: the beat of the last five taps; a pause of two seconds starts again). **Hold A, up / down**: a beat a minute; **left / right**: ten at a time; **the stick** up / down: freely, fast. The same as the drum grid's tempo; no step of undo (SELECT + B does not put a tempo back). **Hold Y, up / down**: the song's swing, as the drum grid's (see "FEEL"); **left / right**: this track's divide (see "Clock divide") |
 | BARS (left of TEMPO) | **Hold A, left / right**: the bar before or after, round the ends. **Hold A, up / down**: the cell's count, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). One step of undo. **Tap Y**: the dice for every note's and chord's effects. Right is TEMPO again; down is the grid, up comes round to the bottom of the cell |
 | Hold L1, R1 / A | **Copy** the bar on screen (let go of R1 unmoved) / **paste** it over the bar on screen (see "Copy a bar, paste it on another"). The tap's zoom does not happen as well |
 | Hold L1, Y | **The FILL**: made as a copy of the bar on screen and shown; on it, off and on; from another bar, gone to (see "A FILL: one bar for the scene's last time round"). No chord is picked or placed, and the tap's zoom does not happen |
@@ -2763,7 +2834,7 @@ play, one click per push. The strip at the bottom shows the values.
 
 | Effect | Does | On a chord |
 | --- | --- | --- |
-| **RATCHET** (left / right) | The note 2, 3 or 4 times, evenly, inside its first step. Each is let go just before the next. The last is held for the rest of the note. | Yes: the whole chord repeats. It is one of a chord's seven effects (see "Chord effects") |
+| **RATCHET** (left / right) | The note 2 to 8 times, evenly, inside its first step. Each is let go just before the next. The last is held for the rest of the note. | Yes: the whole chord repeats. It is one of a chord's seven effects (see "Chord effects") |
 | **GLIDE** (up = longer, down = shorter) | The note starts at the pitch of the note before it and slides to its own. How long the slide takes is the setting: OFF, 1/4 STEP, 1/2 STEP, 1 STEP, 2 STEPS or FULL. | Yes: each key slides, each from its own (see "Chord effects") |
 | **THROW** (A) | The track is sent in full to ECHO, SPACE or both for as long as the note lasts (see "THROW" under PATTERN, drums). A foot at the note's end: on the left for ECHO, the right for SPACE. | Yes: the whole chord |
 | **Dice** (Y) | Rolls a ratchet, a glide of some length, or both. Always something, and never what it was. THROW and CHANCE are left as they are. | Rolls among the chord's seven |
@@ -2903,7 +2974,7 @@ otherwise. One step of undo.
 
 | Effect | Values | Does |
 | --- | --- | --- |
-| **RATCHET** | OFF, x2, x3, x4 | The whole chord that many times inside its first step, as before |
+| **RATCHET** | OFF, x2 ... x8 | The whole chord that many times inside its first step, as before |
 | **GLIDE** | OFF, 1/4 STEP, 1/2 STEP, 1 STEP, 2 STEPS, FULL | Each key slides to its pitch, as a note's glide does. Which key each slides from is the track's GLIDE FROM: TOP every key from the top key before, the others each from its own |
 | **STRUM** | OFF, STRUM, WIDE STRUM | The notes start one after another: 9 ms apart, or 26 ms. The first is on the chord's own moment, the rest land late. Each is held to the chord's end |
 | | 1/4 STEP, 1/2 STEP, 1 STEP | **An arpeggio**: one note at a time, that far apart, round and round the chord's notes until the chord ends |

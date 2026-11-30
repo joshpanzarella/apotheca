@@ -60,6 +60,7 @@ void PatternScreen::setStep(int lane, int step, float level) {
     if (level <= 0.f) {
         setNudge(lane, step, 0.f);
         setChance(lane, step, 1.f);
+        setCond(lane, step, kCondOff);
         setStart(lane, step, 0.f);
         setFx(lane, step, StepFx());
     }
@@ -136,6 +137,19 @@ void PatternScreen::fxRoll() {
 
 // Y tapped on the BARS stop: the dice for every hit's step effects, as X + Y rolls one hit's.
 // One step of undo; a bar with no hits is left alone.
+// Y tapped on the TEMPO stop: every lane's hits rolled, as a tap on a lane's name rolls
+// that lane's. One step of undo; the new lanes come quietly.
+void PatternScreen::rollKit() {
+    const bool wasPlaying = project_.playing;
+    project_.playing = true; // the dice hear only stopped (diceAdd): nothing sounds until it is over
+    session_.beginOwnUndoStep();
+    const int laneWas = lane_;
+    for (lane_ = 0; lane_ < kDrumLanes; ++lane_) diceReshuffle();
+    lane_ = laneWas;
+    session_.endOwnUndoStep();
+    project_.playing = wasPlaying;
+}
+
 void PatternScreen::rollBar() {
     bool any = false;
     for (int lane = 0; lane < kDrumLanes && !any; ++lane)
@@ -411,6 +425,36 @@ void PatternScreen::setChance(int lane, int step, float chance) {
     engine_.send(c);
 }
 
+void PatternScreen::setCond(int lane, int step, std::uint8_t cond) {
+    if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (cond >= kCondChoices) cond = kCondOff;
+    if (cond == pat().cond[lane][step]) return;
+    pat().fromDice[lane][step] = false;
+    pat().cond[lane][step] = cond;
+    Command c;
+    c.type = Command::SetStepCond;
+    c.track = project_.track;
+    c.scene = project_.scene;
+    c.bar = project_.bar;
+    c.a = lane;
+    c.b = step;
+    c.value = static_cast<float>(cond);
+    engine_.send(c);
+}
+
+// Y held on a hit, R1 / L1: its trig condition one on or back, round the ends (as EVEN's hits
+// are on a lane's name, and a tap of Y steps the chance). Said, since the bar has no room to hint it.
+void PatternScreen::stepCond(int dir) {
+    if (!hitHere()) return;
+    const std::uint8_t now = pat().cond[lane_][step_];
+    const std::uint8_t to = static_cast<std::uint8_t>((now + kCondChoices + (dir > 0 ? 1 : -1)) % kCondChoices);
+    if (to == now) return;
+    setCond(lane_, step_, to);
+    char text[32];
+    std::snprintf(text, sizeof text, "COND %s", condName(to));
+    session_.say(text);
+}
+
 void PatternScreen::setLaneLevel(float level) { session_.setLaneLevel(project_.track, lane_, clampTo(level, 0.f, 1.f)); }
 
 void PatternScreen::setTempo(float bpm) {
@@ -422,6 +466,27 @@ void PatternScreen::setTempo(float bpm) {
     c.type = Command::SetTempo;
     c.value = project_.tempo;
     engine_.send(c);
+}
+
+// Y held on TEMPO, up / down: the song's swing a click through the six amounts (as a lane's
+// SWING is with X held on its name), said each time. No step of undo, as the tempo.
+void PatternScreen::songSwing(int by) {
+    if (!onTempo_) return;
+    session_.setSongSwing(feelAmountStep(project_.songSwing, by));
+    char amount[8], text[32];
+    feelAmountText(project_.songSwing, amount, sizeof amount);
+    std::snprintf(text, sizeof text, "SWING %s", amount);
+    session_.say(text);
+}
+
+// Y held on TEMPO, left / right: this track's divide a click (/4, /2, x1, x2), said each time.
+// Undone, as a track's setting is.
+void PatternScreen::stepDivide(int by) {
+    if (!onTempo_) return;
+    session_.setTrackDivide(project_.track, divStep(trk().divide, by));
+    char text[32];
+    std::snprintf(text, sizeof text, "DIVIDE %s", divName(trk().divide));
+    session_.say(text);
 }
 
 void PatternScreen::audition(int lane, float level, float start, float part, const StepFx& fx) {
@@ -889,7 +954,13 @@ void PatternScreen::nudgeExact(Button direction, bool withY) {
     const float sign = direction == Button::Up || direction == Button::Right ? 1.f : -1.f;
     const bool vertical = direction == Button::Up || direction == Button::Down;
     if (withY) {
-        if (vertical && !onTempo_ && !onBars_ && step_ == kLaneName) {
+        if (vertical && onTempo_) {
+            songSwing(sign > 0.f ? 1 : -1); // Y held on TEMPO, up / down: the song's swing, a click
+            yDidSomething_ = true;
+        } else if (!vertical && onTempo_) {
+            stepDivide(sign > 0.f ? 1 : -1); // ...left / right: this track's divide, a click
+            yDidSomething_ = true;
+        } else if (vertical && !onTempo_ && !onBars_ && step_ == kLaneName) {
             if (sign > 0.f) diceAdd(); // exactly one hit more, or one fewer
             else diceRemove();
             yDidSomething_ = true;
@@ -1062,6 +1133,17 @@ bool PatternScreen::sliceDiceButton(const ButtonEvent& event, const Input& input
         }
         return true;
     }
+    if (dicing_ && !ySpent_ && !onTempo_ && !onBars_ && !slicing_ && !feelHeld_ && hitHere() && (b == Button::L1 || b == Button::R1)) {
+        // CONDITIONAL TRIGS: with Y held on a hit (where the chance is Y's), R1 steps its condition
+        // on and L1 back, round the ends. Y's let go is then no tap: the hit's chance stays. (In the
+        // slice view R1 saves the slice instead, so neither steps there.)
+        if (event.down) {
+            stepCond(b == Button::R1 ? 1 : -1);
+            yDidSomething_ = true;
+            l1Used_ = true; // (L1 held first: its let go toggles no slices)
+        }
+        return true;
+    }
     if (slicing_ && dicing_ && hitHere() && b == Button::R1 && !input.held(Button::L1)) { // (X held: R1 is CUT, above; Y spent on X's dice is no dicing_)
         // SAVE A SLICE (batch S1, 2026-11-25): with Y held on a hit (where its sound starts is Y's), R1 saves the
         // slice it plays as a new recording (R1 saves, as in a lane's EDIT view and on the preset stops). Y's let
@@ -1217,6 +1299,8 @@ void PatternScreen::yButton(const ButtonEvent& event) {
     } else if (!yDidSomething_ && onBars_) {
         if (project_.bar == kFillSlot && trk().fillMade(project_.scene)) rollFill(); // ...on the FILL, a new fill
         else rollBar(); // ...and on a bar, every hit's step effects
+    } else if (!yDidSomething_ && onTempo_) {
+        rollKit(); // ...and on TEMPO, every lane's hits
     } else if (!yDidSomething_ && hitHere()) {
         // A plain tap on a hit steps its chance down a quarter, and round again.
         const float now = pat().chance[lane_][step_];
@@ -1556,6 +1640,8 @@ void PatternScreen::drawHits(SDL_Renderer* r, bool onName, bool held) const {
             // On a lane's name, the dice's own hits wear a brass cap: those are
             // the ones the stick will take away again.
             if (onName && lane == lane_ && pat().fromDice[lane][s]) fill(r, bx, y + 4 + kBlockFull - h, kBlockW, 3, kBrass);
+            // A conditioned hit wears a purple corner, so the sometimes-hits are findable (the strip spells it).
+            if (pat().cond[lane][s]) fill(r, bx, y + 4 + kBlockFull - h, 3, 3, kPurple);
             // A hit that starts part-way into its sound: a line under the
             // block for the whole sound, and a mark where this hit comes in.
             const float start = pat().start[lane][s];
@@ -1607,6 +1693,10 @@ void PatternScreen::drawStrip(SDL_Renderer* r, const Fonts& tight, bool onName, 
         std::snprintf(text, sizeof text, "%d", static_cast<int>(project_.tempo));
         field(134.f, "BPM", text, cursorColor);
         bar(244, (tempoExact_ - kMinTempo) / (kMaxTempo - kMinTempo), cursorColor);
+        char amount[8];
+        feelAmountText(project_.songSwing, amount, sizeof amount);
+        field(420.f, "SWING", amount, dicing_ ? kBrass : cursorColor); // Y held: the one being turned
+        field(520.f, "DIV", divName(trk().divide), trk().divide != 1.f ? kBrass : kText); // this track's divide
     } else if (onName && feelHeld_) {
         // X is held: the strip is the lane's feel, and nothing else.
         const LaneFeel feel = trk().laneFeel[lane_];
@@ -1713,9 +1803,11 @@ void PatternScreen::drawHitStrip(SDL_Renderer* r, const Fonts& tight) const {
         field(520.f, slicing_ ? "SLICE" : "START", text, shade(Turning::Start));
         // Its step effects, in a line: what X held would show in full.
         const StepFx& fx = pat().fx[lane_][step_];
-        if (fx.any() && !said()[0]) { // (the said line has the row while it shows: SAVED, as the feel's summary)
+        const std::uint8_t cond = pat().cond[lane_][step_];
+        if ((fx.any() || cond) && !said()[0]) { // (the said line has the row while it shows: SAVED, as the feel's summary)
             std::string summary;
             const auto add = [&](const char* word) { summary += (summary.empty() ? "" : "   ") + std::string(word); };
+            if (cond) add(condName(cond)); // the trig condition first: whether it plays, before what it does
             if (fx.pitch) std::snprintf(text, sizeof text, "PITCH %+d", fx.pitch), add(text);
             if (fx.hits() > 1) std::snprintf(text, sizeof text, "RATCHET x%d", fx.hits()), add(text);
             if (fx.reverse) add("REVERSE");
@@ -1828,7 +1920,7 @@ void PatternScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, bool onName, 
         hint("LEFT", "to the top");
         hint("R1 / L1", "even");
         hint("TAP Y", "reshuffle");
-    } else if (shaping_) {
+    } else if (shaping_ && !dicing_) { // (with Y held too, Y has the directions: its bar shows)
         hint("UP / DOWN", onTempo_ ? "tempo" : onBars_ ? "more / fewer" : "drum volume");
         if (onBars_) hint("LEFT / RIGHT", "bar");
         if (slicing_ && onName) hint("LEFT / RIGHT", "cut at the hits"); // (SLICES AT THE HITS: EVEN, AT HITS 1..10)
@@ -1838,11 +1930,18 @@ void PatternScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, bool onName, 
         hint("RIGHT", "tempo"); // TEMPO is right of BARS (owner, 2026-11-28; LEFT / RIGHT showed the bar: hold A now)
         hint("TAP Y", project_.bar == kFillSlot && trk().fillMade(project_.scene) ? "roll fill" : "roll bar");
         hint("TAP X", "locks");
+    } else if (dicing_ && onTempo_) {
+        // Y held on TEMPO: what it turns. The bar unheld has no room for both: holding Y for the
+        // swing shows the divide too.
+        hint("UP / DOWN", "swing");
+        hint("LEFT / RIGHT", "divide");
     } else if (onTempo_) {
         hint("A", "tap");
         hint("HOLD A", "tempo");
         hint("START", project_.playing ? "stop" : "play");
         hint("LEFT", "bars"); // BARS is left of the tempo (owner, 2026-11-28: it was UP)
+        hint("TAP Y", "roll kit");
+        hint("HOLD Y", "swing");
     } else if (onName) {
         hint("HOLD A", "volume");
         hint("HOLD Y", "dice");

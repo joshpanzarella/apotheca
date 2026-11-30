@@ -669,11 +669,12 @@ void testPaintingNotes() {
     rig->tap(RIGHT); // and up a key: an arpeggio
     rig->tap(DOWN);
     rig->key(R1, false);
-    CHECK(notes.noteCount() == 6);
-    for (int step = 0; step <= 3; ++step) CHECK(rig->project().tracks[1].notes[0][0].at(60, step) >= 0);
+    CHECK(notes.noteCount() == 5); // (the first move paints: going down paints nothing)
+    for (int step = 1; step <= 3; ++step) CHECK(rig->project().tracks[1].notes[0][0].at(60, step) >= 0);
+    CHECK(rig->project().tracks[1].notes[0][0].at(60, 0) < 0);
     CHECK(rig->project().tracks[1].notes[0][0].at(61, 3) >= 0 && rig->project().tracks[1].notes[0][0].at(61, 4) >= 0);
     rig->tap(DOWN);
-    CHECK(notes.noteCount() == 6); // the brush is up
+    CHECK(notes.noteCount() == 5); // the brush is up
     // Started on a note, R1 is not the brush: it takes hold of the note, and the note goes with the cursor.
     rig->app.notes().moveCursorTo(72, 0);
     rig->tap(A);
@@ -1568,29 +1569,29 @@ void testHoldBAndDragErases() {
     const NotePattern& bar = rig.project().tracks[1].notes[0][0];
     rig.project().playing = true;
     notes.moveCursorTo(60, 0);
-    rig.key(R1, true); // paint a row of eight
+    rig.key(R1, true); // paint a row of seven (the first move paints: going down paints nothing)
     rig.tap(DOWN, 7);
     rig.key(R1, false);
     notes.moveCursorTo(62, 3);
     rig.tap(A); // one off to the side
     const auto count = [&] { int n = 0; for (const NoteEvent& e : bar.notes) n += e.velocity > 0.f ? 1 : 0; return n; };
-    CHECK(count() == 9);
+    CHECK(count() == 8);
     // A tap of B: the one under the cursor, as before.
     rig.tap(B);
-    CHECK(count() == 8 && bar.at(62, 3) < 0);
+    CHECK(count() == 7 && bar.at(62, 3) < 0);
     // B held and dragged down the row: each one crossed goes; ones not crossed stay.
     notes.moveCursorTo(60, 1);
     rig.key(B, true);
-    CHECK(bar.at(60, 1) < 0 && count() == 7);
+    CHECK(bar.at(60, 1) < 0 && count() == 6);
     rig.tap(DOWN, 3);
-    CHECK(count() == 4 && bar.at(60, 0) >= 0 && bar.at(60, 4) < 0 && bar.at(60, 5) >= 0);
+    CHECK(count() == 3 && bar.at(60, 0) < 0 && bar.at(60, 4) < 0 && bar.at(60, 5) >= 0);
     rig.tap(RIGHT); // over empty steps: nothing to do, nothing goes wrong
     rig.tap(LEFT);
-    CHECK(count() == 4);
+    CHECK(count() == 3);
     rig.key(B, false);
     // Let go: moving deletes nothing more.
     rig.tap(DOWN);
-    CHECK(count() == 4 && bar.at(60, 5) >= 0);
+    CHECK(count() == 3 && bar.at(60, 5) >= 0);
     // The stick drags it too.
     rig.key(B, true);
     rig.key(STICK_DOWN, true);
@@ -4168,12 +4169,13 @@ void testHoldXCarriesANote() {
     rig.key(X, false);
     CHECK(notes.cursorStep() == 4 && bar.notes[slot].step == 4 && bar.notes[slot].pitch == 61);
     // R1 on an empty step is the brush, not a carry: it paints where it goes.
+    // (The first move paints: going down paints nothing.)
     notes.moveCursorTo(70, 0);
     rig.key(R1, true);
     CHECK(!notes.carrying());
     rig.tap(DOWN);
     rig.key(R1, false);
-    CHECK(notes.cursorStep() == 1 && bar.at(70, 0) >= 0 && bar.at(70, 1) >= 0);
+    CHECK(notes.cursorStep() == 1 && bar.at(70, 0) < 0 && bar.at(70, 1) >= 0);
     rig.tap(B);
     rig.tap(UP);
     rig.tap(B);
@@ -9484,8 +9486,10 @@ void testStepEffects() {
     rig.tap(RIGHT);
     CHECK(drums.fx(0, 4).hits() == 2 && drums.cursorStep() == 4);
     rig.tap(RIGHT, 5);
-    CHECK(drums.fx(0, 4).hits() == 4 && drums.fx(0, 4).ratchet == 4);
-    rig.tap(LEFT, 9);
+    CHECK(drums.fx(0, 4).hits() == 7 && drums.fx(0, 4).ratchet == 7);
+    rig.tap(RIGHT, 3);
+    CHECK(drums.fx(0, 4).hits() == 8 && drums.fx(0, 4).ratchet == 8);
+    rig.tap(LEFT, 13);
     CHECK(drums.fx(0, 4).hits() == 1 && drums.fx(0, 4).ratchet == 0 && !drums.fx(0, 4).any()); // "one" is kept one way
     // L1: backwards, and back. It does not open the slices, and R1 does not paint.
     rig.tap(L1);
@@ -9619,7 +9623,7 @@ void testStepEffects() {
     std::unique_ptr<Project> odd(new Project);
     CHECK(parseSong(text, *odd));
     const StepFx& held = odd->tracks[0].drums[0][0].fx[0][4];
-    CHECK(held.pitch == -12 && held.ratchet == 4 && held.reverse == 1 && held.cut == 0);
+    CHECK(held.pitch == -12 && held.ratchet == 8 && held.reverse == 1 && held.cut == 0); // (9 held to eight)
     // A lane just past the last did not land on what the pattern keeps after its effects (the dice's seeds), nor a step past the last on the next lane.
     for (int lane = 0; lane < kDrumLanes; ++lane) CHECK(odd->tracks[0].drums[0][0].diceSeed[lane] == back->tracks[0].drums[0][0].diceSeed[lane]);
     CHECK(!odd->tracks[0].drums[0][0].fx[1][0].any() && !odd->tracks[0].drums[0][0].fx[0][0].any());
@@ -9762,7 +9766,7 @@ void testStepEffects() {
     wild.reverse = 9;
     wild.cut = 40;
     drums.setFx(0, 4, wild);
-    CHECK(drums.fx(0, 4).pitch == 12 && drums.fx(0, 4).ratchet == 4 && drums.fx(0, 4).reverse == 1 && drums.fx(0, 4).cut == 0);
+    CHECK(drums.fx(0, 4).pitch == 12 && drums.fx(0, 4).ratchet == 8 && drums.fx(0, 4).reverse == 1 && drums.fx(0, 4).cut == 0); // (77 held to eight)
     wild.pitch = -90;
     wild.ratchet = 1;
     drums.setFx(0, 4, wild);
@@ -10290,8 +10294,10 @@ void testNoteEffects() {
     rig.tap(RIGHT);
     CHECK(p.notes[slot].ratchet == 2 && roll.cursorPitch() == 60 && roll.cursorStep() == 4);
     rig.tap(RIGHT, 5);
-    CHECK(p.notes[slot].ratchet == 4);
-    rig.tap(LEFT, 9);
+    CHECK(p.notes[slot].ratchet == 7);
+    rig.tap(RIGHT, 3);
+    CHECK(p.notes[slot].ratchet == 8);
+    rig.tap(LEFT, 13);
     CHECK(p.notes[slot].ratchet == 0);
     // Up: its glide one length longer, to FULL and no further. Down: one shorter, to OFF and no further.
     {
@@ -10397,7 +10403,7 @@ void testNoteEffects() {
     std::unique_ptr<Project> odd(new Project);
     CHECK(parseSong(text, *odd));
     const NotePattern& o = odd->tracks[1].notes[0][0];
-    CHECK(o.notes[o.at(60, 4)].ratchet == 4 && o.notes[o.at(60, 4)].glide == 1);
+    CHECK(o.notes[o.at(60, 4)].ratchet == 8 && o.notes[o.at(60, 4)].glide == 1); // (99 held to eight)
     int withEffects = 0;
     for (const NoteEvent& n : o.notes) withEffects += n.velocity > 0.f && (n.ratchet || n.glide);
     CHECK(withEffects == 1); // only the one note: "step 6" is inside it but is not where it starts

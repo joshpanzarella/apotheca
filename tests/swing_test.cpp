@@ -16,6 +16,7 @@
 //  10. DUCK is told a swung hit where it sounds; a thrown hit is thrown where it sounds
 //  11. a track taken away leaves no swing behind; the command's numbers are held to their limits
 //  12. a scene put in during the last step: what follows is where a song built so has it
+//  13. the song's swing: under every lane's own, and a synth's notes and chords swing with the kit
 
 #include <algorithm>
 #include <cmath>
@@ -80,6 +81,28 @@ struct Probe : Effect { // on a bus: writes down what it is given, gives nothing
     }
 };
 
+// Told the notes a synth track plays: which key, on which frame.
+struct Told {
+    long frame;
+    int pitch;
+};
+struct Spy : Instrument {
+    std::vector<Told>* log;
+    long frame = 0;
+    explicit Spy(std::vector<Told>* to) : log(to) {}
+    void prepare(float) override {}
+    void selectPreset(int) override {}
+    void setSetting(int, int) override {}
+    void setMacro(int, float) override {}
+    void noteOn(int note, float) override { log->push_back({frame, note}); }
+    void noteOff(int) override {}
+    void allNotesOff() override {}
+    void render(float* left, float* right, int frames) override {
+        for (int i = 0; i < frames; ++i) left[i] = right[i] = 0.f;
+        frame += frames;
+    }
+};
+
 struct Rig {
     std::unique_ptr<Engine> engine{new Engine};
     std::vector<float> out; // the left side of everything rendered
@@ -132,6 +155,7 @@ struct Rig {
         send(c);
     }
     void swing(int lane, int amount, int track = 0) { send(make(Command::SetLaneSwing, track, lane, amount)); }
+    void songSwing(int amount) { send(make(Command::SetSongSwing, 0, 0, 0, static_cast<float>(amount))); }
     void play(bool once = false) {
         Command c = make(Command::Play, 0, 0, once ? 0 : 1);
         c.c = once ? 1 : 0;
@@ -769,6 +793,89 @@ static void printSums() {
     }
 }
 
+// ---- 13. the song's swing ----------------------------------------------------------------------
+
+// The song's swing: under every lane's own (they add, up to a triplet), and a synth's notes
+// and chords swing with the kit.
+static void testSongSwing() {
+    // Drums: a lane at 0 swings the song's; a lane's own adds to it.
+    {
+        Rig rig;
+        rig.clicks(0);
+        rig.hit(0, 1);
+        rig.hit(1, 1);
+        rig.swing(1, 25);
+        rig.songSwing(50);
+        rig.play();
+        rig.render(kBar);
+        CHECK((rig.onsets() == std::vector<long>{kStep + 1000, kStep + 1500})); // 50%, and 25 + 50
+    }
+    // ...past 100 held there: 75 + 50 is a triplet (2000).
+    {
+        Rig rig;
+        rig.clicks(0);
+        rig.hit(0, 1);
+        rig.swing(0, 75);
+        rig.songSwing(50);
+        rig.play();
+        rig.render(kBar);
+        CHECK((rig.onsets() == std::vector<long>{kStep + 2000}));
+    }
+    // A synth's notes swing with the kit; a chord with effects too, whole.
+    {
+        Rig rig;
+        std::vector<Told> told;
+        told.reserve(64);
+        Command install = make(Command::InstallSynth, 1);
+        install.pointer = new Spy(&told);
+        rig.send(install);
+        Command c = make(Command::SetNote, 1, 0, 0, 0.8f);
+        c.c = 60;
+        c.d = 1;
+        rig.send(c);
+        c = make(Command::SetNote, 1, 1, 1, 0.8f);
+        c.c = 62;
+        c.d = 1;
+        rig.send(c);
+        const ChordPlay play = chordPlayOf(0, 0, 0, 50, 0); // HUMAN LEVEL: a chord effect, but no spread in time
+        const int keys[] = {64, 67, 72};
+        for (int k = 0; k < 3; ++k) {
+            c = make(Command::SetNote, 1, 2 + k, 3, 0.8f);
+            c.c = keys[k];
+            c.d = 1;
+            c.play = play;
+            c.play.index = static_cast<std::uint8_t>(k);
+            c.play.count = 3;
+            rig.send(c);
+        }
+        rig.songSwing(50);
+        rig.play();
+        rig.render(kBar);
+        CHECK(told.size() == 5);
+        int on = 0, swung = 0, chord = 0;
+        for (const Told& t : told) {
+            if (t.frame == 0 && t.pitch == 60) ++on; // step 0: a main beat, never swung
+            else if (t.frame == kStep + 1000 && t.pitch == 62) ++swung;
+            else if (t.frame == 3 * kStep + 1000) ++chord; // the chord whole, a triplet's half late
+            else CHECK(false);
+        }
+        CHECK(on == 1 && swung == 1 && chord == 3);
+    }
+    // The command's numbers held, live: 500 is a triplet, -5 back to plain.
+    {
+        Rig rig;
+        rig.clicks(0);
+        rig.hit(0, 1);
+        rig.songSwing(500);
+        rig.play();
+        rig.render(kBar);
+        CHECK((rig.onsets() == std::vector<long>{kStep + 2000}));
+        rig.songSwing(-5);
+        rig.render(kBar);
+        CHECK((rig.onsets(kBar) == std::vector<long>{kBar + kStep}));
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "--print") == 0) {
         printSums();
@@ -782,6 +889,7 @@ int main(int argc, char** argv) {
         {"testRule", testRule}, {"testAtRest", testAtRest}, {"testPlaces", testPlaces}, {"testNudgeAndTime", testNudgeAndTime}, {"testRatchet", testRatchet},
         {"testBlocksAndHelpers", testBlocksAndHelpers}, {"testPlayTwiceAndOnce", testPlayTwiceAndOnce}, {"testTurnedWhilePlaying", testTurnedWhilePlaying},
         {"testSlices", testSlices}, {"testDuckAndThrow", testDuckAndThrow}, {"testGoneAndLimits", testGoneAndLimits}, {"testASceneMoved", testASceneMoved},
+        {"testSongSwing", testSongSwing},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;
