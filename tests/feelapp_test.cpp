@@ -10,6 +10,7 @@
 #include <SDL.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -43,7 +44,7 @@ static int failures = 0;
 
 namespace {
 
-const SDL_Keycode X = SDLK_s, A = SDLK_x, Y = SDLK_a;
+const SDL_Keycode X = SDLK_s, A = SDLK_x, Y = SDLK_a, L1 = SDLK_q;
 const int kBarTop = ui::kScreenH - ui::kHintsH, kChipTop = kBarTop + 5;
 const int kClickLane = 2;
 const int kStep = 6000, kBar = 16 * kStep; // 120 BPM at 48 kHz
@@ -530,6 +531,87 @@ void testRollTheBar() {
     CHECK(session.undo());
     CHECK(!rolled(bar.fx[0][0]) && !rolled(bar.fx[3][9]) && !rolled(bar.fx[1][4]));
     CHECK(bar.fx[1][4].throwTo == kThrowEcho);
+}
+
+// Y tapped on the BARS stop while the FILL shows: a new fill from the dice (kick and
+// backbeat landing, hats ticking, sixteenths across the snares and toms loudest last in a
+// new order every roll, every hit with fresh step effects). Re-rollable, one step of undo;
+// the bar it was made from is untouched, and making it still copies.
+void testRollTheFill() {
+    Rig rig;
+    Session& session = rig.app.session();
+    PatternScreen& drums = rig.drums();
+    const auto same = [](const DrumPattern& a, const DrumPattern& b) {
+        for (int lane = 0; lane < kDrumLanes; ++lane)
+            for (int step = 0; step < kSteps; ++step) {
+                const StepFx& x = a.fx[lane][step];
+                const StepFx& y = b.fx[lane][step];
+                if (a.level[lane][step] != b.level[lane][step] || a.nudge[lane][step] != b.nudge[lane][step] || a.chance[lane][step] != b.chance[lane][step] ||
+                    a.start[lane][step] != b.start[lane][step] || a.fromDice[lane][step] != b.fromDice[lane][step] || x.pitch != y.pitch || x.hits() != y.hits() ||
+                    x.reverse != y.reverse || x.cut != y.cut || x.throwTo != y.throwTo)
+                    return false;
+            }
+        return true;
+    };
+    drums.setStep(0, 0, 0.8f);
+    drums.setStep(1, 4, 0.8f);
+    rig.settle();
+    // L1 + Y makes the FILL as a copy, as ever, and goes to it.
+    drums.moveCursorTo(0, 1); // off the hits: Y's let go steps no chance
+    rig.key(L1, true);
+    rig.tap(Y);
+    rig.key(L1, false);
+    rig.frames(1);
+    CHECK(rig.kit().fillMade(0) && rig.project().bar == kFillSlot);
+    DrumPattern& fill = rig.kit().drums[0][kFillSlot];
+    int copied = 0;
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step) copied += fill.level[lane][step] > 0.f;
+    CHECK(copied == 2 && fill.level[0][0] == 0.8f && fill.level[1][4] == 0.8f);
+    const DrumPattern was = fill;
+    // Y on BARS rolls a fill: the skeleton lands, the run is sixteenths loudest last.
+    drums.moveCursorTo(0, 0);
+    rig.tap(SDLK_UP);
+    rig.tap(SDLK_LEFT);
+    rig.tap(Y);
+    CHECK(fill.level[0][0] == 0.9f && fill.level[1][4] == 0.85f && fill.level[0][8] == 0.85f && fill.level[1][10] == 0.8f && fill.level[0][12] == 0.85f);
+    CHECK(fill.level[2][0] == 0.45f && fill.level[2][2] == 0.45f && fill.level[2][4] == 0.45f && fill.level[2][6] == 0.45f && fill.level[2][8] == 0.4f && fill.level[2][10] == 0.4f);
+    int run[4];
+    float loud[4];
+    for (int i = 0; i < 4; ++i) {
+        int found = -1;
+        for (int lane = 1; lane < kDrumLanes; ++lane)
+            if (fill.level[lane][12 + i] > 0.f) {
+                CHECK(found < 0); // one run hit a step
+                found = lane;
+            }
+        CHECK(found > 0);
+        run[i] = found;
+        loud[i] = fill.level[found][12 + i];
+    }
+    CHECK(loud[0] < loud[1] && loud[1] < loud[2] && loud[2] < loud[3]); // loudest last
+    std::sort(run, run + 4);
+    CHECK(run[0] == 1 && run[1] == 1 && run[2] == 4 && run[3] == 5); // two snares, a clap, a tom, some order
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step)
+            if (fill.level[lane][step] > 0.f) CHECK(fill.fx[lane][step].any() && fill.chance[lane][step] == 1.f && fill.fx[lane][step].throwTo == 0);
+    for (int step = 0; step < kSteps; ++step) CHECK(fill.level[3][step] == 0.f && fill.level[6][step] == 0.f && fill.level[7][step] == 0.f);
+    for (int step = 12; step < kSteps; ++step) CHECK(fill.level[2][step] == 0.f); // the hats stop for the run
+    // Again: a different fill. One step of undo takes it back to the copy.
+    CHECK(std::memcmp(&fill, &was, sizeof fill) != 0);
+    const DrumPattern first = fill;
+    rig.tap(Y);
+    CHECK(std::memcmp(&fill, &first, sizeof fill) != 0 && std::memcmp(&fill, &was, sizeof fill) != 0);
+    CHECK(session.undo());
+    CHECK(same(fill, first));
+    CHECK(session.undo());
+    CHECK(same(fill, was));
+    // The bar it came from still has only its two hits.
+    const DrumPattern& bar = rig.kit().drums[0][0];
+    int kept = 0;
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step) kept += bar.level[lane][step] > 0.f;
+    CHECK(kept == 2 && bar.level[0][0] == 0.8f && bar.level[1][4] == 0.8f);
 }
 
 void testTheDiceAndTheCopy() {
@@ -1216,7 +1298,7 @@ int main(int argc, char** argv) {
     const Test tests[] = {
         {"testTheGesture", testTheGesture}, {"testTurnedWhileItPlays", testTurnedWhileItPlays}, {"testTheDiceAndTheCopy", testTheDiceAndTheCopy}, {"testTheStrip", testTheStrip}, {"testTheSongFile", testTheSongFile},
         {"testUndoAndASongSentAgain", testUndoAndASongSentAgain}, {"testABounce", testABounce}, {"testXStillHears", testXStillHears}, {"testXLetGoFirst", testXLetGoFirst},
-        {"testSwing", testSwing}, {"testSwingKept", testSwingKept}, {"testRollTheBar", testRollTheBar},
+        {"testSwing", testSwing}, {"testSwingKept", testSwingKept}, {"testRollTheBar", testRollTheBar}, {"testRollTheFill", testRollTheFill},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

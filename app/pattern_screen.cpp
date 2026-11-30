@@ -148,6 +148,45 @@ void PatternScreen::rollBar() {
     session_.endOwnUndoStep();
 }
 
+// Y tapped on the BARS stop while the FILL shows: a new fill from the dice. A kick and backbeat
+// that always land, hats that always tick, then sixteenths across the snares and toms, loudest
+// last, in a new order every roll, every hit with fresh step effects. Re-rollable, one step of
+// undo; the bar the FILL was made from is untouched.
+void PatternScreen::rollFill() {
+    static const int kick = 0, snare = 1, hat = 2, clap = 4, tom = 5;
+    const auto roll = [&](std::uint32_t outOf) {
+        dice_ = dice_ * 1664525u + 1013904223u;
+        return (dice_ >> 12) % outOf;
+    };
+    struct Hit {
+        int lane, step;
+        float level;
+    };
+    const Hit fixed[] = {{kick, 0, 0.9f},  {hat, 0, 0.45f}, {hat, 2, 0.45f}, {snare, 4, 0.85f}, {hat, 4, 0.45f}, {hat, 6, 0.45f},
+                         {kick, 8, 0.85f}, {hat, 8, 0.4f},  {snare, 10, 0.8f}, {hat, 10, 0.4f}, {kick, 12, 0.85f}};
+    int run[4] = {snare, snare, clap, tom};
+    for (int i = 3; i > 0; --i) {
+        const int j = static_cast<int>(roll(i + 1)), t = run[i];
+        run[i] = run[j];
+        run[j] = t;
+    }
+    const auto place = [&](int lane, int step, float level) {
+        setStep(lane, step, level);
+        pat().fromDice[lane][step] = true;
+        setFx(lane, step, rollStepFx(StepFx()));
+    };
+    session_.beginOwnUndoStep();
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step)
+            if (pat().level[lane][step] > 0.f) setStep(lane, step, 0.f); // cleared first (a removal leaves nothing behind)
+    for (const Hit& h : fixed) place(h.lane, h.step, h.level);
+    for (int i = 0; i < 4; ++i) {
+        const float loud = 0.7f + i * 0.1f + (static_cast<float>(roll(5)) - 2.f) / 100.f;
+        place(run[i], 12 + i, loud > 1.f ? 1.f : loud);
+    }
+    session_.endOwnUndoStep();
+}
+
 // LOCK mode (X on the BARS stop): automation lanes dialed a step at a time. True when the press was locks'.
 bool PatternScreen::lockButton(const ButtonEvent& event, const Input& input) {
     const Button b = event.button;
@@ -1176,7 +1215,8 @@ void PatternScreen::yButton(const ButtonEvent& event) {
     } else if (!yDidSomething_ && !onTempo_ && !onBars_ && step_ == kLaneName) {
         diceReshuffle(); // a plain tap on a lane's name rolls the dice
     } else if (!yDidSomething_ && onBars_) {
-        rollBar(); // ...and on the BARS stop, every hit's step effects
+        if (project_.bar == kFillSlot && trk().fillMade(project_.scene)) rollFill(); // ...on the FILL, a new fill
+        else rollBar(); // ...and on a bar, every hit's step effects
     } else if (!yDidSomething_ && hitHere()) {
         // A plain tap on a hit steps its chance down a quarter, and round again.
         const float now = pat().chance[lane_][step_];
@@ -1796,7 +1836,7 @@ void PatternScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, bool onName, 
         hint("HOLD A", "more / fewer");
         hint("START", project_.playing ? "stop" : "play");
         hint("RIGHT", "tempo"); // TEMPO is right of BARS (owner, 2026-11-28; LEFT / RIGHT showed the bar: hold A now)
-        hint("TAP Y", "roll bar");
+        hint("TAP Y", project_.bar == kFillSlot && trk().fillMade(project_.scene) ? "roll fill" : "roll bar");
         hint("TAP X", "locks");
     } else if (onTempo_) {
         hint("A", "tap");

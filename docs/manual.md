@@ -1870,6 +1870,7 @@ On the drum grid (the slice view too) and the piano roll:
 | **Hold L1, press Y** (on the FILL) | Turns it **off** (FILL OFF): it is kept, and plays nothing. Again: **on**, as it was (FILL ON) |
 | **Hold L1, press Y** (on another bar) | Goes to the FILL |
 | **Hold L1, up / down** | The bars in turn: 1 ... the last bar, then the FILL, then 1 again |
+| **Y on the BARS stop** (drums, on the FILL) | Rolls a new fill from the dice: a kick and backbeat, ticking hats, sixteenths across the snares and toms loudest last in a new order every time, every hit with fresh step effects. Again for another; one step of undo. On a plain bar the same tap rolls the bar's step effects instead |
 
 So, from SONG with the cursor on the scene's REPEATS box: RIGHT onto the drum
 cell, A to open it, hold L1 and press Y, and draw the fill. Four presses and
@@ -2140,8 +2141,9 @@ no chance, no maybe hit.
 tempo): hold A with left / right turns to the bar before or after, round the
 ends (held, they run on; Y held does the same); hold A with up / down sets the
 cell's bars, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). A tap
-of Y there rolls every hit's step effects, as X + Y rolls one hit's.
-X there is LOCK mode, on and off again (see "Locks: a knob's
+of Y there rolls every hit's step effects, as X + Y rolls one hit's; on the
+FILL it rolls a new fill instead (see "A FILL: one bar for the scene's last
+time round"). X there is LOCK mode, on and off again (see "Locks: a knob's
 value, a step at a time").
 
 Hold **R1** and drag to paint hits at one level (the level of the hit you
