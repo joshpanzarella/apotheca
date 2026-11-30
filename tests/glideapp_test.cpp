@@ -707,6 +707,23 @@ void testTheLinesOnTheScreen() {
     rig.key(SDLK_s, false);
     rig.frames(2);
 
+    // Bars need not be sixteen: two bars of twelve (3/4). A FULL glide from bar one's first
+    // step to bar two's first draws its trail down the whole first bar (before: nothing at all).
+    project.sceneMeter[0] = 12;
+    session.setCellBars(1, 0, 2);
+    clear();
+    NotePattern& three0 = project.tracks[1].notes[0][0];
+    NotePattern& three1 = project.tracks[1].notes[0][1];
+    three0.notes[0] = NoteEvent{0, 64, 1.f, 0.f, 0.8f};
+    three1.notes[0] = NoteEvent{0, 70, 1.f, 0.f, 0.8f};
+    const std::vector<Uint32> plain34 = shot(0);
+    three1.notes[0].glide = kGlideFull;
+    const Seen slow34 = lineOf(shot(0), plain34);
+    CHECK(slow34.count > 100 && slow34.top <= kTop + 2 && slow34.top >= kTop - 2);
+    CHECK(slow34.bottom >= kTop + 12 * kRow - 5 && slow34.bottom < kTop + 12 * kRow);
+    CHECK(slow34.bottomX > slow34.topX); // leaning left to right, 64 up to 70
+    project.sceneMeter[0] = 16;
+
     // What the lines cost to draw (GLIDE_PRINT=1): 64 notes, each FULL, from one end of the roll to the other.
     // On the desk, 2026-11-12, this test's software renderer (1.6 ms a frame without the glides): the lines
     // add 0.2 to 0.4 ms; drawn a call a pixel they added 0.6 to 0.9 ms. The same pixels either way.

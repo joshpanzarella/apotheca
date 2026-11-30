@@ -61,13 +61,16 @@ inline GlideSpan glideSpan(double at, double steps, int shift, int rows) {
 // end). A note's line is answered for the first time its bar plays (glideLines), so that is
 // the playing measured to. Gives how many there are, no two the same; kGlideShifts is the most.
 constexpr int kGlideShifts = 16;
-inline int glideShifts(int noteBar, int shownBar, int cellBars, int sceneSteps, int rows, int shifts[kGlideShifts]) {
+// `starts` are the song's bars' first steps, `bars` of them (`starts[bars]` the scene's length):
+// bars need not be sixteen steps, and the playing is measured in them, not a sixteen grid.
+inline int glideShifts(int noteBar, int shownBar, int cellBars, int rows, int shifts[kGlideShifts], const int* starts, int bars) {
     int count = 0;
     if (cellBars < 1) cellBars = 1;
-    for (int played = shownBar; played * 16 < sceneSteps && count + 2 <= kGlideShifts; played += cellBars) {
-        const int left = sceneSteps - played * 16;
-        if ((left < 16 ? left : 16) != rows) continue; // cut short that time: not the bar as it is shown
-        for (int round = 0; round < 2; ++round) shifts[count++] = (noteBar - played) * 16 + round * sceneSteps;
+    if (bars < 1 || !starts) return 0;
+    const int sceneSteps = starts[bars];
+    for (int played = shownBar; played < bars && count + 2 <= kGlideShifts; played += cellBars) {
+        if (starts[played + 1] - starts[played] != rows) continue; // short that time: not the bar as it is shown
+        for (int round = 0; round < 2; ++round) shifts[count++] = (noteBar * 16 - starts[played]) + round * sceneSteps;
     }
     return count;
 }
