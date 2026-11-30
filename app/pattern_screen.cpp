@@ -148,6 +148,120 @@ void PatternScreen::rollBar() {
     session_.endOwnUndoStep();
 }
 
+// LOCK mode (X on the BARS stop): automation lanes dialed a step at a time. True when the press was locks'.
+bool PatternScreen::lockButton(const ButtonEvent& event, const Input& input) {
+    const Button b = event.button;
+    // X on the BARS stop toggles the mode, in or out (as Y there rolls the bar). The list goes with it.
+    (void)input;
+    if (event.down && b == Button::X && onBars_) {
+        toggleLock();
+        return true;
+    }
+    if (!session_.locking()) return false;
+    if (lockPick_.open) {
+        if (!event.down) return false;
+        if (b == Button::A || b == Button::B || b == Button::Y || isDirection(b)) {
+            const int picked = lockPick_.press(b, trk());
+            if (picked >= 0) {
+                lockLane_ = picked;
+                sayLock(-1.f);
+            }
+            return true;
+        }
+        lockPick_.open = false; // called off, as MOD's list
+        return false;
+    }
+    if (!event.down) return false;
+    if (b == Button::Y) {
+        lockPick_.toggle(trk(), lockLane_);
+        yDidSomething_ = true; // let go: no dice, no chance (it opened the list)
+        return true;
+    }
+    if (b == Button::B) {
+        lockClear();
+        return true;
+    }
+    if (b == Button::X) {
+        lockRoll();
+        return true;
+    }
+    if (b == Button::L2 || b == Button::R2) {
+        lockDial(b == Button::R2 ? 1 : -1);
+        return true;
+    }
+    return false;
+}
+
+void PatternScreen::toggleLock() {
+    l1Used_ = true; // L1 held underneath is no tap on the way out (no slices)
+    lockPick_.open = false;
+    session_.setLocking(!session_.locking());
+    if (!session_.locking()) return;
+    if (ensureLockLane() < 0) session_.setLocking(false); // nothing fits: back out (a send always fits, so never)
+    else sayLock(-1.f);
+}
+
+int PatternScreen::ensureLockLane() {
+    if (lockLane_ >= 0 && modTargetFits(trk(), lockLane_)) return lockLane_;
+    return lockLane_ = lockFirstLane(trk());
+}
+
+void PatternScreen::sayLock(float value) const {
+    char name[32], text[64];
+    if (lockLane_ >= 0) lockName(trk(), lockLane_, name, sizeof name);
+    else std::snprintf(name, sizeof name, "-");
+    if (value >= 0.f) std::snprintf(text, sizeof text, "LOCK %s %d%%", name, static_cast<int>(std::round(value * 100.f)));
+    else std::snprintf(text, sizeof text, "LOCK %s", name);
+    session_.say(text);
+}
+
+void PatternScreen::lockDial(int by) {
+    if (!onStep()) {
+        session_.say("ON THE GRID FIRST");
+        return;
+    }
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const int index = project_.bar * kSteps + step_;
+    const TrackData& t = trk();
+    const float now = t.automation.has(project_.scene) ? t.automation[project_.scene][lane][index] : kAutoNone;
+    const float from = now >= 0.f ? now : lockKnob(t, lane);
+    float to = std::round((from + by * 0.1f) * 10.f) / 10.f;
+    to = to < 0.f ? 0.f : (to > 1.f ? 1.f : to);
+    session_.setAutomation(project_.track, project_.scene, lane, index, to);
+    sayLock(to);
+}
+
+void PatternScreen::lockClear() {
+    if (!onStep()) {
+        session_.say("ON THE GRID FIRST");
+        return;
+    }
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const int index = project_.bar * kSteps + step_;
+    const TrackData& t = trk();
+    if (!t.automation.has(project_.scene) || t.automation[project_.scene][lane][index] < 0.f) return; // nothing there
+    session_.setAutomation(project_.track, project_.scene, lane, index, kAutoNone);
+    session_.say("LOCK OFF");
+}
+
+void PatternScreen::lockRoll() {
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const auto roll = [&](std::uint32_t outOf) {
+        dice_ = dice_ * 1664525u + 1013904223u;
+        return (dice_ >> 12) % outOf;
+    };
+    session_.beginOwnUndoStep();
+    for (int step = 0; step < kSteps; ++step) session_.setAutomation(project_.track, project_.scene, lane, project_.bar * kSteps + step, roll(101) / 100.f);
+    session_.endOwnUndoStep();
+    char name[32], text[64];
+    lockName(trk(), lane, name, sizeof name);
+    std::snprintf(text, sizeof text, "ROLLED %s", name);
+    session_.say(text);
+}
+
 // With X held on a lane's name, one click of its FEEL. Left and right: HUMAN TIME. Up and down:
 // HUMAN LEVEL. It stops at each end. Nothing is heard for it: the feel is the playing pattern's.
 void PatternScreen::feelTurn(Button direction) {
@@ -790,6 +904,7 @@ void PatternScreen::nudgeExact(Button direction, bool withY) {
 void PatternScreen::onButton(const ButtonEvent& event, const Input& input) {
     const Button b = event.button;
 
+    if (lockButton(event, input)) return;
     if (b == Button::L2 || b == Button::R2) {
         triggerButton(event);
         return;
@@ -1315,6 +1430,7 @@ void PatternScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         fill(r, kGridLeft + steps * kStepW - 1, kGridTop - 14, (kSteps - steps) * kStepW, kDrumLanes * kLaneH + 12, faded(kBg, 185));
     drawStrip(r, tight, onName, cursorColor);
     drawHints(r, fonts, onName, held);
+    lockPick_.draw(r, tight, trk());
 }
 
 // The drum grid: the step numbers, the lanes' names and cells, the hits, the cursor and the play line.
@@ -1425,7 +1541,23 @@ void PatternScreen::drawStrip(SDL_Renderer* r, const Fonts& tight, bool onName, 
         fill(r, bx, stripY + 20, 150, 6, kLine);
         if (part > 0.f) fill(r, bx, stripY + 20, static_cast<int>(std::round(150 * part)), 6, color);
     };
-    if (onBars_) {
+    if (session_.locking()) {
+        // LOCK mode: the knob and this step's value (or none yet).
+        char name[32];
+        const int lane = lockLane_ >= 0 && modTargetFits(trk(), lockLane_) ? lockLane_ : lockFirstLane(trk());
+        if (lane >= 0) lockName(trk(), lane, name, sizeof name);
+        else std::snprintf(name, sizeof name, "-");
+        tight.fit(name, 110.f).draw(r, 8.f, stripY + 16.f, name, kPurple);
+        tight.small.draw(r, 8.f, stripY, "LOCK", kDim);
+        float at = kAutoNone;
+        if (lane >= 0 && onStep() && trk().automation.has(project_.scene)) at = trk().automation[project_.scene][lane][project_.bar * kSteps + step_];
+        if (at >= 0.f) {
+            std::snprintf(text, sizeof text, "%d%%", static_cast<int>(std::round(at * 100.f)));
+            field(134.f, "VALUE", text, kBrass);
+        } else {
+            field(134.f, "VALUE", "-", kDim);
+        }
+    } else if (onBars_) {
         field(8.f, "CELL", "BARS", kText);
         if (trk().onFill(project_.scene, project_.bar)) std::snprintf(text, sizeof text, "%s", trk().fillOn(project_.scene) ? "FILL" : "FILL OFF");
         else std::snprintf(text, sizeof text, "%d OF %d", project_.bar + 1, trk().bars[project_.scene]);
@@ -1572,7 +1704,19 @@ void PatternScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, bool onName, 
     int count = 0;
     const auto hint = [&](const char* key, const char* does) { hints[count].key = key; hints[count].does = does; ++count; };
     char brushText[40];
-    if (feelHeld_ && onName) {
+    if (lockPick_.open) {
+        hint("UP / DOWN", "move");
+        hint("A", "pick");
+        hint("B", "back");
+    } else if (session_.locking() && onBars_) {
+        hint("Y", "knob");
+        hint("TAP X", "done");
+    } else if (session_.locking()) {
+        hint("Y", "knob");
+        hint("L2 / R2", "value");
+        hint("X", "roll");
+        hint("B", "clear");
+    } else if (feelHeld_ && onName) {
         // As on a hit: each button under the field it sets, the dice alone at the left.
         const HintUnder under[] = {{kFeelSwingX, "L1 / R1"}, {kFeelTimeX, "LEFT / RIGHT"}, {kFeelLevelX, "UP / DOWN"}, {kFeelAllX, "A"}};
         ui::hintsUnder(r, fonts, "Y", under, 4);
@@ -1653,6 +1797,7 @@ void PatternScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, bool onName, 
         hint("START", project_.playing ? "stop" : "play");
         hint("RIGHT", "tempo"); // TEMPO is right of BARS (owner, 2026-11-28; LEFT / RIGHT showed the bar: hold A now)
         hint("TAP Y", "roll bar");
+        hint("TAP X", "locks");
     } else if (onTempo_) {
         hint("A", "tap");
         hint("HOLD A", "tempo");

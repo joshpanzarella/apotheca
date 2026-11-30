@@ -317,8 +317,13 @@ bool App::selectAdjustButton(const ButtonEvent& event, const Input& input) {
     return false;
 }
 
-// L2 / R2: the tabs, or (A or Y held on a grid, R1 painting) the screen's own.
+// L2 / R2: the tabs, or (A or Y held on a grid, R1 painting, LOCK mode) the screen's own.
 void App::triggerButton(const ButtonEvent& event, const Input& input) {
+    // LOCK mode on a grid: they dial the locked knob, not the tabs.
+    if (session_.locking() && session_.view == View::Pattern && !panicking_) {
+        screenNow().onButton(event, input);
+        return;
+    }
     // With A held on a grid they nudge what A has hold of, early or late.
     if (input.held(Button::A) && session_.view == View::Pattern && !panicking_) {
         screenNow().onButton(event, input);

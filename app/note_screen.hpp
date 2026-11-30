@@ -88,6 +88,7 @@
 #include <SDL.h>
 
 #include "input.hpp"
+#include "lock_pick.hpp"
 #include "session.hpp"
 #include "ui.hpp"
 
@@ -176,6 +177,15 @@ private:
     void stepLength(int by);
     void nudgeBy(float steps);
     void stepChance(); // hold A, tap Y: the chance a step down (100, 75, 50, 25, round again)
+    // LOCK mode (X on the BARS stop): automation lanes dialed a step at a time. True when the press was locks'.
+    bool lockButton(const ButtonEvent& event, const Input& input);
+    void toggleLock();      // ...in and out again
+    int ensureLockLane();   // the picked knob, or the first that fits; -1: none fits
+    void lockDial(int by);  // ...L2 / R2: the step's value down / up a tenth
+    void lockClear();       // ...B: the step's value gone (back to the knob)
+    void lockRoll();        // ...X: the dice for the knob's values across the bar
+    void sayLock(float value) const; // "LOCK TONE 72%", or "LOCK TONE" below zero
+    void drawLockStrip(SDL_Renderer* r, const Fonts& tight, int stripY) const;
     void paintHere();
 
     // onButton(), in its parts (note_screen.cpp).
@@ -296,6 +306,8 @@ private:
 
     Button repeating_ = Button::None;
     ui::Repeat repeat_; // the held direction's repeats (ui.hpp)
+    LockPick lockPick_; // LOCK mode's list of knobs (open from Y)
+    int lockLane_ = -1; // ...the picked one (an automation lane; -1: none yet)
     Uint32 lastMs_ = 0;
     BarFollow follow_; // the view follows the bar playing (follow_bar.hpp)
     float stickX_ = 0.f, stickY_ = 0.f;

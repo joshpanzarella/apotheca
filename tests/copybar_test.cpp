@@ -866,8 +866,8 @@ void testTheWordsFit() {
         rig.app.draw(canvas.r, *canvas.fonts);
     };
     const ui::Hint held[] = {{"UP / DOWN", "change bar"}, {"LEFT / RIGHT", "bar count"}, {"R1", "copy bar"}, {"A", "paste bar"}, {"Y", "make fill"}}; // (Y: the FILL, fillapp_test)
-    const ui::Hint grid[] = {{"HOLD A", "more / fewer"}, {"START", "play"}, {"RIGHT", "tempo"}, {"TAP Y", "roll bar"}}; // (owner, 2026-11-28: TEMPO is right of BARS)
-    const ui::Hint roll[] = {{"HOLD A", "more / fewer"}, {"RIGHT", "tempo"}, {"TAP Y", "roll bar"}};
+    const ui::Hint grid[] = {{"HOLD A", "more / fewer"}, {"START", "play"}, {"RIGHT", "tempo"}, {"TAP Y", "roll bar"}, {"TAP X", "locks"}}; // (owner, 2026-11-28: TEMPO is right of BARS)
+    const ui::Hint roll[] = {{"HOLD A", "more / fewer"}, {"RIGHT", "tempo"}, {"TAP Y", "roll bar"}, {"TAP X", "locks"}};
     drawn();
     CHECK(!barIs(held, 5));
     rig.key(L1, true);
@@ -881,7 +881,7 @@ void testTheWordsFit() {
     rig.tap(UP);
     rig.tap(LEFT);
     drawn();
-    CHECK(rig.app.drums().cursorOnBars() && barIs(grid, 4) && ui::gHintsOver == 0);
+    CHECK(rig.app.drums().cursorOnBars() && barIs(grid, 5) && ui::gHintsOver == 0);
     // A held on BARS: the count up / down, the bar shown left / right (what a plain LEFT / RIGHT did before).
     const ui::Hint barsHeld[] = {{"UP / DOWN", "more / fewer"}, {"LEFT / RIGHT", "bar"}};
     rig.key(A, true);
@@ -896,7 +896,7 @@ void testTheWordsFit() {
     rig.app.notes().moveCursorTo(60, 0);
     rig.tap(UP), rig.tap(LEFT); // (TEMPO, then BARS left of it)
     drawn();
-    CHECK(rig.app.notes().cursorOnBars() && barIs(roll, 3) && ui::gHintsOver == 0);
+    CHECK(rig.app.notes().cursorOnBars() && barIs(roll, 4) && ui::gHintsOver == 0);
     rig.key(A, true);
     rig.frames(1);
     drawn();
@@ -906,11 +906,11 @@ void testTheWordsFit() {
     rig.key(L1, true);
     rig.frames(1);
     drawn();
-    CHECK(barIs(roll, 3) && ui::gHintsOver == 0); // on BARS the bar's own hints stay, L1 held or not
+    CHECK(barIs(roll, 4) && ui::gHintsOver == 0); // on BARS the bar's own hints stay, L1 held or not
     rig.key(L1, false);
     rig.frames(1);
     drawn();
-    CHECK(barIs(roll, 3));
+    CHECK(barIs(roll, 4));
     // The line said is drawn in the App's box above the bar.
     rig.withL1(R1);
     drawn();

@@ -486,6 +486,119 @@ void NoteScreen::stepChance() {
     session_.say(text);
 }
 
+// LOCK mode (X on the BARS stop): automation lanes dialed a step at a time. True when the press was locks'.
+bool NoteScreen::lockButton(const ButtonEvent& event, const Input& input) {
+    const Button b = event.button;
+    // X on the BARS stop toggles the mode, in or out (as Y there rolls the bar). The list goes with it.
+    (void)input;
+    if (event.down && b == Button::X && onBars_) {
+        toggleLock();
+        return true;
+    }
+    if (!session_.locking()) return false;
+    if (lockPick_.open) {
+        if (!event.down) return false;
+        if (b == Button::A || b == Button::B || b == Button::Y || isDirection(b)) {
+            const int picked = lockPick_.press(b, project_.current());
+            if (picked >= 0) {
+                lockLane_ = picked;
+                sayLock(-1.f);
+            }
+            return true;
+        }
+        lockPick_.open = false; // called off, as MOD's list
+        return false;
+    }
+    if (!event.down) return false;
+    if (b == Button::Y) {
+        lockPick_.toggle(project_.current(), lockLane_);
+        return true; // let go: endPick with nothing picked (beginPick never ran)
+    }
+    if (b == Button::B) {
+        lockClear();
+        return true;
+    }
+    if (b == Button::X) {
+        lockRoll();
+        return true;
+    }
+    if (b == Button::L2 || b == Button::R2) {
+        lockDial(b == Button::R2 ? 1 : -1);
+        return true;
+    }
+    return false;
+}
+
+void NoteScreen::toggleLock() {
+    zoomUsed_ = true; // L1 held underneath zooms nothing on the way out
+    lockPick_.open = false;
+    session_.setLocking(!session_.locking());
+    if (!session_.locking()) return;
+    if (ensureLockLane() < 0) session_.setLocking(false); // nothing fits: back out (a send always fits, so never)
+    else sayLock(-1.f);
+}
+
+int NoteScreen::ensureLockLane() {
+    if (lockLane_ >= 0 && modTargetFits(project_.current(), lockLane_)) return lockLane_;
+    return lockLane_ = lockFirstLane(project_.current());
+}
+
+void NoteScreen::sayLock(float value) const {
+    char name[32], text[64];
+    if (lockLane_ >= 0) lockName(project_.current(), lockLane_, name, sizeof name);
+    else std::snprintf(name, sizeof name, "-");
+    if (value >= 0.f) std::snprintf(text, sizeof text, "LOCK %s %d%%", name, static_cast<int>(std::round(value * 100.f)));
+    else std::snprintf(text, sizeof text, "LOCK %s", name);
+    session_.say(text);
+}
+
+void NoteScreen::lockDial(int by) {
+    if (offGrid()) {
+        session_.say("ON THE GRID FIRST");
+        return;
+    }
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const int index = project_.bar * kSteps + step_;
+    const TrackData& t = project_.current();
+    const float now = t.automation.has(project_.scene) ? t.automation[project_.scene][lane][index] : kAutoNone;
+    const float from = now >= 0.f ? now : lockKnob(t, lane);
+    float to = std::round((from + by * 0.1f) * 10.f) / 10.f;
+    to = to < 0.f ? 0.f : (to > 1.f ? 1.f : to);
+    session_.setAutomation(project_.track, project_.scene, lane, index, to);
+    sayLock(to);
+}
+
+void NoteScreen::lockClear() {
+    if (offGrid()) {
+        session_.say("ON THE GRID FIRST");
+        return;
+    }
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const int index = project_.bar * kSteps + step_;
+    const TrackData& t = project_.current();
+    if (!t.automation.has(project_.scene) || t.automation[project_.scene][lane][index] < 0.f) return; // nothing there
+    session_.setAutomation(project_.track, project_.scene, lane, index, kAutoNone);
+    session_.say("LOCK OFF");
+}
+
+void NoteScreen::lockRoll() {
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const auto roll = [&](std::uint32_t outOf) {
+        dice_ = dice_ * 1664525u + 1013904223u;
+        return (dice_ >> 12) % outOf;
+    };
+    session_.beginOwnUndoStep();
+    for (int step = 0; step < kSteps; ++step) session_.setAutomation(project_.track, project_.scene, lane, project_.bar * kSteps + step, roll(101) / 100.f);
+    session_.endOwnUndoStep();
+    char name[32], text[64];
+    lockName(project_.current(), lane, name, sizeof name);
+    std::snprintf(text, sizeof text, "ROLLED %s", name);
+    session_.say(text);
+}
+
 // The D-pad: the end goes to the next step line, or the one before.
 void NoteScreen::stepLength(int by) {
     const float now = lengthNow();
@@ -878,6 +991,7 @@ void NoteScreen::onButton(const ButtonEvent& event, const Input& input) {
     // button, as the drum grid's slices (review 2026-11-23: B, X, Y or START with L1 held still zoomed).
     if (event.down && zooming_ && b != Button::L1) zoomUsed_ = true;
 
+    if (lockButton(event, input)) return;
     if (effectsButton(event)) return;
     // L1 held (pressed first) + Y: the FILL (Session::fillKeyHere), caught before Y's own block. Y was pressed for
     // that: no chord in hand while it stays down, so none is placed when it is let go (endPick: nothing picked).
@@ -1344,6 +1458,7 @@ void NoteScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
 
     drawStrip(r, fonts, under, chordUnder, cursorColor);
     drawHints(r, fonts, under, chordUnder, held);
+    lockPick_.draw(r, fonts.fixed(), project_.current());
 }
 
 // Where a key's column and a step's row are on the roll, and whether a key is in view.
@@ -1801,7 +1916,28 @@ void NoteScreen::drawNoteStrip(SDL_Renderer* r, const Fonts& tight, int stripY, 
     else if (onBars_) std::snprintf(text, sizeof text, "%d OF %d", project_.bar + 1, cellBars());
     else std::snprintf(text, sizeof text, "%d", project_.barStartsAt(project_.scene, sceneBar()) + step_ + 1); // as the numbers at the left read
     if (!chordFx && !onTempo_) field(100.f, onBars_ ? "BAR" : "STEP", text, onBars_ ? cursorColor : kText);
-    if (!onTempo_) drawStripValues(r, tight, stripY, under, chordUnder, chordFx); // (TEMPO: the tempo alone, as the drum grid's strip)
+    if (session_.locking() && !onTempo_) drawLockStrip(r, tight, stripY);
+    else if (!onTempo_) drawStripValues(r, tight, stripY, under, chordUnder, chordFx); // (TEMPO: the tempo alone, as the drum grid's strip)
+}
+
+// LOCK mode: the knob and this step's value (or none yet).
+void NoteScreen::drawLockStrip(SDL_Renderer* r, const Fonts& tight, int stripY) const {
+    char text[96], name[32];
+    const int lane = lockLane_ >= 0 && modTargetFits(project_.current(), lockLane_) ? lockLane_ : lockFirstLane(project_.current());
+    if (lane >= 0) lockName(project_.current(), lane, name, sizeof name);
+    else std::snprintf(name, sizeof name, "-");
+    tight.small.draw(r, 160.f, stripY + 8.f, "LOCK", kDim);
+    tight.fit(name, 110.f).draw(r, 160.f, stripY + 26.f, name, kPurple);
+    float at = kAutoNone;
+    if (lane >= 0 && !offGrid() && project_.current().automation.has(project_.scene)) at = project_.current().automation[project_.scene][lane][project_.bar * kSteps + step_];
+    if (at >= 0.f) {
+        std::snprintf(text, sizeof text, "%d%%", static_cast<int>(std::round(at * 100.f)));
+        tight.small.draw(r, 290.f, stripY + 8.f, "VALUE", kDim);
+        tight.large.draw(r, 290.f, stripY + 26.f, text, kBrass);
+    } else {
+        tight.small.draw(r, 290.f, stripY + 8.f, "VALUE", kDim);
+        tight.large.draw(r, 290.f, stripY + 26.f, "-", kDim);
+    }
 }
 
 // The rest of the strip: LEVEL and LENGTH (or, X held, what the note does), its effects, THROW and NUDGE.
@@ -1907,7 +2043,19 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
     int count = 0;
     const auto hint = [&](const char* key, const char* does) { list[count].key = key; list[count].does = does; ++count; };
     char brushText[40];
-    if (picking_) {
+    if (lockPick_.open) {
+        hint("UP / DOWN", "move");
+        hint("A", "pick");
+        hint("B", "back");
+    } else if (session_.locking() && onBars_) {
+        hint("Y", "knob");
+        hint("TAP X", "done");
+    } else if (session_.locking()) {
+        hint("Y", "knob");
+        hint("L2 / R2", "value");
+        hint("X", "roll");
+        hint("B", "clear");
+    } else if (picking_) {
         hint("LEFT / RIGHT", "chord");
         hint("UP / DOWN", "invert"); // (G26: "inversion" with A's chip added ran 13 pixels over at XL)
         hint("L1 R1", "pack");
@@ -1960,6 +2108,7 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
             hint("HOLD A", "more / fewer");
             hint("RIGHT", "tempo"); // (LEFT / RIGHT showed the bar: hold A now)
             hint("TAP Y", "roll bar");
+            hint("TAP X", "locks");
         }
     } else if (shaping_) {
         hint("LEFT / RIGHT", "level");

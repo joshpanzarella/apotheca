@@ -146,6 +146,7 @@
 
 #include "apotheca/engine.hpp"
 #include "input.hpp"
+#include "lock_pick.hpp"
 #include "session.hpp"
 #include "ui.hpp"
 
@@ -288,6 +289,14 @@ private:
     void drawSliceSteps(SDL_Renderer* r, const Fonts& fonts, bool onName, bool held, SDL_Color cursorColor, int playStep) const;
     // onButton(), in its parts (pattern_screen.cpp). Those that return a bool: true when the press was theirs.
     void triggerButton(const ButtonEvent& event);
+    // LOCK mode (X on the BARS stop): automation lanes dialed a step at a time. True when the press was locks'.
+    bool lockButton(const ButtonEvent& event, const Input& input);
+    void toggleLock();      // ...in and out again
+    int ensureLockLane();   // the picked knob, or the first that fits; -1: none fits
+    void lockDial(int by);  // ...L2 / R2: the step's value down / up a tenth
+    void lockClear();       // ...B: the step's value gone (back to the knob)
+    void lockRoll();        // ...X: the dice for the knob's values across the bar
+    void sayLock(float value) const; // "LOCK TONE 72%", or "LOCK TONE" below zero
     bool sliceDiceButton(const ButtonEvent& event, const Input& input);
     bool effectsButton(const ButtonEvent& event);
     bool barKeyButton(const ButtonEvent& event, const Input& input);
@@ -362,6 +371,8 @@ private:
 
     Button repeating_ = Button::None; // D-pad direction being held
     ui::Repeat repeat_; // the held direction's repeats (ui.hpp)
+    LockPick lockPick_; // LOCK mode's list of knobs (open from Y)
+    int lockLane_ = -1; // ...the picked one (an automation lane; -1: none yet)
     Uint32 lastMs_ = 0;
     BarFollow follow_; // the view follows the bar playing (follow_bar.hpp)
     float stickX_ = 0.f, stickY_ = 0.f; // cursor part-moves saved up

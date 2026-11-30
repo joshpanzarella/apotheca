@@ -524,6 +524,7 @@ struct ProjectHead {
     // FILL comes on the last). What the REPEATS blocks and the FILL go by; the ring lights stay on playRepeat.
     int roundPlaying() const { return playLoop ? playPass : playRepeat; }
     bool writing = false;  // automation WRITE is on: a macro or effect setting moved while playing is recorded
+    bool locking = false;  // LOCK mode is on: the grids dial automation lanes a step at a time (X on BARS)
     bool silenced = false; // a panic has shut the output and it has not opened again yet
 
     ProjectHead() {

@@ -1079,8 +1079,19 @@ A macro, or a setting of a track's effect, can be **moved by the pattern**.
 | Undo | SELECT + B takes back a recorded pass like any other edit |
 
 With WRITE off, moving a knob is only moving a knob. Stopped, nothing is
-ever written. There is no screen yet for drawing automation step by step:
-it is recorded by performing it.
+ever written.
+
+### Locks: a knob's value, a step at a time
+
+On either grid, press **X on the BARS stop** for LOCK mode (a purple LOCK
+chip in the top bar; X on BARS again leaves it). Pick a knob with **Y**, then dial
+its value on the cursor's step with **L2 / R2** (a tenth a press, from
+where the knob is). **B** takes the step's value away, back to the knob.
+**X** rolls the dice for the knob's values across the whole bar. One knob
+at a time; a synth's eight macros, an effect's settings, a send. Locks
+are automation, so they glide, rest at the knob, record over WRITE, and
+are kept and undone the same way — and they play on empty steps too, with
+no hit or note needed.
 
 ## MOD: a knob that moves by itself
 
@@ -2130,6 +2141,8 @@ tempo): hold A with left / right turns to the bar before or after, round the
 ends (held, they run on; Y held does the same); hold A with up / down sets the
 cell's bars, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). A tap
 of Y there rolls every hit's step effects, as X + Y rolls one hit's.
+X there is LOCK mode, on and off again (see "Locks: a knob's
+value, a step at a time").
 
 Hold **R1** and drag to paint hits at one level (the level of the hit you
 started on, or 90%). **Add R2 while R1 is held** and the brush paints
@@ -2731,6 +2744,7 @@ is loud; holding A shapes it the way it is drawn.
 | BARS (left of TEMPO) | **Hold A, left / right**: the bar before or after, round the ends. **Hold A, up / down**: the cell's count, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). One step of undo. **Tap Y**: the dice for every note's and chord's effects. Right is TEMPO again; down is the grid, up comes round to the bottom of the cell |
 | Hold L1, R1 / A | **Copy** the bar on screen (let go of R1 unmoved) / **paste** it over the bar on screen (see "Copy a bar, paste it on another"). The tap's zoom does not happen as well |
 | Hold L1, Y | **The FILL**: made as a copy of the bar on screen and shown; on it, off and on; from another bar, gone to (see "A FILL: one bar for the scene's last time round"). No chord is picked or placed, and the tap's zoom does not happen |
+| X on the BARS stop | **LOCK mode** on and off: a knob's value dialed a step at a time (see "Locks: a knob's value, a step at a time") |
 
 A note runs at most to the end of the bar, or to the next note on that key.
 It can be as short as a tenth of a step. The engine lets go of each note on

@@ -676,6 +676,8 @@ public:
     // one of the track's twenty-four (the engine's kAutoLanes).
     void setWriting(bool on) { project.writing = on; }
     bool writing() const { return project.writing; }
+    void setLocking(bool on) { project.locking = on; }
+    bool locking() const { return project.locking; }
     void setAutomation(int track, int scene, int lane, int index, float value); // below 0: nothing there
     void clearAutomation(int track, int scene, int lane);                       // -1: every lane of the cell
     bool hasAutomation(int track, int scene, int lane) const;

@@ -181,6 +181,13 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
         fonts.small.draw(r, room - w + 4.f, textY, "WRITE", kBg);
         room -= w + 8.f;
     }
+    if (project.locking) {
+        // LOCK mode is on: a purple chip, automation's colour (automation's marks are purple too).
+        const float w = fonts.small.width("LOCK") + 8.f;
+        fill(r, static_cast<int>(room - w), 5, static_cast<int>(w), kTopBarH - 10, kPurple);
+        fonts.small.draw(r, room - w + 4.f, textY, "LOCK", kBg);
+        room -= w + 8.f;
+    }
     if (project.silenced) {
         fonts.small.drawRight(r, room - 6.f, textY, "SILENCED", kBrass);
         room -= fonts.small.width("SILENCED") + 16.f;
