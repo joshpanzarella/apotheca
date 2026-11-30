@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cctype>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -288,17 +289,18 @@ struct Played {
     std::vector<float> held, tail;
 };
 static Played playNote(int preset, const std::vector<Command>& before, int note = 60) {
-    Engine engine;
-    engine.prepare(44100.f);
-    engine.addSynthTrack(1);
-    engine.send(make(Command::SelectPreset, 1, preset));
-    for (const Command& c : before) engine.send(c);
-    renderFrames(engine, 22050); // let the preset change and any chorus fade settle
-    engine.send(make(Command::NoteOn, 1, note, 1.f));
+    // On the heap: an Engine is 1.4 MB, past a macOS worker thread's 512 KB stack (a bus error).
+    std::unique_ptr<Engine> engine(new Engine);
+    engine->prepare(44100.f);
+    engine->addSynthTrack(1);
+    engine->send(make(Command::SelectPreset, 1, preset));
+    for (const Command& c : before) engine->send(c);
+    renderFrames(*engine, 22050); // let the preset change and any chorus fade settle
+    engine->send(make(Command::NoteOn, 1, note, 1.f));
     Played p;
-    p.held = renderFrames(engine, 22050);
-    engine.send(make(Command::NoteOff, 1, note));
-    p.tail = renderFrames(engine, 22050);
+    p.held = renderFrames(*engine, 22050);
+    engine->send(make(Command::NoteOff, 1, note));
+    p.tail = renderFrames(*engine, 22050);
     return p;
 }
 static double energyOf(const std::vector<float>& v, int fromFrame, int toFrame) {

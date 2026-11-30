@@ -870,7 +870,9 @@ public:
     // the song playing, what is played is also written into the cell that is
     // playing: on the step it was played in, as long as it was held.
     void startMidi(const std::string& folder = "/dev/snd") { midi_.start(&engine, folder); }
-    int midiKeyboards() const { return midi_.devices(); }
+    // Keyboards plugged in, as of the last frame (hearMidi): the redraw check and the SET page read
+    // the same number (the thread's own count may change between the check and the drawing).
+    int midiKeyboards() const { return midiKeyboards_; }
     bool midiRecording() const { return midiRecord_; }
     void setMidiRecording(bool on);
     // Pads (X held on the piano roll and the drum grid): live input like MIDI's, into the same slots.
@@ -1296,6 +1298,7 @@ private:
     int sentClick_ = -1; // what the engine was last told (SetClick); -1: nothing yet
     int midiKey_ = -1;
     unsigned midiHeard_ = 0;
+    int midiKeyboards_ = 0; // the thread's count, as of the last frame (hearMidi)
     // Notes being recorded: where each was written, until its key is let go.
     struct Recording { bool on = false; int track = 0, scene = 0, bar = 0, slot = 0, startedAt = 0; };
     Recording recordingNote_[128];

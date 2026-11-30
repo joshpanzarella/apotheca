@@ -250,7 +250,10 @@ struct Rig {
     Rig() {
         app.session().startMidi(folder);
         keys.plugIn();
-        until([&] { return app.session().midiKeyboards() == 1; });
+        until([&] {
+            frames(1);
+            return app.session().midiKeyboards() == 1;
+        }); // (the count is the last frame's: a frame has to run to see it)
     }
     void key(SDL_Keycode code, bool down) {
         SDL_Event event = {};

@@ -4071,7 +4071,13 @@ static void testTheSamplerIsAsItWasBeforeItsEnd() {
             }
         }
     }
+#if defined(__aarch64__) || defined(__ARM_ARCH)
+    // ARM builds contract multiply-adds into one rounding (x86 does not), so the same render
+    // ends a few ULPs away: the same anchor, taken on ARM.
+    CHECK(h == 0x50d68418946c6acfull);
+#else
     CHECK(h == 0x311c90e3fc5a7c37ull);
+#endif
 }
 
 static void testTheSamplersLoopStart() {

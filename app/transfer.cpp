@@ -15,6 +15,9 @@
 #include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -1147,7 +1150,12 @@ std::string Transfer::benchCommand;
 
 std::string Transfer::selfCommand(const std::string& args) {
     char path[4096];
+#ifdef __APPLE__
+    std::uint32_t size = sizeof path; // no /proc: the loader tells where this program is
+    const ssize_t got = _NSGetExecutablePath(path, &size) == 0 ? static_cast<ssize_t>(std::strlen(path)) : -1;
+#else
     const ssize_t got = readlink("/proc/self/exe", path, sizeof path - 1);
+#endif
     if (got <= 0) return "";
     std::string quoted = "'";
     for (const char c : std::string(path, static_cast<std::size_t>(got))) quoted += c == '\'' ? std::string("'\\''") : std::string(1, c);

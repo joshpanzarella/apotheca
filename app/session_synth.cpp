@@ -1118,6 +1118,7 @@ void Session::padDrumHit(int lane, float velocity) {
 // been made (the keyboard's own thread saw to that); this is for the cursor
 // and for recording.
 void Session::hearMidi() {
+    midiKeyboards_ = midi_.devices();
     const TrackKind kind = project.current().kind;
     midi_.setTarget(project.track, kind == TrackKind::Drums ? MidiInput::Drums : isSynth(kind) ? MidiInput::Synth : MidiInput::Nothing);
     MidiEvent event;

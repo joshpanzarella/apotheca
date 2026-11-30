@@ -7,6 +7,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <poll.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace apotheca {
@@ -98,11 +99,32 @@ void MidiInput::run() {
         bool keys[128] = {}; // the keys this keyboard holds down: let go if it is pulled out
     };
     std::vector<Device> open;
+    auto drop = [&](std::size_t i) {
+        // Pulled out. Any key it was holding is let go: its own, whatever the others hold
+        // (review 2026-11-23: only when the last keyboard went, so a note held on one of two
+        // pulled out sounded for good). With none left, every key still on.
+        close(open[i].fd);
+        MidiEvent off;
+        off.kind = MidiEvent::NoteOff;
+        for (int note = 0; note < 128; ++note)
+            if (open[i].keys[note] && heldOn_[note]) off.note = note, play(off);
+        open.erase(open.begin() + static_cast<long>(i));
+        if (open.empty())
+            for (int note = 0; note < 128; ++note)
+                if (heldOn_[note]) off.note = note, play(off);
+        devices_.store(static_cast<int>(open.size()), std::memory_order_relaxed);
+    };
     int sinceScan = 1000;
     while (!quit_.load(std::memory_order_relaxed)) {
         // Look for keyboards that have arrived, about three times a second.
         if (sinceScan >= 300) {
             sinceScan = 0;
+            // And for those that have gone: their node is no longer in the folder. The read end
+            // says so on Linux; on a Mac a pipe whose writer went away says nothing, ever.
+            for (std::size_t i = open.size(); i-- > 0;) {
+                struct stat info;
+                if (stat((folder_ + "/" + open[i].name).c_str(), &info) != 0 && errno == ENOENT) drop(i);
+            }
             if (DIR* dir = opendir(folder_.c_str())) {
                 while (const dirent* entry = readdir(dir)) {
                     if (std::strncmp(entry->d_name, "midiC", 5) != 0) continue;
@@ -139,21 +161,7 @@ void MidiInput::run() {
             } else if (fds[i].revents & POLLHUP) {
                 gone = true;
             }
-            if (gone) {
-                // Pulled out. Any key it was holding is let go: its own, whatever the others hold
-                // (review 2026-11-23: only when the last keyboard went, so a note held on one of two
-                // pulled out sounded for good). With none left, every key still on.
-                close(open[i].fd);
-                MidiEvent off;
-                off.kind = MidiEvent::NoteOff;
-                for (int note = 0; note < 128; ++note)
-                    if (open[i].keys[note] && heldOn_[note]) off.note = note, play(off);
-                open.erase(open.begin() + static_cast<long>(i));
-                if (open.empty())
-                    for (int note = 0; note < 128; ++note)
-                        if (heldOn_[note]) off.note = note, play(off);
-                devices_.store(static_cast<int>(open.size()), std::memory_order_relaxed);
-            }
+            if (gone) drop(i);
         }
     }
     for (const Device& d : open) close(d.fd);

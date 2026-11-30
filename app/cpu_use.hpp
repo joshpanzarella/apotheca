@@ -5,6 +5,8 @@
 // read twice a second or more apart, the ticks gone by over the wall time gone by, shared out
 // over the cores, is the program's share of the whole processor: 25% on a four-core handheld is
 // one core kept busy. Read on the app thread, once a second, only while the help card is open.
+// macOS has no /proc: there the threads' user and system time come from the task itself, in
+// microseconds (a million ticks a second).
 
 #include <unistd.h>
 
@@ -12,6 +14,10 @@
 #include <cstring>
 #include <string>
 #include <utility>
+
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
 
 namespace apotheca {
 
@@ -55,6 +61,24 @@ public:
 
 private:
     long ticksNow() const {
+#ifdef __APPLE__
+        if (path_ == "/proc/self/stat") { // the real one: this task's threads' time, in microseconds
+            thread_act_array_t threads;
+            mach_msg_type_number_t count = 0;
+            if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS) return -1;
+            long long total = 0;
+            for (mach_msg_type_number_t i = 0; i < count; ++i) {
+                thread_basic_info_data_t info;
+                mach_msg_type_number_t infoCount = THREAD_BASIC_INFO_COUNT;
+                if (thread_info(threads[i], THREAD_BASIC_INFO, (thread_info_t)&info, &infoCount) == KERN_SUCCESS)
+                    total += static_cast<long long>(info.user_time.seconds) * 1000000ll + info.user_time.microseconds +
+                             static_cast<long long>(info.system_time.seconds) * 1000000ll + info.system_time.microseconds;
+                mach_port_deallocate(mach_task_self(), threads[i]);
+            }
+            vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(threads), count * sizeof(thread_act_t));
+            return total >= 0 ? static_cast<long>(total) : -1;
+        }
+#endif
         std::FILE* file = std::fopen(path_.c_str(), "r");
         if (!file) return -1;
         char text[1024];
@@ -67,7 +91,11 @@ private:
     long last_ = -1;
     unsigned lastMs_ = 0;
     int percent_ = -1;
+#ifdef __APPLE__
+    double ticksPerSecond_ = 1000000.0; // microseconds, as above (pretend() still overrides, for the tests' files)
+#else
     double ticksPerSecond_ = sysconf(_SC_CLK_TCK) > 0 ? static_cast<double>(sysconf(_SC_CLK_TCK)) : 100.0;
+#endif
     int cores_ = sysconf(_SC_NPROCESSORS_ONLN) > 0 ? static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN)) : 1;
 };
 

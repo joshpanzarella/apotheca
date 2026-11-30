@@ -1540,7 +1540,10 @@ static void testTheOpenSongIsRefused() {
     CHECK(a.status == 409 && a.body == "that song is open on the handheld\n");
     CHECK(put(port, door + "/songs/Quiet%20Road.song", sent).status == 409); // a card may take the two for one
     std::string kept;
-    CHECK(readTextFile(songs + "/quiet road.song", kept) && kept == "apotheca-song 1\ntempo 97\n" && !exists(songs + "/Quiet Road.song"));
+    struct stat before, after; // no second file: on a case-insensitive disk the other name is this same file
+    const bool sameFile = stat((songs + "/quiet road.song").c_str(), &before) == 0 && stat((songs + "/Quiet Road.song").c_str(), &after) == 0 &&
+                          before.st_dev == after.st_dev && before.st_ino == after.st_ino;
+    CHECK(readTextFile(songs + "/quiet road.song", kept) && kept == "apotheca-song 1\ntempo 97\n" && (!exists(songs + "/Quiet Road.song") || sameFile));
     CHECK(transfer.received() == 1);
     CHECK(put(port, door + "/songs/quiet%20roads.song", sent).status == 200); // a name beside it is not it
     CHECK(put(port, door + "/samples/quiet%20road.wav", aWav()).status == 200); // nor a recording of that name

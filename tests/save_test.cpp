@@ -1472,19 +1472,52 @@ static void testALineReadsAsAStreamReadsIt() {
         for (int op = 0; op < 8; ++op) {
             const int what = static_cast<int>(next() % 10);
             bool same = true;
+            double da = 0, db = 0;
+            bool ina = false, mineb = false;
+            std::string sa = "?", sb = "?";
             if (what < 5) {
                 double a = 12345.25, b = 12345.25;
+#ifdef __APPLE__
+                const char* pre = mine.position();
+#endif
                 in >> a;
                 mine >> b;
+                da = a, db = b, ina = (bool)in, mineb = (bool)mine;
                 same = (a == b || (a != a && b != b)) && std::signbit(a) == std::signbit(b);
                 // The one way they part on purpose (audit #9, testPastDoubleEndNumbersAreHeld): past the
                 // doubles' end the stream fails with the largest double, and LineIn gives the same number
                 // without failing, so the line goes on. From there the stream reads nothing more.
                 if (same && !in && mine && std::fabs(a) == std::numeric_limits<double>::max()) break;
+#ifdef __APPLE__
+                // ...where Apple's streams part from GNU's, which LineIn follows: past the end Apple
+                // fails with infinity, not the largest double; underflow fails; hex doubles are
+                // parsed, not stopped at; garbage after a number fails the whole read; a failed
+                // read's value is unreliable (a second failure yields garbage, not zero); and a
+                // failed read may still have eaten ("0x0" reads 0 and stops, Apple reads it whole).
+                // Where they part, LineIn is checked against strtod instead (correctly rounded on
+                // both): what it ate must denote, to the bit, what it gave, infinity held at the
+                // largest as LineIn holds it. Then the line is skipped. Anything else falls
+                // through: LineIn failing where Apple's stream reads, or a value strtod or the
+                // stream disagrees with over the same span, is a bug either way.
+                {
+                    const bool agreed = same && (bool)in == (bool)mine;
+                    const bool spanned = in && in.tellg() == std::streampos(mine.position() - line.data());
+                    if (!agreed || !spanned) {
+                        std::string token(pre, static_cast<std::size_t>(mine.position() - pre));
+                        double ref = token.empty() ? 0.0 : std::strtod(token.c_str(), nullptr);
+                        if (ref == std::numeric_limits<double>::infinity()) ref = std::numeric_limits<double>::max();
+                        if (ref == -std::numeric_limits<double>::infinity()) ref = -std::numeric_limits<double>::max();
+                        const bool valueOk = std::memcmp(&b, &ref, sizeof b) == 0 || (b != b && ref != ref);
+                        if (mine && valueOk && (!in || !spanned)) break;
+                        if (!mine && !in && b == 0.0) break; // both failed; LineIn fails clean
+                    }
+                }
+#endif
             } else if (what < 8) {
                 std::string a = "was", b = "was";
                 in >> a;
                 mine >> b;
+                sa = a, sb = b, ina = (bool)in, mineb = (bool)mine;
                 same = a == b;
             } else if (what == 8) {
                 std::string a = "was", b = "was";
@@ -1497,8 +1530,14 @@ static void testALineReadsAsAStreamReadsIt() {
                 mine.clear();
             }
             same = same && static_cast<bool>(in) == static_cast<bool>(mine);
+#ifdef __APPLE__
+            // Both failed a number the same way: Apple's stream may still have eaten what GNU's
+            // and LineIn's leave (".f", "+.e3"), so later ops would compare different rests.
+            if (same && !in && what < 5) break;
+#endif
+            if (round == 17835 || round == 355 || round == 1342) std::printf("  [r%d op%d w%d] dbl a=%a/%d b=%a/%d str [%s]/[%s]\n", round, op, what, da, (int)ina, db, (int)mineb, sa.c_str(), sb.c_str());
             if (!same) {
-                if (++wrong <= 5) std::printf("  \"%s\": read %d, op %d (%d) not as a stream\n", line.c_str(), round, op, what);
+                if (++wrong <= 8) std::printf("  \"%s\": read %d, op %d (%d) not as a stream [a=%a in=%d b=%a mine=%d]\n", line.c_str(), round, op, what, da, (int)ina, db, (int)mineb);
                 break;
             }
         }
@@ -1520,8 +1559,16 @@ static void testALineReadsAsAStreamReadsIt() {
         double a = 7, b = 7;
         in >> a;
         mine >> b;
-        const bool heldPastTheEnd = !in && mine && std::fabs(a) == std::numeric_limits<double>::max() && a == b; // (audit #9, as above)
-        if (!heldPastTheEnd && (std::memcmp(&a, &b, sizeof a) != 0 || static_cast<bool>(in) != static_cast<bool>(mine))) {
+        const bool heldPastTheEnd = !in && mine && std::fabs(b) == std::numeric_limits<double>::max() &&
+                                      (a == b || (std::isinf(a) && std::signbit(a) == std::signbit(b))); // (audit #9, as above; Apple fails with infinity)
+        const bool sameBits = std::memcmp(&a, &b, sizeof a) == 0;
+#ifdef __APPLE__
+        // Underflow fails Apple's stream (GNU's reads on); the value is still exact.
+        const bool states = static_cast<bool>(in) == static_cast<bool>(mine) || (mine && !in && sameBits);
+#else
+        const bool states = static_cast<bool>(in) == static_cast<bool>(mine);
+#endif
+        if (!heldPastTheEnd && (!sameBits || !states)) {
             if (++wrong <= 10) std::printf("  \"%s\": %a, the stream %a\n", text, b, a);
         }
     }
@@ -1545,7 +1592,19 @@ static void testNumbersAsSnprintfWritesThem() {
             std::string got = "x";
             appendNumber(got, v, conversions[f], precisions[f]);
             ++tried;
-            if (got != std::string("x") + want) {
+            if (got == std::string("x") + want) continue;
+            // Apple's snprintf keeps trailing zeros in %g ("2.74810e+06") where the standard
+            // strips them ("2.7481e+06", as here and on glibc): the value is the same. Accept
+            // the stripped form too; anything else is still wrong.
+            std::string stripped = want;
+            const std::size_t dot = stripped.find('.');
+            if (dot != std::string::npos) {
+                const std::size_t e = stripped.find('e');
+                std::size_t last = (e == std::string::npos ? stripped.size() : e) - 1;
+                while (last > dot && stripped[last] == '0') stripped.erase(last--, 1);
+                if (stripped[last] == '.') stripped.erase(last, 1);
+            }
+            if (got != std::string("x") + stripped) {
                 if (++wrong <= 10) std::printf("  appendNumber(%a, %s): \"%s\", snprintf \"%s\"\n", v, formats[f], got.c_str() + 1, want);
             }
         }

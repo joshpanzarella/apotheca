@@ -363,6 +363,13 @@ int main(int argc, char** argv) {
     SDL_Window* window = SDL_CreateWindow("Apotheca", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                           kScreenW, kScreenH, 0);
     SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : nullptr;
+    SDL_Surface* memory = nullptr;
+    if (!renderer && shot) {
+        // No screen to be had (a Mac, whose offscreen desk has no GL): a still draws on memory
+        // instead, and its picture is read back from there. Interactive runs still need a screen.
+        memory = SDL_CreateRGBSurfaceWithFormat(0, kScreenW, kScreenH, 32, SDL_PIXELFORMAT_ARGB8888);
+        renderer = memory ? SDL_CreateSoftwareRenderer(memory) : nullptr;
+    }
     if (!renderer) {
         std::fprintf(stderr, "could not open the screen: %s\n", SDL_GetError());
         SDL_Quit();
@@ -881,6 +888,7 @@ int main(int argc, char** argv) {
     fonts.unload();
     fixedFonts.unload();
     SDL_DestroyRenderer(renderer);
+    if (memory) SDL_FreeSurface(memory);
     SDL_DestroyWindow(window);
     SDL_Quit();
 

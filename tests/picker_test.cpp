@@ -70,6 +70,11 @@ struct Card {
         CHECK(writeWav(samples + "/" + name + ending, made, 48000));
     }
     bool has(const std::string& file) const { return exists(samples + "/" + file); }
+    // Two names for the one file (a card that does not tell capitals apart): the same device and inode.
+    bool sameFile(const std::string& a, const std::string& b) const {
+        struct stat x, y;
+        return stat((samples + "/" + a).c_str(), &x) == 0 && stat((samples + "/" + b).c_str(), &y) == 0 && x.st_dev == y.st_dev && x.st_ino == y.st_ino;
+    }
 };
 
 struct Rig {
@@ -479,7 +484,8 @@ void testCarrying() {
     rig.tap(LEFT);
     CHECK(rig.goTo(Kind::Folder, "void"));
     rig.key(R1, false);
-    CHECK(card.has("void/Clap.WAV") && !card.has("void/Clap.wav") && !card.has("drums/Clap.WAV") && rig.lane() == "void/Clap" && !session.laneSound(0, 5).missing);
+    CHECK(card.has("void/Clap.WAV") && (!card.has("void/Clap.wav") || card.sameFile("void/Clap.WAV", "void/Clap.wav")) && !card.has("drums/Clap.WAV") &&
+          rig.lane() == "void/Clap" && !session.laneSound(0, 5).missing);
 
     // One of that name is there already (capitals not counted): refused, and it says so. Nothing is written over.
     card.wav("void/RIM", 7000);
@@ -492,7 +498,8 @@ void testCarrying() {
     rig.tap(LEFT);
     CHECK(rig.goTo(Kind::Folder, "void"));
     rig.key(R1, false);
-    CHECK(list.said() == "NOT MOVED: ONE OF THAT NAME IS THERE" && card.has("drums/snares/rim.wav") && card.has("void/RIM.wav") && !card.has("void/rim.wav"));
+    CHECK(list.said() == "NOT MOVED: ONE OF THAT NAME IS THERE" && card.has("drums/snares/rim.wav") && card.has("void/RIM.wav") &&
+          (!card.has("void/rim.wav") || card.sameFile("void/RIM.wav", "void/rim.wav")));
     CHECK(session.sampleNames().size() == 6);
 
     // A name that would not fit where it is going (kSampleNameRoom, folders and all): refused, said.
