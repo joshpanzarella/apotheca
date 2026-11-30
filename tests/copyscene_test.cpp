@@ -675,6 +675,71 @@ void testBarStripUI() {
     CHECK(brass == 16 && other == 0);
 }
 
+// Setting a scene's steps (A held on its REPEATS box, left and right): the row says how many
+// steps, whatever they are, even while the scene is playing (owner, 2026-11-28: cut to 63 steps
+// while playing, and the row said only x1). On release the playing row goes back to its progress.
+void testStepsShownWhileSetting() {
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    Rig rig;
+    Session& session = rig.session();
+    SongScreen& song = rig.app.song();
+    session.setCellBars(0, 0, 4);
+    session.setSceneSteps(0, 63);
+    song.moveCursorTo(0, -1); // scene 0's repeats
+    const SDL_Rect box = song.repeatBox(0);
+    DrawLog log;
+    const auto draw = [&] {
+        rig.frames(1);
+        canvas.clear();
+        log.clear();
+        gDrawLog = &log;
+        rig.app.draw(canvas.r, *canvas.fonts);
+        gDrawLog = nullptr;
+    };
+    const auto shown = [&](const char* words) {
+        for (const DrawLog::Text& t : log.texts)
+            if (t.words == words && t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y) return true;
+        return false;
+    };
+    // Stopped: a cut-short scene says its steps under its count.
+    draw();
+    CHECK(shown("x1") && shown("63"));
+    // Playing: the count and the progress, no steps.
+    rig.project().scene = 0;
+    rig.frames(30);
+    session.togglePlay(true);
+    rig.frames(5);
+    draw();
+    CHECK(rig.project().playScene == 0);
+    CHECK(shown("x1") && !shown("63"));
+    // A held: the steps, tracking each press, whole bars too.
+    rig.key(A, true);
+    draw();
+    CHECK(shown("63"));
+    rig.tap(LEFT);
+    draw();
+    CHECK(shown("62") && !shown("63") && rig.project().sceneSteps(0) == 62);
+    rig.tap(RIGHT);
+    rig.tap(RIGHT);
+    draw();
+    CHECK(shown("64") && rig.project().sceneSteps(0) == 64);
+    // Let go: back to the progress while playing; stopped, still hidden at a whole length,
+    // and shown again while held.
+    rig.key(A, false);
+    draw();
+    CHECK(shown("x1") && !shown("64"));
+    session.togglePlay(true); // stop
+    rig.frames(5);
+    draw();
+    CHECK(rig.project().playScene < 0 && shown("x1") && !shown("64"));
+    rig.key(A, true);
+    draw();
+    CHECK(shown("64"));
+    rig.key(A, false);
+}
+
 void testSceneMeterFile() {
     Project song;
     song.tracks[0].kind = TrackKind::Drums;
@@ -1437,6 +1502,7 @@ int main(int argc, char** argv) {
         {"testBarTempoMeter", testBarTempoMeter},
         {"testBarTempoMeterFile", testBarTempoMeterFile},
         {"testBarStripUI", testBarStripUI},
+        {"testStepsShownWhileSetting", testStepsShownWhileSetting},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

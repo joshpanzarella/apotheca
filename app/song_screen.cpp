@@ -1229,9 +1229,12 @@ void SongScreen::drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int 
     std::snprintf(text, sizeof text, "x%d", repeats);
     const bool odd = project_.sceneSteps(scene) != project_.barStartsAt(scene, project_.sceneBars(scene)); // a scene cut short says how many steps it lasts, under its count
     const bool end = scene == songEndRow(); // where the song ends: what it does there, not a count
+    // A held on its count is setting its steps: it says how many, whatever they are, instead of
+    // how far through it is (owner, 2026-11-28: cut to 63 steps while playing, and the row said only x1).
+    const bool setting = !end && holding_ && column_ == kRepeatColumn && scene == scene_;
     if (end) drawSongEnd(r, rx + (kRepeatW - 4) / 2, y + (kRowH - 4) / 2, project_.songEnd, project_.songEnd == kSongStop ? kBrass : kDim);
-    else fonts.small.drawCentered(r, rx + (kRepeatW - 4) / 2.f, y + (playingHere || odd ? 6.f : 15.f), text, inSong ? kText : kDim);
-    if (odd && !playingHere && !end) {
+    else fonts.small.drawCentered(r, rx + (kRepeatW - 4) / 2.f, y + (playingHere || odd || setting ? 6.f : 15.f), text, inSong ? kText : kDim);
+    if (!end && ((odd && !playingHere) || setting)) {
         std::snprintf(text, sizeof text, "%d", project_.sceneSteps(scene));
         fonts.small.drawCentered(r, rx + (kRepeatW - 4) / 2.f, y + 22.f, text, kBrass);
     }
@@ -1239,7 +1242,7 @@ void SongScreen::drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int 
     for (int bar = 0; bar < kMaxBars && !barTiming; ++bar)
         barTiming = project_.barTempo[scene][bar] > 0.f || project_.barMeter[scene][bar] > 0;
     if (barTiming && !end) fill(r, rx + kRepeatW - 4 - 6, y + 2, 4, 4, kBrass);
-    if (playingHere) {
+    if (playingHere && !setting) {
         // One block per pass, filling as the bar goes by.
             sceneProgress(r, rx + 4, y + kRowH - 14, kRepeatW - 12, 6, repeats, project_.roundPlaying(), // (looped too)
                       project_.barStartsAt(scene, project_.playBar) + playStep, project_.sceneSteps(scene));
