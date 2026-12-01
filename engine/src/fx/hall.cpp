@@ -33,6 +33,7 @@ const FdnVoice kHall = {
     0.3f,          // each line bent 0.3 ms either way
     1.55f, 0.354f, 0.5f, // the tail's level; how hard the lines are fed (at 2 s), and how much less in a small room
     3, 2,          // MIX is the fourth setting; TONE the third
+    kFdnPlain, 0.f, // SIZE is the first setting
 };
 
 FdnShape hallShape(float, float decay, float tone) {

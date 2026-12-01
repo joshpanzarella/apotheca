@@ -27,6 +27,7 @@ const FdnVoice kRoom = {
     0.2f,          // each line bent 0.2 ms either way
     1.25f, 0.354f, 0.5f, // the tail's level; how hard the lines are fed (at 2 s), and how much less in a small room
     2, -1,         // MIX is the third setting; there is no fourth
+    kFdnPlain, 0.f, // SIZE is the first setting
 };
 
 FdnShape roomShape(float size, float damping, float) {

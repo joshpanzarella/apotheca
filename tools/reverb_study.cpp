@@ -312,6 +312,18 @@ std::vector<Subject> subjects() {
     out.push_back({"spring_default", [] { return engineReverb(K::Spring, {}); }});
     out.push_back({"bloom_default", [] { return engineReverb(K::Bloom, {}); }});
     out.push_back({"shimmer_default", [] { return engineReverb(K::Shimmer, {}); }});
+    // BLOOM's swell at its corners (BLOOM 0.05, 0.27, 1.7 and 4 s; DECAY 3.0 s) and its tail at a long DECAY, and
+    // SHIMMER at none, full, full and bright (for the fold-back), and long (2026-12-01, docs/plans/reverb-quality.md,
+    // "BLOOM and SHIMMER as built").
+    out.push_back({"bloom_b0", [] { return engineReverb(K::Bloom, {{0, 0.f}}); }});
+    out.push_back({"bloom_b40", [] { return engineReverb(K::Bloom, {{0, 0.4f}}); }});
+    out.push_back({"bloom_b80", [] { return engineReverb(K::Bloom, {{0, 0.8f}}); }});
+    out.push_back({"bloom_b100", [] { return engineReverb(K::Bloom, {{0, 1.f}}); }});
+    out.push_back({"bloom_decay8s", [] { return engineReverb(K::Bloom, {{0, 0.2f}, {1, 0.8f}}); }});
+    out.push_back({"shimmer_s0", [] { return engineReverb(K::Shimmer, {{0, 0.f}}); }});
+    out.push_back({"shimmer_s100", [] { return engineReverb(K::Shimmer, {{0, 1.f}}); }});
+    out.push_back({"shimmer_bright", [] { return engineReverb(K::Shimmer, {{0, 1.f}, {2, 1.f}}); }});
+    out.push_back({"shimmer_decay8s", [] { return engineReverb(K::Shimmer, {{1, 0.8f}}); }});
     // The candidate, in this file only.
     out.push_back({"cand_hall16", [] { return candidate(candHall()); }});
     out.push_back({"cand_room16", [] { return candidate(candRoom()); }});
@@ -432,6 +444,12 @@ std::vector<Other> others() {
     out.push_back({"zip_hall_mix", K::Hall, {}, "zip", 3, 0.f, 1.f});
     out.push_back({"zip_crush_bits", K::Crush, {}, "zip", 0, 0.2f, 0.9f});
     out.push_back({"zip_hall_tone", K::Hall, {}, "zip", 2, 0.2f, 0.9f});
+    for (int p = 0; p < 4; ++p) {
+        const char* bloom[4] = {"bloom", "decay", "tone", "mix"};
+        const char* shimmer[4] = {"shimmer", "decay", "tone", "mix"};
+        out.push_back({std::string("zip_bloom_") + bloom[p], K::Bloom, {}, "zip", p, p == 3 ? 0.f : 0.1f, p == 3 ? 1.f : 0.9f});
+        out.push_back({std::string("zip_shimmer_") + shimmer[p], K::Shimmer, {}, "zip", p, p == 3 ? 0.f : 0.1f, p == 3 ? 1.f : 0.9f});
+    }
     out.push_back({"zip_eq_low", K::Eq, {}, "zip", 0, 0.2f, 0.9f});
     out.push_back({"zip_band_gain", K::Band, {}, "zip", 1, 0.2f, 0.9f});
     out.push_back({"zip_tremolo_depth", K::Tremolo, {}, "zip", 1, 0.1f, 0.9f});
@@ -968,10 +986,25 @@ int render(const std::string& dir, const std::vector<std::string>& only = {}) {
             if (!writeWav(dir + "/" + s.name + "_" + sound.what + ".wav", out)) return -1;
             ++written;
         }
+        if (s.name.compare(0, 7, "shimmer") == 0) {
+            // SHIMMER's own: half a second of 440 Hz then nothing (the octaves building in the tail), 330, 440, 554 and 659 Hz
+            // each held 5 s (the shifter's grains on a held tone: how rough depends on the pitch, so four), and steady 9, 14
+            // and 15 kHz (what folds back from the shifter).
+            Stereo burst = sine(6.0, 440.0, 0.5, 0.3f);
+            for (std::size_t i = 0; i < 480; ++i) burst.l[i] *= i / 480.f, burst.r[i] *= i / 480.f, burst.l[24000 - 1 - i] *= i / 480.f, burst.r[24000 - 1 - i] *= i / 480.f;
+            const struct { const char* what; Stereo in; } own[] = {
+                {"oct440", burst}, {"held330", sine(5.0, 330.0, 5.0, 0.3f)}, {"held440", sine(5.0, 440.0, 5.0, 0.3f)}, {"held554", sine(5.0, 554.37, 5.0, 0.3f)},
+                {"held659", sine(5.0, 659.25, 5.0, 0.3f)}, {"hf9k", sine(4.0, 9000.0, 4.0, 0.3f)}, {"hf14k", sine(4.0, 14000.0, 4.0, 0.3f)}, {"hf15k", sine(4.0, 15000.0, 4.0, 0.3f)}};
+            for (const auto& sound : own) {
+                std::unique_ptr<Effect> fx = s.make();
+                if (!writeWav(dir + "/" + s.name + "_" + sound.what + ".wav", run(*fx, sound.in))) return -1;
+                ++written;
+            }
+        }
         std::fprintf(stderr, "rendered %s\n", s.name.c_str());
     }
     // As heard in a track's slot at the usual MIX (dry and wet together), for listening.
-    for (EffectKind k : {EffectKind::Reverb, EffectKind::Hall, EffectKind::Plate}) {
+    for (EffectKind k : {EffectKind::Reverb, EffectKind::Hall, EffectKind::Plate, EffectKind::Bloom, EffectKind::Shimmer}) {
         for (int which = 0; which < 2; ++which) {
             std::unique_ptr<Effect> fx = makeEffect(k, kRate, 120.f);
             const Stereo out = run(*fx, which ? chord(6.0) : snare(4.0));
@@ -1108,14 +1141,16 @@ int check() {
     int failed = 0;
     for (const Subject& s : subjects()) {
         std::unique_ptr<Effect> fx = s.make();
-        const Stereo out = run(*fx, impulse(4.0));
+        // (BLOOM swells for up to 4 s before it falls: 12 s, and its first half against its last quarter.)
+        const bool swells = s.name.compare(0, 5, "bloom") == 0;
+        const Stereo out = run(*fx, impulse(swells ? 12.0 : 4.0));
         double early = 0.0, late = 0.0;
         bool finite = true;
         const std::size_t n = out.l.size();
         for (std::size_t i = 0; i < n; ++i) {
             finite = finite && std::isfinite(out.l[i]) && std::isfinite(out.r[i]);
             const double e = double(out.l[i]) * out.l[i] + double(out.r[i]) * out.r[i];
-            (i < n / 4 ? early : late) += e;
+            (i < (swells ? n / 2 : n / 4) ? early : late) += e;
             if (i >= 3 * n / 4) late += 0.0;
         }
         double last = 0.0;
@@ -1150,6 +1185,27 @@ int main(int argc, char** argv) {
         for (const Other& o : others())
             if (argc < 4 || o.name.compare(0, std::strlen(argv[3]), argv[3]) == 0)
                 if (!writeWav(std::string(argv[2]) + "/other_" + o.name + ".wav", renderOther(o))) return 1;
+        return 0;
+    }
+    if (mode == "--takes" && argc > 4) { // DIR NAME N [chord]: N clicks through NAME, each woken earlier by a sound 180 dB down (so its bends are elsewhere), DIR/NAME_takeK.wav
+        FlushDenormals ftz;
+        for (const Subject& s : subjects())
+            if (s.name == argv[3])
+                for (int k = 0; k < std::atoi(argv[4]); ++k) {
+                    const std::size_t before = static_cast<std::size_t>(k * 0.37 * kRate);
+                    const bool withChord = argc > 5 && std::string(argv[5]) == "chord"; // (or the study's chord in place of the click)
+                    Stereo in(before + static_cast<std::size_t>(8.0 * kRate));
+                    for (std::size_t i = 0; i < before; ++i) in.l[i] = in.r[i] = 1e-9f;
+                    in.l[before] = in.r[before] = 1.f;
+                    if (withChord) {
+                        const Stereo c = chord(6.0);
+                        for (std::size_t i = 0; i < c.l.size(); ++i) in.l[before + i] = c.l[i], in.r[before + i] = c.r[i];
+                    }
+                    std::unique_ptr<Effect> fx = s.make();
+                    Stereo out = run(*fx, in);
+                    out.l.erase(out.l.begin(), out.l.begin() + static_cast<std::ptrdiff_t>(before)), out.r.erase(out.r.begin(), out.r.begin() + static_cast<std::ptrdiff_t>(before));
+                    if (!writeWav(std::string(argv[2]) + "/" + s.name + "_take" + std::to_string(k) + ".wav", out)) return 1;
+                }
         return 0;
     }
     if (mode == "--one" && argc > 2) { // one subject, one second of noise: for callgrind (--toggle-collect='*process*')
