@@ -1,8 +1,10 @@
 #pragma once
 // The PADS screen: the controller as an instrument, for playing right on the
 // device. Eight pads: A B X Y on the top row, the D-pad's Up Right Down Left
-// below. A drum track's eight lanes, in order; a synth track's eight scale
-// degrees up from C4 (semitones where the scale is off). What is held sounds;
+// below. A drum track's eight lanes, in order; on a synth track what its PLAY
+// mode says (pad_play.hpp): NOTES (the scale's keys up from the octave's C,
+// semitones where the scale is off), CHORDS and CHORDS 7 (a chord on each
+// degree of the key), CHORD NOTES (the last chord's notes up the pads). What is held sounds;
 // with recording on (SET: USB KEYBOARD at PLAY + RECORD) and the song playing
 // it is written into the cell that is playing, as a MIDI key's is (a drum hit
 // at once; a note as long as it is held).
@@ -16,6 +18,8 @@
 //   A B X Y, arrows  the pads, while held
 //   L1 / R1          the track before / after (it stops at the first and the
 //                    last, as the FX screen's do)
+//   the stick        on a synth track: LEFT / RIGHT the PLAY mode, UP / DOWN the octave, one a push (a
+//                    choice clicks); each stops at its ends. The track's own, kept with the song, not undone
 //   START            the song plays and stops
 // SELECT is the App's here, as everywhere (its tap goes to SONG); L2 / R2
 // turn the tabs.
@@ -24,6 +28,7 @@
 #include <SDL.h>
 
 #include "input.hpp"
+#include "pad_play.hpp"
 #include "session.hpp"
 #include "ui.hpp"
 
@@ -37,9 +42,12 @@ public:
     void update(const Input& input, Uint32 nowMs) override;
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
     void pollReleases(const Input& input, Uint32 nowMs); // held pads let go, on this tab or another
+    void watchStick(const Input& input);                 // every frame, on this tab or another: a push already made
+                                                         // when PADS comes up is no click
 
     static constexpr int kPads = 8;
-    int padPitch(int pad) const;              // a melodic pad's pitch (-1: past the top, silent)
+    int padPitch(int pad) const;              // a melodic pad's lowest key (-1: silent)
+    PadSound padSoundOf(int pad) const;       // ...all it plays, and its name
     static int padIndex(Button b);            // A B X Y, Up Right Down Left: 0..7 (-1: no pad)
     SDL_Rect padRect(int pad) const;          // a pad's box, for the tests' pixels
     int heldCount() const;                    // pads sounding now (the tests')
@@ -47,6 +55,8 @@ public:
 private:
     void pressPad(int pad, Button b);
     void releasePad(int slot, Uint32 nowMs);
+    bool sounding(int track, int pitch, int except) const; // a key another held pad of `track` still holds
+    void stick(const Input& input);
 
     Session& session_;
     Engine& engine_;
@@ -54,10 +64,13 @@ private:
     struct Held {
         Button button = Button::None;
         int track = -1;
-        int pitch = -1; // melodic pads: drums need no let-go (one-shots ring)
+        int count = 0; // melodic pads: its keys (a chord's several); drums need no let-go (one-shots ring)
+        int pitches[kChordNotes] = {};
         Uint32 since = 0;
     };
     Held held_[kPads];
+    bool stickPushed_ = false; // the stick is away from the middle (as of this frame: watchStick)
+    bool stickClick_ = false;  // ...and it left the middle this frame: one click, if PADS is up
 };
 
 } // namespace apotheca
