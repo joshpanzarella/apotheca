@@ -625,7 +625,7 @@ void SettingsScreen::drawButtonTest(SDL_Renderer* r, const Fonts& fonts) const {
 // One row of the page: its name, its value, what is said of it, a bar, and the cursor.
 void SettingsScreen::drawRow(SDL_Renderer* r, const Fonts& fonts, int row, int y) const {
     char text[96];
-    const char* names[kRows] = {"TEMPO", "CHORD PACK", "KEY", "SCALE", "TRACK NAME", "BOUNCE", "CLICK", "COUNT IN", "MUTES", "USB KEYBOARD", "TEXT SIZE", "THEME", "PIANO ROLL",
+    const char* names[kRows] = {"TEMPO", "CHORD PACK", "KEY", "SCALE", "TRACK NAME", "BOUNCE", "CLICK", "COUNT IN", "MUTES", "RECORD", "TEXT SIZE", "THEME", "PIANO ROLL",
                                 "VOLUME", "BRIGHTNESS", "STICK LIGHT", "LIGHT COLOUR", "RING LEVEL", "STICK SPEED", "TURBO", "WIFI PAGE", "NETWORK", "HOTSPOT", "BUTTONS", "CONTROLS"};
     const int rowH = kRowH, w = kRowW; // (twelve rows shown: 34 a row, as it was with eleven, would run into the hints bar)
     const bool here = row == row_;
@@ -782,21 +782,22 @@ void SettingsScreen::rowValue(int row, char (&text)[96], char (&said)[96], const
         note = "L1 on the piano roll does the same";
         break;
     case kMidi:
-        std::snprintf(text, sizeof text, "%s", session_.midiRecording() ? "PLAY + RECORD" : "PLAY ONLY");
-        note = session_.midiRecording() ? "MIDI and X pads write"
-                                        : session_.midiKeyboards() > 0 ? "a keyboard is plugged in" : "none plugged in just now";
+        // RECORD (it was USB KEYBOARD: owner, 2026-12-01): whether what is played is written, from a USB keyboard,
+        // X on the roll or the PADS tab, while the song plays. Hold START on PADS turns it too.
+        std::snprintf(text, sizeof text, "%s", session_.midiRecording() ? "ON" : "OFF");
+        note = session_.midiRecording() ? "pads, X and USB keys write while playing" : session_.midiKeyboards() > 0 ? "a USB keyboard is plugged in" : "also hold START on PADS";
         break;
     case kClick: {
         static const char* const what[Session::kClickModes] = {"OFF", "ON", "RECORDING"};
         static const char* const says[Session::kClickModes] = {"a click on the beat", "on every beat while playing",
-                                                               "only with PLAY + RECORD"};
+                                                               "only with RECORD on"};
         std::snprintf(text, sizeof text, "%s", what[session_.click()]);
         note = says[session_.click()];
         break;
     }
     case kCountIn:
         std::snprintf(text, sizeof text, "%s", session_.countIn() ? "ONE BAR" : "OFF");
-        note = "clicks before PLAY + RECORD";
+        note = "clicks before playing with RECORD on";
         break;
     case kMutes:
         std::snprintf(text, sizeof text, "%s", session_.mutes() == Session::kMutesNextBar ? "NEXT BAR" : "AT ONCE");

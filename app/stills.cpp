@@ -738,7 +738,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         // The PADS tab (pad_play.hpp). pads: track 2 (Strings & Pads) in NOTES, C MAJOR. pads-chords: CHORDS in C
         // MAJOR. pads-chords7: CHORDS 7 in A HARMONIC MINOR (its widest names, Cmaj7#5 and AmMaj7). pads-scaleoff:
         // CHORDS with SCALE off in Eb (the KEY taken as major, said: the longest head line). pads-chordnotes: CHORD
-        // NOTES after Am7 was played in CHORDS 7, OCT 3. pads-drums: the kit (no mode). Recording on: PLAY + RECORD.
+        // NOTES after Am7 was played in CHORDS 7, OCT 3. pads-drums: the kit (no mode). Recording on: RECORD ON.
         Session& s = app.session();
         const bool drums = std::strcmp(view, "pads-drums") == 0;
         app.project().track = drums ? 0 : 2;

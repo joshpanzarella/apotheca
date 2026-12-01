@@ -49,7 +49,7 @@ class SettingsScreen : public Screen {
 public:
     // The rows, in the order they stand, under five headings (owner, 2026-11-17: "enough rows now"):
     //   SONG      TEMPO, CHORD PACK, KEY, SCALE, TRACK NAME, BOUNCE   (kept in the song, or about it)
-    //   PLAYING   CLICK, COUNT IN, USB KEYBOARD
+    //   PLAYING   CLICK, COUNT IN, MUTES, RECORD
     //   LOOK      TEXT SIZE, THEME, PIANO ROLL
     //   HANDHELD  VOLUME, BRIGHTNESS, STICK LIGHT, LIGHT COLOUR, RING LEVEL, STICK SPEED, TURBO
     //   SETUP     WIFI PAGE, NETWORK, HOTSPOT (our own firmware only: wifi.hpp), BUTTONS, CONTROLS

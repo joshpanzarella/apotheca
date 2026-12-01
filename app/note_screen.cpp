@@ -1637,7 +1637,7 @@ void NoteScreen::holdX(const Input& input) {
     } else if (noteHere()) {
         session_.auditionHeld(project_.track, pitch_, noteHere()->velocity, this);
     } else {
-        // Empty: X is a key. It plays, and while recording (PLAY + RECORD) it writes, as a MIDI key does.
+        // Empty: X is a key. It plays, and while recording (RECORD ON) it writes, as a MIDI key does.
         session_.auditionHeld(project_.track, pitch_, kNewLevel, this);
         session_.padNoteOn(pitch_, kNewLevel);
         xHeldPitches_[0] = pitch_;

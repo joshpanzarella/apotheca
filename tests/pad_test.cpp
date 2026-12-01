@@ -1,5 +1,5 @@
 // Tests for the pads: X on the piano roll and the drum grid as live input, and the
-// PADS tab's eight. While recording (USB KEYBOARD at PLAY + RECORD) and playing,
+// PADS tab's eight. While recording (SET: RECORD ON, or START held on PADS) and playing,
 // X on empty writes what it plays, as a MIDI key does; anywhere else (unarmed,
 // stopped, on a note or a hit, a let-go missed while hidden) it only listens.
 
@@ -773,7 +773,7 @@ void testPadsDrumsUnaffected() {
     CHECK(lanes && !head);
 }
 
-// At XL (and LARGE) the head line stays clear of PLAY + RECORD and on the screen, every pad's words stay in their pad,
+// At XL (and LARGE) the head line stays clear of RECORD and on the screen, every pad's words stay in their pad,
 // and the hints fit, in every mode and the widest settings.
 void testPadsHeadFitsAtXl() {
     for (int size : {static_cast<int>(kTextLarge), static_cast<int>(kTextXl)}) {
@@ -807,13 +807,13 @@ void testPadsHeadFitsAtXl() {
             for (const textfit::Text& x : f.texts) {
                 stickHint = stickHint || x.words == "octave"; // (drawDoes draws "mode / octave" a part at a time)
                 if (x.words.find(" - OCT ") != std::string::npos) head = &x;
-                if (x.words == "PLAY + RECORD") arm = &x;
+                if (x.words == "RECORD") arm = &x;
                 CHECK(textfit::onScreen(x));
             }
             CHECK(head && arm && stickHint);
             if (head && arm) {
                 CHECK(textfit::clear(*head, *arm));
-                if (!textfit::clear(*head, *arm)) std::printf("    at size %d \"%s\" runs into PLAY + RECORD\n", size, head->words.c_str());
+                if (!textfit::clear(*head, *arm)) std::printf("    at size %d \"%s\" runs into RECORD\n", size, head->words.c_str());
             }
             for (int pad = 0; pad < PadsScreen::kPads; ++pad) {
                 const SDL_Rect rc = rig.app.pads().padRect(pad);
@@ -897,6 +897,71 @@ void testPadsModeIsNotUndone() {
     CHECK(rig.project().tracks[1].padPlay == kPadChords && rig.project().tracks[1].padOctave == 5); // ...the pads did not
 }
 
+// START on PADS (owner, 2026-12-01): a tap plays and stops as ever; held half a second it turns RECORD on or off.
+// From stopped the press plays at once, so holding on is "play and record"; while playing a hold arms or disarms
+// without stopping (the stop waits for a short let-go). Frames are 16 ms: 31 of them is 496 ms, 32 is 512.
+void testPadsStartHoldRecords() {
+    Rig rig(TrackKind::Drums);
+    rig.app.session().view = View::Pads;
+    rig.frames(1);
+    Session& session = rig.session();
+    CHECK(!session.midiRecording() && !rig.project().playing);
+    // A tap: plays, nothing armed. Another: stops.
+    rig.tap(START);
+    CHECK(rig.project().playing && !session.midiRecording());
+    rig.tap(START);
+    CHECK(!rig.project().playing && !session.midiRecording());
+    // Held from stopped: plays on the press; armed at half a second, not before, the bar filling meanwhile.
+    rig.key(START, true);
+    rig.frames(1);
+    CHECK(rig.project().playing && !session.midiRecording());
+    rig.frames(15);
+    CHECK(!session.midiRecording() && rig.app.pads().recordHoldPart() > 0.4f && rig.app.pads().recordHoldPart() < 0.6f);
+    rig.frames(15);
+    CHECK(!session.midiRecording()); // (496 ms)
+    rig.frames(2);
+    CHECK(session.midiRecording() && rig.app.pads().recordHoldPart() == 0.f);
+    rig.frames(40); // held on: once only
+    CHECK(session.midiRecording());
+    rig.key(START, false);
+    rig.frames(2);
+    CHECK(rig.project().playing && session.midiRecording()); // let go after the hold: still playing
+    // Held while playing: disarms, and the song plays on.
+    rig.key(START, true);
+    rig.frames(34);
+    CHECK(rig.project().playing && !session.midiRecording());
+    rig.key(START, false);
+    rig.frames(2);
+    CHECK(rig.project().playing && !session.midiRecording());
+    // A short press while playing stops on the let-go, not on the press.
+    rig.key(START, true);
+    rig.frames(3);
+    CHECK(rig.project().playing);
+    rig.key(START, false);
+    rig.frames(1);
+    CHECK(!rig.project().playing && !session.midiRecording());
+    // Armed by the hold, the pads write: a hit on lane 1 while playing.
+    rig.key(START, true);
+    rig.frames(34);
+    rig.key(START, false);
+    rig.frames(2);
+    CHECK(rig.project().playing && session.midiRecording());
+    int before = 0, after = 0;
+    for (int s = 0; s < kSteps; ++s) before += rig.drums().level[0][s] > 0.f ? 1 : 0;
+    rig.tap(A);
+    for (int s = 0; s < kSteps; ++s) after += rig.drums().level[0][s] > 0.f ? 1 : 0;
+    CHECK(after == before + 1);
+    // SELECT + START is never this screen's.
+    rig.tap(START); // (stop)
+    rig.key(SELECT, true);
+    rig.key(START, true);
+    rig.frames(40);
+    rig.key(START, false);
+    rig.key(SELECT, false);
+    rig.frames(2);
+    CHECK(session.midiRecording()); // (untouched: RECORD stays as the hold left it)
+}
+
 int main() {
     testPadWritesNote();
     testPadHoldLengthens();
@@ -927,6 +992,7 @@ int main() {
     testPadsHeadFitsAtXl();
     testPadPlaySongFile();
     testPadsModeIsNotUndone();
+    testPadsStartHoldRecords();
     if (failures == 0) std::printf("pad: all passed\n");
     return failures == 0 ? 0 : 1;
 }

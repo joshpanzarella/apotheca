@@ -910,7 +910,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   finds each lit tab by its accent. Stills before and after: Brown and Solarized, LARGE and XL.
 - **The SET page is five groups under headings, and shows as many rows as fit** (owner, 2026-11-17:
   "enough rows now"; `SettingsScreen::Row`, `groupOf`, `groupName`): SONG (TEMPO, CHORD PACK, KEY,
-  SCALE, TRACK NAME, BOUNCE), PLAYING (CLICK, COUNT IN, MUTES, USB KEYBOARD), LOOK (TEXT SIZE, THEME, PIANO
+  SCALE, TRACK NAME, BOUNCE), PLAYING (CLICK, COUNT IN, MUTES, RECORD), LOOK (TEXT SIZE, THEME, PIANO
   ROLL), HANDHELD (VOLUME, BRIGHTNESS, STICK LIGHT, LIGHT COLOUR, RING LEVEL, STICK SPEED, TURBO), SETUP (WIFI PAGE,
   NETWORK, BUTTONS, CONTROLS). The heading of the first row in view stands above the rows (`kHeadingY`); every
   other heading in view takes `kHeadingGap` before its group's first row. So **twelve rows are in
