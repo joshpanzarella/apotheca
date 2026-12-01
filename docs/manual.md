@@ -2010,7 +2010,7 @@ own panel.
 | Top bar | The version and the room left on the card; **SOUND DESIGNER**, **SPEED TEST**, **UPDATE APOTHECA** |
 | Left, the big panel | **RECORDINGS**: the folders down its left side, the folder picked on the right, FIND at the top |
 | Right, top | **SEND TO THE HANDHELD**: CHOOSE FILES, CHOOSE A FOLDER, RECORDINGS GO IN |
-| Right, under it | **BACK UP**: one file of everything that is yours on the card |
+| Right, under it | **BACK UP**: one file of everything that is yours on the card; **RESTORE** puts one back |
 | Right, middle | **SENT AND DONE**: each file sent, moved or deleted, with its bar and result (only while there is something) |
 | Right, bottom | **SONGS**, **BOUNCES** and **CHORD PACKS**, as three tabs |
 
@@ -2054,13 +2054,46 @@ On a phone it is one column: SEND first, then BACK UP, then the recordings (the 
   - **Not in it**: the program and its updates, **`controls.txt`** (the buttons belong to one handheld: put on
     another they would be wrong), the logs, the WiFi's saved networks, the `deleted` songs, hidden files, and any
     file the handheld would not take (a name too long, a folder three deep, a file that is not a recording).
-  - A `.tar` opens with a double click on a Mac, and on Windows 11 and Linux. **Putting it back is by hand for
-    now** (RESTORE on the page is still to come): open the file and copy the folders and the two `.txt` files
-    inside `apotheca-backup` into the card's `apotheca` folder.
+    **Saved WiFi networks are never in a backup** (they hold their passwords), and RESTORE never writes them.
+  - A `.tar` opens with a double click on a Mac, and on Windows 11 and Linux. Put it back with **RESTORE**
+    (below), or by hand: copy the folders and the two `.txt` files inside `apotheca-backup` into the card's
+    `apotheca` folder.
   - A file that changed while it was being sent (a song saved again, a recording deleted from the handheld) is
     named in `CHANGED.txt` at the end of the backup: take that one again.
   - A big backup takes minutes: the card and the WiFi set the pace (a guess of 3 to 8 minutes a GB; not yet timed
     on the handheld).
+- **RESTORE** (in the BACK UP box) puts a backup back. Choose the `.tar` file. The page reads it on your
+  computer (a big file is read a piece at a time, never all at once), compares it with the card, and shows a
+  table before anything is sent:
+
+  | Kind | NEW | SAME | DIFFERENT |
+  | --- | --- | --- | --- |
+  | Recordings, Songs and revs, Presets and kits, Chord packs, Settings, Bounces | not on the card: sent | already on the card: nothing to do | the card has a file of that name that is not the same |
+
+  - **SAME** means the same size and the same bytes: where the sizes match, the handheld reads its own file and
+    the page reads the backup's, and the two checksums are compared. A big card the same as the backup takes a
+    while to check (it says how far it is).
+  - A tick for each kind, all ticked (bounces too, when the backup has them: they are only in it if you asked).
+  - **Where the card has a DIFFERENT file**, you choose, for all of them at once:
+    - **KEEP THE CARD'S** (the first choice): the backup's is not sent.
+    - **REPLACE** (in red): the backup's takes its place. **The card's version is gone: this cannot be undone.**
+    - **KEEP BOTH**: the backup's comes in beside it as `name (2)` (the next free number). A preset comes in as
+      `NAME 2`, the way the handheld names presets; a kit as the next free `KIT N`; a rev as its song's next
+      number. A song kept both takes its revs along under its new name. Every name still fits the handheld's
+      rules (shortened where it must be; the number is kept).
+  - **Settings** ticked: the backup's take the place of the handheld's at once, as if you had set them on SET.
+  - Then **RESTORE** sends only what is new or chosen, one file at a time; the box lists each as it is done.
+    **STOP** ends it: what came in stays, the file being sent is not kept. If the WiFi goes half way, the card
+    is simply part restored: every file either came in whole or did not come in; the card's own file is never
+    left half written. Choose the same backup again to send the rest (what came in is now SAME).
+  - The handheld sees what came in at once: the song list, the recordings, the kits and presets, the chord
+    packs. **The song open on the handheld is never replaced** (KEEP BOTH still brings the backup's in beside it).
+  - **Never restored**, whatever the file holds: `controls.txt` (the buttons belong to one handheld) and saved
+    WiFi networks. Nor `BACKUP.txt`, `CHANGED.txt` or the files `CHANGED.txt` names (they changed while the backup
+    was made), nor anything the handheld would not take. The box lists them under NOT RESTORED.
+  - A recording or a bounce may be bigger than the 30 MB a file sent from the page may be (a frozen track can
+    be): RESTORE takes it, up to 2 GB, if the card has room for it.
+  - A backup re-packed on a computer (its folder opened and made into a `.tar` again) restores the same.
 - **SPEED TEST** (top of the page) times every instrument and effect on the
   device and shows the numbers in a new tab, each row as it is timed (SAVE AS TEXT keeps them), the
   busiest song with 24 MODs running among them. Stop the song first; it takes
@@ -2129,6 +2162,9 @@ For a script, the same things by hand (`ADDRESS` is what the screen shows):
 | Rename or move a recording | `POST` its address with a header `X-To: breaks/808.wav` (spaces as `%20`) |
 | What a backup holds | `GET ADDRESS/backup/plan?bounces=0` (or `1`): the counts and the size, as JSON |
 | A backup | `GET ADDRESS/backup?bounces=0&date=2026-12-01`: the `.tar` (one at a time) |
+| What RESTORE compares with | `GET ADDRESS/restore/card`: every file a backup would hold (bounces too), with its size, as JSON |
+| One file's checksum | `GET ADDRESS/restore/sum?path=samples%2Fkicks%2F808.wav`: its size and CRC-32 |
+| Restore a file | `PUT ADDRESS/restore/samples/kicks/808.wav` with `X-Restore: new` (refused if the name is taken) or `replace`; `X-Time: SECONDS` keeps its date. A folder: `PUT ADDRESS/restore/samples/kicks/` |
 
 **Updating Apotheca the same way.** The page has an UPDATE APOTHECA button at
 the top: it opens a small box; choose the new `apotheca` program file (inside

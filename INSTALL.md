@@ -162,14 +162,19 @@ image**, and **flashing deletes everything on the card**. First:
    `apotheca-backup-<date>-build<N>.tar`. (Or the old way: copy the whole
    **`apotheca`** folder from the APOTHECA drive to your computer.)
 2. Flash the new image as in A step 3, and start it once (A step 4).
-3. **Putting it back is by hand for now** (the page's RESTORE is still to
-   come). Open the `.tar` (a double click on a Mac) and copy what is inside
-   its `apotheca-backup` folder (**`songs`**, **`samples`**, **`presets`**,
-   **`chords`**, **`bounces`**, `settings.txt`, `volume.txt`) into the new
-   card's `apotheca` folder; `BACKUP.txt` and `CHANGED.txt` can stay behind.
-   From a copy made the old way: **`songs`**, **`samples`**, **`presets`**
-   and **`bounces`**. Leave the rest, `controls.txt` included: the new card
-   makes its own. You join WiFi again.
+3. **Put it back with RESTORE**: join WiFi on the new card (SET, NETWORK;
+   saved networks are never in a backup), turn WIFI PAGE on and open it,
+   press **RESTORE** in the BACK UP box and choose the `.tar`. The page shows
+   what is new and what the card has already; press **RESTORE** again to send
+   it. On a fresh card nearly everything is NEW. Your settings come back too;
+   `controls.txt` never does (the new card makes its own).
+   **By hand instead**: open the `.tar` (a double click on a Mac) and copy
+   what is inside its `apotheca-backup` folder (**`songs`**, **`samples`**,
+   **`presets`**, **`chords`**, **`bounces`**, `settings.txt`, `volume.txt`)
+   into the new card's `apotheca` folder; `BACKUP.txt` and `CHANGED.txt` can
+   stay behind. From a copy made the old way: **`songs`**, **`samples`**,
+   **`presets`** and **`bounces`**. Leave the rest, `controls.txt` included:
+   the new card makes its own.
 
 ### Way B
 

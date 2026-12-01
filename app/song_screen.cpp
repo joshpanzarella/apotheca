@@ -948,6 +948,19 @@ void SongScreen::update(const Input& input, Uint32 nowMs) {
     // list's, but no held run was made slower than it was.
     const Pace runs = choosing_ ? Pace::List : Pace::Cursor;
 
+    // Songs sent, restored or deleted on the WiFi page while the list is open: it reads the card again, the
+    // cursor on the song it was on. A delete held on a row is called off: that row may be another song now.
+    if (session_.songsArrived() != songsSeen_) {
+        songsSeen_ = session_.songsArrived();
+        if (listing_) {
+            const std::string was = listCursor_ > 0 && listCursor_ <= static_cast<int>(songs_.size()) ? songs_[static_cast<std::size_t>(listCursor_ - 1)] : "";
+            songs_ = session_.songNames();
+            if (listCursor_ > static_cast<int>(songs_.size())) listCursor_ = static_cast<int>(songs_.size());
+            for (std::size_t i = 0; i < songs_.size() && !was.empty(); ++i)
+                if (songs_[i] == was) listCursor_ = static_cast<int>(i) + 1;
+            bHeld_ = false;
+        }
+    }
     // B held on a song for a second: it is deleted.
     if (!listing_ || bRow_ != listCursor_ || revsOpen_) bHeld_ = false; // the cursor moved off it
     if (bHeld_ && bDownAt_ == 0) bDownAt_ = nowMs;
