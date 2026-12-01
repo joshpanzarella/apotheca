@@ -3,7 +3,7 @@
 // setting that slides to where it was turned instead of jumping, a delay line
 // read between samples, and the rule for going to sleep.
 //
-// None of the five old effects use this file.
+// Every effect uses it since 2026-12-01, the old five too (they were rebuilt to glide).
 
 #include <cmath>
 

@@ -8,28 +8,32 @@
 //   TONE    a low-pass after it: 500 Hz to 20 kHz
 //   MIX     0 is the sound untouched, to the sample
 //
-// It is worked out at twice the sample rate (halfband.hpp), so the harsh
-// fold-back the old DRIVE has up high is far lower: tests/effects_test.cpp
-// has the numbers, side by side. The curves are cheap ones (a ratio of small
-// polynomials, a polynomial sine): the plan measured `tanh` at more than
-// twice the cost for the same fold-back.
+// It is worked out at twice the sample rate, each point there bent by the curve's AVERAGE since the point
+// before (bend.hpp's Shaper: first-order antiderivative anti-aliasing, 2026-12-01; docs/plans/drive-quality.md
+// has the before and after). Each curve comes with its area for that, a polynomial in pieces: TAPE's and
+// TUBE's curve is bend.hpp's `soft` (tanh within 0.34%; it was the rational x (27 + x^2) / (27 + 9 x^2), flat
+// from 3 with a corner there, whose area has a logarithm in it), FOLD's a polynomial sine (its area a
+// polynomial cosine), HARD's two pieces of polynomial and a flat top.
 //
-// The loudness is held level as DRIVE rises: for each DRIVE and TYPE the
-// output is scaled so that a sine at half scale comes out as loud as it went
-// in. Quieter sounds come up and louder ones come down, which is what drive is.
+// The loudness is held level as DRIVE rises (the family's rule, bend.hpp's bendLevel): for each DRIVE and TYPE
+// the output is scaled so that a sine at half scale comes out as loud as it went in. Quieter sounds come up and
+// louder ones come down, which is what drive is.
 //
-// The 2x stage makes the bent sound about 2 samples late, so at a part-way
-// MIX the plain sound is made late to match (Halfband::late) before the two
-// are added: mixed as it came in, they cancelled up high (25 dB gone at
-// 12 kHz at MIX 50%). At MIX 0 exactly the plain sound is not made late: it
-// is the sound untouched. Leaving 0, or coming back to it, the plain sound
-// slides from the one to the other in about 20 ms, like any setting.
+// The 2x stage makes the bent sound about 2 samples late, so at a part-way MIX the plain sound is made as late
+// to match before the two are added (mixed as it came in, they cancelled up high: 25 dB gone at 12 kHz at MIX
+// 50%). At MIX 0 exactly the plain sound is not made late: it is the sound untouched. Leaving 0, or coming back
+// to it, the plain sound slides from the one to the other in about 20 ms, like any setting.
 //
-// Every setting glides, and a change of TYPE is a 10 ms fade from one curve
-// to the other: turning one is not a click.
+// Every setting glides on the TICK (svf.hpp: worked out every 16 samples counted from its start, slid to sample
+// by sample; DRIVE and TONE set off gently), so the sound is the same to the bit however it is cut into blocks,
+// even while a setting moves (until 2026-12-01 it worked in blocks of 64, and was the same only at rest). A
+// change of TYPE is a 10 ms fade from one curve to the other, one fade at a time, the last asked for winning.
+// With nothing coming in and nothing left in it over kQuiet it is asleep (it made numbers too small to hold
+// with flush-to-zero off until then).
 
-#include "halfband.hpp"
-#include "glide.hpp"
+#include <initializer_list>
+
+#include "bend.hpp"
 #include "unit.hpp"
 
 namespace apotheca {
@@ -37,23 +41,17 @@ namespace fx {
 
 namespace {
 
-constexpr float kReference = 0.5f; // the sine that comes out as loud as it went in
-constexpr float kBias = 0.5f;      // TUBE: how far off centre
-constexpr float kGlide = 0.02f;
+constexpr float kBias = 0.5f; // TUBE: how far off centre
+constexpr float kSettle = 0.012f, kMixSettle = 0.02f;
 constexpr float kTypeFade = 0.01f; // seconds
-constexpr float kDcHz = 5.f;       // TUBE leaves the wave off centre: this brings it back
+enum { kPush, kLevel, kTone, kShapes };
 
-// tanh, nearly: x (27 + x^2) / (27 + 9 x^2), flat beyond 3 (where it has just reached 1, level).
-inline float soft(float x) {
-    if (x > 3.f) return 1.f;
-    if (x < -3.f) return -1.f;
-    const float x2 = x * x;
-    return x * (27.f + x2) / (27.f + 9.f * x2);
-}
 const float kSoftAtBias = soft(kBias);
+const double kSoftAtBiasD = softD(kBias);
 inline float tape(float x) { return soft(x); }
 inline float tube(float x) { return soft(x + kBias) - kSoftAtBias; }
-// sin(x * pi / 2): 1 at x = 1, back to 0 at 2, -1 at 3...
+// sin(x * pi / 2): 1 at x = 1, back to 0 at 2, -1 at 3... A polynomial on -1..1, the rest by turns.
+constexpr double kSine[5] = {1.5707963, -0.64596410, 0.079692626, -0.0046817541, 0.00016044118};
 inline float fold(float x) {
     float t = 0.25f * x;
     if (!(std::fabs(t) < 1e6f)) return 0.f; // too far round to count the turns (and a cast of it to int would be anything at all)
@@ -62,8 +60,23 @@ inline float fold(float x) {
     if (u > 1.f) u = 2.f - u;
     else if (u < -1.f) u = -2.f - u;
     const float u2 = u * u;
-    return u * (1.5707963f + u2 * (-0.64596410f + u2 * (0.079692626f + u2 * (-0.0046817541f + u2 * 0.00016044118f))));
+    return u * (static_cast<float>(kSine[0]) + u2 * (static_cast<float>(kSine[1]) + u2 * (static_cast<float>(kSine[2]) + u2 * (static_cast<float>(kSine[3]) + u2 * static_cast<float>(kSine[4])))));
 }
+// The same sine in double (no limit to the turns but a double's).
+inline double sineD(double x) {
+    double t = 0.25 * x;
+    if (!(std::fabs(t) < 1e12)) return 0.0;
+    t -= static_cast<double>(static_cast<long long>(t + (t < 0.0 ? -0.5 : 0.5)));
+    double u = 4.0 * t;
+    if (u > 1.0) u = 2.0 - u;
+    else if (u < -1.0) u = -2.0 - u;
+    const double u2 = u * u;
+    return u * (kSine[0] + u2 * (kSine[1] + u2 * (kSine[2] + u2 * (kSine[3] + u2 * kSine[4]))));
+}
+// FOLD's area: -cos(x pi / 2) 2 / pi, the sine a quarter turn on, from its value at 0 (so exactly 0 at 0).
+constexpr double kTwoOverPi = 0.63661977236758134;
+const double kSineAtOne = sineD(1.0);
+inline double foldArea(double x) { return kTwoOverPi * (kSineAtOne - sineD(x + 1.0)); }
 // Straight to 0.75, flat from 1.25, a curve between.
 inline float hard(float x) {
     const float a = std::fabs(x);
@@ -71,7 +84,22 @@ inline float hard(float x) {
     const float y = a >= 1.25f ? 1.f : a - (a - 0.75f) * (a - 0.75f);
     return x < 0.f ? -y : y;
 }
+inline double hardArea(double x) {
+    const double a = std::fabs(x), in = a < 1.25 ? a : 1.25, b = in > 0.75 ? in - 0.75 : 0.0;
+    return 0.5 * in * in - b * b * b * (1.0 / 3.0) + (a - in);
+}
 inline float curve(int type, float x) { return type == 0 ? tape(x) : type == 1 ? tube(x) : type == 2 ? fold(x) : hard(x); }
+inline double curveArea(int type, double x) {
+    return type == 0 ? softArea(x) : type == 1 ? softArea(x + kBias) - softArea(kBias) - kSoftAtBiasD * x : type == 2 ? foldArea(x) : hardArea(x);
+}
+
+// A curve as the Shaper averages it.
+struct Curve {
+    float push, level, shape; // shape: which (0 TAPE, 1 TUBE, 2 FOLD, 3 HARD), as a number
+    int type;
+    float at(float u) const { return curve(type, u); }
+    double area(double u) const { return curveArea(type, u); }
+};
 
 const char* const kNames[4] = {"TAPE", "TUBE", "FOLD", "HARD"};
 int typeOf(float v) {
@@ -80,197 +108,160 @@ int typeOf(float v) {
 }
 // How many times louder the sound goes into the curve.
 float pushOf(int type, float drive) { return type == 2 ? 1.f + 5.f * drive : std::pow(10.f, 1.2f * drive); }
-// What to scale the curve's output by so that the reference sine comes out as loud as it went in.
-float levelFor(int type, float push) {
-    static float sines[32];
-    static bool made = false;
-    if (!made) {
-        for (int k = 0; k < 32; ++k) sines[k] = std::sin(6.2831853f * (static_cast<float>(k) + 0.5f) / 32.f);
-        made = true;
-    }
-    float sum = 0.f, squares = 0.f;
-    for (int k = 0; k < 32; ++k) {
-        const float y = curve(type, push * kReference * sines[k]);
-        sum += y;
-        squares += y * y;
-    }
-    const float mean = sum / 32.f;
-    const float power = squares / 32.f - mean * mean; // what is left once it is back on centre
-    return power > 1e-12f ? kReference * 0.70710678f / std::sqrt(power) : 1.f;
-}
+float levelFor(int type, float push) { return bendLevel([type, push](float v) { return curve(type, v * push); }); }
 
 class Saturate : public Unit {
 public:
-    explicit Saturate(bool twice = true) : Unit(kSaturateInfo), twice_(twice) { levelFor(0, 1.f); } // the table of sines is made here, off the audio thread
+    Saturate() : Unit(kSaturateInfo) {}
+    void prepare(float sampleRate) override {
+        sr_ = sampleRate;
+        keep_ = dcKeep(sr_);
+        changed();
+        reset();
+    }
     void reset() override {
-        for (int c = 0; c < 2; ++c) {
-            up_[c].reset();
-            down_[c].reset();
-            late_[c].reset();
-            dcIn_[c] = dcOut_[c] = tone_[c] = 0.f;
-        }
+        side_.reset();
+        tone_[0] = tone_[1] = 0.f;
         fade_ = 0;
-        sinceSettle_ = 0;
-        settled_ = false;
+        quietIn_ = 0;
+        asleep_ = true;
+        arrive();
     }
     void process(float* left, float* right, int frames) override {
-        if (frames > 0) soundOnly(left, right, frames);
-        while (frames > 0) {
-            // In blocks that end every 64th sample it has ever been given,
-            // however the caller cuts the sound up: what is done between
-            // blocks is then done at the same samples, and the result is the
-            // same to the last bit.
-            const int n = frames < kBlock - sinceSettle_ ? frames : kBlock - sinceSettle_;
-            block(left, right, n);
-            left += n;
-            right += n;
-            frames -= n;
-            sinceSettle_ += n;
-            if (sinceSettle_ == kBlock) {
-                sinceSettle_ = 0;
-                settle();
+        if (frames <= 0) return;
+        soundOnly(left, right, frames);
+        float* io[2] = {left, right};
+        for (int i = 0; i < frames; ++i) {
+            const float x[2] = {heardIn(left[i]), heardIn(right[i])};
+            const bool none = x[0] == 0.f && x[1] == 0.f;
+            if (asleep_) {
+                if (none) {
+                    tick_ = (tick_ + 1) % kTick;
+                    continue;
+                }
+                wake();
             }
+            if (tick_ == 0) beginTick();
+            const float mix = mix_.next(), late = late_.next();
+            shape_.next();
+            const float* const n = shape_.now;
+            const Curve now = {n[kPush], n[kLevel], static_cast<float>(type_), type_};
+            const float coeff = n[kTone];
+            float wet[2], plain[2] = {0.f, 0.f};
+            if (fade_ > 0) {
+                const Curve old = {oldPush_, oldLevel_, static_cast<float>(oldType_), oldType_};
+                side_.bendFading(x[0], x[1], now, old, static_cast<float>(--fade_) / static_cast<float>(fadeLength_), keep_, wet[0], wet[1]);
+            } else {
+                side_.bend(x[0], x[1], now, keep_, wet[0], wet[1]);
+            }
+            if (plainOn_) side_.plain(x[0], x[1], plain[0], plain[1]);
+            else side_.hold(x[0], x[1]);
+            for (int c = 0; c < 2; ++c) {
+                tone_[c] += coeff * (wet[c] - tone_[c]);
+                if (!plainOn_) { // (MIX 100% at rest: the plain sound is not heard)
+                    io[c][i] = tone_[c];
+                    continue;
+                }
+                const float dry = x[c] + late * (plain[c] - x[c]); // `x` itself while MIX rests at 0
+                if (mix != 0.f || late != 0.f) io[c][i] += (dry - x[c]) + mix * (tone_[c] - dry);
+            }
+            quietIn_ = none ? quietIn_ + 1 : 0;
+            if (++tick_ == kTick) endTick();
         }
     }
 
 protected:
     void changed() override {
-        // Another curve fades in over the one that is there (block()). Not
-        // from here: a fade may be under way, and one at a time is the rule.
+        // Another curve fades in over the one that is there (beginTick). Not from here: a fade may be under way,
+        // and one at a time is the rule.
         wanted_ = typeOf(p_[1]);
-        drive_.to = p_[0];
-        const float hz = 500.f * std::pow(40.f, p_[2]); // 500 Hz to 20 kHz
-        toneCoeff_.to = 1.f - std::exp(-6.2831853f * (hz > 0.45f * sr_ ? 0.45f * sr_ : hz) / sr_);
+        drive_.first.to = p_[0];
+        toneSet_.first.to = p_[2];
         mix_.to = p_[3];
-        lateAmount_.to = p_[3] > 0.f && twice_ ? 1.f : 0.f; // at MIX 0 the plain sound is as it came in
-        dcKeep_ = 1.f - 6.2831853f * kDcHz / sr_;
+        late_.to = p_[3] > 0.f ? 1.f : 0.f; // at MIX 0 the plain sound is as it came in
     }
 
 private:
-    static constexpr int kBlock = 64;
-
-    void block(float* left, float* right, int frames) {
-        Glide* const all[] = {&drive_, &toneCoeff_, &mix_, &lateAmount_};
-        if (!settled_) {
-            for (Glide* g : all) g->snap();
-            type_ = wanted_; // the first sound, or the first after a reset: nothing to fade from
-            push_ = pushOf(type_, drive_.now);
-            level_ = levelFor(type_, push_);
-            settled_ = true;
-        }
+    void beginTick() {
+        const float k = glideK(kTick, kMixSettle, sr_);
+        mix_.begin(kTick, k);
+        late_.begin(kTick, k);
+        const bool plainOn = !(mix_.now == 1.f && !mix_.moving() && late_.now == 1.f && !late_.moving());
+        if (plainOn && !plainOn_) side_.warmPlain(); // MIX leaving 100%: the plain sound's memory made again
+        plainOn_ = plainOn;
+        bool reshape = false;
         if (wanted_ != type_ && fade_ == 0) {
-            // Another curve: the old one, as it stood, fades out under the new
-            // one. Only once the last fade is over: started part way through
-            // one, the curve that was still fading out would be cut off (a
-            // click of up to 11.6 times the steady step, measured). A change
-            // asked for meanwhile waits here, and only the last one asked
-            // for is ever gone to.
-            oldType_ = type_;
-            oldPush_ = push_;
-            oldLevel_ = level_;
+            // Another curve: the old one, as it stood, fades out under the new one. Only once the last fade is
+            // over: started part way through one, the curve still fading out would be cut off (a click of up to
+            // 11.6 times the steady step, measured). A change asked for meanwhile waits here, and only the last one
+            // asked for is ever gone to.
+            oldType_ = type_, oldPush_ = shape_.now[kPush], oldLevel_ = shape_.now[kLevel];
             fadeLength_ = fade_ = static_cast<int>(kTypeFade * sr_) > 0 ? static_cast<int>(kTypeFade * sr_) : 1;
             type_ = wanted_;
-            push_ = pushOf(type_, drive_.now);
-            level_ = levelFor(type_, push_);
+            reshape = true;
         }
-        const float part = glideK(frames, kGlide, sr_);
-        for (Glide* g : all) g->begin(frames, part);
-        // DRIVE slides, and the level that keeps the loudness even goes with
-        // it: both are worked out for where DRIVE will be at the end of the
-        // block, and go there in a straight line.
-        float pushStep = 0.f, levelStep = 0.f, pushEnd = push_, levelEnd = level_;
-        if (drive_.moving()) {
-            pushEnd = pushOf(type_, drive_.end);
-            levelEnd = levelFor(type_, pushEnd);
-            pushStep = (pushEnd - push_) / static_cast<float>(frames);
-            levelStep = (levelEnd - level_) / static_cast<float>(frames);
+        if (drive_.moving() || toneSet_.moving()) {
+            const float g = glideK(kTick, kSettle, sr_);
+            for (Gentle* s : {&drive_, &toneSet_}) s->tick(g);
+            reshape = true;
         }
-        // The same for both sides: how hard, how loud, and how much of the old curve, sample by sample.
-        float push[kBlock], level[kBlock], old[kBlock], coeff[kBlock], mix[kBlock], late[kBlock];
-        const bool fading = fade_ > 0;
-        for (int i = 0; i < frames; ++i) {
-            push[i] = push_ + pushStep * static_cast<float>(i + 1);
-            level[i] = level_ + levelStep * static_cast<float>(i + 1);
-            coeff[i] = toneCoeff_.next();
-            mix[i] = mix_.next();
-            late[i] = lateAmount_.next();
-            old[i] = fade_ > 0 ? static_cast<float>(--fade_) / static_cast<float>(fadeLength_) : 0.f;
+        if (!reshape) return;
+        shape();
+        if (fade_ == fadeLength_ && fade_ > 0) { // the new curve starts where it is, not slid to from the old one's numbers
+            shape_.snap();
+            return;
         }
-        const int n = twice_ ? 2 : 1; // samples worked out for each one that goes by
-        float* io[2] = {left, right};
-        for (int c = 0; c < 2; ++c) {
-            float work[2 * kBlock];
-            if (twice_) up_[c].up(io[c], work, frames);
-            else
-                for (int i = 0; i < frames; ++i) work[i] = io[c][i];
-            if (fading) {
-                for (int i = 0; i < n * frames; ++i) {
-                    const int at = i / n;
-                    const float now = curve(type_, work[i] * push[at]) * level[at];
-                    work[i] = now + old[at] * (curve(oldType_, work[i] * oldPush_) * oldLevel_ - now);
-                }
-            } else {
-                switch (type_) {
-                case 0:
-                    for (int i = 0; i < n * frames; ++i) work[i] = tape(work[i] * push[i / n]) * level[i / n];
-                    break;
-                case 1:
-                    for (int i = 0; i < n * frames; ++i) work[i] = tube(work[i] * push[i / n]) * level[i / n];
-                    break;
-                case 2:
-                    for (int i = 0; i < n * frames; ++i) work[i] = fold(work[i] * push[i / n]) * level[i / n];
-                    break;
-                default:
-                    for (int i = 0; i < n * frames; ++i) work[i] = hard(work[i] * push[i / n]) * level[i / n];
-                    break;
-                }
-            }
-            float wet[kBlock];
-            if (twice_) down_[c].down(work, wet, frames);
-            else
-                for (int i = 0; i < frames; ++i) wet[i] = work[i];
-            // The plain sound, as late as the 2x stage has made the bent one.
-            float plain[kBlock];
-            if (twice_) late_[c].late(io[c], plain, frames);
-            else
-                for (int i = 0; i < frames; ++i) plain[i] = io[c][i];
-            float dcIn = dcIn_[c], dcOut = dcOut_[c], tone = tone_[c];
-            for (int i = 0; i < frames; ++i) {
-                dcOut = wet[i] - dcIn + dcKeep_ * dcOut; // back on centre
-                dcIn = wet[i];
-                tone += coeff[i] * (dcOut - tone);
-                const float in = io[c][i];
-                const float dry = in + late[i] * (plain[i] - in); // `in` itself while MIX rests at 0
-                io[c][i] = dry + mix[i] * (tone - dry);
-            }
-            dcIn_[c] = dcIn;
-            dcOut_[c] = dcOut;
-            tone_[c] = tone;
-        }
-        for (Glide* g : all) g->done();
-        push_ = pushEnd;
-        level_ = levelEnd;
+        shape_.aim();
     }
-
-    // What has rung down to nearly nothing is nothing.
-    void settle() {
+    void endTick() {
+        tick_ = 0;
+        mix_.done();
+        late_.done();
+        shape_.land();
+        side_.settle();
+        float loudest = side_.loudest();
         for (int c = 0; c < 2; ++c) {
-            up_[c].settle();
-            down_[c].settle();
-            late_[c].settle();
-            if (std::fabs(dcOut_[c]) < 1e-20f) dcOut_[c] = 0.f;
-            if (std::fabs(tone_[c]) < 1e-20f) tone_[c] = 0.f;
+            if (std::fabs(tone_[c]) < kTiny) tone_[c] = 0.f;
+            loudest = std::fmax(loudest, std::fabs(tone_[c]));
+        }
+        if (quietIn_ >= kTick && loudest < kQuiet) { // nothing came in all this tick, and nothing is left in it
+            side_.reset();
+            tone_[0] = tone_[1] = 0.f;
+            fade_ = 0;
+            asleep_ = true;
         }
     }
+    void shape() {
+        const float push = pushOf(type_, drive_.now());
+        float* const to = shape_.to;
+        to[kPush] = push;
+        to[kLevel] = levelFor(type_, push);
+        to[kTone] = onePole(500.f * std::pow(40.f, clamp01(toneSet_.now())), sr_);
+    }
+    void wake() {
+        asleep_ = false;
+        quietIn_ = 0;
+        arrive();
+    }
+    void arrive() { // the first sound, or the first after a reset or a sleep: nothing to fade from
+        type_ = wanted_;
+        fade_ = 0;
+        drive_.snap(), toneSet_.snap(), mix_.snap(), late_.snap();
+        shape();
+        shape_.snap();
+        plainOn_ = !(mix_.now == 1.f && late_.now == 1.f); // (as beginTick says it: a woken one as a fresh one)
+    }
 
-    const bool twice_;
-    Halfband up_[2], down_[2], late_[2];
-    Glide drive_, toneCoeff_, mix_, lateAmount_; // lateAmount_: 0 the plain sound as it came in (MIX 0), 1 made late to match the bent one
-    float push_ = 1.f, level_ = 1.f; // how hard into the curve and how loud out of it, as of the end of the last block
-    float dcIn_[2] = {}, dcOut_[2] = {}, tone_[2] = {}, dcKeep_ = 1.f;
-    int type_ = 0, wanted_ = 0, oldType_ = 0, fade_ = 0, fadeLength_ = 1, sinceSettle_ = 0;
+    Shaper side_;
+    float tone_[2] = {}, keep_ = 1.f;
+    Slide<kShapes> shape_;
+    Gentle drive_, toneSet_;
+    Glide mix_, late_; // late_: 0 the plain sound as it came in (MIX 0), 1 made late to match the bent one
+    int type_ = 0, wanted_ = 0, oldType_ = 0, fade_ = 0, fadeLength_ = 1;
     float oldPush_ = 1.f, oldLevel_ = 1.f;
-    bool settled_ = false;
+    int tick_ = 0, quietIn_ = 0;
+    bool plainOn_ = true; // the plain sound worked out: not at MIX 100% at rest (bend.hpp, warmPlain)
+    bool asleep_ = true;
 };
 
 void reading(int index, float v, const float*, char* out, int size) {
@@ -287,8 +278,8 @@ const EffectInfo kSaturateInfo = {
     "saturate", EffectFamily::Drive, {0, 4, 0, 0}, reading, create, "warm to hot",
 };
 
-Effect* makeSaturatePlain() { return new Saturate(false); }
 float saturateCurve(int type, float x) { return curve(type, x); }
+double saturateCurveArea(int type, double x) { return curveArea(type, x); }
 
 } // namespace fx
 } // namespace apotheca

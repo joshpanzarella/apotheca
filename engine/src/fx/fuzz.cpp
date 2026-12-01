@@ -26,13 +26,17 @@
 // lower side soft and lower, at 0.6. Lopsided, so even overtones as well as
 // odd (most at middling FUZZ: pushed hard both sides are flat and it is all
 // but a square, the 2nd 46 dB down at 70%), and the wave is brought back on
-// centre after it. Worked out at twice
-// the sample rate (bend.hpp, halfband.hpp), the plain sound made as late to
-// match, and each sample there bent by the clip's AVERAGE between where the
-// sound is and where it was a sample before (its area, fuzzArea, 2026-11-25):
-// the flat top's corners make far fewer overtones past the top of the rate,
-// so far fewer fold back down as notes never played (BendSide in bend.hpp has
-// the figures). The loudness is held level as FUZZ moves (a sine at 0.18,
+// centre after it. Worked out at FOUR times
+// the sample rate (bend.hpp's Shaper4, halfband.hpp; twice until 2026-12-01),
+// the plain sound made as late to match, and each sample there bent by the
+// clip's AVERAGE between where the sound is and where it was a sample before
+// (its area, fuzzArea, 2026-11-25): the flat top's corners make far fewer
+// overtones past the top of the rate, so far fewer fold back down as notes
+// never played. A push of up to 250 makes a square of anything, and averaged
+// at twice the rate the fold-back stayed 40 dB under the harmonics whatever the
+// note; at four times, 55 (docs/plans/drive-quality.md has the table). Its lower
+// side's curve is bend.hpp's `soft` since 2026-12-01 (tanh within 0.34%), whose
+// area is a polynomial: the rational before it had a logarithm in its area. The loudness is held level as FUZZ moves (a sine at 0.18,
 // kFuzzReference, comes out as loud as it went in, GATE off), so FUZZ
 // changes the character, not the volume; GATE only takes away. A fuzz brings
 // a quiet note and a loud one to about the same level, so a loud one comes
@@ -63,12 +67,6 @@ constexpr float kToneReferenceHz[7] = {55.f, 110.f, 220.f, 440.f, 880.f, 1760.f,
 constexpr float kFuzzReference = 0.18f;
 enum { kPush, kGate, kLevel, kTilt, kMakeUp, kShapes };
 
-inline float soft(float x) { // tanh, nearly; flat from 3
-    if (x > 3.f) return 1.f;
-    if (x < -3.f) return -1.f;
-    const float x2 = x * x;
-    return x * (27.f + x2) / (27.f + 9.f * x2);
-}
 // The pedal: past the gate's step, then the lopsided clip.
 inline float fuzz(float x, float gate) {
     const float a = std::fabs(x) - gate;
@@ -79,29 +77,23 @@ inline float fuzz(float x, float gate) {
     }
     return -kLow * soft(a * (1.f / kLow));
 }
-// The pedal's AREA from 0 to x (its antiderivative: what BendSide averages the curve with), in double. FUZZ's own:
-// nothing else bends by this curve. The upper side: x^2 / 2 to 0.75, the bend's x^2 / 2 - (x - 0.75)^3 / 3 to 1.25,
-// then a straight line. The lower side: soft(r) = r / 9 + (8/3) r / (r^2 + 3), whose area is r^2 / 18 +
-// (4/3) ln(1 + r^2 / 3) to 3 (then a straight line), times kLow squared (r is a / kLow, and the curve kLow
-// soft(r)). The lower side's area is above 0 too: the curve is below 0 there, and the area is taken from 0 back to x.
-constexpr double kUpperFlatArea = 0.5 * 1.25 * 1.25 - 0.5 * 0.5 * 0.5 / 3.0; // the upper side's area to its flat top
+// The pedal's AREA from 0 to x (its antiderivative: what the Shaper averages the curve with, bend.hpp), in double.
+// FUZZ's own: nothing else bends by this curve. The upper side: x^2 / 2 to 0.75, the bend's x^2 / 2 - (x - 0.75)^3 / 3
+// to 1.25, then a straight line. The lower side: kLow soft(a / kLow), whose area is kLow squared times soft's
+// (bend.hpp's softArea, a polynomial since 2026-12-01: it was the rational x (27 + x^2) / (27 + 9 x^2), whose area
+// has a logarithm in it, a call a point). The lower side's area is above 0 too: the curve is below 0 there, and
+// the area is taken from 0 back to x.
 constexpr double kLowD = kLow;                                                // (the float's own value, in double)
-constexpr double kSoftFlatArea = 0.5 + (4.0 / 3.0) * 1.3862943611198906;     // soft's area to 3 (ln 4), where it is flat
-double fuzzArea(double x, float gate) {
+inline double fuzzArea(double x, float gate) {
     const double a = std::fabs(x) - gate;
     if (!(a > 0.0)) return 0.0;
     if (x > 0.0) {
-        if (a <= 0.75) return 0.5 * a * a;
-        if (a < 1.25) {
-            const double b = a - 0.75;
-            return 0.5 * a * a - b * b * b * (1.0 / 3.0);
-        }
-        return kUpperFlatArea + (a - 1.25);
+        const double in = a < 1.25 ? a : 1.25, b = in > 0.75 ? in - 0.75 : 0.0;
+        return 0.5 * in * in - b * b * b * (1.0 / 3.0) + (a - in);
     }
-    const double r = a / kLowD, r2 = r * r;
-    return kLowD * kLowD * (r < 3.0 ? r2 * (1.0 / 18.0) + (4.0 / 3.0) * std::log(1.0 + r2 * (1.0 / 3.0)) : kSoftFlatArea + (r - 3.0));
+    return kLowD * kLowD * softArea(a / kLowD);
 }
-// The pedal as BendSide averages it (bend.hpp): pushed, past the gate's step, the lopsided clip, made level.
+// The pedal as the Shaper averages it (bend.hpp): pushed, past the gate's step, the lopsided clip, made level.
 struct Pedal {
     float push, level, shape; // shape: the gate, which is all that changes the curve itself
     float at(float u) const { return fuzz(u, shape); }
@@ -123,7 +115,7 @@ public:
         reset();
     }
     void reset() override {
-        for (BendSide& s : side_) s.reset();
+        side_.reset();
         for (int c = 0; c < 2; ++c) low_[c] = high_[c] = 0.f;
         quietIn_ = 0;
         asleep_ = true;
@@ -149,12 +141,20 @@ public:
             const float* const n = shape_.now;
             const Pedal pedal = {n[kPush], n[kLevel], n[kGate]};
             const float tilt = n[kTilt], makeUp = n[kMakeUp];
+            float bentLR[2], plainLR[2] = {0.f, 0.f};
+            side_.bend(x[0], x[1], pedal, keep_, bentLR[0], bentLR[1]);
+            if (plainOn_) side_.plain(x[0], x[1], plainLR[0], plainLR[1]);
+            else side_.hold(x[0], x[1]);
             for (int c = 0; c < 2; ++c) {
-                const float bent = side_[c].twice(x[c], pedal, keep_);
+                const float bent = bentLR[c];
                 low_[c] += dark_ * (bent - low_[c]);
                 high_[c] += bright_ * (bent - high_[c]);
                 const float wet = makeUp * (low_[c] + tilt * ((bent - high_[c]) - low_[c]));
-                const float plain = side_[c].plain(x[c]);
+                if (!plainOn_) { // (MIX 100% at rest: the plain sound is not heard)
+                    io[c][i] = wet;
+                    continue;
+                }
+                const float plain = plainLR[c];
                 const float dry = x[c] + late * (plain - x[c]);
                 if (mix != 0.f || late != 0.f) io[c][i] += (dry - x[c]) + mix * (wet - dry);
             }
@@ -177,6 +177,9 @@ private:
         const float k = glideK(kTick, kMixSettle, sr_);
         mix_.begin(kTick, k);
         late_.begin(kTick, k);
+        const bool plainOn = !(mix_.now == 1.f && !mix_.moving() && late_.now == 1.f && !late_.moving());
+        if (plainOn && !plainOn_) side_.warmPlain(); // MIX leaving 100%: the plain sound's memory made again
+        plainOn_ = plainOn;
         if (!(fuzz_.moving() || tone_.moving() || gate_.moving())) return;
         const float g = glideK(kTick, kSettle, sr_);
         for (Gentle* s : {&fuzz_, &tone_, &gate_}) s->tick(g);
@@ -188,16 +191,16 @@ private:
         mix_.done();
         late_.done();
         shape_.land();
-        float loudest = 0.f;
+        side_.settle();
+        float loudest = side_.loudest();
         for (int c = 0; c < 2; ++c) {
-            side_[c].settle();
             if (std::fabs(low_[c]) < kTiny) low_[c] = 0.f;
             if (std::fabs(high_[c]) < kTiny) high_[c] = 0.f;
             // (low_ and high_ both follow the side's dcOut down, so leaving either out changes nothing seen.)
-            loudest = std::fmax(loudest, std::fmax(side_[c].loudest(), std::fmax(std::fabs(low_[c]), std::fabs(high_[c]))));
+            loudest = std::fmax(loudest, std::fmax(std::fabs(low_[c]), std::fabs(high_[c])));
         }
         if (quietIn_ >= kTick && loudest < kQuiet) {
-            for (BendSide& s : side_) s.reset();
+            side_.reset();
             for (int c = 0; c < 2; ++c) low_[c] = high_[c] = 0.f;
             asleep_ = true;
         }
@@ -257,15 +260,17 @@ private:
         fuzz_.snap(), tone_.snap(), gate_.snap(), mix_.snap(), late_.snap();
         shape();
         shape_.snap();
+        plainOn_ = !(mix_.now == 1.f && late_.now == 1.f); // (as beginTick says it: a woken one as a fresh one)
     }
 
-    BendSide side_[2];
+    Shaper4 side_; // both sides, at four times the rate
     float low_[2] = {}, high_[2] = {}, keep_ = 1.f, dark_ = 1.f, bright_ = 1.f;
     double toneA0_ = 1.0, toneA1_ = 0.0, toneA2_ = 0.0; // toneSums(): the share kept, averaged, as a square in TONE
     Slide<kShapes> shape_;
     Gentle fuzz_, tone_, gate_;
     Glide mix_, late_;
     int tick_ = 0, quietIn_ = 0;
+    bool plainOn_ = true; // the plain sound worked out: not at MIX 100% at rest (bend.hpp, warmPlain)
     bool asleep_ = true;
 };
 
