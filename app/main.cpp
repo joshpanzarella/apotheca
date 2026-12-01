@@ -551,6 +551,8 @@ int main(int argc, char** argv) {
         // program's (our own firmware; lights.hpp). Not for a still or a check.
         if (!smoke && !shot) {
             app.session().useLights(Lights::fromEnvironment());
+            app.session().useTurbo(Turbo::fromEnvironment()); // (TURBO: our firmware only; turbo.hpp)
+            if (app.session().turboHere()) std::printf("turbo: %s, %d MHz\n", app.session().turbo() ? "on" : "off", app.session().clockMhz());
             if (app.session().screenHere() || app.session().ringHere())
                 std::printf("lights: screen %s, stick light %s\n", app.session().screenHere() ? "ours" : "not ours", app.session().ringHere() ? "ours" : "not ours");
         }

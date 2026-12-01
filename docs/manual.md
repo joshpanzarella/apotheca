@@ -646,7 +646,7 @@ and the day it was built. The number goes up by one with every build.
 The rows stand under five headings: **SONG** (TEMPO, CHORD PACK, KEY, SCALE,
 TRACK NAME, BOUNCE), **PLAYING** (CLICK, COUNT IN, MUTES, USB KEYBOARD), **LOOK** (TEXT
 SIZE, THEME, PIANO ROLL), **HANDHELD** (VOLUME, BRIGHTNESS, STICK LIGHT, LIGHT
-COLOUR, RING LEVEL, STICK SPEED) and **SETUP** (WIFI PAGE, NETWORK, HOTSPOT, BUTTONS, CONTROLS). The page moves
+COLOUR, RING LEVEL, STICK SPEED, TURBO) and **SETUP** (WIFI PAGE, NETWORK, HOTSPOT, BUTTONS, CONTROLS). The page moves
 a row at a time; a small arrow after a heading says there are rows out of sight
 that way. **L1 / R1** go to the first row of the heading before / after
 (round the ends: R1 on SETUP is TEMPO again), so THEME is three presses
@@ -667,6 +667,7 @@ track's name is typed L1 and R1 are the keys'.
 | STICK LIGHT | The light round the stick: OFF, ON (steady, in LIGHT COLOUR), BEAT (a flash on every beat while the song plays), STEPS (the ring goes round once a scene: its sixteen lights share the scene's length, the bar's first step in brass). **Only on Apotheca's own system** | |
 | LIGHT COLOUR | The ring's colour: THEME (a colour picked for each theme: BROWN's is BRASS, DRACULA purple, NORD frost blue, GRUVBOX orange, TOKYO indigo, MONOKAI lime, SOLARIZED cyan, GITHUB blue, LATTE mauve, ONE magenta), TEAL, PURPLE, BRASS, RED, ORANGE, YELLOW, GREEN, BLUE, PINK, WHITE, TRACK (a colour for each track: the track you are on; while it is chosen each track's head on the SONG screen wears a thin bar of its colour along its foot, so the ring can be matched to a track), RAINBOW (each light its own colour, turning a light a beat while the song plays). **Only on Apotheca's own system** | |
 | RING LEVEL | The ring's own brightness, 10% to 100% in fives, apart from the screen's. **Only on Apotheca's own system** | |
+| TURBO | OFF or ON. ON lets the processor run at its top speed, 1512 MHz instead of 1416: about 7% more room for sound, but the handheld runs warmer and the battery goes sooner. The clock now is shown beside it. OFF until you turn it on, and kept for next time. **Only on Apotheca's own system** | |
 | STICK SPEED | How fast the stick goes, 25% to 150%, kept for next time. **At 50% it is the held D-pad's own pace**; at 75% (as it starts) half as fast again, at 100% twice | |
 | TEXT SIZE | SMALL, MEDIUM, LARGE or XL, kept for next time | |
 | THEME | The colours: BROWN, DRACULA, NORD, GRUVBOX, TOKYO, MONOKAI, SOLARIZED, GITHUB, LATTE or ONE, kept for next time | |
@@ -684,7 +685,7 @@ track's name is typed L1 and R1 are the keys'.
 **B on a row under PLAYING, LOOK or HANDHELD puts it back to its usual
 value** (CLICK OFF, COUNT IN OFF, MUTES AT ONCE, USB KEYBOARD PLAY ONLY, TEXT
 SIZE LARGE, THEME BROWN, PIANO ROLL 2 octaves, VOLUME 100%, BRIGHTNESS and
-RING LEVEL 70%, STICK LIGHT ON, LIGHT COLOUR THEME, STICK SPEED 75%). B does
+RING LEVEL 70%, STICK LIGHT ON, LIGHT COLOUR THEME, STICK SPEED 75%, TURBO OFF). B does
 nothing on the SONG rows.
 
 The first three belong to the song. The rest belong to the handheld and are
@@ -696,7 +697,7 @@ The page shows twelve rows. Going down past BUTTONS moves it up a row to show
 CONTROLS; a small arrow after HANDHELD (or PROJECT) says a row is out of sight
 that way.
 
-**BRIGHTNESS, STICK LIGHT, LIGHT COLOUR and RING LEVEL** show only on Apotheca's own system for the
+**BRIGHTNESS, STICK LIGHT, LIGHT COLOUR, RING LEVEL and TURBO** show only on Apotheca's own system for the
 RG40XXV (`os/README.md`), where nothing else looks after the screen's light and
 the ring round the stick. On the stock firmware the firmware keeps them and the
 rows are not there. A tap of the power key

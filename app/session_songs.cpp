@@ -340,7 +340,8 @@ std::string Session::settingsText() const {
                                                         "\ncountin " + (countIn_ ? "1" : "0") + "\n" +
                                                         (lightColour_ != kLightTheme ? "lightcolour " + std::to_string(lightColour_) + "\n" : "") +
                                                         (mutes_ != kMutesAtOnce ? "mutes " + std::to_string(mutes_) + "\n" : "") +
-                                                        (ringLevel_ != kBrightUsual ? "ringlevel " + std::to_string(ringLevel_) + "\n" : "");
+                                                        (ringLevel_ != kBrightUsual ? "ringlevel " + std::to_string(ringLevel_) + "\n" : "") +
+                                                        (turboOn_ ? "turbo 1\n" : "");
 }
 
 void Session::setBrightness(int percent) {
@@ -356,6 +357,12 @@ void Session::setStickLight(int mode) {
 
 void Session::setLightColour(int which) {
     lightColour_ = which < 0 ? 0 : (which >= kLightColours ? kLightColours - 1 : which); // a choice with ends
+    keepSettings();
+}
+
+void Session::setTurbo(bool on) {
+    turboOn_ = on;
+    turbo_.set(on); // (not the program's: nothing written, the setting only kept)
     keepSettings();
 }
 
@@ -438,6 +445,7 @@ void Session::applySettings(const std::string& text) {
         if (name == "mutes" && value >= 0 && value < kMutesModes) setMutes(value); // (none: AT ONCE)
         if (name == "lightcolour" && value >= 0 && value < kLightColours) setLightColour(value); // (none: THEME)
         if (name == "ringlevel" && value >= kBrightLeast && value <= kBrightMost) setRingLevel(value); // (none: 70, as the screen)
+        if (name == "turbo" && (value == 0 || value == 1)) setTurbo(value == 1); // (none: OFF)
     }
 }
 

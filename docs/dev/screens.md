@@ -911,7 +911,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 - **The SET page is five groups under headings, and shows as many rows as fit** (owner, 2026-11-17:
   "enough rows now"; `SettingsScreen::Row`, `groupOf`, `groupName`): SONG (TEMPO, CHORD PACK, KEY,
   SCALE, TRACK NAME, BOUNCE), PLAYING (CLICK, COUNT IN, MUTES, USB KEYBOARD), LOOK (TEXT SIZE, THEME, PIANO
-  ROLL), HANDHELD (VOLUME, BRIGHTNESS, STICK LIGHT, LIGHT COLOUR, STICK SPEED), SETUP (WIFI PAGE,
+  ROLL), HANDHELD (VOLUME, BRIGHTNESS, STICK LIGHT, LIGHT COLOUR, RING LEVEL, STICK SPEED, TURBO), SETUP (WIFI PAGE,
   NETWORK, BUTTONS, CONTROLS). The heading of the first row in view stands above the rows (`kHeadingY`); every
   other heading in view takes `kHeadingGap` before its group's first row. So **twelve rows are in
   view with one heading among them, eleven with two, ten with three** (`placeY`, `fits`, `kPageFoot`;
@@ -920,9 +920,20 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   leaves no room empty under the last row. **The page counts PLACES, not rows** (`here`, `placeOf`,
   `rowAt`; `firstShown` is a place): a row that is not on this handheld is passed by. **A group's
   first row must always be here** (a heading stands on it): only BRIGHTNESS, STICK LIGHT, LIGHT
-  COLOUR and NETWORK can be missing. A new row costs its place in `Row` (the numbers are kept nowhere: a setting
+  COLOUR, RING LEVEL, TURBO, NETWORK and HOTSPOT can be missing. A new row costs its place in `Row` (the numbers are kept nowhere: a setting
   is kept by its word in settings.txt) and its group in `groupOf`. An UP arrow after the top heading
   and a DOWN arrow after the last heading in view say rows are out of sight.
+- **TURBO: the processor's 1512 MHz step, OFF until turned on** (owner, 2026-12-01: "build the TURBO switch,
+  off by default"; `app/turbo.hpp`, `Session::setTurbo`, `lights_test` `testTurbo`). Our firmware's kernel marks
+  the H700's 1512 MHz step `turbo-mode` (`os/board/rg40xxv/patches/linux/0200-h700-update-opps.patch`), so Linux
+  keeps the cores at 1416 MHz (governor "performance") until `/sys/devices/system/cpu/cpufreq/boost` is 1 (or
+  `policy0/boost`). **No new card image**: the program finds the switch itself, only where the system is ours
+  (`APOTHECA_OFF_MARK`, which only our `run` sets) and the file can be written (Apotheca is root there).
+  `APOTHECA_TURBO` names another file (the tests). The port touches nothing and has no row. The row (HANDHELD,
+  after STICK SPEED) shows the clock now beside ON / OFF (`scaling_cur_freq`), so whether this chip's speed grade
+  has the step at all shows on the handheld (the step's `opp-supported-hw` is 0x2a: **not known yet**). Kept in
+  settings.txt only when ON (`turbo 1`); put to the switch when the program starts. A reboot puts the kernel's
+  own OFF back until Apotheca starts. Still: `setup-turbo`.
 - **The METRONOME is added after Catch and before the volume, and never reaches a bounce**
   (easywins batch 2, `docs/plans/easywins-plan.md`; `Command::SetClick`, `Engine::addClick`). Off
   with nothing sounding it adds nothing: the output is as it was, to the bit. Only the live engine

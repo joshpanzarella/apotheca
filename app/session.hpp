@@ -23,6 +23,7 @@
 #include "midi.hpp"
 #include "designer.hpp"
 #include "lights.hpp"
+#include "turbo.hpp"
 #include "project.hpp"
 #include "tap_tempo.hpp"
 
@@ -629,6 +630,17 @@ public:
     void setLightColour(int which);
     void setStickLight(int mode);
     void setRingLevel(int percent);
+    // TURBO: the processor's 1512 MHz step let in (turbo.hpp), on our own firmware only. OFF unless turned on
+    // (owner, 2026-12-01); kept in settings.txt only when ON. The switch is written as it is turned and when
+    // useTurbo is given it (the setting read from settings.txt before that is put to use then).
+    void useTurbo(Turbo turbo) {
+        turbo_ = turbo;
+        turbo_.set(turboOn_);
+    }
+    bool turboHere() const { return turbo_.here(); }
+    bool turbo() const { return turboOn_; }
+    void setTurbo(bool on);
+    int clockMhz() const { return turbo_.mhz(); } // the first core's clock now, MHz (0: not told)
     // What the ring shows now (ringPicture with the song's step and the theme's colours).
     RingFrame ringNow() const;
     void loadSettings();
@@ -1180,6 +1192,8 @@ private:
     int stickLight_ = kRingOn;
     int lightColour_ = kLightTheme;
     int ringLevel_ = kBrightUsual; // the ring's own brightness (70: as the screen until it is turned)
+    Turbo turbo_;          // TURBO's switch: not the program's unless useTurbo says
+    bool turboOn_ = false; // TURBO: OFF until turned on
     struct BounceJob {
         std::unique_ptr<Project> song;
         Bounce what = Bounce::Song;

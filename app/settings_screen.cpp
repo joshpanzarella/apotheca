@@ -123,6 +123,7 @@ bool SettingsScreen::here(int row) const {
     if (row == kBrightness) return session_.screenHere();
     if (row == kLight || row == kLightColour || row == kRingLevel) return session_.ringHere();
     if (row == kNetwork || row == kHotspot) return session_.wifiHere();
+    if (row == kTurbo) return session_.turboHere();
     return row >= 0 && row < kRows;
 }
 
@@ -202,6 +203,7 @@ void SettingsScreen::change(int by) {
     case kLightColour: session_.setLightColour(session_.lightColour() + by); break; // (so is this)
     case kRingLevel: session_.setRingLevel(session_.ringLevel() + kBrightStep * by); break;
     case kStick: session_.setStickSpeed(session_.stickSpeed() + 0.05f * static_cast<float>(by)); break;
+    case kTurbo: session_.setTurbo(by > 0); break; // (RIGHT on, LEFT off)
     case kTextSize: session_.setTextSize(session_.textSize() + by); break; // (it has ends, as PIANO ROLL has)
     case kTheme: session_.setTheme(session_.theme() + by); break;       // (so has this; the colours change from the next frame)
     case kOctaves: session_.setOctavesShown(session_.octavesShown() + by); break;
@@ -233,6 +235,7 @@ void SettingsScreen::usual() {
     case kLightColour: session_.setLightColour(kLightTheme); break;
     case kRingLevel: session_.setRingLevel(kBrightUsual); break;
     case kStick: session_.setStickSpeed(ui::kStickSpeedAsBuilt); break;
+    case kTurbo: session_.setTurbo(false); break;
     default: break;
     }
 }
@@ -623,7 +626,7 @@ void SettingsScreen::drawButtonTest(SDL_Renderer* r, const Fonts& fonts) const {
 void SettingsScreen::drawRow(SDL_Renderer* r, const Fonts& fonts, int row, int y) const {
     char text[96];
     const char* names[kRows] = {"TEMPO", "CHORD PACK", "KEY", "SCALE", "TRACK NAME", "BOUNCE", "CLICK", "COUNT IN", "MUTES", "USB KEYBOARD", "TEXT SIZE", "THEME", "PIANO ROLL",
-                                "VOLUME", "BRIGHTNESS", "STICK LIGHT", "LIGHT COLOUR", "RING LEVEL", "STICK SPEED", "WIFI PAGE", "NETWORK", "HOTSPOT", "BUTTONS", "CONTROLS"};
+                                "VOLUME", "BRIGHTNESS", "STICK LIGHT", "LIGHT COLOUR", "RING LEVEL", "STICK SPEED", "TURBO", "WIFI PAGE", "NETWORK", "HOTSPOT", "BUTTONS", "CONTROLS"};
     const int rowH = kRowH, w = kRowW; // (twelve rows shown: 34 a row, as it was with eleven, would run into the hints bar)
     const bool here = row == row_;
     float part = -1.f;
@@ -758,6 +761,14 @@ void SettingsScreen::rowValue(int row, char (&text)[96], char (&said)[96], const
         part = (session_.stickSpeed() - Session::kStickSlowest) / (Session::kStickFastest - Session::kStickSlowest);
         note = "how fast the stick moves things";
         break;
+    case kTurbo: {
+        // The clock as it is now, beside the switch: whether the 1512 step is there on this handheld shows here.
+        const int mhz = session_.clockMhz();
+        if (mhz > 0) std::snprintf(text, sizeof text, "%s   %d MHZ", session_.turbo() ? "ON" : "OFF", mhz);
+        else std::snprintf(text, sizeof text, "%s", session_.turbo() ? "ON" : "OFF");
+        note = session_.turbo() ? "faster: warmer, uses more battery" : "right: faster, warmer, more battery";
+        break;
+    }
     case kTextSize:
         std::snprintf(text, sizeof text, "%s", kTextSizeNames[session_.textSize()]);
         note = "the bars and the strips stay as they are";

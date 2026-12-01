@@ -1351,6 +1351,13 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         if (std::strcmp(view, "setup-light") == 0) app.session().setStickLight(kRingSteps);
         app.settings().goTo(std::strcmp(view, "setup-light") == 0 ? SettingsScreen::kLight : SettingsScreen::kBrightness);
         if (std::strcmp(view, "brightness") == 0) app.changeBrightness(-kBrightKeyStep);
+    } else if (std::strcmp(view, "setup-turbo") == 0) {
+        // On our own firmware: TURBO turned on, the clock beside it (pretended: 1512 MHz).
+        app.session().useLights(Lights::pretend());
+        app.session().useTurbo(Turbo::pretend(1512));
+        app.session().view = View::Settings;
+        app.session().setTurbo(true);
+        app.settings().goTo(SettingsScreen::kTurbo);
     } else if (std::strcmp(view, "nomenu") == 0 || std::strcmp(view, "help-nomenu") == 0) {
         // A handheld whose firmware keeps MENU: the hint bar says how the card is opened there.
         input.useMap(&controlMap); // nothing learned: the keyboard stand-ins, and no MENU
