@@ -924,6 +924,18 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
         if (moves) fill(r, kListX + 1, y + kLineH - 3, kListW - 2, 2, kPurple);
         if (cursor) outline(r, kListX - 1, y - 1, kListW + 2, kLineH + 2, holding_ ? kBrass : kTeal, 3);
     }
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words):
+        // each block of the list with its heading.
+        const auto block = [&](const char* id, int first, int last, bool heading) {
+            const int top = lineY(first) - (heading ? 19 : 0);
+            tag(id, kListX, top, kListW, lineY(last) + kLineH - top);
+        };
+        block("fx.track", 0, kTrackSlots - 1, true);
+        block("fx.sends", kSendsRow, kSendsRow, false);
+        block("fx.buses", kBusRow, kBusRow + kBuses - 1, true);
+        block("fx.master", kMasterRow, kRows - 1, true);
+    }
     // A tongue from the line to what is on the right, so the two read as one thing.
     fill(r, kListX + kListW, lineY(row_) + kLineH / 2 - 1, kPaneX - (kListX + kListW), 2, column_ == 0 ? (holding_ ? kBrass : kTeal) : kDim);
 }
@@ -1006,6 +1018,13 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
         }
     }
     if (list) outline(r, kPaneX - 1, kPaneY - 1, kPaneW + 2, kHeadH + 2, kBrass, 2);
+    if (tagging() && !list && !empty && !modKnob_.held()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        tag("fx.heading", kPaneX, kPaneY, kPaneW, kHeadH);
+        if (effectFamilyNamesTypes(kind) && effectTypes(kind) > 0) tag("fx.type", kPaneX + 4, kTypeRowY - 8, kPaneW - 8, 28);
+        tag("fx.picture", kPaneX, kPicY, kPaneW, kPicH);
+        tag("fx.dials", kPaneX, kDialY, kPaneW, kDialH);
+    }
 
     if (list) {
         // A held on the line: every family it can hold is seen, not stepped through blind, each naming its types

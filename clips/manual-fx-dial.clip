@@ -1,0 +1,16 @@
+# The interactive manual: FX's dials. Right into the settings, hold A and the stick turns the dial; B is its usual.
+title DIALS
+about Right walks into the settings; hold A and push the stick to turn the dial, the picture with it; B puts its usual value back.
+caption FX: DIALS
+run --demo --view fx
+from 0.3
+length 8.6
+
+0.5 say Right: into the settings.
+0.8 tap RIGHT 2 0.6
+2.2 say Hold A, the stick up: FEEDBACK.
+2.4 hold A 3.6
+2.8 stick UP 1.4
+4.6 stick DOWN 0.6
+6.4 say B: its usual value.
+6.8 tap B

@@ -1,16 +1,37 @@
 {
-  "about": "The interactive manual's words (docs/plans/interactive-manual-plan.md): one entry per hot spot the screens tag (ui::tag). A key 'SCREEN:ID' is that screen's own words for a part every screen has. Buttons are written as the hint bar's chips draw them (HLD-A, SEL). Checked by hotspots_test.",
+  "about": "The interactive manual's words (docs/plans/interactive-manual-plan.md): one entry per hot spot the screens tag (ui::tag). A key 'SCREEN:ID' is that screen's own words for a part every screen has. Buttons are written as the hint bar's chips draw them (HLD-A, SEL). A screen's 'kind' (drums, synth) keeps the site's PTRN and INST tabs to one track's screens. Checked by hotspots_test.",
   "manualBase": "https://github.com/joshpanzarella/apotheca/blob/main/docs/manual.md",
   "screens": [
     {"id": "song", "view": "song", "title": "SONG", "tab": "SONG",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.words", "topbar.playing", "topbar.tempo", "topbar.play", "hints", "hints.help", "song.heads", "song.add-track", "song.master", "song.scenes", "song.repeats", "song.song-end", "song.cells"],
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "song.heads", "song.add-track", "song.master", "song.scenes", "song.repeats", "song.song-end", "song.cells", "hints", "hints.help"],
      "about": "Where Apotheca starts. Scenes run down, tracks across: a song is its scenes played in turn, each as many times as its REPEATS box says."},
-    {"id": "drums", "view": "drums", "title": "DRUM GRID", "tab": "PTRN",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.words", "topbar.playing", "topbar.tempo", "topbar.play", "hints", "hints.help", "grid.step-numbers", "grid.lane-names", "grid.steps", "grid.strip"],
+    {"id": "drums", "view": "drums", "title": "DRUM GRID", "tab": "PTRN", "kind": "drums",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "grid.step-numbers", "grid.lane-names", "grid.steps", "grid.strip", "hints", "hints.help"],
      "about": "A drum track's cell, one bar at a time: eight lanes, sixteen steps. A block is a hit; how tall it is, is how loud."},
-    {"id": "roll", "view": "notes", "title": "PIANO ROLL", "tab": "PTRN",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.words", "topbar.playing", "topbar.tempo", "topbar.play", "hints", "roll.keys", "roll.step-numbers", "roll.grid", "roll.strip"],
-     "about": "A synth track's cell, a piano roll on its side: the keys across the top, the bar running down the screen, step 1 at the top."}
+    {"id": "roll", "view": "notes", "title": "PIANO ROLL", "tab": "PTRN", "kind": "synth",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "roll.keys", "roll.step-numbers", "roll.grid", "roll.strip", "hints"],
+     "about": "A synth track's cell, a piano roll on its side: the keys across the top, the bar running down the screen, step 1 at the top."},
+    {"id": "kit", "view": "kit", "title": "KIT", "tab": "INST", "kind": "drums",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "kit.kit", "kit.sound", "kit.fit", "kit.choke", "kit.source", "kit.edit", "signal", "hints", "hints.help"],
+     "about": "A drum track's instrument: a row for each lane, its sound, how it fits, its choke group, where it comes from."},
+    {"id": "synth", "view": "page", "title": "SYNTH", "tab": "INST", "kind": "synth",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "inst.folder", "inst.preset", "inst.macros", "inst.advanced", "signal", "hints", "hints.help"],
+     "about": "A synth track's MAIN page: the folder and the preset, eight macros that bend the sound, and the way to every setting."},
+    {"id": "fx", "view": "fx", "title": "FX", "tab": "FX",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.sends", "fx.buses", "fx.master", "fx.heading", "fx.type", "fx.picture", "fx.dials", "hints", "hints.help"],
+     "about": "Every effect the track goes through, in view: its own three, its sends, the two buses and the master. The line picked is large on the right."},
+    {"id": "mod", "view": "mod", "title": "MOD", "tab": "MOD",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "mod.mod1", "mod.mod2", "mod.heading", "mod.target", "mod.shape", "mod.depth", "mod.rate", "mod.phase", "hints", "hints.help"],
+     "about": "The track's two MODs: knobs that move by themselves, in time with the song. The list at the left, the one picked large."},
+    {"id": "pads", "view": "pads-chords", "title": "PADS", "tab": "PADS",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "pads.face", "pads.dpad", "pads.record", "pads.mode", "hints", "hints.help"],
+     "about": "The buttons as an instrument: eight pads, to play chords, notes or the drums right on the handheld, and record them."},
+    {"id": "set", "view": "setup-scale", "title": "SET", "tab": "SET",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "set.build", "set.tempo", "set.chord-pack", "set.key", "set.scale", "set.track-name", "set.bounce", "set.click", "set.count-in", "set.mutes", "set.record", "set.text-size", "hints", "hints.help"],
+     "about": "The song's settings and how it plays: TEMPO, KEY, SCALE, BOUNCE, CLICK, RECORD. A row at a time; L1 and R1 jump a heading."},
+    {"id": "set-handheld", "view": "setup-turbo", "title": "HANDHELD", "tab": "SET",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "set.build", "set.record", "set.text-size", "set.theme", "set.piano-roll", "set.volume", "set.brightness", "set.stick-light", "set.light-colour", "set.ring-level", "set.stick-speed", "set.turbo", "hints", "hints.help"],
+     "about": "Further down SET: the look and the handheld itself. Some rows show only on Apotheca's own system for the handheld."}
   ],
   "parts": {
     "topbar.l2": {
@@ -78,7 +99,7 @@
     },
     "topbar.words": {
       "title": "WHAT IS OPEN",
-      "overview": "What this screen is working on. On SONG the song's name; elsewhere the track, its bar and its scene.",
+      "overview": "What this screen is working on: on SONG the song's name, elsewhere the track and what is open.",
       "buttons": [{"key": "SEL", "does": "on SONG: the list of songs"}],
       "tip": "While the song plays the words get shorter, to leave room for where it is.",
       "manual": "#apotheca-manual"
@@ -257,6 +278,405 @@
       "buttons": [{"key": "HLD-X", "does": "on a note: its effects here"}],
       "tip": "A cell holds up to 64 notes.",
       "manual": "#note-effects"
+    },
+    "kit:topbar.words": {
+      "title": "TRACK AND PAGE",
+      "overview": "The track and what is open on it: its KIT, a lane's EDIT or a lane's VOICE.",
+      "buttons": [{"key": "B", "does": "from EDIT or VOICE: back to the kit"}],
+      "tip": "INST shows whatever the track plays: a kit, a synth or the sampler.",
+      "manual": "#inst-drums-the-kit"
+    },
+    "kit.kit": {
+      "title": "KIT", "shows": "KIT",
+      "overview": "The kit the track plays: one of seven built in, one of your own, or a folder of recordings. Up from lane 1 the cursor lands here.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "the kit before / after"}, {"key": "Y", "does": "save it as one of your own"}, {"key": "HLD-B", "does": "delete one of your own"}],
+      "tip": "Each kit put on is heard, and is one step of undo. A changed kit reads YOUR OWN until Y saves it.",
+      "manual": "#inst-drums-the-kit", "clip": "manual-kit-kits"
+    },
+    "kit.sound": {
+      "title": "SOUND",
+      "overview": "Each lane's drum, one row a lane: the built-in drum, a recording or a synth voice.",
+      "buttons": [{"key": "HLD-A", "does": "up: the recordings; down: the synth drums"}, {"key": "A", "does": "the list of recordings, or a synth drum's knobs"}, {"key": "X", "does": "hear the lane"}, {"key": "B", "does": "the built-in drum back"}],
+      "tip": "B with A still held puts the lane back as it was when A went down.",
+      "manual": "#inst-drums-the-kit", "clip": "manual-kit-sound"
+    },
+    "kit.fit": {
+      "title": "FIT TO", "shows": "FIT TO",
+      "overview": "Stretches a recording to so many steps, so a loop keeps time with the song at any tempo.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: steps"}, {"key": "A", "does": "on a recording: the bars it fills"}, {"key": "B", "does": "off"}],
+      "tip": "Hold A + left / right on a recording takes the song's tempo from it.",
+      "manual": "#inst-drums-the-kit"
+    },
+    "kit.choke": {
+      "title": "CHOKE", "shows": "CHOKE",
+      "overview": "Lanes in one group cut each other off: the closed hat cuts the open hat.",
+      "buttons": [{"key": "HLD-A", "does": "NONE, 1 or 2"}, {"key": "B", "does": "none"}],
+      "tip": "A new kit has its two hats in CHOKE 1 already.",
+      "manual": "#inst-drums-the-kit"
+    },
+    "kit.source": {
+      "title": "SOURCE", "shows": "SOURCE",
+      "overview": "Where each lane's sound comes from: BUILT IN, SYNTH or SAMPLE, each in its own colour.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: the next source"}, {"key": "B", "does": "the built-in drum back"}],
+      "tip": "Up to SAMPLE opens the list of recordings, since a sample needs a file.",
+      "manual": "#inst-drums-the-kit", "clip": "manual-kit-source"
+    },
+    "kit.edit": {
+      "title": "EDIT", "shows": "EDIT",
+      "overview": "A lane's recording drawn small. A opens its EDIT view: start, end, fades, gain, pitch, reverse.",
+      "buttons": [{"key": "A", "does": "open the lane's EDIT view"}, {"key": "B", "does": "in EDIT: a box back to its usual"}],
+      "tip": "The file on the card is never written: the lane plays an edited copy.",
+      "manual": "#inst-drums-the-kit"
+    },
+    "signal": {
+      "title": "SIGNAL", "shows": "SIGNAL",
+      "overview": "The sound coming out right now, drawn as a line.",
+      "buttons": [{"key": "X", "does": "hear the track"}, {"key": "START", "does": "play / stop"}],
+      "tip": "A flat line is silence: play something to see it move.",
+      "manual": "#inst-a-synth"
+    },
+    "synth:topbar.words": {
+      "title": "TRACK AND PAGE",
+      "overview": "The track and the page open: MAIN, or one of the ADVANCED pages.",
+      "buttons": [{"key": "B", "does": "on a page: back to MAIN"}],
+      "tip": "INST shows whatever the track plays: a synth, the sampler or a kit.",
+      "manual": "#inst-a-synth"
+    },
+    "inst.folder": {
+      "title": "FOLDER", "shows": "FOLDER",
+      "overview": "The presets come in folders: Keys, Bass, Strings & Pads and more.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: the next folder"}, {"key": "B", "does": "with A still held: the sound you started from"}],
+      "tip": "Some folders hold whole track sounds: the synth with its effects, sends and MODs.",
+      "manual": "#inst-a-synth", "clip": "manual-inst-preset"
+    },
+    "inst.preset": {
+      "title": "PRESET", "shows": "PRESET",
+      "overview": "The sound itself. A new preset plays at once when the song is stopped.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: the next preset"}, {"key": "B", "does": "with A still held: the sound you started from"}, {"key": "R1", "does": "save it as your own"}, {"key": "HLD-B", "does": "delete one of your own"}],
+      "tip": "Step through as many as you like: B with A still held puts back where you began.",
+      "manual": "#inst-a-synth", "clip": "manual-inst-preset"
+    },
+    "inst.macros": {
+      "title": "MACROS",
+      "overview": "Eight knobs that bend the sound and leave the preset as it was made. Each stays dim until it is turned.",
+      "buttons": [{"key": "HLD-A", "does": "turn it with the stick"}, {"key": "B", "does": "back to the middle"}, {"key": "X", "does": "hear the sound"}],
+      "tip": "Each macro has a small picture of what it does and a colour for its kind.",
+      "manual": "#inst-a-synth", "clip": "manual-inst-macro"
+    },
+    "inst.advanced": {
+      "title": "ADVANCED", "shows": "ADVANCED",
+      "overview": "Every setting of the synth, on pages of their own.",
+      "buttons": [{"key": "A", "does": "open the pages"}, {"key": "L1 / R1", "does": "the page before / after"}, {"key": "B", "does": "back to MAIN"}],
+      "tip": "A comes back to the page and box the track was last on.",
+      "manual": "#inst-a-synth"
+    },
+    "fx:topbar.words": {
+      "title": "THE TRACK",
+      "overview": "The track whose effects these are.",
+      "buttons": [{"key": "L1 / R1", "does": "the track before / after"}],
+      "tip": "The cursor stays on the same line and dial, so one dial can be checked across the tracks.",
+      "manual": "#fx"
+    },
+    "fx.track": {
+      "title": "THIS TRACK", "shows": "THIS TRACK",
+      "overview": "The track's three effects, one after the other. Each line says what it holds; the small mark is how much.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: try effects by ear"}, {"key": "B", "does": "with A still held: as it was"}, {"key": "HLD-B", "does": "delete it"}, {"key": "HLD-Y", "does": "up / down: move it"}, {"key": "RIGHT", "does": "its settings"}],
+      "tip": "Let go of A on the effect you started on and it is back exactly as it was.",
+      "manual": "#fx", "clip": "manual-fx-pick"
+    },
+    "fx.sends": {
+      "title": "SENDS", "shows": "SENDS",
+      "overview": "How much of the track goes to the ECHO bus and to the SPACE bus.",
+      "buttons": [{"key": "RIGHT", "does": "into the two sends"}, {"key": "HLD-A", "does": "up / down: turn a send"}, {"key": "B", "does": "send nothing"}],
+      "tip": "ECHO and SPACE are shared, so one delay and one reverb serve the whole song.",
+      "manual": "#fx"
+    },
+    "fx.buses": {
+      "title": "BUSES", "shows": "BUSES",
+      "overview": "ECHO and SPACE: one effect each, shared by every track. What the tracks send goes through them.",
+      "buttons": [{"key": "HLD-A", "does": "another effect"}, {"key": "RIGHT", "does": "its settings"}],
+      "tip": "On a bus MIX reads LEVEL: how loud the bus comes back.",
+      "manual": "#fx"
+    },
+    "fx.master": {
+      "title": "MASTER", "shows": "MASTER",
+      "overview": "Two effects on everything, after the tracks are mixed.",
+      "buttons": [{"key": "HLD-A", "does": "another effect"}, {"key": "RIGHT", "does": "its settings"}],
+      "tip": "The buses' and the master's lines never move; only a track's own three do.",
+      "manual": "#fx"
+    },
+    "fx.heading": {
+      "title": "THE EFFECT",
+      "overview": "Where the line is, the effect in it, and what it is doing just now.",
+      "buttons": [{"key": "L1 / R1", "does": "the track before / after"}],
+      "tip": "COMP, DUCK and LIMITER show in brass how far they are turning the sound down.",
+      "manual": "#fx"
+    },
+    "fx.type": {
+      "title": "TYPE", "shows": "TYPE",
+      "overview": "The kinds this effect comes in; the one lit is in use.",
+      "buttons": [{"key": "HLD-A + LEFT RIGHT", "does": "the type before / after"}],
+      "tip": "A slot remembers each type's own settings while the program runs.",
+      "manual": "#fx", "clip": "manual-fx-pick"
+    },
+    "fx.picture": {
+      "title": "THE PICTURE",
+      "overview": "What the effect does, drawn from its settings. While the song plays it moves with it.",
+      "buttons": [{"key": "HLD-A", "does": "on a dial: turn it, and the picture follows"}],
+      "tip": "A MOD on a dial moves the picture too: an LFO on a CHORUS's RATE speeds and slows its wave.",
+      "manual": "#fx", "clip": "manual-fx-dial"
+    },
+    "fx.dials": {
+      "title": "DIALS",
+      "overview": "The effect's settings side by side: each its name, its value and a small picture.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "the next dial"}, {"key": "HLD-A", "does": "up / down: turn it"}, {"key": "B", "does": "its usual value"}, {"key": "X", "does": "held: hear the track, and the dial's MOD"}],
+      "tip": "Left from the first dial is back to the list.",
+      "manual": "#fx", "clip": "manual-fx-dial"
+    },
+    "mod:topbar.words": {
+      "title": "THE TRACK",
+      "overview": "The track whose MODs these are.",
+      "buttons": [{"key": "L1 / R1", "does": "the track before / after"}],
+      "tip": "With A held on a setting, A stays held where the next track's MOD is the same kind.",
+      "manual": "#the-mod-tab"
+    },
+    "mod.mod1": {
+      "title": "MOD 1", "shows": "MOD 1",
+      "overview": "The track's first MOD: its shape, the knob it moves, its depth and rate. Under it, its STEPS.",
+      "buttons": [{"key": "HLD-A", "does": "the list of targets"}, {"key": "HLD-B", "does": "delete it"}, {"key": "Y", "does": "the dice"}, {"key": "RIGHT", "does": "its settings"}],
+      "tip": "While the song plays a dot runs along its small picture.",
+      "manual": "#the-mod-tab"
+    },
+    "mod.mod2": {
+      "title": "MOD 2", "shows": "MOD 2",
+      "overview": "The track's second MOD, as MOD 1. STEPS is its row of up to 16 values, for a STEPPER.",
+      "buttons": [{"key": "HLD-A", "does": "the list of targets"}, {"key": "HLD-B", "does": "delete it"}, {"key": "Y", "does": "the dice"}, {"key": "RIGHT", "does": "its settings"}],
+      "tip": "An LFO keeps a row too, for when it becomes a STEPPER.",
+      "manual": "#the-mod-tab"
+    },
+    "mod.heading": {
+      "title": "THE MOD",
+      "overview": "The MOD picked, large: its shape, what it moves, and its wave drawn out.",
+      "buttons": [{"key": "X", "does": "held, the song stopped: that MOD runs"}],
+      "tip": "On the INST and FX tabs, hold X on a knob for the same fields.",
+      "manual": "#the-mod-tab"
+    },
+    "mod.target": {
+      "title": "TARGET", "shows": "TARGET",
+      "overview": "The knob it moves: a macro, an effect's setting, a send, or the mixer's LEVEL or PAN.",
+      "buttons": [{"key": "HLD-A", "does": "the list of targets: let go to aim it"}, {"key": "B", "does": "with A still held: as it was"}],
+      "tip": "A MOD that was off starts as an LFO: SINE, 1 BAR, +25%.",
+      "manual": "#the-mod-tab", "clip": "manual-mod-target"
+    },
+    "mod.shape": {
+      "title": "SHAPE", "shows": "SHAPE",
+      "overview": "The wave: SINE, TRIANGLE, RAMP UP, RAMP DOWN, SQUARE, RANDOM, DRIFT, then STEPPER.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: the next shape"}, {"key": "B", "does": "back to SINE"}],
+      "tip": "RANDOM takes a new value each cycle; DRIFT glides between random values.",
+      "manual": "#the-mod-tab"
+    },
+    "mod.depth": {
+      "title": "DEPTH", "shows": "DEPTH",
+      "overview": "How far it moves the knob. Below 0% it turns the other way.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: 1% a push; the stick smoothly"}, {"key": "B", "does": "back to +25%"}],
+      "tip": "The knob itself is the middle the MOD moves around.",
+      "manual": "#the-mod-tab", "clip": "manual-mod-target"
+    },
+    "mod.rate": {
+      "title": "RATE", "shows": "RATE",
+      "overview": "How fast: from 1/2 STEP to 8 BARS in time with the song, or FREE at a speed of its own.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: a click"}, {"key": "B", "does": "back to 1 BAR"}],
+      "tip": "A FREE LFO ignores the tempo: its speed is in Hz.",
+      "manual": "#the-mod-tab"
+    },
+    "mod.phase": {
+      "title": "PHASE", "shows": "PHASE",
+      "overview": "Where in its wave the LFO starts: 0, 1/4, 1/2 or 3/4. A FREE LFO has SPEED here, a STEPPER its LENGTH.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: a click"}, {"key": "B", "does": "its usual"}],
+      "tip": "Two MODs a quarter apart can move two knobs in turn.",
+      "manual": "#the-mod-tab"
+    },
+    "pads:topbar.words": {
+      "title": "THE TRACK",
+      "overview": "The track the pads play.",
+      "buttons": [{"key": "L1 / R1", "does": "play the track before / after"}],
+      "tip": "Each track keeps its own mode, octave and last chord, with the song.",
+      "manual": "#pads-playing-on-the-device"
+    },
+    "pads.mode": {
+      "title": "MODE, KEY, OCTAVE",
+      "overview": "What a synth track's pads play: NOTES, CHORDS, CHORDS 7 or CHORD NOTES, in the song's key, at this octave.",
+      "buttons": [{"key": "STICK LEFT RIGHT", "does": "the mode"}, {"key": "STICK UP DOWN", "does": "the octave"}],
+      "tip": "The chords follow the song's KEY and SCALE, set on the SET tab.",
+      "manual": "#pads-playing-on-the-device", "clip": "manual-pads-mode"
+    },
+    "pads.record": {
+      "title": "RECORD", "shows": "RECORD",
+      "overview": "RECORD: what you play is written into the cell that plays. PLAY ONLY: it is only heard.",
+      "buttons": [{"key": "HLD-START", "does": "half a second: RECORD on or off"}, {"key": "START", "does": "a tap: play / stop"}],
+      "tip": "From stopped, holding START is play and record at once.",
+      "manual": "#pads-playing-on-the-device", "clip": "manual-pads-record"
+    },
+    "pads.face": {
+      "title": "A B X Y PADS",
+      "overview": "Four pads on the face buttons. Each shows what it plays: a chord's name and its notes, a key, or a drum.",
+      "buttons": [{"key": "A / B / X / Y", "does": "play, for as long as held"}],
+      "tip": "Holding one pad does not cut the others. On a drum track the pads are the eight lanes.",
+      "manual": "#pads-playing-on-the-device", "clip": "manual-pads-play"
+    },
+    "pads.dpad": {
+      "title": "D-PAD PADS",
+      "overview": "Four more pads on the D-pad, in the order up, right, down, left.",
+      "buttons": [{"key": "UP DOWN", "does": "pads 5 and 7"}, {"key": "LEFT RIGHT", "does": "pads 8 and 6"}],
+      "tip": "A chord pad records its notes as separate notes, all on the step it was played in.",
+      "manual": "#pads-playing-on-the-device", "clip": "manual-pads-play"
+    },
+    "set.build": {
+      "title": "BUILD",
+      "overview": "Which version this is. The number goes up by one with every build.",
+      "buttons": [{"key": "MENU", "does": "held: the help card says it too"}],
+      "tip": "Updates come over WiFi or from the card; the number says which you have.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.tempo": {
+      "title": "TEMPO", "shows": "TEMPO",
+      "overview": "The song's tempo, in beats a minute.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "a beat a minute"}, {"key": "A", "does": "tapped in time: the tempo"}],
+      "tip": "From the second tap it takes the beat of the last five; a pause of two seconds starts again.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.chord-pack": {
+      "title": "CHORD PACK", "shows": "CHORD PACK",
+      "overview": "The chords Y picks from on the piano roll.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "another pack"}],
+      "tip": "The pack's chords are moved into the song's key when SCALE is on.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.key": {
+      "title": "KEY", "shows": "KEY",
+      "overview": "The song's key, C to B.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "the key before / after"}],
+      "tip": "The chords picked from then on are in the new key.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.scale": {
+      "title": "SCALE", "shows": "SCALE",
+      "overview": "SCALE LOCK: on, the piano roll keeps to the scale's keys and the keys out of it are dim.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "CHROMATIC, MAJOR, MINOR, DORIAN ..."}],
+      "tip": "Kept in the song, and a step of undo.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.track-name": {
+      "title": "TRACK NAME", "shows": "TRACK NAME",
+      "overview": "A name for the track being worked on.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "a name from a list"}, {"key": "A", "does": "type one"}, {"key": "Y", "does": "delete a letter"}, {"key": "B", "does": "keep it and leave"}],
+      "tip": "Ten characters. START keeps it too.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.bounce": {
+      "title": "BOUNCE", "shows": "BOUNCE",
+      "overview": "The song, or a part of it, written out as a WAV file.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "what to write"}, {"key": "A", "does": "write it"}],
+      "tip": "Each bounce is a TAKE: the dice roll again, so a song with chance comes out a little different.",
+      "manual": "#bouncing-getting-a-song-out"
+    },
+    "set.click": {
+      "title": "CLICK", "shows": "CLICK",
+      "overview": "The metronome: OFF, ON, or only while RECORD is on.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "OFF, ON, RECORDING"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "It is never in a bounce.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.count-in": {
+      "title": "COUNT IN", "shows": "COUNT IN",
+      "overview": "With RECORD on, START clicks a bar first and the song starts after it.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "OFF / ONE BAR"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "START again calls the count off.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.mutes": {
+      "title": "MUTES", "shows": "MUTES",
+      "overview": "AT ONCE, or NEXT BAR: a mute or a solo pressed while playing lands on the next bar line.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "AT ONCE / NEXT BAR"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "Until the bar line its M or S is drawn hollow on the track's head.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.record": {
+      "title": "RECORD", "shows": "RECORD",
+      "overview": "On, what you play while the song plays is written: the PADS tab, X on the grids, a USB keyboard.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "OFF / ON"}, {"key": "B", "does": "back to its usual"}, {"key": "HLD-START", "does": "on the PADS tab: the same"}],
+      "tip": "It was USB KEYBOARD until build 1153.",
+      "manual": "#setup-the-set-tab", "clip": "manual-set-record"
+    },
+    "set.text-size": {
+      "title": "TEXT SIZE", "shows": "TEXT SIZE",
+      "overview": "How big the words are: SMALL, MEDIUM, LARGE or XL.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "the size"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "Kept for next time.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.theme": {
+      "title": "THEME", "shows": "THEME",
+      "overview": "The colours: BROWN, DRACULA, NORD, GRUVBOX and six more.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "the theme"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "BROWN is the usual; B on the row goes back to it.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.piano-roll": {
+      "title": "PIANO ROLL", "shows": "PIANO ROLL",
+      "overview": "How many octaves the piano roll shows: 1, 2 or 3.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "1, 2 or 3"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "L1 on the piano roll does the same.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.volume": {
+      "title": "VOLUME", "shows": "VOLUME",
+      "overview": "The handheld's volume, a twentieth a push.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "a twentieth"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "SEL + L1 / R1 sets it from any screen.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.brightness": {
+      "title": "BRIGHTNESS", "shows": "BRIGHTNESS",
+      "overview": "The screen's light, 10% to 100%. Only on Apotheca's own system.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "five percent"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "Hold MENU and press a volume key to set it from any screen.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.stick-light": {
+      "title": "STICK LIGHT", "shows": "STICK LIGHT",
+      "overview": "The light round the stick: OFF, ON, BEAT or STEPS. Only on Apotheca's own system.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "OFF, ON, BEAT, STEPS"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "STEPS goes round the ring once a scene.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.light-colour": {
+      "title": "LIGHT COLOUR", "shows": "LIGHT COLOUR",
+      "overview": "The ring's colour: the theme's, one of ten, each track's own, or RAINBOW.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "the colour"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "TRACK lights the ring in the colour of the track you are on.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.ring-level": {
+      "title": "RING LEVEL", "shows": "RING LEVEL",
+      "overview": "How bright the ring round the stick is, apart from the screen.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "five percent"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "Only on Apotheca's own system.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.stick-speed": {
+      "title": "STICK SPEED", "shows": "STICK SPEED",
+      "overview": "How fast the stick moves things, 25% to 150%.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "the speed"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "At 50% it is the held D-pad's own pace.",
+      "manual": "#setup-the-set-tab"
+    },
+    "set.turbo": {
+      "title": "TURBO", "shows": "TURBO",
+      "overview": "ON lets the processor run at its top speed: more room for sound, a warmer handheld, a shorter battery.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "OFF / ON"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "The clock now is shown beside it. Only on Apotheca's own system.",
+      "manual": "#setup-the-set-tab", "clip": "manual-set-turbo"
     }
   }
 }

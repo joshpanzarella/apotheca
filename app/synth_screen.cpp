@@ -797,6 +797,13 @@ void SynthScreen::drawMain(SDL_Renderer* r, const Fonts& fonts) const {
     }
     if (spec_.recording) drawPicture(r, fonts);
     if (spec_.table) drawTablePicture(r, fonts);
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        tag("inst.folder", kFolderX, kPresetY, kFolderW, kPresetH);
+        tag("inst.preset", kPresetX, kPresetY, kPresetW, kPresetH);
+        tag("inst.macros", 8, macroY(), 3 * kMacroPitchX + kMacroW, 2 * macroH() + kMacroGap);
+        tag("inst.advanced", 8, advancedY(), kMacroW, kScopeY + kScopeH - advancedY());
+    }
     // ADVANCED at the left, down to the hints bar, and beside it SIGNAL as a large scope (design A: where the
     // words that said what ADVANCED holds were; the strip under them is the scope's foot now).
     const int advancedTop = advancedY(), advancedH = kScopeY + kScopeH - advancedTop;

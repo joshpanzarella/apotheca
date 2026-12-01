@@ -1,0 +1,19 @@
+# The interactive manual: a lane's SOUND. Hold A and down steps through the synth drums; B with A held puts it back.
+title SOUND
+about On a lane's SOUND, hold A and down steps through the synth drums, each heard; B with A still held puts the lane back.
+caption INST: SOUND
+run --demo --view kit
+# (before 1.4, not recorded: stopped, then up to the snare)
+0.2 tap START
+0.4 tap UP 4 0.15
+from 1.4
+length 8.0
+
+1.6 say X hears the snare.
+1.8 tap X
+2.8 say Hold A, down: the synth drums.
+2.8 hold A 4.4
+3.2 tap DOWN 3 0.9
+6.0 say B, A still held: as it was.
+6.4 tap B
+7.6 tap X

@@ -1,0 +1,16 @@
+# The interactive manual: the MOD tab. Hold A on TARGET, pick a knob, let go: an LFO is made; then DEPTH turned.
+title A MOD
+about On TARGET, hold A for the list of knobs, pick one and let go: an LFO moves it. Then hold A on DEPTH and push the stick.
+caption MOD
+run --demo --view mod-off
+from 0.3
+length 8.6
+
+0.5 say Hold A on TARGET: the knobs.
+0.6 hold A 2.6
+1.6 tap RIGHT 2 0.5
+3.2 say Let go: an LFO, moving it.
+4.4 tap DOWN 2 0.3
+5.2 say Hold A on DEPTH, the stick up.
+5.4 hold A 2.4
+5.8 stick UP 1.4

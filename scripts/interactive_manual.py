@@ -64,7 +64,7 @@ def main():
             spots.append(entry)
         # Bigger parts first: the site lays the smaller over them (hotspots_test holds them nested or apart).
         spots.sort(key=lambda s: -s["rect"][2] * s["rect"][3])
-        screens.append({
+        entry = {
             "id": screen["id"],
             "title": screen["title"],
             "tab": drawn["tab"],
@@ -73,7 +73,10 @@ def main():
             "width": drawn["width"],
             "height": drawn["height"],
             "hotspots": spots,
-        })
+        }
+        if screen.get("kind"):
+            entry["kind"] = screen["kind"]  # a drum track's or a synth's: the site's INST and PTRN tabs keep to the kind
+        screens.append(entry)
     out = {
         "generated": "by scripts/interactive-manual.sh in the apotheca repository; do not edit",
         "build": build,
