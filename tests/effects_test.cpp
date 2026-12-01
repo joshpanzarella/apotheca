@@ -8,7 +8,9 @@
 //    that moves one sample by one bit fails here. That is the proof that an
 //    old song sounds the same. (Since 2026-12-01 the pin is lifted, owner: a
 //    sound changed on purpose has its numbers remade with --print. ROOM's five
-//    were remade then, when it was rebuilt, and HALL's three were added.)
+//    were remade then, when it was rebuilt, and HALL's three were added. FILTER's sixteen, DRIVE's six, and
+//    "delay, moving" and "crush, moving" were remade later that day, when they were rebuilt to glide:
+//    docs/plans/drive-quality.md. DELAY and CRUSH at rest are the same to the bit as on 2026-11-11.)
 //
 //    The numbers are only exact where the maths library is the one they were
 //    made with (tanh, pow, exp, tan and sin differ in the last bit between
@@ -188,7 +190,8 @@ static Stereo renderPin(const PinCase& c) {
 static const float D = -1.f; // "its default"
 // name, effect, sample rate, tempo, settings, moving, then what it made on 2026-11-11. ROOM's five ("reverb, ...")
 // were remade on 2026-12-01 when it was rebuilt on the 16-line engine, and HALL's three were added then
-// (`--print`: the other 35 the same to the bit).
+// (`--print`: the other 35 the same to the bit). FILTER's, DRIVE's and the moving DELAY's and CRUSH's were remade
+// the same day when they were rebuilt (drive-quality.md; the other 19 the same to the bit).
 static const PinCase kPins[] = {
 #include "effects_pins.inc"
 };
@@ -394,8 +397,12 @@ static std::vector<float> effectsSong(int helpers, bool buses = false) {
 // 0x2182632645c3686e, rms 0.352323948; 0.86 dB quieter now (0.319408293) (ROOM's MIX is equal power, as HALL's: at 30% the
 // sound is 0.89 of itself, not 0.955). `--print` gave the same 35 other renders and the same maths line;
 // only ROOM's five moved (and HALL's three were added).
-static const std::uint64_t kSongSum = 0x73070d2f60a82c40ull;
-static const double kSongRms = 0.319408293;
+// REMADE A SIXTH TIME, 2026-12-01, ON PURPOSE: the drive family and the old FILTER, DELAY and CRUSH were rebuilt
+// (docs/plans/drive-quality.md). The song holds a FILTER (automated), a CRUSH, two DRIVEs and three DELAYs. It was
+// 0x73070d2f60a82c40, rms 0.319408293. `--print` gave the same maths line and the same renders for every effect
+// but FILTER, DRIVE and the moving DELAY and CRUSH (at rest those two are the same to the bit).
+static const std::uint64_t kSongSum = 0x183ad028310e1223ull;
+static const double kSongRms = 0.318768241;
 
 static void testWholeSong() {
     const std::vector<float> alone = effectsSong(0);
@@ -689,14 +696,14 @@ static void testEveryEffect() {
         const EffectInfo& info = effectInfo(kind);
         const int mix = mixOf(kind);
         // MIX at 0: the sound untouched, to the sample. (DRIVE has an OUTPUT
-        // after its MIX: at its middle, which is "as it came in".)
+        // after its MIX: at its middle, which is "as it came in", exactly 1 since 2026-12-01.)
         if (mix >= 0) {
             std::unique_ptr<Effect> effect = makeEffect(kind, 48000.f, 120.f);
             effect->setParam(mix, 0.f);
             const Stereo in = pinInput(48000.f);
             Stereo out = in;
             through(*effect, out);
-            if (kind != EffectKind::Drive) CHECK(out.l == in.l && out.r == in.r);
+            CHECK(out.l == in.l && out.r == in.r);
             float worst = 0.f;
             for (std::size_t i = 0; i < in.frames(); ++i) worst = std::fmax(worst, std::fabs(out.l[i] - in.l[i]));
             CHECK(worst < 1e-6f);
@@ -763,17 +770,18 @@ static void testEveryEffect() {
             CHECK(silent);
         }
         // No click on a turn. Counted in steps of the 100 Hz sine underneath
-        // (1.0 = as smooth as the sine going in). None of the five glides its
-        // settings today, so these are what they are, written down so that a
-        // change shows; a new effect is expected to do better. Today:
+        // (1.0 = as smooth as the sine going in). Until 2026-12-01 the old
+        // five did not glide (FILTER's TYPE 18, DELAY's TIME 33); now every effect does. Today:
         //             1st           2nd             3rd         4th          held still
-        //   FILTER  CUTOFF 1.2    RESONANCE 1.0   TYPE 18     MIX 1.0        1.0
-        //   DRIVE   DRIVE 5.9     TONE 1.9        MIX 1.9     OUTPUT 3.8     1.9  (it steepens the sine)
-        //   DELAY   TIME 33       FEEDBACK 1.5    TONE 1.6    MIX 2.6        1.6
+        //   FILTER  CUTOFF 1.2    RESONANCE 1.0   TYPE 1.1    MIX 1.0        1.0  (glides since 2026-12-01: TYPE was 18)
+        //   DRIVE   DRIVE 12.1    TONE 1.7        MIX 1.6     OUTPUT 3.2     1.7  (it steepens the sine; OUTPUT to 200%. Rebuilt
+        //                                                 2026-12-01, a sine held level: DRIVE 5.9 before, made quieter as it rose)
+        //   DELAY   TIME 1.3      FEEDBACK 1.5    TONE 1.6    MIX 2.5        1.6  (TIME a crossfade since 2026-12-01: it was 33;
+        //                                                 MIX up adds the echo of the sine to the sine)
         //   REVERB  SIZE 1.5      DAMPING 0.8     MIX 1.0                    0.8  (rebuilt 2026-12-01: it glides now. SIZE moves
         //                                                 the room, and its pitch bends while it does, as HALL's and BLOOM's.
         //                                                 Until then SIZE 0.9, DAMPING 0.9, MIX 1.1, unglided)
-        //   CRUSH   BITS 38       RATE 39         MIX 3.8                    4.2  (it is steps by design)
+        //   CRUSH   BITS 32       RATE 36         MIX 3.7                    4.2  (it is steps by design; it glides since 2026-12-01)
         // The choices (TYPE, TIME) jump from one to the next, and CRUSH is
         // all jumps; the tool shows both as it should.
         // The new ones glide every setting, a choice included:
@@ -815,16 +823,16 @@ static void testEveryEffect() {
         // still where the turn ends.)
         static const double today[kEffectKinds][kEffectParams + 1] = {
             {0, 0, 0, 0, 0},
-            {1.15, 1.01, 18.1, 1.00, 1.00},
-            {5.87, 1.91, 1.90, 3.80, 1.91},
-            {33.5, 1.51, 1.55, 2.57, 1.55},
+            {1.15, 1.00, 1.14, 1.00, 1.00},   // FILTER (glides since 2026-12-01: TYPE was 18.1, a jump)
+            {12.1, 1.65, 1.64, 3.22, 1.65},   // DRIVE (rebuilt 2026-12-01; it was 5.87, 1.91, 1.90, 3.80, 1.91: DRIVE now keeps a sine level)
+            {1.30, 1.50, 1.55, 2.54, 1.55},   // DELAY (TIME a 30 ms crossfade since 2026-12-01: it was 33.5)
             {1.54, 0.77, 1.00, 0, 0.77},      // REVERB (ROOM; 0.94, 0.90, 1.09, 0.83 until it was rebuilt, 2026-12-01)
-            {38.2, 38.8, 3.79, 0, 4.22},
+            {31.9, 36.3, 3.73, 0, 4.22},      // CRUSH (it glides since 2026-12-01: 38.2, 38.8, 3.79 before; steps by design)
             {1.15, 0.90, 1.01, 1.00, 0.88}, // TAPE
             {1.33, 1.22, 1.30, 1.16, 1.27}, // HALL (16 lines since 2026-12-01, brighter: 1.37, 0.91, 0.77, 1.00, 0.67 before; 1.38, 0.96, 0.80, 1.00, 0.69 until every line was bent, 2026-11-25)
             {1.26, 1.67, 0.71, 1.25, 1.25},   // CHORUS
             {1.05, 0.91, 0.83, 1.00, 0.82},   // COMP
-            {5.42, 2.10, 1.44, 1.43, 1.44},   // SATURATE
+            {5.38, 2.10, 1.48, 1.46, 1.48},   // SATURATE (averaged at twice the rate since 2026-12-01: 5.42, 2.10, 1.44, 1.43, 1.44)
             {1.00, 1.00, 1.00, 0, 1.00},      // DUCK (a drum is hit five times a second all through: see through())
             {1.35, 0.65, 0.65, 1.00, 0.65},   // PING
             {1.14, 0.98, 0.95, 1.01, 0.95},   // SPRING
@@ -833,7 +841,7 @@ static void testEveryEffect() {
             {0.20, 0.22, 0.13, 1.00, 0.10},   // VOWEL
             {3.39, 1.03, 1.00, 1.00, 1.00},   // EQ
             {7.50, 2.22, 1.80, 1.79, 1.80},   // FOLD
-            {18.8, 14.4, 10.8, 9.71, 9.93},   // FUZZ
+            {20.9, 14.7, 10.9, 10.0, 10.3},   // FUZZ (four times the rate since 2026-12-01: 18.8, 14.4, 10.8, 9.71, 9.93)
             {31.8, 114.3, 3.32, 3.20, 3.32},  // RING
             {1.18, 6.32, 1.19, 1.75, 1.19},   // WEAR
             {1.61, 1.41, 1.41, 0, 1.41},      // LIMITER
@@ -868,8 +876,9 @@ static void testEveryEffect() {
                                          kind == EffectKind::Fold || kind == EffectKind::Fuzz || kind == EffectKind::Ring ||
                                          kind == EffectKind::Wear || (kind == EffectKind::Limiter && p == 0) || kind == EffectKind::Reverse ||
                                          (kind == EffectKind::Bloom && p == 0) || kind == EffectKind::Pitch || // (PITCH: an octave up is twice as steep)
-                                         (kind == EffectKind::Reverb && p == 0); // (ROOM's SIZE: the room bends in pitch as it changes size)
-            if ((k > static_cast<int>(EffectKind::Crush) || kind == EffectKind::Reverb) && !steeperByDesign) CHECK(jump < 1.5); // (ROOM glides since 2026-12-01)
+                                         (kind == EffectKind::Reverb && p == 0) || // (ROOM's SIZE: the room bends in pitch as it changes size)
+                                         (kind == EffectKind::Drive && (p == 0 || p == 3)) || (kind == EffectKind::Delay && p == 3); // (DRIVE squares the sine, OUTPUT doubles it; DELAY's MIX adds its echo)
+            if (kind != EffectKind::Crush && !steeperByDesign) CHECK(jump < std::fmax(1.5, 1.05 * steady + 0.05)); // (no rougher than held still: DRIVE and DELAY are steeper than the sine held still) // (ROOM glides since 2026-12-01, FILTER, DRIVE and DELAY since later that day; CRUSH is steps by design)
         }
     }
 }
@@ -1258,27 +1267,31 @@ static void testDriveHarmonics() {
     // at 12558 Hz and the fifth at 20930. The seventh would be 29302 Hz, which
     // 48 kHz cannot hold: it folds back to 18698 Hz. That is aliasing.
     //
-    // Today, in dB against the sine going in (TONE fully up, MIX full, OUTPUT 100%):
+    // Today, in dB against the sine going in (TONE fully up, MIX full, OUTPUT 100%). Rebuilt 2026-12-01
+    // (drive-quality.md): averaged at twice the rate, the sine held level. Before, std::tanh at the plain rate:
     //   DRIVE    sine   2nd     3rd     5th    loudest fold-back    everything not a harmonic
-    //   35%       1.0   none   -15.9   -30.3    -43.8 at 18698 Hz     -43.6
-    //   81%      -5.0   none   -15.5   -21.0    -24.6 at 18698 Hz     -21.3
-    //   100%     -8.0   none   -18.3   -23.3    -26.4 at 18698 Hz     -21.7
-    // At 81% the loudest fold-back is 9 dB under the third harmonic, 4 under
-    // the fifth and 20 under the sine; all the fold-back together is 16 under
-    // the sine. It is rough up high, as the plan says (it measured 17 dB its
-    // own way). SATURATE is to be held to 50 dB with this same tool.
+    //   35%       1.0   none   -15.9   -30.3    -43.8 at 18698 Hz     -43.6      (before)
+    //   81%      -5.0   none   -15.5   -21.0    -24.6 at 18698 Hz     -21.3      (before)
+    //   100%     -8.0   none   -18.3   -23.3    -26.4 at 18698 Hz     -21.7      (before)
+    //   35%      -0.3   none   -17.4   -31.9   -107.6 at 18698 Hz    -107.5
+    //   81%      -0.8   none   -11.5   -17.5    -52.2 at 16466 Hz     -49.6
+    //   100%     -1.0   none   -11.5   -17.0    -44.8 at 16466 Hz     -42.1
+    // At 81% the loudest fold-back is now 41 dB under the third harmonic (9 before) and all of it together 49
+    // under the sine (16 before): 28 dB less. (The sine is a little under 0 dB here: at 4186 Hz the harmonics
+    // the sample rate has no room for are lost, as SATURATE's.)
     struct Row { float drive; double sine, third, fifth, alias, rest; };
-    const Row rows[3] = {{0.35f, 1.0, -15.9, -30.3, -43.8, -43.6}, {0.81f, -5.0, -15.5, -21.0, -24.6, -21.3}, {1.f, -8.0, -18.3, -23.3, -26.4, -21.7}};
+    const Row rows[3] = {{0.35f, -0.3, -17.4, -31.9, -107.6, -107.5}, {0.81f, -0.8, -11.5, -17.5, -52.2, -49.6}, {1.f, -1.0, -11.5, -17.0, -44.8, -42.1}};
     for (const Row& row : rows) {
         std::unique_ptr<Effect> d = fresh(EffectKind::Drive, row.drive, 1.f, 1.f, 0.5f);
         const Harmonics h = harmonicsOf(*d, 4186, 0.5);
         SAY("drive    %3.0f%%  sine %6.1f  2nd %6.1f  3rd %6.1f  5th %6.1f  fold-back %6.1f at %.0f Hz  rest %6.1f\n", row.drive * 100.0, h.part[1], h.part[2], h.part[3], h.part[5],
             h.alias, h.aliasHz, h.rest);
         CHECK(std::fabs(h.part[1] - row.sine) < 0.3 && std::fabs(h.part[3] - row.third) < 0.5 && std::fabs(h.part[5] - row.fifth) < 0.5);
-        CHECK(std::fabs(h.alias - row.alias) < 1.0 && std::fabs(h.rest - row.rest) < 1.0);
+        CHECK(h.alias < row.alias + 2.0 && h.rest < row.rest + 2.0); // no worse than written down
+        if (row.alias > -90.0) CHECK(std::fabs(h.alias - row.alias) < 2.0 && std::fabs(h.rest - row.rest) < 2.0);
         CHECK(h.part[2] < -100.0 && h.part[4] < -100.0); // no even harmonics
         CHECK(h.part[6] == -600.0);                       // the sixth is above the top: not measured
-        CHECK(h.aliasHz == 18698.0);                      // the seventh, folded
+        CHECK(h.rest - h.part[1] < -40.0);                // the old one's was -22 at 81%
         CHECK(std::fabs(h.strongest - h.part[3]) < 1e-9);
     }
     // The tool on something with no harmonics at all: a filter passes a sine as a sine.
@@ -2552,11 +2565,10 @@ static void testFlushToZero() {
     }
 
     // WHAT IT CHANGES, measured. Every pinned case again with it on, sample
-    // against sample. Today: 39 of the 40 come out the same to the last bit.
-    // One does not: "drive, none and bright", where DRIVE's tone filter at
-    // its brightest falls from a sound to nothing inside one chunk, through
-    // numbers too small to hold. In that case, and in any tail, the samples
-    // that differ are all below 1e-30 (600 dB down; a 16-bit file's smallest
+    // against sample. Today: every one comes out the same to the last bit. Until 2026-12-01 one did not:
+    // "drive, none and bright", where DRIVE's tone filter at its brightest fell from a sound to nothing inside
+    // one chunk, through numbers too small to hold; DRIVE was rebuilt then and looks after its own (the tick's
+    // kTiny). In any tail the samples that may differ are all below 1e-30 (600 dB down; a 16-bit file's smallest
     // step is 3e-5). Flushed, they are zero, or differ in their last bits.
     {
         int changed = 0;
@@ -2587,7 +2599,7 @@ static void testFlushToZero() {
         }
         SAY("flush    %d of %d pinned cases differ with it on; the largest sample that differs is %g\n", changed, kPinCount, static_cast<double>(biggest));
         CHECK(biggest < 1e-30f);
-        if (mathsPrint() == kPinMaths) CHECK(changed == 1 && which == "drive, none and bright");
+        if (mathsPrint() == kPinMaths) CHECK(changed == 0); // ("drive, none and bright" differed until DRIVE looked after its own small numbers, 2026-12-01)
         // The pinned song goes through the engine, which leaves it off: checked in testWholeSong.
     }
     // The same on a long tail. ROOM at its smallest, a click, then eight seconds. Not one sample differs: it
@@ -3186,10 +3198,11 @@ static const float kSatType[4] = {0.1f, 0.3f, 0.6f, 0.9f}; // TAPE, TUBE, FOLD, 
 static const char* const kSatName[4] = {"TAPE", "TUBE", "FOLD", "HARD"};
 static const float kDrive20dB = 20.f / 24.f; // DRIVE is 24 dB at full: 20 dB is 83%
 
-// SATURATE as it ships, or with the 2x stage left out.
+// SATURATE as it ships. (`twice` is always true: until 2026-12-01 false was SATURATE with its 2x stage left
+// out, to measure what the stage bought; the average since needs the stage, drive-quality.md has the before.)
 static std::unique_ptr<Effect> saturate(bool twice, float drive, int type, float tone = 1.f, float mix = 1.f, float rate = 48000.f) {
-    std::unique_ptr<Effect> e = twice ? makeEffect(EffectKind::Saturate, rate, 120.f) : std::unique_ptr<Effect>(fx::makeSaturatePlain());
-    if (!twice) e->prepare(rate);
+    (void)twice;
+    std::unique_ptr<Effect> e = makeEffect(EffectKind::Saturate, rate, 120.f);
     e->setParam(0, drive);
     e->setParam(1, kSatType[type]);
     e->setParam(2, tone);
@@ -3225,16 +3238,17 @@ static void testSaturate() {
 
     // THE FOUR CURVES, by themselves: what comes out for what goes in.
     //   in      0     0.25    0.5     0.75    1       1.5     2       3       5
-    //   TAPE    0     0.245   0.466   0.645   0.778   0.929   0.984   1       1
-    //   TUBE    0     0.179   0.312   0.404   0.463   0.518   0.533   0.534   0.534    (and -0.711 for -0.5, -1.244 for -1.5, -1.466 for -5)
+    //   TAPE    0     0.245   0.464   0.638   0.764   0.903   0.966   0.997   1        (tanh within 0.34%, flat from 3.24: since 2026-12-01;
+    //                                                                                     the rational before it, 0.778 at 1 and flat from 3)
+    //   TUBE    0     0.174   0.300   0.383   0.438   0.502   0.522   0.536   0.536    (and -0.464 for -0.5, -1.228 for -1.5, -1.464 for -5)
     //   FOLD    0     0.383   0.707   0.924   1       0.707   0      -1       1        (a sine: back to 0 at 2, 4, 6...)
     //   HARD    0     0.25    0.5     0.75    0.938   1       1       1       1
     {
         const auto at = [](int type, double x) { return static_cast<double>(fx::saturateCurve(type, static_cast<float>(x))); };
         const double in[9] = {0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 5};
         static const double want[4][9] = {
-            {0, 0.24546, 0.46581, 0.64474, 0.77778, 0.92857, 0.98413, 1, 1},
-            {0, 0.17892, 0.31197, 0.40367, 0.46276, 0.51832, 0.53269, 0.53419, 0.53419},
+            {0, 0.24527, 0.46407, 0.63849, 0.76386, 0.90251, 0.96572, 0.99675, 1},
+            {0, 0.17442, 0.29979, 0.38343, 0.43843, 0.50165, 0.52154, 0.53593, 0.53593},
             {0, 0.38268, 0.70711, 0.92388, 1, 0.70711, 0, -1, 1},
             {0, 0.25, 0.5, 0.75, 0.9375, 1, 1, 1, 1},
         };
@@ -3246,8 +3260,8 @@ static void testSaturate() {
             }
             for (int i = 0; i < 9; ++i) CHECK(std::fabs(at(type, in[i]) - want[type][i]) < 2e-5);
         }
-        CHECK(std::fabs(at(1, -0.5) + 0.46581) < 2e-5 && std::fabs(at(1, -1.5) + 1.24359) < 2e-5 && std::fabs(at(1, -5.0) + 1.46581) < 2e-5);
-        // TAPE is tanh, nearly: within 0.025 of it everywhere.
+        CHECK(std::fabs(at(1, -0.5) + 0.46407) < 2e-5 && std::fabs(at(1, -1.5) + 1.22793) < 2e-5 && std::fabs(at(1, -5.0) + 1.46407) < 2e-5);
+        // TAPE is tanh, nearly: within 0.0034 of it everywhere (0.025 until 2026-12-01).
         // Every curve is one unbroken line with no corner in it: walked in
         // steps of a thousandth from -6 to 6, it never jumps, and its slope
         // never jumps either. TAPE, FOLD and HARD are the same both ways
@@ -3268,9 +3282,18 @@ static void testSaturate() {
             SAY("saturate %s curve: largest step %.5f, largest bend %.7f, top %.3f, lopsided by %.3f, slope through zero %.3f, from tanh %.3f\n", kSatName[type], jump, bend, top, lopsided, slope, fromTanh);
             // A step of 0.001 in cannot move it more than its steepest slope allows; a corner would show as a bend a thousand times the rest.
             CHECK(jump < 0.0017 && bend < 1e-5);
-            CHECK(type == 1 ? (std::fabs(top - 1.46581) < 1e-4 && lopsided > 0.9) : (std::fabs(top - 1.0) < 1e-5 && lopsided < 1e-6));
-            CHECK(std::fabs(slope - (type == 2 ? kPi / 2.0 : type == 1 ? 0.805 : 1.0)) < 2e-3);
-            if (type == 0) CHECK(fromTanh < 0.025);
+            CHECK(type == 1 ? (std::fabs(top - 1.46407) < 1e-4 && lopsided > 0.9) : (std::fabs(top - 1.0) < 1e-5 && lopsided < 1e-6));
+            CHECK(std::fabs(slope - (type == 2 ? kPi / 2.0 : type == 1 ? 0.794 : 1.0)) < 2e-3);
+            if (type == 0) CHECK(fromTanh < 0.0035);
+            // Its area (what it is averaged by, at twice the rate) is its area: the slope of the area is the curve,
+            // and the area is 0 at 0.
+            double worstSlope = 0.0;
+            for (int i = -6000; i < 6000; ++i) {
+                const double x = 0.001 * i + 0.0003, h = 1e-5;
+                worstSlope = std::fmax(worstSlope, std::fabs((fx::saturateCurveArea(type, x + h) - fx::saturateCurveArea(type, x - h)) / (2.0 * h) - at(type, x)));
+            }
+            SAY("saturate %s area: its slope at most %.1e from the curve\n", kSatName[type], worstSlope);
+            CHECK(worstSlope < (type == 2 ? 5e-5 : 2e-5) && fx::saturateCurveArea(type, 0.0) == 0.0); // (FOLD's sine and its cosine are each a polynomial: 2.5e-5)
             // TAPE, TUBE and HARD only ever flatten: more in is never less out. FOLD folds.
             bool rising = true;
             for (int i = -6000; i < 6000; ++i) rising = rising && at(type, 0.001 * (i + 1)) >= at(type, 0.001 * i) - 1e-6;
@@ -3283,42 +3306,38 @@ static void testSaturate() {
     // "under 19 kHz" the loudest of those low enough to matter (above it the
     // 2x stage is only part way shut); "rest" is all of it added up.
     //
-    // With the 2x stage, as it ships. Today:
+    // As it ships: since 2026-12-01 each point at twice the rate is the curve's AVERAGE since the point before
+    // (bend.hpp's Shaper). Today, and in brackets the fold-back under 19 kHz bent plainly at twice the rate
+    // (before 2026-12-01; drive-quality.md has the rest):
     //   TYPE  DRIVE   sine    2nd     3rd     5th    fold-back         under 19 kHz    rest
-    //   TAPE   25%    -0.1    none   -24.9   -48.3   -125 at 18698     -125           -122
-    //   TAPE   50%    -0.2    none   -16.4   -30.5    -98 at 18698      -98            -98
-    //   TAPE   83%    -0.6    none   -11.7   -18.6    -59 at 16466      -59            -57     (83% is 20 dB of drive)
-    //   TAPE  100%    -0.7    none   -11.3   -17.0    -43 at 16466      -43            -40
-    //   TUBE   25%    -0.2   -16.4   -29.5   -67.0    -72 at 22884     -135            -72
-    //   TUBE   50%    -0.3   -15.4   -18.6   -37.1    -50 at 22884     -103            -50
-    //   TUBE   83%    -0.6   -21.1   -12.1   -19.7    -38 at 22884      -63            -38
-    //   TUBE  100%    -0.7   -25.1   -11.4   -17.4    -39 at 22884      -45            -36
-    //   FOLD   25%    -0.2    none   -16.6   -44.7   -133 at 18698     -133           -123
-    //   FOLD   50%    -1.5    none    -6.3   -25.8   -106 at 18698     -106           -106
-    //   FOLD   83%   -14.5    none    -1.3   -11.7    -84 at 18698      -84            -84
-    //   FOLD  100%    -5.8    none    -3.3    -9.0    -78 at 18698      -78            -78
-    //   HARD   25%    -0.1    none   -34.0   -40.5    -77 at 16466      -77            -75
-    //   HARD   50%    -0.3    none   -14.1   -29.1    -69 at 17022      -69            -64
-    //   HARD   83%    -0.6    none   -11.3   -17.3    -43 at  8094      -43            -38
-    //   HARD  100%    -0.8    none   -11.2   -16.5    -39 at 16466      -39            -36
+    //   TAPE   25%    -0.2    none   -24.6   -48.7   -136 at 18698     -136 (-125)    -125
+    //   TAPE   50%    -0.3    none   -16.7   -30.1   -104 at 18698     -104  (-98)    -104
+    //   TAPE   83%    -0.6    none   -12.1   -19.7    -69 at 16466      -69  (-59)     -66     (83% is 20 dB of drive)
+    //   TAPE  100%    -0.8    none   -11.6   -17.9    -57 at 16466      -57  (-43)     -54
+    //   TUBE   25%    -0.3   -16.0   -29.7   -61.1    -73 at 22884     -147 (-135)     -73
+    //   TUBE   50%    -0.4   -15.7   -19.0   -38.2    -49 at 22884     -110 (-103)     -49
+    //   TUBE   83%    -0.6   -21.2   -12.5   -20.8    -40 at 22884      -77  (-63)     -40
+    //   TUBE  100%    -0.7   -25.2   -11.7   -18.3    -41 at 22884      -61  (-45)     -40
+    //   FOLD   25%    -0.2    none   -17.0   -45.7   -135 at 16466     -135 (-133)    -123
+    //   FOLD   50%    -1.4    none    -6.7   -26.7   -114 at 18698     -114 (-106)    -113
+    //   FOLD   83%   -15.6    none    -1.6   -12.6    -92 at 18698      -92  (-84)     -92
+    //   FOLD  100%    -6.0    none    -3.4    -9.8    -86 at 18698      -86  (-78)     -86
+    //   HARD   25%    -0.2    none   -34.7   -41.5    -93 at 16466      -93  (-77)     -91
+    //   HARD   50%    -0.3    none   -14.4   -30.1    -82 at 23162      -85  (-69)     -80
+    //   HARD   83%    -0.7    none   -11.6   -18.0    -58 at 16466      -58  (-43)     -56
+    //   HARD  100%    -0.8    none   -11.4   -17.2    -54 at 16466      -54  (-39)     -51
     //
-    // The same curves with the 2x stage left out (what the stage buys), at 20 dB of drive:
-    //   TAPE   83%    fold-back -24 at 18698    rest -23        the stage buys 35 dB
-    //   TUBE   83%              -27 at 22884         -22        11 dB anywhere, 36 dB under 19 kHz
-    //   FOLD   83%              -30 at 18698         -30        54 dB
-    //   HARD   83%              -22 at 18698         -20        21 dB
-    //
-    // Against the old DRIVE (above), at its 81%: its loudest fold-back is 20 dB
-    // under the sine going in and 9 under its third harmonic, and all of it
-    // together 16 under the sine. SATURATE on TAPE at 20 dB of drive: 59, 48 and
-    // 56. TUBE's sixth harmonic (25116 Hz) folds to 22884 Hz, where the stage is
-    // part way shut: 38 dB down, and too high to hear; under 19 kHz TUBE is 63 down.
+    // Against the old DRIVE (above), at its 81%: its loudest fold-back was 20 dB under the sine going in and 9
+    // under its third harmonic, and all of it together 16 under the sine. SATURATE on TAPE at 20 dB of drive: 69,
+    // 57 and 66. TUBE's sixth harmonic (25116 Hz) folds to 22884 Hz, where the stage is part way shut: 40 dB
+    // down, and too high to hear; under 19 kHz TUBE is 77 down. (Until 2026-12-01 a test here also measured
+    // SATURATE with its 2x stage left out: the stage bought 11 to 54 dB. The average needs the stage.)
     struct Row { int type; float drive; double sine, second, third, fifth, alias, aliasLow, rest; };
     static const Row rows[16] = {
-        {0, 0.25f, -0.1, -600, -24.9, -48.3, -125, -125, -122}, {0, 0.5f, -0.2, -600, -16.4, -30.5, -98, -98, -98},  {0, kDrive20dB, -0.6, -600, -11.7, -18.6, -59.3, -59.3, -56.7}, {0, 1.f, -0.7, -600, -11.3, -17.0, -43.2, -43.2, -40.0},
-        {1, 0.25f, -0.2, -16.4, -29.5, -67.0, -71.9, -135, -71.9},  {1, 0.5f, -0.3, -15.4, -18.6, -37.1, -49.6, -103, -49.6}, {1, kDrive20dB, -0.6, -21.1, -12.1, -19.7, -38.0, -62.8, -37.9}, {1, 1.f, -0.7, -25.1, -11.4, -17.4, -39.2, -45.3, -36.1},
-        {2, 0.25f, -0.2, -600, -16.6, -44.7, -133, -133, -123},     {2, 0.5f, -1.5, -600, -6.3, -25.8, -106, -106, -106},     {2, kDrive20dB, -14.5, -600, -1.3, -11.7, -84.3, -84.3, -84.3},        {2, 1.f, -5.8, -600, -3.3, -9.0, -78.3, -78.3, -78.2},
-        {3, 0.25f, -0.1, -600, -34.0, -40.5, -76.8, -76.8, -74.8},  {3, 0.5f, -0.3, -600, -14.1, -29.1, -68.8, -68.8, -64.3}, {3, kDrive20dB, -0.6, -600, -11.3, -17.3, -42.7, -42.7, -37.6}, {3, 1.f, -0.8, -600, -11.2, -16.5, -38.8, -38.8, -36.1},
+        {0, 0.25f, -0.2, -600, -24.6, -48.7, -135.7, -135.7, -124.8}, {0, 0.5f, -0.3, -600, -16.7, -30.1, -104.2, -104.2, -103.9}, {0, kDrive20dB, -0.6, -600, -12.1, -19.7, -68.8, -68.8, -66.1}, {0, 1.f, -0.8, -600, -11.6, -17.9, -56.6, -56.6, -54.0},
+        {1, 0.25f, -0.3, -16.0, -29.7, -61.1, -72.5, -147.4, -72.5},  {1, 0.5f, -0.4, -15.7, -19.0, -38.2, -48.9, -109.6, -48.9}, {1, kDrive20dB, -0.6, -21.2, -12.5, -20.8, -39.5, -76.5, -39.5}, {1, 1.f, -0.7, -25.2, -11.7, -18.3, -40.5, -61.4, -40.2},
+        {2, 0.25f, -0.2, -600, -17.0, -45.7, -134.8, -134.8, -123.1}, {2, 0.5f, -1.4, -600, -6.7, -26.7, -113.6, -113.6, -112.5}, {2, kDrive20dB, -15.6, -600, -1.6, -12.6, -91.9, -91.9, -91.9}, {2, 1.f, -6.0, -600, -3.4, -9.8, -86.0, -86.0, -85.9},
+        {3, 0.25f, -0.2, -600, -34.7, -41.5, -92.9, -92.9, -91.4},    {3, 0.5f, -0.3, -600, -14.4, -30.1, -82.2, -85.2, -79.5},   {3, kDrive20dB, -0.7, -600, -11.6, -18.0, -58.2, -58.2, -55.9},  {3, 1.f, -0.8, -600, -11.4, -17.2, -53.6, -53.6, -50.8},
     };
     for (const Row& row : rows) {
         const Harmonics h = harmonicsOf(*saturate(true, row.drive, row.type), 4186, 0.5);
@@ -3334,27 +3353,13 @@ static void testSaturate() {
     }
     // The plan's line: at 20 dB of drive, everything that is not a harmonic
     // at least 50 dB under the sine. TAPE and FOLD do it anywhere; TUBE under
-    // 19 kHz (see above); HARD does not (38 dB: a corner is a corner).
+    // 19 kHz (see above); HARD too since it is averaged (55 dB; 38 before, 2026-12-01).
     {
         const Harmonics tape = harmonicsOf(*saturate(true, kDrive20dB, 0), 4186, 0.5), tube = harmonicsOf(*saturate(true, kDrive20dB, 1), 4186, 0.5);
         const Harmonics fold = harmonicsOf(*saturate(true, kDrive20dB, 2), 4186, 0.5), hard = harmonicsOf(*saturate(true, kDrive20dB, 3), 4186, 0.5);
         CHECK(tape.rest - tape.part[1] < -50.0 && fold.rest - fold.part[1] < -50.0 && tube.aliasLow - tube.part[1] < -50.0);
-        CHECK(tube.aliasHz == 22884.0 && hard.rest - hard.part[1] > -45.0 && hard.rest - hard.part[1] < -35.0);
+        CHECK(tube.aliasHz == 22884.0 && hard.rest - hard.part[1] < -50.0); // (HARD made it too once averaged, 2026-12-01: -55; it was -37)
         CHECK(tape.alias - tape.strongest < -45.0); // 48 dB under its third harmonic; DRIVE's is 9
-        // And what the 2x stage buys: the same with it left out.
-        const double buys[4] = {35.0, 11.0, 54.0, 21.0};
-        const Harmonics* with[4] = {&tape, &tube, &fold, &hard};
-        for (int type = 0; type < 4; ++type) {
-            const Harmonics plain = harmonicsOf(*saturate(false, kDrive20dB, type), 4186, 0.5);
-            SAY("saturate %s  83%%, no 2x stage: fold-back %6.1f at %5.0f  under 19 kHz %6.1f  rest %6.1f  (the stage buys %.1f dB; under 19 kHz %.1f)\n", kSatName[type], plain.alias, plain.aliasHz,
-                plain.aliasLow, plain.rest, plain.alias - with[type]->alias, plain.aliasLow - with[type]->aliasLow);
-            CHECK(std::fabs((plain.alias - with[type]->alias) - buys[type]) < 3.0);
-            CHECK(plain.aliasLow - with[type]->aliasLow > 20.0);
-            // The harmonics themselves are the same either way: the stage changes what folds, not the curve.
-            CHECK(std::fabs(plain.part[1] - with[type]->part[1]) < 0.1 && std::fabs(plain.part[3] - with[type]->part[3]) < 0.2);
-        }
-        // Left out, TAPE is where the old DRIVE is: 24 dB.
-        CHECK(std::fabs(harmonicsOf(*saturate(false, kDrive20dB, 0), 4186, 0.5).alias + 24.2) < 1.5);
     }
     // FOLD folds: past the top the wave comes back down, so as DRIVE rises
     // the sine itself falls away under its own harmonics (at 83% the third is
@@ -3391,7 +3396,7 @@ static void testSaturate() {
             low = h.level < low ? h.level : low, high = h.level > high ? h.level : high;
         }
         SAY("drive    the same: %.2f to %.2f dB\n", low, high);
-        CHECK(high - low > 4.0);
+        CHECK(low > -0.15 && high < 0.1); // the family's rule since 2026-12-01 (+1.4 down to -7.1 dB before)
         static const double want[3][3] = {{0.4, 4.4, 11.8}, {0.0, 0.0, 0.0}, {-1.2, -5.0, -5.9}};
         const double amps[3] = {0.1, 0.5, 1.0};
         for (int a = 0; a < 3; ++a)
@@ -3459,20 +3464,26 @@ static void testSaturate() {
         through(*saturate(true, 0.7f, type, 0.6f, 0.5f), half);
         through(*saturate(true, 0.7f, type, 0.6f, 1.f), full);
         CHECK(dry.l == in.l && dry.r == in.r);
-        fx::Halfband line;
+        fx::Shaper line; // the plain sound's way: up, half a sample late at twice the rate, down
         std::vector<float> late(in.frames());
-        line.late(in.l.data(), late.data(), static_cast<int>(in.frames()));
+        for (std::size_t i = 0; i < in.frames(); ++i) {
+            float other = 0.f;
+            line.plain(in.l[i], in.r[i], late[i], other);
+        }
         float worst = 0.f, asItCame = 0.f;
         for (std::size_t i = 0; i < in.frames(); ++i) {
             worst = std::fmax(worst, std::fabs(half.l[i] - 0.5f * (late[i] + full.l[i])));
             asItCame = std::fmax(asItCame, std::fabs(half.l[i] - 0.5f * (in.l[i] + full.l[i])));
         }
         CHECK(worst < 1e-6f && asItCame > 0.01f && peakOf(full.l) > 0.3f);
-        // Each side is its own.
+        // Each side is its own. (To 1e-9, not the bit, since 2026-12-01: it sleeps once both sides are under
+        // kQuiet, so with one side silent its other side's last 1e-13s are zeros a little sooner.)
         Stereo one = in;
         one.r.assign(one.frames(), 0.f);
         through(*saturate(true, 0.7f, type, 0.6f, 1.f), one);
-        CHECK(peakOf(one.r) == 0.f && one.l == full.l);
+        float apart = 0.f;
+        for (std::size_t i = 0; i < in.frames(); ++i) apart = std::fmax(apart, std::fabs(one.l[i] - full.l[i]));
+        CHECK(peakOf(one.r) == 0.f && apart < 1e-9f);
     }
     // MIX PART WAY HAS NO HOLE IN THE TREBLE. What comes out of the 2x stage is
     // about 2 samples late, and up high 2 samples is half a wave: added to the
@@ -5107,8 +5118,7 @@ static void testNotSound() {
     }
     const float bads[] = {std::nanf(""), INFINITY, -INFINITY, 1e30f, -FLT_MAX};
     int tried = 0;
-    for (int k = static_cast<int>(EffectKind::Reverb); k < kEffectKinds; ++k) { // every effect newer than the old five, and any to come; and ROOM (rebuilt 2026-12-01)
-        if (k == static_cast<int>(EffectKind::Crush)) continue;
+    for (int k = 1; k < kEffectKinds; ++k) { // every effect, and any to come (the old five since 2026-12-01: ROOM rebuilt, then FILTER, DRIVE, DELAY and CRUSH)
         const EffectKind kind = static_cast<EffectKind>(k);
         const EffectInfo& info = effectInfo(kind);
         // Each choice of each setting that is a choice (SATURATE's four curves, CHORUS's types...), and on a bus where it can be.
@@ -9490,12 +9500,12 @@ static void testFold() {
         SAY("fold     4186 Hz at DRIVE 50%%: the strongest harmonic %.1f dB, the loudest fold-back under 19 kHz %.1f dB (at %.0f Hz)\n", h.strongest, h.aliasLow, h.aliasLowHz);
         CHECK(h.aliasLow < h.strongest - 40.0);
     }
-    // ...AND AT FULL DRIVE, HIGH UP: worked out at four times the rate, what folds back under 19 kHz stays well
-    // under the harmonics. At twice the rate, as it was, a 5 kHz note at full DRIVE came out mostly as notes that
-    // were never played. The strongest harmonic, and the loudest fold-back, under it:
-    //   at       4x (now)   2x (as it was)
-    //   2.5 kHz   54 dB      37 dB
-    //   5 kHz     34 dB      14 dB
+    // ...AND AT FULL DRIVE, HIGH UP: averaged at twice the rate (since 2026-12-01), what folds back under 19 kHz
+    // stays well under the harmonics. Bent plainly at twice the rate, as it was first, a 5 kHz note at full DRIVE
+    // came out mostly as notes that were never played. The strongest harmonic, and the loudest fold-back, under it:
+    //   at       averaged 2x (now)   4x (to 2026-12-01)   2x
+    //   2.5 kHz   50 dB               54 dB                37 dB
+    //   5 kHz     34 dB               34 dB                14 dB
     for (int hz : {2500, 5000}) {
         std::unique_ptr<Effect> e = fresh(fold, 1.f, 0.5f, 1.f, 1.f);
         const Harmonics h = harmonicsOf(*e, hz, 0.5);
@@ -9506,8 +9516,9 @@ static void testFold() {
     {
         const float half[4] = {0.f, 0.5f, 1.f, 0.5f}, full[4] = {0.f, 0.5f, 1.f, 1.f};
         const double a = mixedAt12k(fold, half), b = mixedAt12k(fold, full);
-        SAY("fold     12 kHz at 0.05, DRIVE 0: MIX 50%% %+.2f dB, MIX 100%% %+.2f dB\n", a, b);
-        CHECK(std::fabs(a - b) < 0.5);
+        const double between = dB(0.5 * (1.0 + std::pow(10.0, b / 20.0))); // the plain sound and the bent one added in step
+        SAY("fold     12 kHz at 0.05, DRIVE 0: MIX 50%% %+.2f dB, MIX 100%% %+.2f dB (in step: %+.2f)\n", a, b, between);
+        CHECK(std::fabs(a - between) < 0.1 && b > -1.6); // (averaged at twice the rate the bent sound is 1.35 dB down at 12 kHz; at four times plain, until 2026-12-01, 0.67)
     }
     sweptNoRougherThanHeld(fold);
     turnedLands(fold);
@@ -9580,7 +9591,7 @@ static void testFuzz() {
     // THE CLIP BY ITSELF: the upper side to 1, the lower softer, to 0.6; nothing under the gate's step.
     {
         CHECK(fx::fuzzCurve(0.f, 0.f) == 0.f && fx::fuzzCurve(0.5f, 0.f) == 0.5f && fx::fuzzCurve(5.f, 0.f) == 1.f && fx::fuzzCurve(1.f, 0.f) == 0.9375f);
-        CHECK(std::fabs(fx::fuzzCurve(-5.f, 0.f) + 0.6f) < 1e-6f && std::fabs(fx::fuzzCurve(-0.3f, 0.f) + 0.2795f) < 1e-4f && std::fabs(fx::fuzzCurve(-0.01f, 0.f) + 0.01f) < 1e-4f);
+        CHECK(std::fabs(fx::fuzzCurve(-5.f, 0.f) + 0.6f) < 1e-6f && std::fabs(fx::fuzzCurve(-0.3f, 0.f) + 0.2784f) < 1e-4f && std::fabs(fx::fuzzCurve(-0.01f, 0.f) + 0.01f) < 1e-4f);
         CHECK(fx::fuzzCurve(0.5f, 1.f) == 0.f && fx::fuzzCurve(-0.99f, 1.f) == 0.f && fx::fuzzCurve(1.5f, 1.f) == 0.5f && fx::fuzzCurve(std::nanf(""), 0.f) == 0.f);
     }
     // ITS AREA (2026-11-25: what the clip's average is worked from): nothing inside the gate's step, above 0 past it on
@@ -9618,20 +9629,45 @@ static void testFuzz() {
             double area(double u) const { return 0.5 * u * u + shape * u; }
         };
         const auto exact = [](double w, double u) { return (u * u * u - w * w * w) / (3.0 * (u - w)); };
-        fx::BendSide side;
+        fx::Shaper side;
         side.reset();
         const Square square;
         const float far = 0.51f, nearer = 0.51f + 5e-5f;
         const double middle = 0.5 * (static_cast<double>(far) + nearer);
-        CHECK(std::fabs(side.average(square, 0.5f) - 1.0 / 12.0) < 1e-6);
-        CHECK(std::fabs(side.average(square, far) - exact(0.5f, far)) < 1e-6);
-        CHECK(std::fabs(side.average(square, nearer) - middle * middle) < 1e-6);
-        fx::BendSide turned;
+        CHECK(std::fabs(side.average(0, square, 0.5f) - 1.0 / 12.0) < 1e-6);
+        CHECK(std::fabs(side.average(0, square, far) - exact(0.5f, far)) < 1e-6);
+        CHECK(std::fabs(side.average(0, square, nearer) - middle * middle) < 1e-6);
+        CHECK(std::fabs(side.average(1, square, 0.5f) - 1.0 / 12.0) < 1e-6); // the other side's own memory
+        fx::Shaper turned;
         turned.reset();
         Moved moved;
-        CHECK(std::fabs(turned.average(moved, 1.f) - 0.5) < 1e-6);
+        CHECK(std::fabs(turned.average(0, moved, 1.f) - 0.5) < 1e-6);
         moved.shape = 1.f;
-        CHECK(std::fabs(turned.average(moved, 1.001f) - (1.0 + 0.5 * (1.0 + static_cast<double>(1.001f)))) < 1e-3);
+        CHECK(std::fabs(turned.average(0, moved, 1.001f) - (1.0 + 0.5 * (1.0 + static_cast<double>(1.001f)))) < 1e-3);
+        // A sample's points at once (averages, as bend() uses it) is the same arithmetic as one at a time.
+        fx::Shaper one, all;
+        one.reset(), all.reset();
+        float pts[4] = {0.3f, -0.2f, 0.31f, 0.9f}, each[4];
+        for (int i = 0; i < 4; ++i) each[i] = one.average(i & 1, square, pts[i]);
+        all.averages(square, pts);
+        for (int i = 0; i < 4; ++i) CHECK(std::fabs(pts[i] - each[i]) < 1e-6f);
+    }
+    // THE PLAIN SOUND SKIPPED AND MADE AGAIN (MIX 100% at rest, bend.hpp's warmPlain): a side that only held the
+    // sound for a second and was then warmed gives the same plain sound as one that worked it out all along (to the bit, today).
+    {
+        fx::Shaper always, skipped;
+        always.reset(), skipped.reset();
+        const std::vector<float> in = sineOf(3000.0, 0.5, 72000);
+        float a = 0.f, b = 0.f, other = 0.f, worst = 0.f;
+        for (std::size_t i = 0; i < 48000; ++i) always.plain(in[i], -in[i], a, other), skipped.plain(0.3f * in[i], 0.f, b, other); // (its memory before: another sound)
+        for (std::size_t i = 0; i < 24000; ++i) always.plain(in[i], -in[i], a, other), skipped.hold(in[i], -in[i]);
+        skipped.warmPlain();
+        for (std::size_t i = 0; i < 4800; ++i) {
+            always.plain(in[i], -in[i], a, other), skipped.plain(in[i], -in[i], b, other);
+            worst = std::fmax(worst, std::fabs(a - b));
+        }
+        SAY("fuzz     the plain sound warmed from 128 samples: at most %.1e from one worked out all along\n", worst);
+        CHECK(worst < 1e-7f); // (0 today; from 64 samples it was 2.7e-6)
     }
     // ...AND ITS PLAIN SOUND IN STEP: a straight line through the side, against its plain sound, a 12 kHz sine. The
     // average of a straight line is its middle, half a sample late at twice the rate and 0.69 dB down there (a
@@ -9644,13 +9680,17 @@ static void testFuzz() {
             float at(float u) const { return u; }
             double area(double u) const { return 0.5 * u * u; }
         };
-        fx::BendSide side;
+        fx::Shaper side;
         side.reset();
         const Line line;
         const float keep = fx::dcKeep(48000.f);
         const std::vector<float> in = sineOf(12000.0, 0.5, 9600);
         std::vector<float> bent(in.size()), plain(in.size());
-        for (std::size_t i = 0; i < in.size(); ++i) bent[i] = side.twice(in[i], line, keep), plain[i] = side.plain(in[i]);
+        for (std::size_t i = 0; i < in.size(); ++i) {
+            float other = 0.f;
+            side.bend(in[i], -in[i], line, keep, bent[i], other);
+            side.plain(in[i], -in[i], plain[i], other);
+        }
         const auto at12k = [](const std::vector<float>& v, double& phase) { // 12 kHz is a quarter of the rate: whole cycles
             double re = 0.0, im = 0.0;
             for (std::size_t i = 4800; i < v.size(); ++i) re += v[i] * std::cos(0.5 * kPi * static_cast<double>(i)), im += v[i] * std::sin(0.5 * kPi * static_cast<double>(i));
@@ -9767,8 +9807,9 @@ static void testFuzz() {
     // louder than DRIVE on quiet sound and quieter on loud. Matched at half scale it was 17 dB over DRIVE on a
     // 0.02 sine. RMS out against in, 220 Hz:
     //   sine      0.01   0.02   0.05   0.1    0.25   0.5    0.9    noise (0.15 across)
-    //   DRIVE     +5.6   +5.6   +5.5   +5.3   +4.1   +1.2   -2.7   -0.1
-    //   FUZZ      +7.2  +14.5  +10.8   +5.3   -2.5   -8.4  -13.5
+    //   DRIVE     +4.4   +4.4   +4.3   +4.1   +2.9    0.0   -3.9   -1.4   (since 2026-12-01: a half-scale sine held level;
+    //                                                                       +5.6 +5.6 +5.5 +5.3 +4.1 +1.2 -2.7 -0.1 before)
+    //   FUZZ      +7.2  +14.5  +10.8   +5.3   -2.5   -8.4  -13.5   -1.9
     {
         double over = -1e9, under = 1e9;
         const auto gain = [&](EffectKind kind, const std::vector<float>& in) {
@@ -9790,7 +9831,7 @@ static void testFuzz() {
             over = std::fmax(over, f - d), under = std::fmin(under, f - d);
         }
         SAY("fuzz     against DRIVE: at most %+.1f dB, at least %+.1f dB\n", over, under);
-        CHECK(over < 10.0 && under > -12.0);
+        CHECK(over < 10.5 && under > -12.0); // (+10.1 since DRIVE holds a sine level, 2026-12-01: +8.9 before)
     }
     // TONE: a scoop in the middle. Sines too quiet to clip (0.02 at FUZZ 0), through each TONE (made up for a
     // fuzzed note, so a quiet sine comes out louder at the ends):
@@ -12965,6 +13006,352 @@ static void testRoom() {
     // (Counted from the lines' lengths in fdn.hpp's voices, not asked of the effect: an Effect does not say.)
 }
 
+// ---- THE DRIVE FAMILY AND THE OLD FILTER, DELAY, CRUSH (2026-12-01, docs/plans/drive-quality.md) ------------
+//
+// What the rebuild was for, as bounds: the fold-back (aliasing) under the target the plan set, no offset, a sine
+// at half scale held level across DRIVE, no click on a jumped setting, and the house rules (no number too small to
+// hold, the same however cut, asleep after the tail and woken as a fresh one). tools/reverb_study --drive prints
+// the same measures for the effects as they are, and the plan has the table before and after.
+
+// One frequency's size in `n` samples (a whole number of its cycles), by a turning pointer in double.
+static double sizeAtHz(const float* v, std::size_t n, double hz) {
+    const double w = 2.0 * kPi * hz / 48000.0, c = std::cos(w), s = std::sin(w);
+    double re = 1.0, im = 0.0, sr = 0.0, si = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        sr += v[i] * re, si += v[i] * im;
+        const double nr = re * c - im * s;
+        im = re * s + im * c, re = nr;
+        if ((i & 4095) == 4095) {
+            const double m = 1.0 / std::sqrt(re * re + im * im);
+            re *= m, im *= m;
+        }
+    }
+    return 2.0 * std::sqrt(sr * sr + si * si) / static_cast<double>(n);
+}
+// WHAT IS NOT A HARMONIC, UNDER 18 kHz, against the harmonics, in dB: two seconds out, low-passed at 18 kHz (an
+// eight-pole Butterworth run forward and back, in double: what folds back above that is not heard, and the half-band
+// stage only part way shuts there), then one second from 0.75 s, the mean taken off, every harmonic read exactly
+// (`hz` whole) and taken away.
+static double inharmonicUnder18k(const std::vector<float>& out, int hz) {
+    std::vector<double> y(out.begin(), out.end());
+    const double q[4] = {0.50979558, 0.60134489, 0.89997622, 2.56291545};
+    const double w = 2.0 * kPi * 18000.0 / 48000.0, cw = std::cos(w), sw = std::sin(w);
+    for (int pass = 0; pass < 2; ++pass) {
+        for (double qq : q) {
+            const double alpha = sw / (2.0 * qq), a0 = 1.0 + alpha;
+            const double b0 = (1.0 - cw) / 2.0 / a0, b1 = (1.0 - cw) / a0, b2 = b0, a1 = -2.0 * cw / a0, a2 = (1.0 - alpha) / a0;
+            double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+            for (double& v : y) {
+                const double o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                x2 = x1, x1 = v, y2 = y1, y1 = o, v = o;
+            }
+        }
+        std::reverse(y.begin(), y.end());
+    }
+    const std::vector<float> f(y.begin() + 36000, y.begin() + 84000);
+    double mean = 0.0, total = 0.0, harmonic = 0.0;
+    for (float v : f) mean += v;
+    mean /= static_cast<double>(f.size());
+    for (float v : f) total += (v - mean) * (v - mean);
+    total /= static_cast<double>(f.size());
+    for (int k = 1; k * hz < 24000; ++k) {
+        const double a = sizeAtHz(f.data(), f.size(), static_cast<double>(k) * hz);
+        harmonic += 0.5 * a * a;
+    }
+    const double rest = total - harmonic;
+    return rest > 0.0 && harmonic > 0.0 ? 10.0 * std::log10(rest / harmonic) : -600.0;
+}
+// A sine at `hz` and `amp` for two seconds through `e`, read as above.
+static double aliasOf(Effect& e, int hz, float amp) {
+    Stereo io(96000);
+    io.l = io.r = sineOf(hz, amp, 96000);
+    through(e, io);
+    return inharmonicUnder18k(io.l, hz);
+}
+
+// A CLICK ON A JUMPED SETTING (as a MOD's step or a scene change makes it): one setting jumped from `from` to `to`
+// at 1 s, a chunk's start, under a 220 Hz sine at 0.5 faded in over 100 ms (so a DELAY's echo of the start is not
+// read as the jump). The loudest 5 ms above 5 kHz (an eight-pole Butterworth high-pass, in double) in the 50 ms
+// after, in dB over the louder of the steady sound before and after (`overSteady`), and against the sine's own
+// power (`ofSine`). As tools/reverb_study --drive reads it.
+struct ZipGot {
+    double overSteady, ofSine;
+};
+static ZipGot zipOf(EffectKind kind, int param, float from, float to) {
+    std::unique_ptr<Effect> e = fresh(kind);
+    e->setParam(param, from);
+    Stereo io(96000);
+    io.l = io.r = sineOf(220.0, 0.5, 96000);
+    for (std::size_t i = 0; i < 4800; ++i) {
+        const float w = static_cast<float>(i) / 4800.f, g = w * w * (3.f - 2.f * w);
+        io.l[i] *= g, io.r[i] *= g;
+    }
+    through(*e, io, 0, 48000);
+    e->setParam(param, to);
+    through(*e, io, 48000, 96000);
+    std::vector<double> h(io.l.begin(), io.l.end());
+    const double q[4] = {0.50979558, 0.60134489, 0.89997622, 2.56291545};
+    const double w = 2.0 * kPi * 5000.0 / 48000.0, cw = std::cos(w), sw = std::sin(w);
+    for (double qq : q) {
+        const double alpha = sw / (2.0 * qq), a0 = 1.0 + alpha;
+        const double b0 = (1.0 + cw) / 2.0 / a0, b1 = -(1.0 + cw) / a0, b2 = b0, a1 = -2.0 * cw / a0, a2 = (1.0 - alpha) / a0;
+        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (double& v : h) {
+            const double o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1, x1 = v, y2 = y1, y1 = o, v = o;
+        }
+    }
+    const auto loudest = [&](double a, double b) {
+        double most = 0.0;
+        for (std::size_t at = static_cast<std::size_t>(a * 48000.0); at + 240 <= static_cast<std::size_t>(b * 48000.0); at += 240) {
+            double sum = 0.0;
+            for (std::size_t i = at; i < at + 240; ++i) sum += h[i] * h[i];
+            most = std::fmax(most, sum / 240.0);
+        }
+        return most;
+    };
+    const double burst = loudest(1.0, 1.05), steady = std::fmax(loudest(0.4, 0.95), loudest(1.3, 1.9));
+    return {10.0 * std::log10((burst + 1e-30) / std::fmax(steady, 1e-14)), 10.0 * std::log10((burst + 1e-30) / 0.125)};
+}
+
+static void testDriveQuality() {
+    using K = EffectKind;
+    // 1. THE FOLD-BACK, against the plan's target (drive-quality.md): with TONE fully up (FUZZ: GATE off), at DRIVE
+    // (FUZZ) 0, 35, 70 and 100%,
+    //   a 1009 Hz sine at 0.8 (a loud high lead):   55 dB under the harmonics or more, under 18 kHz;
+    //   a 3011 Hz sine at 0.25 (a high note):        50 dB;
+    // and at the usual settings (TONE as it comes) a 4987 Hz sine at 0.8 (the reverb study's test): 45 dB.
+    // Today's worst of each (and the old one's, as it was until 2026-12-01):
+    //                  1009 @ 0.8     3011 @ 0.25    4987 @ 0.8 usual
+    //   DRIVE          -65 (-27)      -62 (-23)      -94 (-34)
+    //   SATURATE TAPE  -91 (-92)      -94 (-90)     -103 (-97)
+    //   SATURATE TUBE  -91 (-92)      -94 (-91)     -104 (-98)
+    //   SATURATE FOLD -119 (-118)    -122 (-121)     -98 (-91)
+    //   SATURATE HARD  -78 (-55)      -70 (-50)      -76 (-56)    (HARD's usual: DRIVE 40%)
+    //   FOLD           -70 (-70)      -80 (-71)      -59 (-56)
+    //   FOLD +50%      -71 (-70)      -74 (-69)      -60 (-57)
+    //   FUZZ           -57 (-44)      -55 (-41)      -53 (-42)
+    struct Type { const char* name; K kind; int other; float otherTo; int tone; };
+    const Type types[] = {{"DRIVE", K::Drive, -1, 0.f, 1},          {"TAPE", K::Saturate, 1, 0.1f, 2}, {"TUBE", K::Saturate, 1, 0.35f, 2},
+                          {"SAT FOLD", K::Saturate, 1, 0.6f, 2},    {"HARD", K::Saturate, 1, 0.9f, 2}, {"FOLD", K::Fold, -1, 0.f, 2},
+                          {"FOLD +50%", K::Fold, 1, 0.75f, 2},      {"FUZZ", K::Fuzz, 2, 0.f, -1}};
+    const auto make = [](const Type& t, float amount, bool open) {
+        std::unique_ptr<Effect> e = fresh(t.kind);
+        if (t.other >= 0) e->setParam(t.other, t.otherTo);
+        if (t.kind == K::Fuzz && !open) e->setParam(2, effectInfo(K::Fuzz).defaults[2]);
+        if (open && t.tone >= 0) e->setParam(t.tone, 1.f);
+        if (amount >= 0.f) e->setParam(0, amount);
+        return e;
+    };
+    for (const Type& t : types) {
+        double low = -600.0, high = -600.0;
+        for (float a : {0.f, 0.35f, 0.7f, 1.f}) {
+            low = std::fmax(low, aliasOf(*make(t, a, true), 1009, 0.8f));
+            high = std::fmax(high, aliasOf(*make(t, a, true), 3011, 0.25f));
+        }
+        const double usual = aliasOf(*make(t, -1.f, false), 4987, 0.8f);
+        SAY("drivefam %-9s the worst fold-back under 18 kHz: 1009 Hz at 0.8 %.1f dB, 3011 Hz at 0.25 %.1f dB; 4987 Hz at 0.8, usual %.1f dB\n", t.name, low, high, usual);
+        CHECK(low < -55.0 && high < -50.0 && usual < -45.0);
+    }
+    // 2. NO OFFSET: a 220 Hz sine at half scale, every type at 0, 50 and 100% (TUBE, FUZZ and FOLD off centre are
+    // lopsided: their centring takes it off; the rest make none). The mean of the second second, under 1e-5.
+    for (const Type& t : types)
+        for (float a : {0.f, 0.5f, 1.f}) {
+            Stereo io(96000);
+            io.l = io.r = sineOf(220.0, 0.5, 96000);
+            through(*make(t, a, false), io);
+            double mean = 0.0;
+            for (std::size_t i = 48000; i < 96000; ++i) mean += io.l[i];
+            mean /= 48000.0;
+            CHECK(std::fabs(mean) < 1e-5);
+        }
+    // 3. THE LEVEL RULE (bend.hpp's bendLevel): a sine at half scale comes out as loud as it went in, at every DRIVE,
+    // to 0.3 dB (DRIVE until 2026-12-01: +1.4 dB down to -7.1). FUZZ matches a sine at 0.18 instead (testFuzz).
+    for (const Type& t : types) {
+        if (t.kind == K::Fuzz) continue;
+        double low = 1e9, high = -1e9;
+        for (int step = 0; step <= 10; ++step) {
+            const double l = harmonicsOf(*make(t, 0.1f * static_cast<float>(step), true), 220, 0.5).level;
+            low = std::fmin(low, l), high = std::fmax(high, l);
+        }
+        SAY("drivefam %-9s a sine at half scale comes out %+.2f to %+.2f dB over the whole of DRIVE\n", t.name, low, high);
+        CHECK(low > -0.3 && high < 0.3);
+    }
+    // 4. NO CLICK ON A JUMPED SETTING: every setting of the family and of FILTER, DELAY and CRUSH jumped 10% <-> 90%
+    // in one chunk (zipOf). What the jump adds above 5 kHz is within 3 dB of the steady sound there, or 90 dB under
+    // the sine. Before 2026-12-01 (over the steady sound / against the sine): FILTER CUTOFF +93 / -39, TYPE +92 / -40,
+    // MIX +88 / -43; DRIVE TONE +82 / -34, OUTPUT +70 / -42; DELAY TIME +63 / -68, MIX +74 / -57.
+    for (K k : {K::Drive, K::Saturate, K::Fold, K::Fuzz, K::Filter, K::Delay, K::Crush}) {
+        const EffectInfo& info = effectInfo(k);
+        for (int p = 0; p < info.params; ++p) {
+            const ZipGot up = zipOf(k, p, 0.1f, 0.9f), down = zipOf(k, p, 0.9f, 0.1f);
+            const ZipGot& w = up.overSteady > down.overSteady ? up : down;
+            SAY("drivefam %-8s %-9s jumped: %+.1f dB over the steady sound above 5 kHz, %.1f against the sine\n", info.name, info.paramNames[p], w.overSteady, w.ofSine);
+            CHECK(w.overSteady < 3.0 || w.ofSine < -90.0);
+        }
+    }
+    // 5. THE HOUSE RULES (holdsTheRules: the same however cut, asleep and woken as a fresh one, nothing too small
+    // to hold, the same flushed or not, MIX 0 the sound untouched, every setting turned at once glides), for the
+    // two rebuilt on the tick that had none (FOLD and FUZZ have theirs in their own tests), and FILTER.
+    {
+        const float set[4] = {0.8f, 0.6f, 0.7f, 0.5f}, other[4] = {0.2f, 1.f, 1.f, 0.4f};
+        const RulesSeen seen = holdsTheRules(K::Drive, set, other, 2.0);
+        SAY("drivefam DRIVE    the last sample that is not zero %.2f s after a click\n", seen.lastAfterClick);
+        CHECK(seen.lastAfterClick < 0.5);
+        for (int p = 0; p < 4; ++p) CHECK(seen.stepDown[p] < 1.5 && seen.stepUp[p] < 1.5 && seen.cornerDown[p] < 2.0 && seen.cornerUp[p] < 2.0);
+        tickCountsAsleep(K::Drive, 0, 0.9f);
+        turnedLands(K::Drive);
+    }
+    {
+        const float set[4] = {0.8f, 0.35f, 0.6f, 0.7f}, other[4] = {0.2f, 0.9f, 1.f, 1.f};
+        const RulesSeen seen = holdsTheRules(K::Saturate, set, other, 3.0);
+        SAY("drivefam SATURATE the last sample that is not zero %.2f s after a click\n", seen.lastAfterClick);
+        CHECK(seen.lastAfterClick > 0.3 && seen.lastAfterClick < 2.5);
+        for (int p = 0; p < 4; ++p)
+            if (p != 1) CHECK(seen.stepDown[p] < 1.5 && seen.stepUp[p] < 1.5 && seen.cornerDown[p] < 2.0 && seen.cornerUp[p] < 2.0);
+        tickCountsAsleep(K::Saturate, 0, 0.9f);
+        turnedLands(K::Saturate, 1); // (TYPE is a fade, not a slide)
+    }
+    {
+        const float set[4] = {0.4f, 0.7f, 0.1f, 0.8f}, other[4] = {0.9f, 0.1f, 0.9f, 1.f};
+        const RulesSeen seen = holdsTheRules(K::Filter, set, other, 2.0);
+        SAY("drivefam FILTER   the last sample that is not zero %.2f s after a click\n", seen.lastAfterClick);
+        CHECK(seen.lastAfterClick < 1.0);
+        // (CUTOFF turned up at once sweeps the corner, with RESONANCE 70% a peak of Q 6, over the 100 Hz sine: it
+        // rings louder as it passes, 3.0 times the steady step. A sweep, not a click: section 4 above reads none.)
+        for (int p = 1; p < 4; ++p)
+            if (p != 2) CHECK(seen.stepDown[p] < 1.5 && seen.stepUp[p] < 1.5 && seen.cornerDown[p] < 2.0 && seen.cornerUp[p] < 2.0);
+        CHECK(seen.stepDown[0] < 1.5 && seen.stepUp[0] < 3.5);
+        tickCountsAsleep(K::Filter, 0, 0.9f);
+        // The DJ filter turned from one side to the other at once: it fades to nothing, turns, and comes in again, so
+        // the largest step is about the steady sound's (and it does get there).
+        std::unique_ptr<Effect> e = fresh(K::Filter, 0.2f, 0.f, 0.7f, 1.f); // (RESONANCE 0: no peak to ring as the HIGH side's corner passes the sine)
+        Stereo io(96000);
+        io.l = io.r = sineOf(100.0, 0.5, 96000);
+        for (std::size_t i = 0; i < 4800; ++i) io.l[i] = io.r[i] = io.l[i] * static_cast<float>(i) / 4800.f;
+        through(*e, io, 0, 48000);
+        e->setParam(0, 0.8f);
+        through(*e, io, 48000, 96000);
+        const double steady = largestJump(io.l, 24000, 48000);
+        SAY("drivefam FILTER   DJ turned from LOW to HIGH at once: the largest step %.2f of the steady one\n", largestJump(io.l, 48000, 96000) / steady);
+        CHECK(largestJump(io.l, 48000, 96000) < 1.1 * steady); // (1.06: the high side comes in over 6 ms with its corner low, a little out of step with the sine)
+        CHECK(rmsOf(io.l, 72000, 96000) < 0.1 * rmsOf(io.l, 24000, 48000)); // HIGH at 2.1 kHz: the 100 Hz sine is gone
+    }
+}
+
+// FILTER, DELAY AND CRUSH: the old ones' rules (DELAY has a bus, and CRUSH's count is a clock that runs on, so
+// holdsTheRules is not theirs).
+static void testOldOnesGlide() {
+    using K = EffectKind;
+    // THE SAME HOWEVER IT IS CUT, settings turned while it sounds and the tempo changed (DELAY): 12 s four ways.
+    for (K k : {K::Delay, K::Crush}) {
+        std::vector<float> ways[4];
+        const std::size_t sizes[4] = {64, 48, 0, 256}, turn = 3 * 48000 + 17;
+        for (int way = 0; way < 4; ++way) {
+            std::unique_ptr<Effect> e = fresh(k, 0.3f, 0.8f, 0.7f, 0.6f);
+            Stereo io(12 * 48000);
+            Noise noise(41u);
+            for (std::size_t i = 0; i < 4 * 48000; ++i) io.l[i] = 0.3f * noise.next(), io.r[i] = -0.5f * io.l[i];
+            bool turned = false;
+            for (std::size_t at = 0, n = sizes[way] ? sizes[way] : 1; at < io.frames(); at += n, n = sizes[way] ? sizes[way] : n % 61 + 1) {
+                if (at + n > io.frames()) n = io.frames() - at;
+                if (!turned && at + n > turn) n = turn - at;
+                e->process(io.l.data() + at, io.r.data() + at, static_cast<int>(n));
+                if (!turned && at + n == turn) {
+                    for (int p = 0; p < effectInfo(k).params; ++p) e->setParam(p, 0.9f - 0.2f * static_cast<float>(p));
+                    e->setTempo(97.f);
+                    turned = true;
+                }
+            }
+            ways[way] = io.l;
+            ways[way].insert(ways[way].end(), io.r.begin(), io.r.end());
+        }
+        CHECK(ways[1] == ways[0] && ways[2] == ways[0] && ways[3] == ways[0]);
+    }
+    // DELAY: AT REST AN ECHO IS THE SOUND ITSELF; A NEW TIME IS A 30 ms CROSSFADE. A click at 0 and another at
+    // 0.75 s, TIME turned from 1/8 to 1/8 DOT at 0.5 s (120 BPM, FEEDBACK 0, MIX full): the first click's echo at
+    // 12000 exactly; the second's at 18000 after it exactly (the fade is over by then), and nothing between.
+    {
+        std::unique_ptr<Effect> e = fresh(K::Delay, 0.2f, 0.f, 1.f, 1.f);
+        Stereo io(96000);
+        io.l[0] = io.r[0] = 1.f, io.l[36000] = io.r[36000] = 1.f;
+        through(*e, io, 0, 24000);
+        e->setParam(0, 0.4f); // 1/8 DOT
+        through(*e, io, 24000, 96000);
+        CHECK(io.l[12000] == 1.f && io.l[36000 + 18000] == 1.f);
+        CHECK(echoAt(io.l, 0) == 12000 && echoAt(io.l, 12000) == 36000 && echoAt(io.l, 36000) == 54000);
+    }
+    // DELAY ASLEEP: after its tail (FEEDBACK 45%, every echo under 240 dB down by about 18 s, then a line's length of
+    // zeros), exact zeros and no work; nothing too small to hold on the way (flush-to-zero off); woken, it plays as a
+    // fresh one, to the bit, and a TIME turned while it slept is simply there. The same flushed or not.
+    {
+        std::unique_ptr<Effect> slept = fresh(K::Delay), box = fresh(K::Delay), turned = fresh(K::Delay, 0.9f);
+        const TooSmall marks;
+        const Stereo tail = clickBoth(*slept, 30.0);
+        CHECK(!marks.seen());
+        std::size_t last = 0;
+        for (std::size_t i = 0; i < tail.frames(); ++i) last = tail.l[i] != 0.f || tail.r[i] != 0.f ? i : last;
+        SAY("drivefam DELAY    a click's tail ends (exact zeros) at %.2f s\n", static_cast<double>(last) / 48000.0);
+        CHECK(last > 10 * 48000 && last < 25 * 48000);
+        const Stereo a = clickBoth(*slept, 2.0, 0.5f, -0.25f), b = clickBoth(*box, 2.0, 0.5f, -0.25f);
+        CHECK(a.l == b.l && a.r == b.r && rmsOf(b.l) > 1e-3);
+        clickBoth(*turned, 30.0);
+        turned->setParam(0, effectInfo(K::Delay).defaults[0]);
+        const Stereo c = clickBoth(*turned, 2.0, 0.5f, -0.25f);
+        CHECK(c.l == b.l && c.r == b.r);
+        CHECK(sameFlushed(K::Delay, 0.3f, 0.9f, 0.1f, 1.f, 30.0));
+        // On a bus it puts out only its echoes, asleep too.
+        std::unique_ptr<Effect> bus = fresh(K::Delay);
+        bus->setOnBus(true);
+        Stereo io(48000);
+        io.l[0] = io.r[0] = 1.f;
+        through(*bus, io);
+        CHECK(io.l[0] == 0.f && io.l[24000] != 0.f);
+    }
+    // DELAY ASLEEP IS NEXT TO NOTHING, by the clock (flush-to-zero off): a block late in a tail, once the line is
+    // zeros, costs far less than one early.
+    {
+        std::unique_ptr<Effect> e = fresh(K::Delay);
+        const TailTimes took = tailTimes(*e, 25);
+        SAY("drivefam DELAY    a block takes %.2f us early, %.2f us at the end (asleep)\n", took.early, took.late);
+        CHECK(took.late < 0.5 * took.early + 0.05);
+    }
+    // FILTER NOT HEARD FORGETS: a sine at MIX 100%, then MIX 0 for a second (the sine going on), then MIX 100% again
+    // comes out as one that was at MIX 0 all along, to the bit (it held nothing over from the first sound).
+    {
+        const auto run = [](bool heardFirst) {
+            std::unique_ptr<Effect> e = fresh(K::Filter, 0.4f, 0.8f, 0.1f, heardFirst ? 1.f : 0.f);
+            Stereo io(3 * 48000);
+            io.l = io.r = sineOf(220.0, 0.5, io.frames());
+            through(*e, io, 0, 24000);
+            e->setParam(3, 0.f);
+            through(*e, io, 24000, 96000);
+            e->setParam(3, 1.f);
+            through(*e, io, 96000, io.frames());
+            return std::vector<float>(io.l.begin() + 96000, io.l.end());
+        };
+        CHECK(run(true) == run(false));
+    }
+    // CRUSH SLEEPS BY THE REST RULE (its count is a clock): 4 s after the last sound and not before; woken, a fresh one.
+    {
+        const auto burst = [](Effect& e, double silence) { // a tenth of a second of noise, then `silence` seconds of nothing
+            Stereo io(static_cast<std::size_t>((0.1 + silence) * 48000.0));
+            Noise noise(9u);
+            for (std::size_t i = 0; i < 4800; ++i) io.l[i] = 0.4f * noise.next(), io.r[i] = -0.5f * io.l[i];
+            through(e, io);
+            return io;
+        };
+        std::unique_ptr<Effect> slept = fresh(K::Crush, 0.6f, 0.5f, 1.f), box = fresh(K::Crush, 0.6f, 0.5f, 1.f), soon = fresh(K::Crush, 0.6f, 0.5f, 1.f);
+        burst(*slept, 4.5);
+        burst(*soon, 3.0);
+        const Stereo a = burst(*slept, 0.1), b = burst(*box, 0.1), c = burst(*soon, 0.1);
+        CHECK(a.l == b.l && a.r == b.r && rmsOf(b.l) > 1e-2);
+        // (Three seconds after, not asleep: its count ran on, so the same sound is held at other places.)
+        CHECK(c.l != b.l);
+        CHECK(sameFlushed(K::Crush, 0.6f, 0.5f, 1.f, 0.f, 6.0));
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--print") {
         printPins();
@@ -13048,6 +13435,8 @@ int main(int argc, char** argv) {
         {"testPitchStaleSearch", testPitchStaleSearch},
         {"testRoom", testRoom},
         {"testReverbQuality", testReverbQuality},
+        {"testDriveQuality", testDriveQuality},
+        {"testOldOnesGlide", testOldOnesGlide},
     };
     // `effects_test --part 1` and `--part 2`: ctest runs it as two tests, each about half the time,
     // so neither comes near its two minutes on a busy machine. Part 2 is everything from

@@ -24,10 +24,16 @@
 // SATURATE's FOLD at every push). It also goes twice as far (12 times against
 // six), and it has SYMMETRY, which SATURATE has not.
 //
-// Worked out at FOUR times the sample rate (bend.hpp's BendSide4,
-// halfband.hpp), with the plain sound made as late to match. At twice, as
-// SATURATE is, full DRIVE on a note above about 2.5 kHz came out mostly as
-// notes that were never played (testFold has what is left). The loudness is held level as DRIVE and
+// Worked out at twice the sample rate, each point there folded by the
+// folder's AVERAGE since the point before (bend.hpp's Shaper: first-order
+// antiderivative anti-aliasing; the folder's area, foldArea, is as periodic as
+// the folder, so it stays small however hard it is pushed), with the plain
+// sound made as late to match. Since 2026-12-01 (docs/plans/drive-quality.md):
+// until then it was the folder itself at FOUR times the rate, as much fold-back
+// or more (a 4987 Hz sine at 0.8 at full DRIVE: -23 dB under 18 kHz there, -34
+// now) at three times the cost. Bent plainly at twice the rate, as first built,
+// full DRIVE on a note above about 2.5 kHz came out mostly as notes that were
+// never played (testFold has what is left). The loudness is held level as DRIVE and
 // SYMMETRY move, as SATURATE's is (a sine at half scale comes out as loud as
 // it went in), and the bias SYMMETRY adds is taken off again, so silence in is
 // silence out. Every setting glides on the TICK (svf.hpp: worked out every 16
@@ -65,6 +71,32 @@ inline float fold(float x) {
     const float u = triangle(x), a = std::fabs(u), over = std::fmax(a - (1.f - kCorner), 0.f);
     return std::copysign(a - over * over * (0.5f / kCorner), u);
 }
+// Its area from 0 (the antiderivative: what the Shaper averages it by, bend.hpp), in double. Over a rising stretch
+// of the triangle (from a trough to a peak) the area is Q(T), T the triangle there; over a falling stretch,
+// 2 Q(1) - Q(T); Q(T) = T^2 / 2 less the corner's (|T| - 0.7)^3 / (6 kCorner). So the area is as periodic as the
+// folder (the triangle is as much below 0 as above it in a turn) and never bigger than Q(1), 0.485: in double the
+// difference of two areas is good to 1e-16.
+constexpr double kCornerD = kCorner;
+inline double cornerQ(double t) {
+    const double a = std::fabs(t), over = a > 1.0 - kCornerD ? a - (1.0 - kCornerD) : 0.0;
+    return 0.5 * a * a - over * over * over / (6.0 * kCornerD);
+}
+const double kTopQ = cornerQ(1.0);
+inline double foldArea(double x) {
+    if (!(std::fabs(x) < 4e12)) return 0.0;
+    const double m = 0.25 * (x + 1.0);
+    double whole = static_cast<double>(static_cast<long long>(m));
+    whole -= whole > m ? 1.0 : 0.0;
+    const double q = 4.0 * (m - whole); // 0..4 from the trough: rising to 2, falling after
+    return q < 2.0 ? cornerQ(q - 1.0) : 2.0 * kTopQ - cornerQ(3.0 - q);
+}
+// The folder as the Shaper averages it: pushed, moved off centre, back on centre, made level.
+struct Folder {
+    float push, level, shape; // shape: the bias (SYMMETRY), which is all that changes the curve itself
+    float offset;             // what silence comes out as (fold(bias)), taken off
+    float at(float u) const { return fold(u + shape) - offset; }
+    double area(double u) const { return foldArea(u + static_cast<double>(shape)) - static_cast<double>(offset) * u; } // (not 0 at 0 off centre: the Shaper takes its area again when the shape is new)
+};
 float pushOf(float v) { return 1.5f * std::pow(8.f, clamp01(v)); }
 float biasOf(float v) { return (2.f * clamp01(v) - 1.f) * kMostBias; }
 
@@ -78,7 +110,7 @@ public:
         reset();
     }
     void reset() override {
-        for (BendSide4& s : side_) s.reset();
+        side_.reset();
         tone_[0] = tone_[1] = 0.f;
         quietIn_ = 0;
         asleep_ = true;
@@ -103,11 +135,18 @@ public:
             shape_.next();
             const float* const n = shape_.now;
             const float push = n[kPush], bias = n[kBias], offset = n[kOffset], level = n[kLevel], coeff = n[kTone];
-            const auto bend = [push, bias, offset, level](float v) { return level * (fold(v * push + bias) - offset); };
+            const Folder folder = {push, level, bias, offset};
+            float wetLR[2], plainLR[2] = {0.f, 0.f};
+            side_.bend(x[0], x[1], folder, keep_, wetLR[0], wetLR[1]);
+            if (plainOn_) side_.plain(x[0], x[1], plainLR[0], plainLR[1]);
+            else side_.hold(x[0], x[1]);
             for (int c = 0; c < 2; ++c) {
-                const float wet = side_[c].twice(x[c], bend, keep_);
-                tone_[c] += coeff * (wet - tone_[c]);
-                const float plain = side_[c].plain(x[c]);
+                tone_[c] += coeff * (wetLR[c] - tone_[c]);
+                if (!plainOn_) { // (MIX 100% at rest: the plain sound is not heard)
+                    io[c][i] = tone_[c];
+                    continue;
+                }
+                const float plain = plainLR[c];
                 const float dry = x[c] + late * (plain - x[c]); // the plain sound, as late as the bent one once MIX has left 0
                 if (mix != 0.f || late != 0.f) io[c][i] += (dry - x[c]) + mix * (tone_[c] - dry);
             }
@@ -130,6 +169,9 @@ private:
         const float k = glideK(kTick, kMixSettle, sr_);
         mix_.begin(kTick, k);
         late_.begin(kTick, k);
+        const bool plainOn = !(mix_.now == 1.f && !mix_.moving() && late_.now == 1.f && !late_.moving());
+        if (plainOn && !plainOn_) side_.warmPlain(); // MIX leaving 100%: the plain sound's memory made again
+        plainOn_ = plainOn;
         if (!(drive_.moving() || symmetry_.moving() || toneSet_.moving())) return;
         const float g = glideK(kTick, kSettle, sr_);
         for (Gentle* s : {&drive_, &symmetry_, &toneSet_}) s->tick(g);
@@ -141,14 +183,14 @@ private:
         mix_.done();
         late_.done();
         shape_.land();
-        float loudest = 0.f;
+        side_.settle();
+        float loudest = side_.loudest();
         for (int c = 0; c < 2; ++c) {
-            side_[c].settle();
             if (std::fabs(tone_[c]) < kTiny) tone_[c] = 0.f;
-            loudest = std::fmax(loudest, std::fmax(side_[c].loudest(), std::fabs(tone_[c])));
+            loudest = std::fmax(loudest, std::fabs(tone_[c]));
         }
         if (quietIn_ >= kTick && loudest < kQuiet) { // nothing came in all this tick, and nothing is left in it
-            for (BendSide4& s : side_) s.reset();
+            side_.reset();
             tone_[0] = tone_[1] = 0.f;
             asleep_ = true;
         }
@@ -170,14 +212,16 @@ private:
         drive_.snap(), symmetry_.snap(), toneSet_.snap(), mix_.snap(), late_.snap();
         shape();
         shape_.snap();
+        plainOn_ = !(mix_.now == 1.f && late_.now == 1.f); // (as beginTick says it: a woken one as a fresh one)
     }
 
-    BendSide4 side_[2]; // four times the rate: a fold pushed hard has overtones far past what twice has room for
+    Shaper side_; // both sides, at twice the rate, averaged
     float tone_[2] = {}, keep_ = 1.f;
     Slide<kShapes> shape_;
     Gentle drive_, symmetry_, toneSet_;
     Glide mix_, late_; // late_: 0 the plain sound as it came in (MIX 0), 1 made late to match the bent one
     int tick_ = 0, quietIn_ = 0;
+    bool plainOn_ = true; // the plain sound worked out: not at MIX 100% at rest (bend.hpp, warmPlain)
     bool asleep_ = true;
 };
 

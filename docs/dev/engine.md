@@ -222,8 +222,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (returns false), as the Session does. A FILTER on ECHO would give the
   track's sound back a second time.
 - **What is sent to a bus is sound or it is silence**: not-a-number, infinity
-  and anything beyond `kBusLoudest` are zeroed in `feedBuses`, since the old
-  DELAY and REVERB cannot look after themselves and would hold it for good.
+  and anything beyond `kBusLoudest` are zeroed in `feedBuses`: the old
+  DELAY and REVERB could not look after themselves and held it for good (both call `soundOnly()` since 2026-12-01;
+  the bus's guard stays).
 - **What reaches the master's slots is sound or silence too** (`renderChunk`, the same test as
   `feedBuses`), and `ceiling` gives silence for not-a-number: one such sample from any track stayed in an
   old DELAY or REVERB on the master for good (review 2026-11-23; `testNotANumberNeverStays`).
@@ -266,9 +267,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 - **A new effect calls `soundOnly()` first thing in `process()`**
   (`fx/glide.hpp`): a sample that is not a number, infinite or beyond 1e8 is
   taken as silence. One such sample used to stay in a delay line, a filter or
-  COMP's level reading for good. Four of the old five do not (FILTER, DRIVE, DELAY, CRUSH; ROOM does since its
-  rebuild, 2026-12-01). `effects_test` tries every effect newer than CRUSH, and ROOM, each choice
-  of each setting, and fails a new one that forgets.
+  COMP's level reading for good. **Every effect does since 2026-12-01** (ROOM since its rebuild; FILTER, DRIVE,
+  DELAY and CRUSH since they were made to glide, `docs/plans/drive-quality.md`). `effects_test` (`testNotSound`)
+  tries every effect, each choice of each setting, and fails one that forgets.
 - **A one-pole that lands exactly must land further out than a float can
   step.** Heading for 1, a 1 ms smoothing at 48 kHz stops moving 1.4e-6 short
   (k times the gap is under half a float step there), so a landing at 1e-6
@@ -358,10 +359,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   it; `mod_test --measure` prints the figures.
 - **Under a MOD, an effect that glides a setting a CALL at a time is not the
   same to the bit in other blocks** (CHORUS, COMP, DUCK, HALL, PING, PLATE,
-  SATURATE, SPRING, TAPE: `Glide::begin` in each `process()`). At most 0.0024
-  apart (about 46 dB down), held under 0.005 by `mod_test`. The TICK effects,
-  the old FILTER, the sends and the macros are exact, and helpers never change
-  a bit. Not mended (it would change those nine's glide): the owner's call. A
+  SPRING, TAPE: `Glide::begin` in each `process()`; SATURATE too until it moved onto the tick, 2026-12-01). At most 0.0024
+  apart (about 46 dB down), held under 0.005 by `mod_test`. The TICK effects (FILTER, DRIVE, SATURATE, DELAY and CRUSH
+  among them since 2026-12-01), the sends and the macros are exact, and helpers never change
+  a bit. Not mended (it would change those eight's glide): the owner's call. A
   fast MOD on them is also mostly smoothed away (a 1/2 STEP SINE keeps 31 to
   43% of its swing; the plan's section 13 has every rate).
 - **A song is the same to the bit in any blocks only at a tempo whose step is
@@ -462,8 +463,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 - **A new effect's sound does not depend on how it is cut into blocks**, to
   the bit, once its settings are at rest (each has a test). So what an effect
   does "between blocks" (snapping vanishing numbers to zero) is done sample by
-  sample, or on a fixed count of samples (SATURATE: every 64th it has been
-  given), never "at the end of this call". The same goes for anything slow
+  sample, or on the TICK (16 samples counted from its start; SATURATE worked on every 64th it had been
+  given until 2026-12-01), never "at the end of this call". The same goes for anything slow
   that moves by itself: TAPE's wow was a sine worked out at each end of a
   call, and its count of time left alone went up a block at a time; both
   made a bounce differ from live play. **TAPE's test cuts 150 s four ways**
@@ -491,9 +492,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   "silence in, silence out" fails and a processor without flush-to-zero crawls.
 - **A wet sound that comes out late is never mixed with the plain sound as it
   came in.** Two samples late is half a wave at 12 kHz, and the two cancel (a
-  comb filter). SATURATE's 2x stage does this; its plain sound goes through
-  `Halfband::late` first, except at MIX 0 exactly; FOLD and FUZZ do the same
-  through `BendSide::plain` / `BendSide4::plain` (`fx/bend.hpp`). Test a new effect's
+  comb filter). The DRIVE family does this (2x or 4x and the average); its plain sound goes through
+  `Shaper::plain` (`fx/bend.hpp`: up, half a sample late, down) first, except at MIX 0 exactly (the sound as it came)
+  and MIX 100% at rest (not heard: skipped, and made again from the last 128 samples when MIX moves). Test a new effect's
   response at MIX 50%, not only at 0 and 100%.
 - **An effect that is late by design has no MIX** (LIMITER: always exactly
   3 ms late, `kLookSeconds`, 144 samples at 48 kHz; a MIX would lay the plain
@@ -902,9 +903,43 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 - **A new effect glides every setting** (`fx::Glide` in `fx/glide.hpp`, the one such helper): a
   turned setting slides for about 20 ms and then arrives exactly, so MIX at 0
   is still the sound untouched to the sample. The first block after it is
-  made or reset starts where the settings are (`snap`), with no slide. Four of the
-  old five do not glide (ROOM does since 2026-12-01; the pin on the others is lifted too, so they may).
+  made or reset starts where the settings are (`snap`), with no slide. **The old five glide too since 2026-12-01**
+  (ROOM rebuilt; FILTER, DRIVE, DELAY, CRUSH: `docs/plans/drive-quality.md`, and the drive family's bullet below).
 - **CATCH's memory** (batch S3, 2026-11-25; the whole of it in `drums-and-samples.md`): two 25 s rings made with the
   engine (the mix, and one track named by `setCatchTrack`, fed in `renderTrack` beside the scope), and the last 8 bar
   lines (`barLine`). Nothing is allocated on the audio thread; following no track costs nothing; following one is one
   store a frame (`measured.md`).
+- **The drive family on one `Shaper`, and the old FILTER, DELAY, CRUSH gliding (2026-12-01,
+  `docs/plans/drive-quality.md`)** (owner: "after the reverbs, do the drive family next"; no song is owed its sound).
+  - **The method**: every type is worked at twice the rate (FUZZ: four times, `Shaper4`), each point bent by the
+    curve's **average** since the point before, (F(u) - F(was)) / (u - was), F its area (first-order antiderivative
+    anti-aliasing). FUZZ had it since 2026-11-25; DRIVE, SATURATE and FOLD since now. **Every curve's area is a
+    polynomial in pieces, in double** (no `log` or `exp` a point): DRIVE's, TAPE's, TUBE's and FUZZ's lower side are
+    `soft` (tanh within 0.34%, flat from 3.24 with no corner), FOLD's area is as periodic as the folder. A curve that
+    can change (FOLD's SYMMETRY, FUZZ's GATE, SATURATE's TYPE) has the last point's area taken again when it does.
+  - **The target** (`testDriveQuality`): under 18 kHz, a 1009 Hz sine at 0.8 at least 55 dB under the harmonics and a
+    3011 Hz one at 0.25 at least 50, at every DRIVE; the reverb study's 4987 Hz at 0.8 at least 45 at the usual
+    settings. Every type meets it; before, DRIVE (-27 / -23 at full), SATURATE HARD and FUZZ did not.
+  - **The level rule** (`bendLevel`): a sine at half scale comes out as loud as it went in at every DRIVE, DRIVE
+    included now (it fell 7 dB at full); FUZZ at 0.18. Quiet material comes up as DRIVE rises.
+  - **Both sides four lanes at once** (`BendF4`, GCC's and clang's vector type: SSE here, NEON on the handheld), lanes
+    {left even, right even, left odd, right odd}: the half-band's two chains side by side. The first stage of each
+    pair (numbers 0.08 and 0.28) is settled every sample, the second on the tick (a stage shrinks what it holds by
+    its number a step: at 0.08, 32 steps from 1e-20 is far under a float; at 0.55, 2e-9 a tick).
+  - **The plain sound is skipped at MIX 100% at rest** (every type's usual): `Shaper::hold` keeps the last 128 samples,
+    `warmPlain` makes the plain path's memory again from them when MIX leaves 100% (from 64 it was 3e-6 off; from
+    128 the same to the bit in testFuzz's case). Decided on the tick, so the same however cut. It was a sixth of SATURATE's cost.
+  - **Costs** (callgrind, one copy, a second): DRIVE 13.1 → 19.8 M, SATURATE TAPE 20.8 → 20.8, FOLD 68.9 → 23.0, FUZZ
+    41.6 → 38.6, FILTER 3.2 → 8.7, DELAY 2.8 → 6.7, CRUSH 2.7 → 4.7; the busiest song 1,421.8 → 1,421.2 M. Not run on
+    the handheld.
+  - **FILTER**: CUTOFF and RESONANCE `Gentle` on the tick into a `Slide` of the filter's numbers; MIX a Glide; **a new
+    TYPE is a 10 ms fade from the old filter, as it stood, to the new one starting from its memory** (one at a time,
+    the last asked for wins); **the DJ filter turns side only where it is not heard** (`heard_` slides to 0 in 6 ms,
+    the numbers jump, it comes in again). Not heard and staying so, it forgets, as before.
+  - **DELAY**: FEEDBACK, TONE, MIX glide on the tick; **a new TIME or tempo is a 30 ms crossfade** between the old
+    read and the new (one at a time, the last wins), so at rest it is the old DELAY to the bit. Nothing under kQuiet
+    goes on its line; a line of zeros end to end is asleep (decided each sample).
+  - **CRUSH**: BITS, RATE, MIX glide on the tick (BITS as a number of steps); it sleeps by the rest rule (4 s: its
+    count is a clock). At rest the old CRUSH to the bit.
+  - **Checksums**: FILTER's 16, DRIVE's 6, "delay, moving", "crush, moving" and the whole song remade on purpose; the
+    other 19 and the maths line the same.

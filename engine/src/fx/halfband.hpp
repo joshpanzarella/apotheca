@@ -1,6 +1,6 @@
 #pragma once
 // Twice the sample rate, and back. For an effect that bends the sound's
-// shape (SATURATE): bending makes new high notes, and any too high for the
+// shape (the DRIVE family, bend.hpp): bending makes new high notes, and any too high for the
 // sample rate fold back down as notes that were never played (aliasing).
 // Worked out at twice the rate, there is an octave more room for them, and
 // they are taken out on the way back down.
@@ -59,7 +59,7 @@ public:
         }
     }
     // A stage that has rung down to nearly nothing is nothing. Call this now
-    // and then (SATURATE: every 64 samples). Left to itself a stage never
+    // and then (the DRIVE family, bend.hpp, does it four lanes at a time). Left to itself a stage never
     // gets to zero: it sticks at the smallest number there is, and a
     // processor without flush-to-zero crawls on those.
     void settle() {

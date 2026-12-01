@@ -7,10 +7,13 @@
 //   reverb_study --time         what each costs on the desk, as bench times an effect (% of one core)
 //   reverb_study --try DIR NAME key=value...   one candidate with its settings given as words (see tryCandidate)
 //   reverb_study --one NAME     one second of noise through one of them (for callgrind: --toggle-collect='*process*')
+//   reverb_study --drive ...    the drive family (DRIVE, SATURATE, FOLD, FUZZ; FILTER, DELAY and CRUSH's clicks): see that section
 //   reverb_study --check        quick sanity: every render finite, sounding, and falling away (ctest: reverb_study)
 //
 // Changes no sound in the program: it only calls makeEffect, setOnBus, setParam and process.
 
+#include <algorithm>
+#include <cfenv>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -456,6 +459,493 @@ Stereo renderOther(const Other& o) {
     return out;
 }
 
+// ---- the drive family (docs/plans/drive-quality.md) -----------------------------------------------------
+//
+//   reverb_study --drive               the drive family's table: aliasing, DC, level, clicks, small numbers, block
+//                                      cuts, sleep and cost; FILTER, DELAY and CRUSH for the clicks and the rules
+//   reverb_study --drive-heard DIR TAG a bass line, a guitar-like chord and a drum loop through each type at three
+//                                      amounts, one file each, as DIR/NAME_SOUND_TAG.wav (16-bit, 6 dB down: TAG old or new)
+//   reverb_study --drive-one NAME      four seconds of the bass line through one (callgrind, the whole run: less `none`'s count)
+//
+// Aliasing is read as a waveshaper's tones that are not its sine's harmonics, added up, against the harmonics
+// added up ("inharmonic", dB): a sine of a whole number of hertz, one second of it read once it has settled, so
+// every harmonic is measured exactly. The pitches are primes, so what folds back lands between the harmonics.
+
+struct DriveSubject {
+    std::string name;
+    EffectKind kind;
+    std::vector<std::pair<int, float>> settings; // on top of its usual settings
+    int amount;                                   // the setting that says how hard: DRIVE, FUZZ
+    int tone;                                     // the setting opened for the aliasing table (-1: none)
+};
+
+std::vector<DriveSubject> driveSubjects() {
+    using K = EffectKind;
+    return {
+        {"drive", K::Drive, {}, 0, 1},
+        {"saturate_tape", K::Saturate, {{1, 0.1f}}, 0, 2},
+        {"saturate_tube", K::Saturate, {{1, 0.35f}}, 0, 2},
+        {"saturate_fold", K::Saturate, {{1, 0.6f}}, 0, 2},
+        {"saturate_hard", K::Saturate, {{1, 0.9f}}, 0, 2},
+        {"fold", K::Fold, {}, 0, 2},
+        {"fold_sym50", K::Fold, {{1, 0.75f}}, 0, 2},
+        {"fuzz", K::Fuzz, {}, 0, -1},
+    };
+}
+
+// `open`: TONE all the way up (FUZZ: GATE off), so the table reads the curve, not the tone after it.
+std::unique_ptr<Effect> driveMake(const DriveSubject& s, float amount, bool open) {
+    std::unique_ptr<Effect> fx = makeEffect(s.kind, kRate, 120.f);
+    for (const auto& p : s.settings) fx->setParam(p.first, p.second);
+    if (open && s.tone >= 0) fx->setParam(s.tone, 1.f);
+    if (open && s.kind == EffectKind::Fuzz) fx->setParam(2, 0.f);
+    if (amount >= 0.f) fx->setParam(s.amount, amount);
+    return fx;
+}
+
+// One frequency's size in `n` samples (a whole number of its cycles), by a turning pointer in double.
+double sizeAtHz(const float* v, std::size_t n, double hz) {
+    const double w = 6.283185307179586 * hz / kRate, c = std::cos(w), s = std::sin(w);
+    double re = 1.0, im = 0.0, sr = 0.0, si = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        sr += v[i] * re, si += v[i] * im;
+        const double nr = re * c - im * s;
+        im = re * s + im * c, re = nr;
+        if ((i & 4095) == 4095) { // keep it on the circle
+            const double m = 1.0 / std::sqrt(re * re + im * im);
+            re *= m, im *= m;
+        }
+    }
+    return 2.0 * std::sqrt(sr * sr + si * si) / static_cast<double>(n);
+}
+double dbOf(double ratio) { return ratio > 1e-30 ? 20.0 * std::log10(ratio) : -600.0; }
+// What is not a harmonic of `hz`, against the harmonics, in dB (the mean taken off first).
+double inharmonicDb(const float* v, std::size_t n, int hz) {
+    double mean = 0.0, total = 0.0, harmonic = 0.0;
+    for (std::size_t i = 0; i < n; ++i) mean += v[i];
+    mean /= static_cast<double>(n);
+    for (std::size_t i = 0; i < n; ++i) total += (v[i] - mean) * (v[i] - mean);
+    total /= static_cast<double>(n);
+    for (int k = 1; k * hz < 24000; ++k) {
+        const double a = sizeAtHz(v, n, static_cast<double>(k) * hz);
+        harmonic += 0.5 * a * a;
+    }
+    const double rest = total - harmonic;
+    return rest > 0.0 && harmonic > 0.0 ? 10.0 * std::log10(rest / harmonic) : -600.0;
+}
+
+// Below 18 kHz only: an eight-pole Butterworth low-pass run forward and back (sixteen poles, no lateness), in
+// double. What folds back above 18 kHz is not heard (and the half-band stage only partly stops it there).
+std::vector<float> under18k(const float* v, std::size_t n) {
+    std::vector<double> y(v, v + n);
+    const double q[4] = {0.50979558, 0.60134489, 0.89997622, 2.56291545};
+    const double w = 6.283185307179586 * 18000.0 / kRate, cw = std::cos(w), sw = std::sin(w);
+    for (int pass = 0; pass < 2; ++pass) {
+        for (double qq : q) {
+            const double alpha = sw / (2.0 * qq), a0 = 1.0 + alpha;
+            const double b0 = (1.0 - cw) / 2.0 / a0, b1 = (1.0 - cw) / a0, b2 = b0, a1 = -2.0 * cw / a0, a2 = (1.0 - alpha) / a0;
+            double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+            for (double& s : y) {
+                const double o = b0 * s + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+                x2 = x1, x1 = s, y2 = y1, y1 = o, s = o;
+            }
+        }
+        std::reverse(y.begin(), y.end());
+    }
+    return std::vector<float>(y.begin(), y.end());
+}
+// inharmonicDb, below 18 kHz: a second of a two-second render from 0.75 s, filtered whole first (so its edges are far).
+double inharmonicUnder18k(const std::vector<float>& out, int hz) {
+    const std::vector<float> f = under18k(out.data(), out.size());
+    return inharmonicDb(f.data() + 36000, 48000, hz); // (0.75 to 1.75 s: away from both ends, where the filter starts)
+}
+
+Stereo runCut(Effect& fx, const Stereo& in, int block = kBlock) { // as run(), any block length
+    Stereo out = in;
+    for (std::size_t at = 0; at < out.l.size(); at += static_cast<std::size_t>(block)) {
+        const int n = static_cast<int>(out.l.size() - at < std::size_t(block) ? out.l.size() - at : std::size_t(block));
+        fx.process(out.l.data() + at, out.r.data() + at, n);
+    }
+    return out;
+}
+
+// ---- the musical sounds: a bass line, a guitar-like chord, a drum loop (120 BPM, 4 s: two bars) ----
+
+double rmsOf(const std::vector<float>& v, std::size_t from = 0, std::size_t to = static_cast<std::size_t>(-1)) {
+    if (to > v.size()) to = v.size();
+    double e = 0.0;
+    for (std::size_t i = from; i < to; ++i) e += double(v[i]) * v[i];
+    return to > from ? std::sqrt(e / double(to - from)) : 0.0;
+}
+
+Stereo bassLine(double seconds = 4.0) { // eighths of a saw bass (polyBLEP), A minor, a low-pass at 1.5 kHz, 0.5 at its peak
+    Stereo s(static_cast<std::size_t>(seconds * kRate));
+    const double notes[16] = {55.0, 55.0, 65.41, 55.0, 82.41, 55.0, 49.0, 55.0, 55.0, 55.0, 65.41, 73.42, 82.41, 73.42, 65.41, 49.0};
+    const std::size_t eighth = static_cast<std::size_t>(0.25 * kRate);
+    double phase = 0.0, lp = 0.0;
+    const double k = 1.0 - std::exp(-6.283185307179586 * 1500.0 / kRate);
+    for (std::size_t i = 0; i < s.l.size(); ++i) {
+        const std::size_t n = i / eighth, into = i % eighth;
+        const double dt = notes[n % 16] / kRate;
+        phase += dt;
+        if (phase >= 1.0) phase -= 1.0;
+        double v = 2.0 * phase - 1.0;
+        if (phase < dt) { const double t = phase / dt; v -= t + t - t * t - 1.0; }
+        else if (phase > 1.0 - dt) { const double t = (phase - 1.0) / dt; v -= t * t + t + t + 1.0; }
+        const double t = into / kRate, env = (into < 48 ? into / 48.0 : 1.0) * std::exp(-t / 0.35) * (into > eighth - 96 ? double(eighth - into) / 96.0 : 1.0);
+        lp += k * (v * env - lp);
+        s.l[i] = s.r[i] = static_cast<float>(0.55 * lp);
+    }
+    return s;
+}
+Stereo guitarChord(double seconds = 4.0) { // E major strummed down on each bar's first beat and third (Karplus-Strong strings)
+    Stereo s(static_cast<std::size_t>(seconds * kRate));
+    const double strings[6] = {82.41, 123.47, 164.81, 207.65, 246.94, 329.63};
+    std::uint32_t seed = 31u;
+    for (int strum = 0; strum < static_cast<int>(seconds); ++strum)
+        for (int k = 0; k < 6; ++k) {
+            const std::size_t start = static_cast<std::size_t>((strum + 0.012 * k) * kRate);
+            const double len = kRate / strings[k];
+            const int whole = static_cast<int>(len);
+            const double frac = len - whole;
+            std::vector<double> line(static_cast<std::size_t>(whole) + 2);
+            for (double& v : line) { seed = seed * 1664525u + 1013904223u; v = (static_cast<double>(seed >> 8) / 8388608.0 - 1.0); }
+            double was = 0.0;
+            std::size_t at = 0;
+            for (std::size_t i = start; i < s.l.size() && i < start + static_cast<std::size_t>(0.98 * kRate); ++i) {
+                const std::size_t a = at, b = (at + 1) % line.size();
+                const double out = line[a] * (1.0 - frac) + line[b] * frac;
+                const double next = 0.4985 * (out + was);
+                was = out;
+                line[at] = next;
+                at = b;
+                const double tail = i > start + static_cast<std::size_t>(0.9 * kRate) ? double(start + static_cast<std::size_t>(0.98 * kRate) - i) / (0.08 * kRate) : 1.0;
+                s.l[i] += static_cast<float>(0.11 * out * tail);
+            }
+        }
+    for (std::size_t i = 0; i < s.l.size(); ++i) s.r[i] = s.l[i];
+    return s;
+}
+Stereo drumLoop(double seconds = 4.0) { // kick on 1 and 3, snare on 2 and 4, a closed hat on every eighth
+    Stereo s(static_cast<std::size_t>(seconds * kRate));
+    gSeed = 909u;
+    const std::size_t beat = static_cast<std::size_t>(0.5 * kRate);
+    for (std::size_t b = 0; b * beat < s.l.size(); ++b) {
+        for (std::size_t i = 0; i < beat && b * beat + i < s.l.size(); ++i) {
+            const double t = i / kRate;
+            double v = 0.0;
+            if (b % 2 == 0) v += 0.8 * std::exp(-t / 0.22) * std::sin(6.283185307179586 * (50.0 * t + 100.0 * 0.03 * (1.0 - std::exp(-t / 0.03))));
+            else v += 0.5 * std::exp(-t / 0.06) * std::sin(6.283185307179586 * 185.0 * t) + 0.35 * std::exp(-t / 0.09) * noise();
+            const std::size_t half = i % (beat / 2);
+            static double hatWas = 0.0;
+            const double n = noise(), hat = n - hatWas;
+            hatWas = n;
+            v += 0.12 * std::exp(-(half / kRate) / 0.018) * hat;
+            s.l[b * beat + i] += static_cast<float>(v * (i < 24 ? i / 24.0 : 1.0));
+        }
+    }
+    for (std::size_t i = 0; i < s.l.size(); ++i) s.r[i] = s.l[i];
+    return s;
+}
+
+bool writeWav16(const std::string& path, const Stereo& s, float gain = 0.5f) {
+    std::FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return false;
+    const std::uint32_t frames = static_cast<std::uint32_t>(s.l.size()), data = frames * 4;
+    auto u32 = [&](std::uint32_t v) { std::fwrite(&v, 4, 1, f); };
+    auto u16 = [&](std::uint16_t v) { std::fwrite(&v, 2, 1, f); };
+    std::fwrite("RIFF", 1, 4, f), u32(36 + data), std::fwrite("WAVEfmt ", 1, 8, f);
+    u32(16), u16(1), u16(2), u32(48000), u32(48000 * 4), u16(4), u16(16);
+    std::fwrite("data", 1, 4, f), u32(data);
+    for (std::uint32_t i = 0; i < frames; ++i)
+        for (float v : {s.l[i], s.r[i]}) {
+            const float x = std::fmax(-1.f, std::fmin(1.f, v * gain));
+            const std::int16_t q = static_cast<std::int16_t>(std::lround(x * 32767.f));
+            std::fwrite(&q, 2, 1, f);
+        }
+    return std::fclose(f) == 0;
+}
+
+// ---- the readers ----
+
+// A high-pass at 5 kHz (eight poles, Butterworth, in double): what a click is heard as.
+std::vector<double> above5k(const std::vector<float>& x) {
+    std::vector<double> y(x.begin(), x.end());
+    const double q[4] = {0.50979558, 0.60134489, 0.89997622, 2.56291545};
+    const double w = 6.283185307179586 * 5000.0 / kRate, cw = std::cos(w), sw = std::sin(w);
+    for (double qq : q) {
+        const double alpha = sw / (2.0 * qq), a0 = 1.0 + alpha;
+        const double b0 = (1.0 + cw) / 2.0 / a0, b1 = -(1.0 + cw) / a0, b2 = b0, a1 = -2.0 * cw / a0, a2 = (1.0 - alpha) / a0;
+        double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (double& v : y) {
+            const double o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1, x1 = v, y2 = y1, y1 = o, v = o;
+        }
+    }
+    return y;
+}
+// The loudest 5 ms above 5 kHz in [a, b) seconds, as a mean square.
+double loudest5ms(const std::vector<double>& h, double a, double b) {
+    const std::size_t w = static_cast<std::size_t>(0.005 * kRate);
+    double most = 0.0;
+    for (std::size_t at = static_cast<std::size_t>(a * kRate); at + w <= static_cast<std::size_t>(b * kRate) && at + w <= h.size(); at += w) {
+        double e = 0.0;
+        for (std::size_t i = at; i < at + w; ++i) e += h[i] * h[i];
+        most = std::fmax(most, e / double(w));
+    }
+    return most;
+}
+struct Zip { double overSteady, ofSine; };
+// One setting jumped from `from` to `to` at 1 s (a block's start), under a 220 Hz sine at 0.5: the loudest 5 ms
+// above 5 kHz in the 50 ms after, in dB over the louder of the steady sound before and after (as reverb_metrics'
+// other_zip), and against the sine's own power.
+Zip zipOf(EffectKind kind, int param, float from, float to) {
+    std::unique_ptr<Effect> fx = makeEffect(kind, kRate, 120.f);
+    fx->setParam(param, from);
+    Stereo io = sine(2.0, 220.0, 2.0, 0.5f);
+    for (std::size_t i = 0; i < 4800; ++i) { // faded in over 100 ms: a DELAY's echo of the start is not a click of the jump
+        const float w = static_cast<float>(i) / 4800.f, g = w * w * (3.f - 2.f * w);
+        io.l[i] *= g, io.r[i] *= g;
+    }
+    for (std::size_t at = 0; at < io.l.size(); at += kBlock) {
+        if (at == 48000) fx->setParam(param, to);
+        fx->process(io.l.data() + at, io.r.data() + at, kBlock);
+    }
+    const std::vector<double> h = above5k(io.l);
+    const double burst = loudest5ms(h, 1.0, 1.05), steady = std::fmax(loudest5ms(h, 0.4, 0.95), loudest5ms(h, 1.3, 1.9));
+    return {10.0 * std::log10((burst + 1e-30) / std::fmax(steady, 1e-14)), 10.0 * std::log10((burst + 1e-30) / 0.125)};
+}
+
+// Numbers too small to hold, with flush-to-zero off: a click, then a burst of the bass line, then silence; seen or not.
+bool makesTooSmall(const std::function<std::unique_ptr<Effect>()>& make) {
+    const bool was = flushDenormals(false);
+    std::unique_ptr<Effect> fx = make();
+    Stereo io(static_cast<std::size_t>(12.0 * kRate));
+    io.l[0] = io.r[0] = 1.f;
+    const Stereo bass = bassLine(1.0);
+    for (std::size_t i = 0; i < bass.l.size(); ++i) io.l[48000 + i] = bass.l[i], io.r[48000 + i] = -bass.r[i];
+    std::feclearexcept(FE_UNDERFLOW);
+    io = runCut(*fx, io);
+    const bool seen = std::fetestexcept(FE_UNDERFLOW) != 0;
+    flushDenormals(was);
+    return seen;
+}
+// The same to the bit however it is cut into blocks (64 against 1 to 61 in turn), a setting jumped part way.
+bool sameCut(EffectKind kind, int param, float to) {
+    const Stereo in = bassLine(3.0);
+    Stereo outs[2];
+    for (int way = 0; way < 2; ++way) {
+        std::unique_ptr<Effect> fx = makeEffect(kind, kRate, 120.f);
+        Stereo io = in;
+        const std::size_t turn = 72017;
+        bool turned = false;
+        for (std::size_t at = 0, n = way ? 1 : 64; at < io.l.size(); at += n, n = way ? n % 61 + 1 : 64) {
+            if (at + n > io.l.size()) n = io.l.size() - at;
+            if (!turned && at + n > turn) n = turn - at;
+            fx->process(io.l.data() + at, io.r.data() + at, static_cast<int>(n));
+            if (!turned && at + n == turn) fx->setParam(param, to), turned = true;
+        }
+        outs[way] = io;
+    }
+    return outs[0].l == outs[1].l && outs[0].r == outs[1].r;
+}
+// Seconds after the end of a 1 s burst of the bass line until what comes out is exact zeros for good (up to 30 s).
+double silentAfter(EffectKind kind) {
+    std::unique_ptr<Effect> fx = makeEffect(kind, kRate, 120.f);
+    Stereo io(static_cast<std::size_t>(31.0 * kRate));
+    const Stereo bass = bassLine(1.0);
+    for (std::size_t i = 0; i < bass.l.size(); ++i) io.l[i] = bass.l[i], io.r[i] = bass.r[i];
+    io = runCut(*fx, io);
+    std::size_t last = 0;
+    for (std::size_t i = 0; i < io.l.size(); ++i)
+        if (io.l[i] != 0.f || io.r[i] != 0.f) last = i;
+    return last + 1 >= io.l.size() ? 99.0 : (static_cast<double>(last) - kRate) / kRate;
+}
+
+double percentOfCore(Effect& fx, int blocks);
+// As percentOfCore, a setting swept up and down all the while.
+double percentTurning(Effect& fx, int param, int blocks = 7500) {
+    std::vector<float> noiseBlock(64 * 64);
+    gSeed = 12345u;
+    for (float& v : noiseBlock) v = 0.5f * noise();
+    float left[64], right[64];
+    double best = 1e30;
+    for (int r = 0; r < 5; ++r) {
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int b = 0; b < blocks; ++b) {
+            fx.setParam(param, static_cast<float>(b % 400 < 200 ? b % 200 : 200 - b % 200) / 200.f);
+            const float* in = noiseBlock.data() + 64 * (b % 63);
+            for (int i = 0; i < 64; ++i) left[i] = in[i], right[i] = in[i + 1];
+            fx.process(left, right, 64);
+        }
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / blocks;
+        best = ms < best ? ms : best;
+    }
+    return 100.0 * best / (64.0 / 48.0);
+}
+
+int driveTable() {
+    FlushDenormals ftz;
+    const float amounts[4] = {0.f, 0.35f, 0.7f, 1.f};
+    const int pitches[4] = {1009, 3011, 4987, 7993};
+    const float levels[2] = {0.25f, 0.8f};
+    std::printf("ALIASING: inharmonic against the harmonics, dB, all / under 18 kHz (TONE fully up; FUZZ with GATE off). A sine at each pitch and level.\n");
+    std::printf("%-15s %6s", "", "amount");
+    for (int p : pitches)
+        for (float lv : levels) std::printf(" %5d@%.2f", p, static_cast<double>(lv));
+    std::printf("\n");
+    for (const DriveSubject& s : driveSubjects())
+        for (float a : amounts) {
+            std::printf("%-15s %5.0f%%", s.name.c_str(), 100.0 * a);
+            for (int p : pitches)
+                for (float lv : levels) {
+                    std::unique_ptr<Effect> fx = driveMake(s, a, true);
+                    const Stereo out = run(*fx, sine(2.0, p, 2.0, lv));
+                    std::printf(" %4.0f/%5.1f", inharmonicDb(out.l.data() + 48000, 48000, p), inharmonicUnder18k(out.l, p));
+                }
+            std::printf("\n");
+        }
+    std::printf("\nTHE SAME AT THE USUAL TONE (what is heard; FUZZ at its usual GATE): 4987 Hz at 0.8 (all, under 18 kHz), and 3011 Hz at 0.25 (under 18 kHz)\n");
+    for (const DriveSubject& s : driveSubjects()) {
+        std::printf("%-15s", s.name.c_str());
+        for (float a : {-1.f, amounts[0], amounts[1], amounts[2], amounts[3]}) { // -1: its usual DRIVE
+            std::unique_ptr<Effect> fx = driveMake(s, a, false), fy = driveMake(s, a, false);
+            const Stereo o1 = run(*fx, sine(2.0, 4987, 2.0, 0.8f)), o2 = run(*fy, sine(2.0, 3011, 2.0, 0.25f));
+            if (a < 0.f) {
+                std::printf("  usual: %6.1f %6.1f %6.1f |", inharmonicDb(o1.l.data() + 48000, 48000, 4987), inharmonicUnder18k(o1.l, 4987), inharmonicUnder18k(o2.l, 3011));
+                continue;
+            }
+            std::printf("  %3.0f%%: %6.1f %6.1f %6.1f", 100.0 * a, inharmonicDb(o1.l.data() + 48000, 48000, 4987), inharmonicUnder18k(o1.l, 4987), inharmonicUnder18k(o2.l, 3011));
+        }
+        std::printf("\n");
+    }
+    std::printf("\nDC (the mean of the second second, dB of full scale; usual settings): a 220 Hz sine at 0.5, and the bass line\n");
+    for (const DriveSubject& s : driveSubjects()) {
+        std::printf("%-15s", s.name.c_str());
+        for (float a : amounts) {
+            std::unique_ptr<Effect> fx = driveMake(s, a, false), fy = driveMake(s, a, false);
+            const Stereo o1 = run(*fx, sine(2.0, 220, 2.0, 0.5f)), o2 = run(*fy, bassLine(4.0));
+            double m1 = 0.0, m2 = 0.0;
+            for (std::size_t i = 48000; i < 96000; ++i) m1 += o1.l[i];
+            for (std::size_t i = 0; i < o2.l.size(); ++i) m2 += o2.l[i];
+            std::printf("  %3.0f%%: %7.1f %7.1f", 100.0 * a, dbOf(std::fabs(m1 / 48000.0)), dbOf(std::fabs(m2 / double(o2.l.size()))));
+        }
+        std::printf("\n");
+    }
+    std::printf("\nLEVEL, out against in (dB; usual settings) at DRIVE 0, 25, 50, 75, 100%%, and the spread (most - least)\n");
+    {
+        const Stereo sounds[5] = {sine(2.0, 220, 2.0, 0.5f), sine(2.0, 220, 2.0, 0.1f), bassLine(), guitarChord(), drumLoop()};
+        const char* names[5] = {"sine 0.5", "sine 0.1", "bass", "guitar", "drums"};
+        for (const DriveSubject& s : driveSubjects()) {
+            for (int k = 0; k < 5; ++k) {
+                std::printf("%-15s %-9s (in %5.1f dB rms)", s.name.c_str(), names[k], dbOf(rmsOf(sounds[k].l)));
+                double lo = 1e9, hi = -1e9;
+                for (int a = 0; a <= 4; ++a) {
+                    std::unique_ptr<Effect> fx = driveMake(s, 0.25f * a, false);
+                    const Stereo out = run(*fx, sounds[k]);
+                    const std::size_t from = k < 2 ? 24000 : 0;
+                    const double d = dbOf(rmsOf(out.l, from) / rmsOf(sounds[k].l, from));
+                    lo = std::fmin(lo, d), hi = std::fmax(hi, d);
+                    std::printf(" %6.1f", d);
+                }
+                std::printf("   spread %4.1f\n", hi - lo);
+            }
+        }
+    }
+    std::printf("\nCLICKS: each setting jumped 10%%<->90%% in one block under a 220 Hz sine at 0.5 (the worse way): the loudest 5 ms above 5 kHz\n"
+                "        in dB over the steady sound, and [in dB against the sine]\n");
+    for (EffectKind k : {EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Filter, EffectKind::Delay, EffectKind::Crush}) {
+        const EffectInfo& info = effectInfo(k);
+        std::printf("%-9s", info.name);
+        for (int p = 0; p < info.params; ++p) {
+            const Zip up = zipOf(k, p, 0.1f, 0.9f), down = zipOf(k, p, 0.9f, 0.1f);
+            const Zip& w = up.overSteady > down.overSteady ? up : down;
+            std::printf("  %-9s %+6.1f [%6.1f]", info.paramNames[p], w.overSteady, w.ofSine);
+        }
+        std::printf("\n");
+    }
+    std::printf("\nTHE RULES: numbers too small to hold (flush-to-zero off), the same however cut, exact zeros after (s)\n");
+    for (EffectKind k : {EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Filter, EffectKind::Delay, EffectKind::Crush}) {
+        const EffectInfo& info = effectInfo(k);
+        bool cut = true;
+        for (int p = 0; p < info.params; ++p) cut = cut && sameCut(k, p, 0.9f);
+        std::printf("%-9s too small %-3s  same cut %-3s  silent after %5.2f s\n", info.name, makesTooSmall([k] { return makeEffect(k, kRate, 120.f); }) ? "yes" : "no", cut ? "yes" : "no", silentAfter(k));
+    }
+    std::printf("\nCOST (desk, %% of a core, best of 5 runs of 10 s of noise at 0.5 in 64-sample blocks, as bench): usual settings / DRIVE turning\n");
+    for (const DriveSubject& s : driveSubjects()) {
+        std::unique_ptr<Effect> fx = driveMake(s, -1.f, false), fy = driveMake(s, -1.f, false);
+        std::printf("%-15s %7.3f %7.3f\n", s.name.c_str(), percentOfCore(*fx, 7500), percentTurning(*fy, s.amount));
+    }
+    for (EffectKind k : {EffectKind::Filter, EffectKind::Delay, EffectKind::Crush}) {
+        std::unique_ptr<Effect> fx = makeEffect(k, kRate, 120.f), fy = makeEffect(k, kRate, 120.f);
+        std::printf("%-15s %7.3f %7.3f\n", effectInfo(k).word, percentOfCore(*fx, 7500), percentTurning(*fy, 0));
+    }
+    return 0;
+}
+
+// The heard files: each type at DRIVE (FUZZ) 30%, 70% and 100%, one after another with half a second between.
+int driveHeard(const std::string& dir, const std::string& tag) {
+    FlushDenormals ftz;
+    const Stereo sounds[3] = {bassLine(), guitarChord(), drumLoop()};
+    const char* names[3] = {"bass", "guitar", "drums"};
+    const float amounts[3] = {0.3f, 0.7f, 1.f};
+    int written = 0;
+    for (const DriveSubject& s : driveSubjects()) {
+        if (s.name == "fold_sym50") continue;
+        for (int k = 0; k < 3; ++k) {
+            Stereo all;
+            for (float a : amounts) {
+                std::unique_ptr<Effect> fx = driveMake(s, a, false);
+                const Stereo out = run(*fx, sounds[k]);
+                all.l.insert(all.l.end(), out.l.begin(), out.l.end());
+                all.r.insert(all.r.end(), out.r.begin(), out.r.end());
+                all.l.insert(all.l.end(), 24000, 0.f);
+                all.r.insert(all.r.end(), 24000, 0.f);
+            }
+            if (!writeWav16(dir + "/" + s.name + "_" + names[k] + "_" + tag + ".wav", all)) return 1;
+            ++written;
+        }
+    }
+    // The dry sounds, once.
+    for (int k = 0; k < 3; ++k) written += writeWav16(dir + "/dry_" + names[k] + ".wav", sounds[k]) ? 1 : 0;
+    // Settings jumped (as a MOD's step or a scene change does): FILTER's CUTOFF every quarter second on the bass,
+    // DELAY's MIX and TIME every half second on the drums, CRUSH's BITS every quarter second on the guitar.
+    struct Jumps { const char* name; EffectKind kind; int sound; int param; float a, b; std::size_t every; };
+    const Jumps jumps[] = {{"filter_cutoff_jumps", EffectKind::Filter, 0, 0, 0.35f, 0.75f, 12000}, {"filter_type_jumps", EffectKind::Filter, 0, 2, 0.1f, 0.9f, 24000},
+                           {"delay_mix_jumps", EffectKind::Delay, 2, 3, 0.f, 0.8f, 24000}, {"delay_time_jumps", EffectKind::Delay, 2, 0, 0.3f, 0.7f, 24000},
+                           {"crush_bits_jumps", EffectKind::Crush, 1, 0, 0.3f, 0.8f, 12000}, {"drive_drive_jumps", EffectKind::Drive, 1, 0, 0.1f, 0.9f, 12000}};
+    for (const Jumps& j : jumps) {
+        std::unique_ptr<Effect> fx = makeEffect(j.kind, kRate, 120.f);
+        Stereo io = sounds[j.sound];
+        for (std::size_t at = 0; at < io.l.size(); at += kBlock) {
+            if (at % j.every == 0) fx->setParam(j.param, (at / j.every) % 2 ? j.b : j.a);
+            fx->process(io.l.data() + at, io.r.data() + at, kBlock);
+        }
+        if (!writeWav16(dir + "/" + j.name + "_" + names[j.sound] + "_" + tag + ".wav", io)) return 1;
+        ++written;
+    }
+    std::printf("%d files in %s\n", written, dir.c_str());
+    return 0;
+}
+
+int driveOne(const std::string& name) {
+    FlushDenormals ftz;
+    if (name == "none") return bassLine(4.0).l.empty() ? 1 : 0; // what the rest costs: take it from the others' counts
+    for (const DriveSubject& s : driveSubjects())
+        if (s.name == name) {
+            std::unique_ptr<Effect> fx = driveMake(s, -1.f, false);
+            const Stereo out = run(*fx, bassLine(4.0));
+            return out.l.empty() ? 1 : 0;
+        }
+    for (EffectKind k : {EffectKind::Filter, EffectKind::Delay, EffectKind::Crush})
+        if (name == effectInfo(k).word) {
+            std::unique_ptr<Effect> fx = makeEffect(k, kRate, 120.f);
+            const Stereo out = run(*fx, bassLine(4.0));
+            return out.l.empty() ? 1 : 0;
+        }
+    return 2;
+}
+
 // ---- the modes ------------------------------------------------------------------------------------------
 
 // Only the subjects whose names start with one of `only` (all when it is empty): for trying a change quickly.
@@ -652,6 +1142,9 @@ int main(int argc, char** argv) {
     if (mode == "--time") return timeAll();
     if (mode == "--try" && argc > 3) return tryCandidate(argv[2], argv[3], argc, argv, 4);
     if (mode == "--check") return check();
+    if (mode == "--drive") return driveTable();
+    if (mode == "--drive-heard" && argc > 3) return driveHeard(argv[2], argv[3]);
+    if (mode == "--drive-one" && argc > 2) return driveOne(argv[2]);
     if (mode == "--others" && argc > 2) { // section 4's renders whose names start with argv[3] (all without), into argv[2]
         FlushDenormals ftz;
         for (const Other& o : others())
