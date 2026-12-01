@@ -266,8 +266,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 - **A new effect calls `soundOnly()` first thing in `process()`**
   (`fx/glide.hpp`): a sample that is not a number, infinite or beyond 1e8 is
   taken as silence. One such sample used to stay in a delay line, a filter or
-  COMP's level reading for good. The old five do not (their arithmetic is not
-  touched). `effects_test` tries every effect newer than CRUSH, each choice
+  COMP's level reading for good. Four of the old five do not (FILTER, DRIVE, DELAY, CRUSH; ROOM does since its
+  rebuild, 2026-12-01). `effects_test` tries every effect newer than CRUSH, and ROOM, each choice
   of each setting, and fails a new one that forgets.
 - **A one-pole that lands exactly must land further out than a float can
   step.** Heading for 1, a 1 ms smoothing at 48 kHz stops moving 1.4e-6 short
@@ -734,7 +734,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     left out of loudest() (lateDown follows it, as the dcOut note says), kept so the side is right by itself. One
     lived and its line was taken out: a flush of what comes into the clip as well as of the middle (the middle's alone
     holds every small-number case).
-- **HALL bends every line, 2026-11-25** (`docs/plans/effect-quality.md`; the owner approved the change to old songs
+- **HALL bends every line, 2026-11-25** (history: HALL was rebuilt on the 16-line engine on 2026-12-01, next to last
+  bullet of this file; what follows is the 8-line HALL) (`docs/plans/effect-quality.md`; the owner approved the change to old songs
   and presets that use it, and HALL is on the SPACE bus of every new song, so every song that sends there changes).
   All eight lines are bent, not two: 0.4 ms either way as the two were, each at its own rate (`kBendHz`, 0.31 to 0.67
   Hz, none a whole multiple of another) and from its own place on waking (an eighth of a turn apart), so no two move
@@ -842,6 +843,56 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     and holds seconds 1210 to 1250 against 10 to 50. Put back, 2.0e-4 apart (the sound 0.14 across); never put back,
     0.24 (and the wander 28.8 dB). About 3 s of the desk. **One lives**: the pair put back by 1 / (c^2 + s^2), not its root
     (3.3e-4): it keeps each pair within a step of its circle, which is all the putting back is for.
+- **ROOM and HALL on one 16-line engine, 2026-12-01** (`fx/fdn.hpp`; the study and its numbers:
+  `docs/plans/reverb-quality.md`, R1 and R2; owner: "go with the best version", no song owed its old sound). Both were
+  rebuilt IN PLACE: kinds 4 and 7, words `reverb` and `hall`, places, setting names and scales are the old ones, so
+  TYPE carries and saved settings land as before; the sound is new. `kNewSongBus` still names `Hall`, so the SPACE
+  bus of a new song has the new one with no change there.
+  - **The engine**: gap (pre-delay) -> six smearing stages a side (0.8 to 8.4 ms, gain 0.65) -> eight early echoes
+    a side read from the smeared sound (each a burst), six from their own side and two crossed (`kFdnCrossed`), so a
+    sound's side is heard first (2.3 to 3.8 dB in the first 50 ms) and the late sound fills both alike. The lines:
+    16, a geometric spread (HALL 23.75 to 111 ms at SIZE full, x 0.4 to 1 by SIZE; ROOM 14.5 to 61.8 ms, x 0.35 to
+    1), each bent by its own turning pair (rates whole hundredths of a hertz, 0.31 to 1.01: the room comes round
+    every 100 s), read between two samples on a straight line; two shelves each (highs above the shape's corner last
+    `highs` of the time, lows under 250 Hz `lows` of it: Jot); a 16 x 16 Hadamard; the sound fed in L to the even
+    lines, R to the odd, signs mixed; the tail out of two rows of the mix (lines 5 and 10: unrelated, ICC 0.0).
+    **A voice (`FdnVoice`) and a shape function are all that make a ROOM a room and a HALL a hall.**
+  - **Bends: HALL 0.3 ms, ROOM 0.2 ms (Claude's pick, open to the owner).** The trade is the one of 2026-11-25:
+    deeper bends move the tail's notes more (`ringOnOf` alike 0.20 at 0.15 ms, 0.16 at 0.2, 0.13 at 0.25, 0.10 at
+    0.3; the 8-line HALL 0.06) and widen a held note (a 1 kHz sine 2.0, 2.0, 2.7, 3.3 Hz; the 8-line HALL 5.3).
+    Averaged over eight clicks at other bend phases, 0.3 ms also read best on the study's ringing (5.81 dB) and
+    flutter (7.9). The fall's bumpiness (env SD) is 1.0 to 1.05 at every depth (the study's line is 1.0; the old
+    HALL 1.09). ROOM's shorter lines make more trips, so 0.3 ms there read 6.7 Hz wide: 0.2 ms, 3.3 to 3.7 Hz.
+  - **Levels**: the tail's level and the feed are per voice (`out`, `feed`), the feed times sqrt(2 s / the time)
+    and the lines' share of full size to the half (a held sound about as loud at any setting: HALL's held noise
+    -5.9 to -8.9 dB, a 3 dB spread). The study's chord at the usual settings: HALL -0.7, ROOM -1.1 dB against what
+    went in (the old HALL -1.0); ROOM at SIZE full peaks -1.9 dBFS (the old ROOM +0.4: it clipped).
+  - **What follows from SIZE glides**, and SIZE itself sets off gently (two Glides one after the other, 0.05 s
+    each, as `svf.hpp`'s `Gentle`): a plain Glide moves fastest at once, and ROOM's longest line then moved 20
+    samples in the first 64, a kink in the pitch bend that the study's click test read +4.3 dB over steady. Gently,
+    -2.1 to +0.1 dB. The early echoes' places slide too (`tap_`, whole samples at rest, as the lengths and the gap):
+    read at the exact place only while moving, each jumped up to half a sample as a glide began and ended.
+  - **MIX at 0 is the sound as it came, to the bit**; at any other MIX the dry sound is the cleaned one (under
+    kNothing: none), so a sound too small to hold never reaches the output through the dry path.
+  - **How it is cheap**: F4 (GCC's and clang's 16-byte vector type: SSE here, NEON on the handheld, checked by a
+    cross-compile with the handheld's clang flags: `fmla`, `zip1`/`zip2`, lane loads and stores) for the 16 lines
+    four at a time; the mix as 4 x 4 across the groups, a transpose (8 shuffles), 4 x 4 again, written back turned
+    over (each line is stored by itself anyway). **The way in (gap, smearing, early echoes) does not hear the
+    lines**, so it is worked a stretch of up to 64 samples at a time, each smearing stage over the stretch in pieces
+    no longer than its own length (no sample of a piece waits on another: the compiler does four at a time). A
+    stretch never runs past the first sample the room could fall asleep on, so it falls asleep on a stretch's
+    last sample and the way in has not gone past it. Each line's ring is its own length, read and written through
+    pointers between the bends' ticks; a stretch ends where any ring would go round. The older of each line's two
+    read samples is the newer one of the sample before (one read a line a sample). The bend's `floor` is a cast and
+    a compare (`floor` is a call on the desk's x86-64). Before these: 42.6 M instructions a second; after: 29.2 M.
+  - **The same however it is cut** (testRoom: 60 s four ways, three rooms; testHall's 150 s four ways), asleep with
+    no work and exact zeros (0.14 us a block), no number too small to hold (TooSmall), the same with flush-to-zero on
+    or off (`sameFlushed`; the old ROOM made about 11,800 denormals in 30 s).
+  - **Tests**: testReverbQuality (the study's measures as bounds, `tests/measure.hpp`'s `echoDensity`, `fineOf`,
+    `bumpsOf`, `c80Of`, `fallOf`; the click test; the 1 kHz width; ROOM's balance and headroom; both levels), testRoom
+    (the gap, SIZE's times, DAMPING, the side, MIX, sleep, cuts, waking, flush), testHall and testReverbTail
+    remade on the new numbers (each old figure kept in its comment). Run against the old engine the two new tests
+    fail 64 checks. Mutants: `docs/plans/reverb-quality.md`, "As built".
 - **A per-sample loop works on locals** (WEAR's `stretch`: up to the tick's
   end, everything the samples change copied in, worked on, copied back).
   Written straight on the effect's own numbers WEAR cost 0.40% of a core; the
@@ -851,8 +902,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 - **A new effect glides every setting** (`fx::Glide` in `fx/glide.hpp`, the one such helper): a
   turned setting slides for about 20 ms and then arrives exactly, so MIX at 0
   is still the sound untouched to the sample. The first block after it is
-  made or reset starts where the settings are (`snap`), with no slide. The
-  old five do not glide and must not start to.
+  made or reset starts where the settings are (`snap`), with no slide. Four of the
+  old five do not glide (ROOM does since 2026-12-01; the pin on the others is lifted too, so they may).
 - **CATCH's memory** (batch S3, 2026-11-25; the whole of it in `drums-and-samples.md`): two 25 s rings made with the
   engine (the mix, and one track named by `setCatchTrack`, fed in `renderTrack` beside the scope), and the last 8 bar
   lines (`barLine`). Nothing is allocated on the audio thread; following no track costs nothing; following one is one

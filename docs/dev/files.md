@@ -268,7 +268,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   high). It was chosen so old songs' three types still land right.
 - **The pin is lifted (owner, 2026-12-01)**: nothing is shipped, so no old song is owed its sound. The old five
   may be rebuilt for quality; the checksums below are remade on purpose when they are, and still catch an
-  accidental change. What follows is how it stood before.
+  accidental change. What follows is how it stood before. **ROOM (REVERB) and HALL were rebuilt in place on
+  2026-12-01** (one 16-line engine, `fx/fdn.hpp`): kinds 4 and 7, words `reverb` and `hall`, places, setting names
+  and scales unchanged, so a TYPE change and a saved song's settings land as before. `effects_test`'s five ROOM renders
+  and the whole song were remade, and three HALL renders were added to the pins (`effects_pins.inc`).
 - **The five old effects were pinned to the bit** (FILTER, DRIVE, DELAY,
   REVERB, CRUSH): `effects_test` holds 40 renders and one whole song to
   checksums taken before they were moved. Old songs depend on them. Do not

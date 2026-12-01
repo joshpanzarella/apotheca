@@ -6,7 +6,9 @@
 //    fixed input through one effect at fixed settings, and the number beside
 //    it is a checksum of every bit of the output. A change to any of the five
 //    that moves one sample by one bit fails here. That is the proof that an
-//    old song sounds the same.
+//    old song sounds the same. (Since 2026-12-01 the pin is lifted, owner: a
+//    sound changed on purpose has its numbers remade with --print. ROOM's five
+//    were remade then, when it was rebuilt, and HALL's three were added.)
 //
 //    The numbers are only exact where the maths library is the one they were
 //    made with (tanh, pow, exp, tan and sin differ in the last bit between
@@ -184,7 +186,9 @@ static Stereo renderPin(const PinCase& c) {
 }
 
 static const float D = -1.f; // "its default"
-// name, effect, sample rate, tempo, settings, moving, then what it made on 2026-11-11.
+// name, effect, sample rate, tempo, settings, moving, then what it made on 2026-11-11. ROOM's five ("reverb, ...")
+// were remade on 2026-12-01 when it was rebuilt on the 16-line engine, and HALL's three were added then
+// (`--print`: the other 35 the same to the bit).
 static const PinCase kPins[] = {
 #include "effects_pins.inc"
 };
@@ -201,6 +205,7 @@ static const char* kindWord(EffectKind kind) {
     case EffectKind::Delay: return "Delay";
     case EffectKind::Reverb: return "Reverb";
     case EffectKind::Crush: return "Crush";
+    case EffectKind::Hall: return "Hall";
     default: return "None";
     }
 }
@@ -384,8 +389,13 @@ static std::vector<float> effectsSong(int helpers, bool buses = false) {
 // where the filter now skips the feedback's sum (y4 is the stages' sum itself, not 27 sum / 27), so
 // it moved in its last bits only: the rms is the same to nine figures, and `--print` on main (0.565)
 // and on this commit gave the same 40 pinned renders and the same maths line.
-static const std::uint64_t kSongSum = 0x2182632645c3686eull;
-static const double kSongRms = 0.352323948;
+// REMADE A FIFTH TIME, 2026-12-01, ON PURPOSE: ROOM (REVERB) was rebuilt on the 16-line engine (fx/fdn.hpp;
+// owner: no song is owed its old sound). The song holds a ROOM on its third track and on the master. It was
+// 0x2182632645c3686e, rms 0.352323948; 0.86 dB quieter now (0.319408293) (ROOM's MIX is equal power, as HALL's: at 30% the
+// sound is 0.89 of itself, not 0.955). `--print` gave the same 35 other renders and the same maths line;
+// only ROOM's five moved (and HALL's three were added).
+static const std::uint64_t kSongSum = 0x73070d2f60a82c40ull;
+static const double kSongRms = 0.319408293;
 
 static void testWholeSong() {
     const std::vector<float> alone = effectsSong(0);
@@ -760,7 +770,9 @@ static void testEveryEffect() {
         //   FILTER  CUTOFF 1.2    RESONANCE 1.0   TYPE 18     MIX 1.0        1.0
         //   DRIVE   DRIVE 5.9     TONE 1.9        MIX 1.9     OUTPUT 3.8     1.9  (it steepens the sine)
         //   DELAY   TIME 33       FEEDBACK 1.5    TONE 1.6    MIX 2.6        1.6
-        //   REVERB  SIZE 0.9      DAMPING 0.9     MIX 1.1                    0.8
+        //   REVERB  SIZE 1.5      DAMPING 0.8     MIX 1.0                    0.8  (rebuilt 2026-12-01: it glides now. SIZE moves
+        //                                                 the room, and its pitch bends while it does, as HALL's and BLOOM's.
+        //                                                 Until then SIZE 0.9, DAMPING 0.9, MIX 1.1, unglided)
         //   CRUSH   BITS 38       RATE 39         MIX 3.8                    4.2  (it is steps by design)
         // The choices (TYPE, TIME) jump from one to the next, and CRUSH is
         // all jumps; the tool shows both as it should.
@@ -806,10 +818,10 @@ static void testEveryEffect() {
             {1.15, 1.01, 18.1, 1.00, 1.00},
             {5.87, 1.91, 1.90, 3.80, 1.91},
             {33.5, 1.51, 1.55, 2.57, 1.55},
-            {0.94, 0.90, 1.09, 0, 0.83},
+            {1.54, 0.77, 1.00, 0, 0.77},      // REVERB (ROOM; 0.94, 0.90, 1.09, 0.83 until it was rebuilt, 2026-12-01)
             {38.2, 38.8, 3.79, 0, 4.22},
             {1.15, 0.90, 1.01, 1.00, 0.88}, // TAPE
-            {1.37, 0.91, 0.77, 1.00, 0.67}, // HALL (1.38, 0.96, 0.80, 1.00, 0.69 until every line was bent, 2026-11-25)
+            {1.33, 1.22, 1.30, 1.16, 1.27}, // HALL (16 lines since 2026-12-01, brighter: 1.37, 0.91, 0.77, 1.00, 0.67 before; 1.38, 0.96, 0.80, 1.00, 0.69 until every line was bent, 2026-11-25)
             {1.26, 1.67, 0.71, 1.25, 1.25},   // CHORUS
             {1.05, 0.91, 0.83, 1.00, 0.82},   // COMP
             {5.42, 2.10, 1.44, 1.43, 1.44},   // SATURATE
@@ -855,8 +867,9 @@ static void testEveryEffect() {
                                          (kind == EffectKind::Eq && (p == 0 || p == 3)) ||
                                          kind == EffectKind::Fold || kind == EffectKind::Fuzz || kind == EffectKind::Ring ||
                                          kind == EffectKind::Wear || (kind == EffectKind::Limiter && p == 0) || kind == EffectKind::Reverse ||
-                                         (kind == EffectKind::Bloom && p == 0) || kind == EffectKind::Pitch; // (PITCH: an octave up is twice as steep)
-            if (k > static_cast<int>(EffectKind::Crush) && !steeperByDesign) CHECK(jump < 1.5);
+                                         (kind == EffectKind::Bloom && p == 0) || kind == EffectKind::Pitch || // (PITCH: an octave up is twice as steep)
+                                         (kind == EffectKind::Reverb && p == 0); // (ROOM's SIZE: the room bends in pitch as it changes size)
+            if ((k > static_cast<int>(EffectKind::Crush) || kind == EffectKind::Reverb) && !steeperByDesign) CHECK(jump < 1.5); // (ROOM glides since 2026-12-01)
         }
     }
 }
@@ -1319,15 +1332,16 @@ static void testDelayEchoes() {
 }
 
 static void testReverbTail() {
-    // An impulse, MIX full. Today (DAMPING 50%):
+    // An impulse, MIX full. ROOM on the 16-line engine (2026-12-01; DAMPING 50%). SIZE is the room's size and
+    // how long it rings: 0.3 to 2.4 s in the middle (0.3 x 8 ^ SIZE); all pitches together, as here, a little
+    // less (the highs go sooner):
     //   SIZE     RT60       within 60 dB of its loudest for    echoes in the first 100 ms
-    //   0%       0.59 s          0.51 s                           about 200
-    //   60%      1.44 s          1.15 s                           about 200
-    //   100%    10.8 s           6.5 s                            about 200
-    // The plan's "tail of 0.6 / 1.5 / 10.8 s" is the RT60. (Its "130 echoes"
-    // was counted another way; by this count HALL has to beat 200.)
+    //   0%       0.28 s          0.30 s                           1452
+    //   60%      0.85 s          0.83 s                           1476
+    //   100%     2.00 s          1.82 s                           1473
+    // (The old Schroeder ROOM: 0.59, 1.44 and 10.8 s, 0.51, 1.15 and 6.5 s, about 200 echoes at every SIZE.)
     struct Row { float size; double rt, tail; };
-    const Row rows[3] = {{0.f, 0.59, 0.51}, {0.6f, 1.44, 1.15}, {1.f, 10.8, 6.51}};
+    const Row rows[3] = {{0.f, 0.28, 0.30}, {0.6f, 0.85, 0.83}, {1.f, 2.00, 1.82}};
     double last = 0.0;
     for (const Row& row : rows) {
         std::unique_ptr<Effect> r = fresh(EffectKind::Reverb, row.size, 0.5f, 1.f);
@@ -1338,13 +1352,13 @@ static void testReverbTail() {
         CHECK(rt > last);
         last = rt;
         const int echoes = echoesIn(ir, 0.0005, 0.1);
-        CHECK(echoes > 150 && echoes < 260);
+        CHECK(echoes > 1300 && echoes < 1600);
     }
-    // More DAMPING: a shorter tail (the top dies sooner). Today 1.54 s at none, 1.27 s at full.
+    // More DAMPING: a shorter tail (the top dies sooner). Today 0.91 s at none, 0.74 s at full (1.54 and 1.27 s before 2026-12-01).
     std::unique_ptr<Effect> bright = fresh(EffectKind::Reverb, 0.6f, 0.f, 1.f), dark = fresh(EffectKind::Reverb, 0.6f, 1.f, 1.f);
     const double brightRt = rt60(impulseOf(*bright, 12.0)), darkRt = rt60(impulseOf(*dark, 12.0));
     SAY("reverb   size 60%%: RT60 %.2f s bright, %.2f s damped\n", brightRt, darkRt);
-    CHECK(brightRt > darkRt && darkRt > 0.3);
+    CHECK(brightRt > darkRt + 0.1 && darkRt > 0.6);
     // The tools on tails whose answer is known. A tail falling 60 dB a second: RT60 is 1 s.
     std::vector<float> made(96000);
     Noise noise(7u);
@@ -1806,10 +1820,12 @@ static void testTape() {
         CHECK(!seen && rmsOf(io.l, 5900, 6100) > 0.005);
     }
     {
-        // The tool does see them: the old REVERB's tail fades through them (which is why it cuts them off by hand).
-        std::unique_ptr<Effect> r = fresh(EffectKind::Reverb, 0.f, 0.5f, 1.f);
+        // The tool does see them: a number made too small to hold. (Until 2026-12-01 the old REVERB's tail showed it,
+        // fading through them; ROOM looks after its own small numbers now.)
         const TooSmall marks;
-        clickOf(*r, 8.0, 1.f);
+        volatile float tiny = 1e-36f;
+        volatile float less = tiny * 1e-3f;
+        (void)less;
         const bool seen = marks.seen();
         CHECK(seen);
     }
@@ -1889,15 +1905,19 @@ static float hallDecay(double seconds) { return static_cast<float>(std::log(seco
 // the same at any bend deep enough to stop the ringing (0.12 ms either way or more: 26 to 35 dB at 2 s), and the
 // old HALL already wandered 26 to 39 dB at DECAY 7 to 20 s (where two lines had time to move every note). BLOOM and
 // SHIMMER (every line bent 0.12 ms) wander 13 dB at their usual 2 s and 24 to 43 dB at long DECAY; PLATE 7.
-static const double kHallWander = 30.6; // dB, lowest to highest
-static const int kHallWanderUps = 60;    // times up through its middle in 40 s
+// SINCE 2026-12-01 (16 lines, each bent 0.3 ms) 40.7 dB and 55 times: its notes are closer together and each moves
+// less, so a held sine meets deeper dips between them.
+static const double kHallWander = 40.7; // dB, lowest to highest
+static const int kHallWanderUps = 55;    // times up through its middle in 40 s
 // [setting][down, up][the largest step, the sharpest corner], each against the steady one.
 static const double kHallTurn[4][2][2] = {
-    {{2.30, 13.9}, {1.23, 4.6}},   // SIZE: the bent sound (see where it is used)
-    {{0.48, 0.40}, {0.87, 0.92}},  // DECAY
-    {{1.05, 1.43}, {1.00, 1.24}},  // TONE
-    {{1.00, 1.02}, {1.01, 1.00}},  // MIX
+    {{1.67, 2.34}, {1.23, 1.23}},  // SIZE: the bent sound (see where it is used); it sets off gently since 2026-12-01
+    {{0.99, 0.94}, {1.42, 1.77}},  // DECAY (up: the room swells to 20 s under the sine)
+    {{0.81, 0.85}, {0.82, 0.92}},  // TONE
+    {{0.86, 1.88}, {0.83, 1.22}},  // MIX
 };
+// (The 8-line HALL, 2026-11-25: SIZE 2.30 / 13.9 and 1.23 / 4.6, DECAY 0.48 / 0.40 and 0.87 / 0.92, TONE 1.05 / 1.43 and
+// 1.00 / 1.24, MIX 1.00 / 1.02 and 1.01 / 1.00.)
 // (Until 2026-11-25, against before and after only, with two lines bent: SIZE 2.47 / 16.5 and 1.34 / 5.8, DECAY
 // 0.88 / 0.88 and 0.64 / 0.77, TONE 1.16 / 1.48 and 0.86 / 0.98, MIX 0.92 / 0.92 and 1.01 / 1.01.)
 
@@ -1913,19 +1933,16 @@ static void testHall() {
     CHECK(reads(hall, 0, 0.6f) == "60%" && reads(hall, 2, 0.5f) == "50%" && reads(hall, 3, 0.3f) == "30%");
 
     // DECAY IS A REAL TIME, WHATEVER SIZE IS. A click, MIX full, TONE in the
-    // middle: the RT60 around 500 Hz against what DECAY reads.
+    // middle: the RT60 around 500 Hz against what DECAY reads (the 16-line HALL, 2026-12-01).
     //   DECAY       SIZE 0%    50%     100%
-    //   0.3 s        0.29      0.30    0.32
-    //   0.86 s       0.82      0.86    0.82
-    //   2.45 s       2.30      2.36    2.40
-    //   7.0 s        6.37      6.57    6.52
-    //   20 s        19.0      18.8    18.5
-    // The plan asks for within 10% at five settings: it is, at every SIZE (the
-    // shortest DECAY in the largest room was 14% long until every line was bent,
-    // 2026-11-25; now 6%). It reads about 6% short because TONE's dulling already
-    // takes a little at 500 Hz; at 80 Hz it is within 4%, but for the smallest
-    // room at 0.86 s (12% short: its 80 Hz band holds about seven notes, and bent
-    // they beat as they fall).
+    //   0.3 s        0.31      0.30    0.32
+    //   0.86 s       0.82      0.86    0.86
+    //   2.45 s       2.51      2.61    2.53
+    //   7.0 s        7.28      7.12    7.10
+    //   20 s        19.2      19.7    20.0
+    // The plan asks for within 10% at fifteen settings: it is, every one within 7%. At 80 Hz the tail lasts 1.13 to
+    // 1.22 as long (TONE 50%: the lows a fifth longer, as a hall's: a bass ratio of 1.1). (The 8-line HALL read about
+    // 6% short at 500 Hz, and its lows lasted as long as DECAY.)
     for (float size : {0.f, 0.5f, 1.f}) {
         double last = 0.0;
         for (float decay : {0.f, 0.25f, 0.5f, 0.75f, 1.f}) {
@@ -1935,15 +1952,17 @@ static void testHall() {
             const int echoes = echoesIn(ir, 0.0005, 0.1);
             SAY("hall     size %3.0f%% decay %5.2f s: RT60 at 500 Hz %6.2f s (x %.3f), at 80 Hz x %.3f, at 8 kHz x %.3f; %d echoes in the first 100 ms\n", size * 100.0, want, mid, mid / want, low / want, high / want, echoes);
             CHECK(std::fabs(mid / want - 1.0) < (decay == 0.f ? 0.16 : 0.10));
-            if (decay > 0.f) CHECK(std::fabs(low / want - 1.0) < (size == 0.f ? 0.13 : 0.06) && mid / want < 1.03);
+            if (decay > 0.f) CHECK(low / want > 1.08 && low / want < 1.27 && mid / want < 1.08); // (TONE 50%: the lows last 1.2 as long)
             CHECK(mid > 2.0 * last);
             last = mid;
-            // The highs die sooner: at 8 kHz the tail lasts 0.23 to 0.46 as long (TONE in the middle). (0.31 to 0.45
-            // until every line was bent: each is read between two samples, which dulls the very top a hair each trip,
-            // and the smallest room at the longest DECAY makes the most trips.)
-            if (decay > 0.f) CHECK(high / want > 0.21 && high / want < 0.48);
-            // DENSE: 1180 to 1210 separate echoes in the first 100 ms in the smallest room, 840 to 870 in the middle, 640 in the largest. (The old REVERB: 200. The plan asks for over 400.)
-            CHECK(echoes > (size == 0.f ? 1100 : (size == 0.5f ? 800 : 580)) && echoes < 1400);
+            // The highs die sooner: at 8 kHz the tail lasts 0.14 to 0.77 as long (TONE in the middle): the highs'
+            // shelf takes a share each trip, and each line is read between two samples, which dulls the very top a hair
+            // more each trip, so the most trips (the smallest room, the longest DECAY) the least. (The 8-line HALL:
+            // 0.23 to 0.46.)
+            if (decay > 0.f) CHECK(high / want > 0.12 && high / want < 0.8);
+            // DENSE: 1440 to 1500 separate echoes in the first 100 ms in the smallest room, 1280 to 1340 in the middle,
+            // 1140 to 1160 in the largest. (The 8-line HALL 1190 / 850 / 640; the old REVERB 200.)
+            CHECK(echoes > (size == 0.f ? 1350 : (size == 0.5f ? 1200 : 1050)) && echoes < 1600);
         }
     }
     // The same DECAY at two sizes is the same time, within 5%.
@@ -1952,17 +1971,17 @@ static void testHall() {
         CHECK(std::fabs(small / large - 1.0) < 0.05);
     }
 
-    // TONE: HOW LONG THE TAIL LASTS AT EACH PITCH. DECAY 2.0 s (the usual), in seconds:
+    // TONE: HOW LONG THE TAIL LASTS AT EACH PITCH. DECAY 2.0 s (the usual), in seconds (the 16-line HALL, 2026-12-01):
     //   TONE     80 Hz   250 Hz   1 kHz   4 kHz   8 kHz   14 kHz
-    //   0%       1.90    1.63     0.86    0.63    0.60    0.52      dark: above 600 Hz the tail lasts 0.3 as long
-    //   50%      1.95    2.03     1.69    0.93    0.73    0.58      the corner is at 2.7 kHz
-    //   100%     0.94    1.37     1.87    1.77    1.44    0.94      bright (corner 12 kHz), and the lows thinned: 0.4 as long at the bottom
-    // Since every line is bent (2026-11-25) the very top dies a little sooner (each line read between samples):
-    // at 14 kHz 0.59 / 0.66 / 1.16 s became 0.52 / 0.58 / 0.94; at 8 kHz and under within 5% of before.
+    //   0%       2.31    2.21     1.40    0.71    0.57    0.43      dark: above 1.5 kHz the tail lasts 0.3 as long
+    //   50%      2.34    2.29     1.95    1.43    1.01    0.65      a real hall's: corner 4.2 kHz, the highs 0.55, the lows 1.2
+    //   100%     1.76    1.81     1.95    1.71    1.28    0.79      bright (corner 12 kHz, the highs 0.8), the lows thinned to 0.8
+    // (The 8-line HALL: 1.90 1.63 0.86 0.63 0.60 0.52 / 1.95 2.03 1.69 0.93 0.73 0.58 / 0.94 1.37 1.87 1.77 1.44 0.94:
+    // at TONE 50% its treble lasted 0.62 of the middle, a real hall's about 0.8.)
     {
         struct Row { float tone; double at[6]; };
         const double hz[6] = {80.0, 250.0, 1000.0, 4000.0, 8000.0, 14000.0};
-        const Row rows[3] = {{0.f, {1.90, 1.63, 0.86, 0.63, 0.60, 0.52}}, {0.5f, {1.95, 2.03, 1.69, 0.93, 0.73, 0.58}}, {1.f, {0.94, 1.37, 1.87, 1.77, 1.44, 0.94}}};
+        const Row rows[3] = {{0.f, {2.31, 2.21, 1.40, 0.71, 0.57, 0.43}}, {0.5f, {2.34, 2.29, 1.95, 1.43, 1.01, 0.65}}, {1.f, {1.76, 1.81, 1.95, 1.71, 1.28, 0.79}}};
         for (const Row& row : rows) {
             const std::vector<float> ir = clickOf(*fresh(hall, 0.6f, 0.45f, row.tone, 1.f), 6.0, 1.f);
             for (int i = 0; i < 6; ++i) {
@@ -1973,47 +1992,52 @@ static void testHall() {
         }
         // Up to the middle the lows are whole (the bottom lasts as long as DECAY says); only above it are they thinned.
         const double below = rt60(bandOf(clickOf(*fresh(hall, 0.6f, 0.45f, 0.45f, 1.f), 6.0, 1.f), 80.0)), above = rt60(bandOf(clickOf(*fresh(hall, 0.6f, 0.45f, 0.75f, 1.f), 6.0, 1.f), 80.0));
-        CHECK(std::fabs(below / 1.985 - 1.0) < 0.03 && above < 0.75 * below && above > 0.6 * below);
+        SAY("hall     the bottom (80 Hz) at TONE 45%%: %.2f s, at 75%%: %.2f s\n", below, above);
+        CHECK(std::fabs(below / 2.34 - 1.0) < 0.05 && above < 0.95 * below && above > 0.75 * below);
         // The tool: a tail that falls 60 dB a second at one pitch reads 1 s there, and nothing is found at another.
         std::vector<float> made(96000);
         for (std::size_t i = 0; i < made.size(); ++i) made[i] = static_cast<float>(std::sin(2.0 * kPi * 1000.0 * static_cast<double>(i) / 48000.0) * std::pow(10.0, -3.0 * static_cast<double>(i) / 48000.0));
         CHECK(std::fabs(rt60(bandOf(made, 1000.0), 0) - 1.0) < 0.03 && rmsOf(bandOf(made, 8000.0), 4800) < 0.01 * rmsOf(bandOf(made, 1000.0), 4800));
     }
 
-    // THE GAP BEFORE THE ROOM ANSWERS (pre-delay) follows SIZE: 2 ms to 30 ms, to the sample.
+    // THE GAP BEFORE THE ROOM ANSWERS (pre-delay) follows SIZE: 2 ms to 24 ms (30 ms until 2026-12-01), to the sample;
+    // the first sound is the first early echo, a few samples on. Nothing comes out in the gap.
     {
         const float sizes[4] = {0.f, 0.5f, 0.6f, 1.f};
-        const long gaps[4] = {96, 768, 902, 1440};
+        const long gaps[4] = {96, 624, 730, 1152};
         for (int i = 0; i < 4; ++i) {
             const std::vector<float> ir = clickOf(*fresh(hall, sizes[i], 0.45f, 0.5f, 1.f), 0.1, 1.f);
-            CHECK(soundAt(ir) == gaps[i]);
-            CHECK(std::fabs(ir[static_cast<std::size_t>(gaps[i])] - 0.5f * 0.7f * 0.7f * 0.6f * 0.6f) < 1e-4f); // the click through four smearing stages, at the early sound's level
+            SAY("hall     size %3.0f%%: the gap %ld samples, the first sound %ld\n", sizes[i] * 100.0, gaps[i], soundAt(ir));
+            CHECK(soundAt(ir) >= gaps[i] && soundAt(ir) < gaps[i] + 30);
         }
     }
 
-    // LEFT AND RIGHT ARE NEARLY UNRELATED (1 the same, 0 unrelated), so the room is wide:
-    //   SIZE     one click in both: the first 100 ms, and after     a click on the left only: the right side against the left
-    //   0%          0.03   -0.04                                      -0.3 dB
-    //   60%         0.03    0.02                                      -2.7 dB
-    //   100%        0.03    0.00                                      -6.1 dB
-    // A sound on one side fills both, a little more on its own side.
+    // LEFT AND RIGHT ARE NEARLY UNRELATED (1 the same, 0 unrelated), so the room is wide (the 16-line HALL):
+    //   SIZE     one click in both: the first 100 ms, and after     a click on the left only: the right side against the left, from 100 ms
+    //   0%          0.01    0.00                                     -0.2 dB
+    //   60%         0.02    0.01                                      0.0 dB
+    //   100%       -0.02   -0.02                                      0.1 dB
+    // The late sound fills both sides alike; the side a sound came from is in the early echoes (testRoom: 2.3 dB
+    // louder on its side over the first 50 ms). (The 8-line HALL: its own side 0.3 to 6.1 dB louder all through.)
     for (float size : {0.f, 0.6f, 1.f}) {
         const Stereo both = clickBoth(*fresh(hall, size, 0.45f, 0.5f, 1.f), 3.0), one = clickBoth(*fresh(hall, size, 0.45f, 0.5f, 1.f), 3.0, 1.f, 0.f), other = clickBoth(*fresh(hall, size, 0.45f, 0.5f, 1.f), 3.0, 0.f, 1.f);
         const double early = alike(both.l, both.r, 1, 4800), later = alike(both.l, both.r, 4800, 96000), across = dB(rmsOf(one.r, 4800, 96000) / rmsOf(one.l, 4800, 96000));
         SAY("hall     size %3.0f%%: left and right alike %.3f early, %.3f later; a click on the left: the right is %.1f dB of the left (alike %.3f); on the right: the left is %.1f dB\n", size * 100.0, early, later, across, alike(one.l, one.r, 4800, 96000),
             dB(rmsOf(other.l, 4800, 96000) / rmsOf(other.r, 4800, 96000)));
         CHECK(std::fabs(early) < 0.08 && std::fabs(later) < 0.08 && std::fabs(alike(one.l, one.r, 4800, 96000)) < 0.12);
-        CHECK(across < -0.2 && across > -7.0);
+        // (Since 2026-12-01 the tail is as loud on both sides, as a hall's late sound is; the side a sound came from is
+        // in its early echoes: testRoom. The 8-line HALL kept its own side 0.3 to 6 dB louder all through.)
+        CHECK(std::fabs(across) < 1.0);
         const double back = dB(rmsOf(other.l, 4800, 96000) / rmsOf(other.r, 4800, 96000));
-        CHECK(back < -0.2 && back > -7.0);
+        CHECK(std::fabs(back) < 1.0);
         CHECK(rmsOf(both.l, 4800, 96000) > 1e-4 && std::fabs(dB(rmsOf(both.l, 4800, 96000) / rmsOf(both.r, 4800, 96000))) < 1.5); // and neither side is the louder
     }
     CHECK(std::fabs(alike(sineOf(100.0, 1.0, 4800), sineOf(100.0, 0.3, 4800), 0, 4800) - 1.0) < 1e-9 && alike(sineOf(100.0, 1.0, 4800), sineOf(200.0, 1.0, 4800), 0, 4800) < 1e-9); // the tool
 
-    // ABOUT AS LOUD AT ANY SIZE AND DECAY. Held noise, MIX full: the room
-    // comes out 2.1 to 4.4 dB under the noise at every corner (a long tail
-    // is fed less, a small room less). (1.6 to 4.2 until every line was bent:
-    // the very top of white noise, most of its power, dulls a little more.)
+    // ABOUT AS LOUD AT ANY SIZE AND DECAY. Held noise, MIX full: the room comes out 5.9 to 8.9 dB under the noise at
+    // every corner (a long tail is fed less, a small room less). White noise is mostly highs, which the 16-line HALL
+    // lets die sooner than its middle; a song's sound (the study's chord) comes out 0.7 dB under (testReverbQuality).
+    // (The 8-line HALL: 2.1 to 4.4 dB, half its smeared sound going straight out.)
     for (float size : {0.f, 0.5f, 1.f})
         for (float decay : {0.f, 0.5f, 1.f}) {
             std::unique_ptr<Effect> h = fresh(hall, size, decay, 0.5f, 1.f);
@@ -2024,7 +2048,7 @@ static void testHall() {
             through(*h, io);
             const double level = dB(rmsOf(io.l, 19 * 48000, 20 * 48000) / inRms);
             SAY("hall     size %3.0f%% decay %3.0f%%: held noise comes out at %.1f dB\n", size * 100.0, decay * 100.0, level);
-            CHECK(level > -4.6 && level < -1.2);
+            CHECK(level > -9.8 && level < -5.3);
         }
 
     // MIX: the sound and the room swap over at equal power. Before the room
@@ -2039,8 +2063,8 @@ static void testHall() {
             const std::vector<float> wet = wetOf(*fresh(hall, 1.f, 0.45f, 0.5f, mix), in, &out);
             const float dry = mix == 1.f ? 0.f : std::cos(1.5707963f * mix), share = std::sin(1.5707963f * mix);
             bool before = true, after = true;
-            for (std::size_t i = 0; i < 1440; ++i) before = before && std::fabs(out[i] - dry * in[i]) < 1e-6f;
-            for (std::size_t i = 1440; i < in.size(); ++i) after = after && std::fabs(out[i] - (dry * in[i] + share * room[i])) < 2e-6f;
+            for (std::size_t i = 0; i < 1152; ++i) before = before && std::fabs(out[i] - dry * in[i]) < 1e-6f;
+            for (std::size_t i = 1152; i < in.size(); ++i) after = after && std::fabs(out[i] - (dry * in[i] + share * room[i])) < 2e-6f;
             CHECK(before && after && rmsOf(room, 24000) > 0.02);
         }
     }
@@ -2200,7 +2224,7 @@ static void testHall() {
                 SAY("hall     %-5s turned %-4s at once: the largest step is %.2f of the steady one, the sharpest corner %.2f of the steady one\n", info.paramNames[p], up ? "up" : "down", step, sharp);
                 CHECK(std::fabs(step - kHallTurn[p][up][0]) < 0.08 * kHallTurn[p][up][0]);
                 CHECK(sharp < 1.25 * kHallTurn[p][up][1] + 0.1);
-                if (p > 0) CHECK(step < 1.35 && sharp < 2.5);
+                if (p > 0) CHECK(step < 1.5 && sharp < 2.5);
             }
     }
     // MIX arrives in about 30 ms. Three rooms hear the same sine: one at MIX
@@ -2232,7 +2256,7 @@ static void testHall() {
         shares(48000 + 4800, &dry[2], &share[2]);
         SAY("hall     MIX turned to full: the room's share is %.3f over the first 2 ms, %.3f from 5 ms, %.4f from 100 ms; the sine's %.3f, %.3f, %.4f\n", share[0], share[1], share[2], dry[0], dry[1], dry[2]);
         CHECK(share[0] > 0.015 && share[0] < 0.06 && share[1] > 0.12 && share[1] < 0.24 && share[2] > 0.94 && share[2] < 0.985);
-        for (int i = 0; i < 3; ++i) CHECK(std::fabs(dry[i] + share[i] - 1.0) < 0.005);
+        for (int i = 0; i < 3; ++i) CHECK(std::fabs(dry[i] + share[i] - 1.0) < 0.012); // (0.008 off since 2026-12-01: the room's early echoes are a little like the sine itself, and the fit shares that out)
         // ...and turned back to none it lands: the sound untouched, to the bit, within a second.
         h->setParam(3, 0.f);
         Stereo more(96000);
@@ -2274,7 +2298,7 @@ static void testHall() {
             apart = std::fmax(apart, std::fabs((ioA.l[at] - ioB.l[at]) - want[i])), loud = std::fmax(loud, std::fabs(want[i]));
         }
         SAY("hall     SIZE turned and landed: a click then differs from a room large all along by %.1e at most (the click's own sound is %.2f)\n", static_cast<double>(apart), static_cast<double>(loud));
-        CHECK(apart < 2e-6f && loud > 0.05f && soundAt(want) == 1440);
+        CHECK(apart < 2e-6f && loud > 0.01f && soundAt(want) >= 1152 && soundAt(want) < 1152 + 30);
         CHECK(rmsOf(want, 1440 + 1800, want.size()) > 1e-3); // (the lines are in it: it is not only the early sound)
     }
 
@@ -2286,7 +2310,7 @@ static void testHall() {
     // 6.7 s after the click; at 0.3 s, 1.3 s; at 20 s, 60 s.
     {
         struct Row { float size, decay, tone, mix; double seconds, asleepBy; };
-        const Row rows[4] = {{0.6f, 0.45f, 0.5f, 1.f, 9.0, 6.66}, {0.f, 0.f, 1.f, 0.5f, 3.0, 1.27}, {1.f, 0.f, 0.f, 1.f, 3.0, 1.29}, {0.3f, 1.f, 0.75f, 1.f, 70.0, 59.9}};
+        const Row rows[4] = {{0.6f, 0.45f, 0.5f, 1.f, 9.0, 7.55}, {0.f, 0.f, 1.f, 0.5f, 3.0, 1.29}, {1.f, 0.f, 0.f, 1.f, 3.0, 1.44}, {0.3f, 1.f, 0.75f, 1.f, 70.0, 60.4}};
         for (const Row& row : rows) {
             std::unique_ptr<Effect> h = fresh(hall, row.size, row.decay, row.tone, row.mix);
             const TooSmall marks;
@@ -2314,7 +2338,7 @@ static void testHall() {
         const TooSmall marks;
         through(*h, io);
         const bool seen = marks.seen();
-        CHECK(!seen && rmsOf(io.l, 902, 4800) > 1e-3 && io.l.back() == 0.f && io.r.back() == 0.f);
+        CHECK(!seen && rmsOf(io.l, 730, 4800) > 1e-3 && io.l.back() == 0.f && io.r.back() == 0.f);
     }
     CHECK(sameFlushed(hall, 0.6f, 0.f, 0.75f, 0.5f, 3.0)); // the same with the processor's flush-to-zero on or off, to the bit
     CHECK(sameFlushed(hall, 0.2f, 0.3f, 0.2f, 1.f, 6.0));
@@ -2340,7 +2364,9 @@ static void testHall() {
         const Stereo want = clickBoth(*box, 0.5);
         const double answer = rmsOf(io.l, 11900, 11900 + 24000), fresh = rmsOf(want.l, 0, 24000);
         SAY("hall     woken by a faint sound, clicked 100 samples before it would sleep: the room answers at %.5f (a fresh room %.5f)\n", answer, fresh);
-        CHECK(std::fabs(answer / fresh - 1.0) < 0.1 && std::fabs(io.l[11900 + 902] - want.l[902]) < 1e-6f && want.l[902] > 0.05f); // (the early sound, as a fresh room's)
+        float early = 0.f, apart = 0.f;
+        for (std::size_t i = 0; i < 1500; ++i) early = std::fmax(early, std::fabs(want.l[i])), apart = std::fmax(apart, std::fabs(io.l[11900 + i] - want.l[i]));
+        CHECK(std::fabs(answer / fresh - 1.0) < 0.1 && apart < 1e-6f && early > 0.01f); // (the early echoes, as a fresh room's)
     }
     // HOWEVER IT IS CUT INTO BLOCKS, THE SAME TO THE LAST BIT (2026-11-25: until then its bend was worked out at
     // each end of a call, and it fell asleep and woke at a call's edge, so blocks of 64 and of 48 were apart from
@@ -2564,9 +2590,9 @@ static void testFlushToZero() {
         if (mathsPrint() == kPinMaths) CHECK(changed == 1 && which == "drive, none and bright");
         // The pinned song goes through the engine, which leaves it off: checked in testWholeSong.
     }
-    // The same on a long tail. The reverb at its shortest, a click, then
-    // eight seconds. (Today: about 9500 samples differ, the first 4.9 s in,
-    // the largest of them 7e-31.)
+    // The same on a long tail. ROOM at its smallest, a click, then eight seconds. Not one sample differs: it
+    // looks after its own small numbers and falls asleep (since 2026-12-01; the old REVERB had about 9500 differ,
+    // the first 4.9 s in, the largest of them 7e-31).
     {
         std::unique_ptr<Effect> plain = fresh(EffectKind::Reverb, 0.f, 0.5f, 1.f), flushed = fresh(EffectKind::Reverb, 0.f, 0.5f, 1.f);
         const std::vector<float> a = impulseOf(*plain, 8.0);
@@ -2586,7 +2612,7 @@ static void testFlushToZero() {
         }
         SAY("flush    reverb tail: %d samples differ, from %.2f s; the largest is %g\n", differ, static_cast<double>(firstAt) / 48000.0, static_cast<double>(biggest));
         CHECK(biggest < 1e-30f);
-        CHECK(differ > 0 && firstAt > 48000); // the tool does see the difference, and it is far down the tail
+        CHECK(differ == 0 && rmsOf(a, 0, 4800) > 1e-3);
         CHECK(b.back() == 0.f && a.back() == 0.f);
     }
 }
@@ -4079,11 +4105,15 @@ static void testEffectsOnABus() {
         std::unique_ptr<Effect> on = fresh(EffectKind::Reverb, 0.6f, 0.5f, 1.f), in = fresh(EffectKind::Reverb, 0.6f, 0.5f, 1.f);
         on->setOnBus(true);
         const std::vector<float> wet = impulseOf(*on, 4.0), both = impulseOf(*in, 4.0);
-        CHECK(wet[0] == 0.f && both[0] != 0.f);
-        CHECK(std::fabs(rt60(wet) - rt60(both)) < 0.02 && rt60(wet) > 1.0);
+        CHECK(wet[0] == 0.f && rt60(wet) > 0.7);
+        CHECK(wet == both); // (MIX full in a slot is the room alone, as HALL's: since 2026-12-01 ROOM's MIX is equal power)
+        // At MIX 50%: on a bus the room times a half, in a slot the click times cos 45 degrees and the room times sin 45.
+        std::unique_ptr<Effect> half = fresh(EffectKind::Reverb, 0.6f, 0.5f, 0.5f), halfOn = fresh(EffectKind::Reverb, 0.6f, 0.5f, 0.5f);
+        halfOn->setOnBus(true);
+        const std::vector<float> slot = impulseOf(*half, 1.0), bus = impulseOf(*halfOn, 1.0);
         double worst = 0.0;
-        for (std::size_t i = 1; i < wet.size(); ++i) worst = std::fmax(worst, std::fabs(static_cast<double>(wet[i]) - both[i]));
-        CHECK(worst < 1e-6); // after the click itself, the two are the same sound
+        for (std::size_t i = 1; i < slot.size(); ++i) worst = std::fmax(worst, std::fabs(static_cast<double>(slot[i]) - 1.41421356 * bus[i]));
+        CHECK(std::fabs(slot[0] - 0.70710678f) < 1e-6f && bus[0] == 0.f && worst < 1e-6);
     }
 }
 
@@ -4460,7 +4490,7 @@ static void testBusEffectsInTheEngine() {
         leftOf(*engine, 4800);
         engine->send(make(Command::SetSend, 0, 1, 0, 1.f));
         const std::vector<float> out = leftOf(*engine, 48000);
-        CHECK(std::equal(out.begin(), out.begin() + 1000, plain.begin() + 4800)); // its first echo is 29 ms on
+        CHECK(std::equal(out.begin(), out.begin() + 90, plain.begin() + 4800)); // its gap is 1.9 ms at SIZE 60% (92 samples; 29 ms until 2026-12-01)
         // (Against the plain sound of the same moment: 4800 frames on, so a longer run of it. This once
         // read `plain` 4800 floats past its end.)
         const std::vector<float> longer = leftOf(*sineEngine(), 4800 + 48000);
@@ -5077,7 +5107,8 @@ static void testNotSound() {
     }
     const float bads[] = {std::nanf(""), INFINITY, -INFINITY, 1e30f, -FLT_MAX};
     int tried = 0;
-    for (int k = static_cast<int>(EffectKind::Crush) + 1; k < kEffectKinds; ++k) { // every effect newer than the old five, and any to come
+    for (int k = static_cast<int>(EffectKind::Reverb); k < kEffectKinds; ++k) { // every effect newer than the old five, and any to come; and ROOM (rebuilt 2026-12-01)
+        if (k == static_cast<int>(EffectKind::Crush)) continue;
         const EffectKind kind = static_cast<EffectKind>(k);
         const EffectInfo& info = effectInfo(kind);
         // Each choice of each setting that is a choice (SATURATE's four curves, CHORUS's types...), and on a bus where it can be.
@@ -7052,7 +7083,8 @@ static void testSpring() {
     // mostly between 150 Hz and 2 kHz (as most of a song's power is), MIX full, against HALL with the same DECAY:
     //   DECAY    0.4 s      1.6 s      4 s
     //   SPRING   -2.1       -1.4       -0.1 dB   (both sides, against what went in)
-    //   HALL     -2.4       -2.3       -1.6 dB     (-2.3, -2.4, -1.7 with two of its lines bent, until 2026-11-25)
+    //   HALL     -3.5       -1.9       -1.6 dB     (the 16-line HALL, 2026-12-01; the 8-line one -2.4, -2.3, -1.6, and -2.3, -2.4,
+    //                                              -1.7 with two of its lines bent, until 2026-11-25)
     // So a TYPE changed from HALL to SPRING keeps about its level (within 2 dB).
     {
         const float decays[3] = {0.f, 0.6f, 1.f};
@@ -7571,15 +7603,16 @@ static void testPlate() {
     // about 3.5 to 4.5, separate echoes far more:
     //              20 ms    50 ms    strays (500 Hz)   echoes in the first 100 ms
     //   PLATE      4.08     4.40     2.1 dB            1412
-    //   HALL      10.4      9.7      1.4 dB            1192      (10.2, 9.8, 0.6 dB, 1244 until every line was bent)
-    //   ROOM      31.0     35.6      1.1 dB             203
+    //   HALL       3.99     4.10     1.4 dB            1469      (the 16-line HALL, 2026-12-01; the 8-line one read 10.4, 9.7,
+    //                                                              1.4 dB, 1192, and 10.2, 9.8, 0.6 dB, 1244 until every line was bent)
+    //   ROOM       4.45     4.90     1.3 dB            1476      (the 16-line ROOM; the old Schroeder ROOM read 31.0, 35.6, 1.1 dB, 203)
     // (Without its four short smearing stages ahead of the classic four, PLATE read 11.4 and 10.7: a click at
     // 8.9 ms, a silent gap, another at 12 ms.) DECAY 2.0 s, PRE 0; HALL and ROOM at their usual settings.
     {
         const std::vector<float> p = clickOf(*fresh(plate, 0.f, 0.45f, 0.6f, 1.f), 3.0, 1.f), h = clickOf(*fresh(hall, 0.f, 0.45f, 0.5f, 1.f), 3.0, 1.f), r = clickOf(*fresh(EffectKind::Reverb, 0.6f, 0.5f, 1.f), 3.0, 1.f);
         SAY("plate    the first 20 / 50 ms after the first sound, its loudest sample against its loudness: PLATE %.2f / %.2f, HALL %.2f / %.2f, ROOM %.2f / %.2f\n", crest(p, 20), crest(p, 50), crest(h, 20), crest(h, 50), crest(r, 20), crest(r, 50));
         SAY("plate    strays from an even fall (500 Hz): PLATE %.2f dB, HALL %.2f dB, ROOM %.2f dB; echoes in 100 ms: %d, %d, %d\n", strays(bandOf(p, 500.0)), strays(bandOf(h, 500.0)), strays(bandOf(r, 500.0)), echoesIn(p, 0.0005, 0.1), echoesIn(h, 0.0005, 0.1), echoesIn(r, 0.0005, 0.1));
-        CHECK(crest(p, 20) < 4.5 && crest(p, 50) < 5.0 && crest(h, 20) > 8.0 && crest(r, 20) > 20.0);
+        CHECK(crest(p, 20) < 4.5 && crest(p, 50) < 5.0 && crest(h, 20) < 4.5 && crest(h, 50) < 5.0 && crest(r, 20) < 5.0 && crest(r, 50) < 5.5);
         // The tool: noise reads about 4; one click in silence reads the square root of the samples.
         std::vector<float> noise(4800), click(4800, 0.f);
         Noise n(2u);
@@ -12632,6 +12665,306 @@ static void testShimmer() {
     }
 }
 
+// ---- ROOM and HALL on the 16-line engine (fx/fdn.hpp, 2026-12-01; docs/plans/reverb-quality.md) ----------------
+
+// THE STUDY'S CLICK TEST (reverb_study's "zip"): a held 220 Hz sine at 0.5 through the effect at its usual MIX, one
+// setting jumped from `from` to `to` at once 1 s in. What is above 5 kHz (four high-pass sections at 5 kHz, 48 dB an
+// octave: the sine is 210 dB under), its loudest 5 ms in the 50 ms after the jump, against its loudest held still
+// (0.4 to 0.95 s and 1.3 to 1.9 s). dB over the steady: a setting that jumps clicks tens of dB over (the old ROOM's
+// MIX +47); a glide stays under +3.
+static double clickOver(EffectKind kind, int param, float from, float to) {
+    std::unique_ptr<Effect> e = makeEffect(kind, 48000.f, 120.f);
+    e->setParam(param, from);
+    Stereo io(2 * 48000);
+    io.l = io.r = sineOf(220.0, 0.5, io.frames());
+    through(*e, io, 0, 48000);
+    e->setParam(param, to);
+    through(*e, io, 48000, io.frames());
+    std::vector<double> h(io.l.begin(), io.l.end());
+    const double w0 = 2.0 * kPi * 5000.0 / 48000.0, alpha = std::sin(w0) / (2.0 * 0.70710678), c = std::cos(w0);
+    const double b0 = (1.0 + c) / 2.0 / (1.0 + alpha), b1 = -(1.0 + c) / (1.0 + alpha), a1 = -2.0 * c / (1.0 + alpha), a2 = (1.0 - alpha) / (1.0 + alpha);
+    for (int stage = 0; stage < 4; ++stage) {
+        double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+        for (double& v : h) {
+            const double y = b0 * v + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1, x1 = v, y2 = y1, y1 = y, v = y;
+        }
+    }
+    const auto loudest = [&](double a, double b) {
+        double most = 0.0;
+        for (std::size_t at = static_cast<std::size_t>(a * 48000.0); at + 240 <= static_cast<std::size_t>(b * 48000.0); at += 240) {
+            double e2 = 0.0;
+            for (std::size_t i = at; i < at + 240; ++i) e2 += h[i] * h[i];
+            most = std::fmax(most, e2 / 240.0);
+        }
+        return most;
+    };
+    return 10.0 * std::log10(loudest(1.0, 1.05) / std::fmax(std::fmax(loudest(0.4, 0.95), loudest(1.3, 1.9)), 1e-30));
+}
+// HOW WIDE A HELD 1 kHz SINE COMES BACK (Hz holding 90% of the power near it, seconds 1 to 3.7), MIX full: a room whose
+// lines are bent smears a held note a little in pitch. The old HALL (bends 0.4 ms) 5.3 Hz.
+static double widthAt1k(EffectKind kind, float size, float second) {
+    std::unique_ptr<Effect> e = fresh(kind, size, second, kind == EffectKind::Hall ? 0.5f : 1.f, 1.f);
+    Stereo io(4 * 48000);
+    io.l = io.r = sineOf(1000.0, 0.5, io.frames());
+    through(*e, io);
+    const std::size_t n = 131072;
+    const std::vector<double> size1 = spectrumOf(io.l.data() + 48000, n);
+    const double bin = 48000.0 / static_cast<double>(n);
+    const std::size_t mid = static_cast<std::size_t>(std::lround(1000.0 / bin));
+    double total = 0.0;
+    for (std::size_t i = mid - 300; i <= mid + 300; ++i) total += size1[i] * size1[i];
+    double got = size1[mid] * size1[mid];
+    std::size_t r = 0;
+    while (got < 0.9 * total && r < 300) ++r, got += size1[mid + r] * size1[mid + r] + size1[mid - r] * size1[mid - r];
+    return 2.0 * static_cast<double>(r) * bin;
+}
+// HELD WHITE NOISE, MIX full: the room's power in an octave about `hz` against the noise's, less the same at 1 kHz (dB).
+static double noiseShape(EffectKind kind, float size, float second, double hz) {
+    std::unique_ptr<Effect> e = fresh(kind, size, second, kind == EffectKind::Hall ? 0.5f : 1.f, 1.f);
+    Stereo io(4 * 48000);
+    Noise noise(5u);
+    for (std::size_t i = 0; i < io.frames(); ++i) io.l[i] = io.r[i] = 0.25f * noise.next();
+    const std::vector<float> in = io.l;
+    through(*e, io);
+    const auto band = [&](const std::vector<float>& v, double at) {
+        double sum = 0.0;
+        for (int w = 0; w < 2; ++w) {
+            const std::vector<double> s = spectrumOf(v.data() + 48000 + static_cast<std::size_t>(w) * 65536, 65536);
+            for (std::size_t i = static_cast<std::size_t>(at / 1.41421356 / (48000.0 / 65536.0)); i < static_cast<std::size_t>(at * 1.41421356 / (48000.0 / 65536.0)); ++i) sum += s[i] * s[i];
+        }
+        return sum;
+    };
+    return 10.0 * std::log10(band(io.l, hz) / band(in, hz)) - 10.0 * std::log10(band(io.l, 1000.0) / band(in, 1000.0));
+}
+// The chord of the study (C3 E3 G3 C4, band-limited saws, 2 s, centred), 3 s long.
+static std::vector<float> studyChord() {
+    std::vector<float> v(3 * 48000, 0.f);
+    const double notes[4] = {130.81, 164.81, 196.0, 261.63};
+    for (std::size_t i = 0; i < 2 * 48000; ++i) {
+        const double t = static_cast<double>(i) / 48000.0;
+        double sum = 0.0;
+        for (double f : notes)
+            for (int h = 1; h * f < 18000.0; ++h) sum += std::sin(2.0 * kPi * h * f * t) / h;
+        v[i] = static_cast<float>(0.09 * sum * (i < 240 ? static_cast<double>(i) / 240.0 : 1.0));
+    }
+    return v;
+}
+
+// THE STUDY'S MEASURES, AS BOUNDS (docs/plans/reverb-quality.md, R1 and R2). A click, MIX full, at the settings
+// named, the left side; tests/measure.hpp's readers (the Python ones in tools/reverb_metrics.py read the two sides
+// together, so their figures differ a little). Measured 2026-12-01, and what the old ROOM and HALL read:
+//                     density 0-20/20-50   ringing sd/top   bumps sd/flutter   C80    EDT/T30   treble/bass ratio
+//   HALL (usual)      see --measure: each CHECK below carries the figure it was set from
+// The old Schroeder ROOM read density 0.19 / 0.26, ringing 19 dB, flutter 19; the old 8-line HALL 0.20 / 0.58,
+// C80 +4.1, EDT/RT 0.60, treble ratio 0.62 (the Python readers). Each bound fails the old one it is about.
+struct StudyRow {
+    const char* name;
+    EffectKind kind;
+    float size, second;
+};
+static void testReverbQuality() {
+    const EffectKind room = EffectKind::Reverb, hall = EffectKind::Hall;
+    const StudyRow rows[] = {{"hall usual", hall, 0.6f, 0.45f}, {"hall small", hall, 0.f, 0.45f}, {"hall large", hall, 1.f, 0.45f}, {"hall 6 s", hall, 0.6f, 0.7088f},
+                             {"room usual", room, 0.6f, 0.5f}, {"room small", room, 0.3f, 0.5f}, {"room large", room, 1.f, 0.5f}};
+    for (const StudyRow& row : rows) {
+        const bool isHall = row.kind == hall;
+        const Stereo io = clickBoth(*fresh(row.kind, row.size, row.second, isHall ? 0.5f : 1.f, 1.f), isHall && row.second > 0.5f ? 12.0 : 6.0);
+        const std::vector<float>& ir = io.l;
+        const double t30 = fallOf(ir, 5.0, 35.0), edt = fallOf(ir, 0.0, 10.0);
+        const double nedA = echoDensity(ir, 0.0, 20.0), nedB = echoDensity(ir, 20.0, 50.0);
+        const TailFine fine = fineOf(ir, t30);
+        const Bumps bumps = bumpsOf(ir);
+        const double c80 = c80Of(ir);
+        const double r500 = rt60(bandOf(ir, 500.0)), r1k = rt60(bandOf(ir, 1000.0)), r2k = rt60(bandOf(ir, 2000.0)), r4k = rt60(bandOf(ir, 4000.0)), r125 = rt60(bandOf(ir, 125.0)), r250 = rt60(bandOf(ir, 250.0));
+        const double treble = (r2k + r4k) / (r500 + r1k), bass = (r125 + r250) / (r500 + r1k);
+        const double early = alike(io.l, io.r, 1, 3840), tail = alike(io.l, io.r, 3840, 96000);
+        SAY("quality  %-10s first sound %.1f ms; density %.2f / %.2f; ringing %.2f / %.2f dB; bumps %.2f dB, flutter %.1f; C80 %+.1f dB; EDT/T30 %.2f (T30 %.2f s); treble %.2f bass %.2f; sides alike %.3f / %.3f\n", row.name,
+            static_cast<double>(onsetOf(ir)) / 48.0, nedA, nedB, fine.sd, fine.top, bumps.sd, bumps.flutter, c80, edt / t30, t30, treble, bass, early, tail);
+        CHECK(nedA > 0.85 && nedB > 0.88);                // dense from the start (the old ones 0.2 and 0.26 to 0.58)
+        CHECK(fine.sd < (isHall ? 6.6 : 7.0) && fine.top < 11.0); // no ringing notes (noise 5.6; the old ROOM 19)
+        CHECK(bumps.sd < 1.3 && bumps.flutter < 11.0);    // no flutter (the old ROOM 19, the old HALL 13.4)
+        CHECK(std::fabs(early) < 0.1 && std::fabs(tail) < 0.1);
+        if (isHall) {
+            CHECK(c80 > -4.0 && c80 < 2.0 && edt / t30 > (row.size == 0.6f && row.second < 0.5f ? 0.75 : 0.67)); // no slap (the old HALL +4.1, 0.60)
+            CHECK(bass > 1.0 && bass < 1.3);
+            if (row.second < 0.5f) CHECK(treble > 0.72 && treble < 0.92); // a real hall's treble (the old HALL 0.62)
+        } else {
+            CHECK(onsetOf(ir) < 5 * 48);                          // the room answers within 5 ms (the old one 29.7 ms at every SIZE)
+            CHECK(treble > 0.6 && bass > 0.9 && bass < 1.2);
+        }
+    }
+    // A HELD NOTE IS NOT SMEARED (a 1 kHz sine's width; the old HALL 5.3 Hz).
+    for (EffectKind kind : {hall, room}) {
+        const double width = widthAt1k(kind, 0.6f, kind == hall ? 0.45f : 0.5f);
+        SAY("quality  %s: a held 1 kHz sine comes back %.2f Hz wide\n", effectInfo(kind).name, width);
+        CHECK(width < 4.0 && width > 0.3);
+    }
+    // BALANCED OVER FREQUENCY: ROOM fed held white noise, under 250 Hz within 2 dB of 1 kHz (the old ROOM at SIZE full
+    // +3 to +5 dB, and 8 kHz -10 dB).
+    for (float size : {0.3f, 0.6f, 1.f}) {
+        const double low = noiseShape(room, size, 0.5f, 125.0), lowMid = noiseShape(room, size, 0.5f, 250.0), top = noiseShape(room, size, 0.5f, 8000.0);
+        SAY("quality  ROOM size %3.0f%%: held noise at 125 Hz %+.1f dB, 250 Hz %+.1f dB, 8 kHz %+.1f dB against 1 kHz\n", size * 100.0, low, lowMid, top);
+        CHECK(low < 2.0 && lowMid < 2.0 && low > -4.0 && top > -6.0);
+    }
+    // NO CLIPPING, AND THE LEVEL: the study's chord, MIX full. ROOM at SIZE full peaks at -1.9 dBFS (the old one
+    // +0.4); ROOM's and HALL's chord at their usual settings sit at -1.1 and -0.7 dB, the old HALL's -1.0.
+    {
+        const std::vector<float> chord = studyChord();
+        for (const StudyRow& row : {StudyRow{"room large", room, 1.f, 0.5f}, StudyRow{"room usual", room, 0.6f, 0.5f}, StudyRow{"hall usual", hall, 0.6f, 0.45f}}) {
+            Stereo io(chord.size());
+            io.l = io.r = chord;
+            through(*fresh(row.kind, row.size, row.second, row.kind == hall ? 0.5f : 1.f, 1.f), io);
+            const double level = dB(std::sqrt((rmsOf(io.l) * rmsOf(io.l) + rmsOf(io.r) * rmsOf(io.r)) / 2.0) / rmsOf(chord));
+            const float peak = std::fmax(peakOf(io.l), peakOf(io.r));
+            SAY("quality  %-10s the chord: peak %.1f dBFS, %.1f dB against what went in\n", row.name, dB(peak), level);
+            CHECK(peak < 0.89f && level > -3.0 && level < 0.5);
+            if (row.size == 0.6f) CHECK(std::fabs(level - -1.0) < 0.6); // (HALL and ROOM at their usual settings: the old HALL's -1.0)
+        }
+    }
+    // EVERY SETTING GLIDES: the click test, each setting jumped end to end (the old ROOM: SIZE +29 dB, DAMPING +11.5,
+    // MIX +47; the old HALL's SIZE +7.8).
+    const struct { EffectKind kind; int param; float from, to; } jumps[] = {{room, 0, 0.1f, 0.9f}, {room, 1, 0.1f, 0.9f}, {room, 2, 0.f, 1.f}, {hall, 0, 0.1f, 0.9f},
+                                                                           {hall, 1, 0.1f, 0.9f}, {hall, 2, 0.2f, 0.9f}, {hall, 3, 0.f, 1.f}, {room, 0, 0.9f, 0.1f}, {hall, 0, 0.9f, 0.1f}};
+    for (const auto& j : jumps) {
+        const double over = clickOver(j.kind, j.param, j.from, j.to);
+        SAY("quality  %-6s %-8s %3.0f%% to %3.0f%% at once: above 5 kHz %+.1f dB over held still\n", effectInfo(j.kind).name, effectInfo(j.kind).paramNames[j.param], j.from * 100.0, j.to * 100.0, over);
+        CHECK(over < 3.0);
+    }
+}
+
+// ROOM (REVERB), REBUILT 2026-12-01 on HALL's engine with short lines. Its table, what its settings do, and the house
+// rules (testReverbTail has its tails, testReverbQuality the study's measures).
+static void testRoom() {
+    const EffectKind room = EffectKind::Reverb;
+    // THE GAP before the room answers follows SIZE: 0.3 to 3 ms, to the sample (and the click is in it from there).
+    {
+        const float sizes[4] = {0.f, 0.3f, 0.6f, 1.f};
+        for (float size : sizes) {
+            const std::vector<float> ir = clickOf(*fresh(room, size, 0.5f, 1.f), 0.1, 1.f);
+            const long gap = std::lround((0.3f + 2.7f * size) * 48.f);
+            SAY("room     size %3.0f%%: first sound at %ld samples (the gap %ld, then the first early echo)\n", size * 100.0, soundAt(ir), gap);
+            const long first = size == 0.f ? 17 : (size == 0.3f ? 58 : (size == 0.6f ? 98 : 152)); // (the first early echo: 3, 2, 6 and 8 samples on)
+            CHECK(soundAt(ir) == first && soundAt(ir) > gap && soundAt(ir) < 5 * 48);
+        }
+    }
+    // SIZE IS THE ROOM, AND HOW LONG IT RINGS: in the middle (500 Hz) 0.3 x 8 ^ SIZE seconds, within 3% up to DAMPING
+    // 50%. Full DAMPING's corner (1.5 kHz) takes a little at 500 Hz too: 0.80 to 0.89 as long.
+    for (float size : {0.f, 0.3f, 0.6f, 1.f})
+        for (float damping : {0.f, 0.5f, 1.f}) {
+            const double want = 0.3 * std::pow(8.0, size);
+            const std::vector<float> ir = clickOf(*fresh(room, size, damping, 1.f), 2.0 + 2.0 * want, 1.f);
+            const double mid = rt60(bandOf(ir, 500.0)), high = rt60(bandOf(ir, 8000.0));
+            SAY("room     size %3.0f%% damping %3.0f%%: RT60 at 500 Hz %.2f s (x %.3f), at 8 kHz x %.2f\n", size * 100.0, damping * 100.0, mid, mid / want, high / want);
+            CHECK(damping < 1.f ? std::fabs(mid / want - 1.0) < 0.03 : (mid / want > 0.78 && mid / want < 0.91));
+            // DAMPING: the top dies sooner (8 kHz: 0.54 to 0.78 as long at none, 0.22 to 0.47 at full).
+            if (damping == 0.f) CHECK(high / want > 0.5 && high / want < 0.85);
+            if (damping == 1.f) CHECK(high / want > 0.18 && high / want < 0.5);
+        }
+    // A SOUND ON ONE SIDE IS HEARD FIRST ON ITS SIDE (six of each side's eight early echoes read their own side), and
+    // then the room fills both: the first 50 ms of a click on the left, the right against the left; then the tail.
+    for (EffectKind kind : {room, EffectKind::Hall}) {
+        const Stereo one = clickBoth(*fresh(kind, 0.6f, kind == room ? 0.5f : 0.45f, kind == room ? 1.f : 0.5f, 1.f), 2.0, 1.f, 0.f);
+        const std::size_t o = static_cast<std::size_t>(onsetOf(one.l));
+        const double first = dB(rmsOf(one.r, o, o + 2400) / rmsOf(one.l, o, o + 2400)), later = dB(rmsOf(one.r, o + 9600, 96000) / rmsOf(one.l, o + 9600, 96000));
+        SAY("room     %s, a click on the left: the right is %.1f dB of the left over the first 50 ms, %.1f dB after 200 ms\n", effectInfo(kind).name, first, later);
+        CHECK(first < -2.0 && first > -12.0 && std::fabs(later) < 1.5);
+    }
+    // MIX: the sound and the room swap over at equal power, as HALL's (until 2026-12-01 the dry eased to half).
+    {
+        const std::vector<float> in = sineOf(1000.0, 0.25, 48000);
+        std::vector<float> out, all;
+        wetOf(*fresh(room, 0.6f, 0.5f, 1.f), in, &all);
+        for (float mix : {0.f, 0.3f, 0.5f}) {
+            wetOf(*fresh(room, 0.6f, 0.5f, mix), in, &out);
+            const float dry = std::cos(1.5707963f * mix), share = std::sin(1.5707963f * mix);
+            double worst = 0.0;
+            for (std::size_t i = 0; i < in.size(); ++i) worst = std::fmax(worst, std::fabs(out[i] - (dry * in[i] + share * all[i])));
+            SAY("room     MIX %3.0f%%: the sound times cos and the room alone times sin, %.1e apart at most\n", mix * 100.0, worst);
+            CHECK(worst < 2e-6 && (mix > 0.f || out == in)); // (MIX 0: the sound untouched, to the bit)
+        }
+    }
+    // SILENCE IN, SILENCE OUT, AND NOTHING TOO SMALL TO HOLD on the way (flush-to-zero off): a quarter of a second after
+    // the room holds nothing over 240 dB down it is asleep, exact zeros.
+    {
+        struct Row { float size, damping, mix; double asleepBy; };
+        for (const Row& row : {Row{0.6f, 0.5f, 1.f, 3.68}, Row{0.f, 1.f, 0.5f, 1.28}, Row{1.f, 0.f, 1.f, 8.11}}) {
+            std::unique_ptr<Effect> r = fresh(room, row.size, row.damping, row.mix);
+            const TooSmall marks;
+            Stereo io(static_cast<std::size_t>((row.asleepBy + 2.0) * 48000.0));
+            io.l[0] = io.r[0] = 1.f;
+            through(*r, io);
+            const bool seen = marks.seen();
+            std::size_t last = 0;
+            for (std::size_t i = 1; i < io.frames(); ++i) last = io.l[i] != 0.f || io.r[i] != 0.f ? i : last;
+            SAY("room     size %3.0f%% damping %3.0f%%: the last sample that is not zero is %.2f s in\n", row.size * 100.0, row.damping * 100.0, static_cast<double>(last) / 48000.0);
+            CHECK(!seen && std::fabs(static_cast<double>(last) / 48000.0 - row.asleepBy) < 0.06 * row.asleepBy && io.l.back() == 0.f);
+        }
+        CHECK(sameFlushed(room, 0.6f, 0.5f, 0.5f, -1.f, 3.0) && sameFlushed(room, 0.1f, 0.2f, 1.f, -1.f, 4.0));
+        std::unique_ptr<Effect> r = fresh(room, 0.6f, 0.5f, 1.f);
+        const TailTimes took = tailTimes(*r, 12);
+        SAY("flush    room (flush-to-zero OFF): a block takes %.2f us early, %.2f us at its slowest, %.2f us at the end (asleep)\n", took.early, took.slowest, took.late);
+        CHECK(took.slowest < 3.0 * took.early + 5.0 && took.late < 0.5 * took.early + 1.0);
+    }
+    // HOWEVER IT IS CUT INTO BLOCKS, THE SAME TO THE LAST BIT (settings at rest): 60 s four ways, through the tail, the
+    // sleep, a waking part way through a block by a faint sound, and the sleep again. Three rooms, one on a bus.
+    {
+        struct Cut { float size, damping, mix; bool bus; };
+        for (const Cut& c : {Cut{0.6f, 0.5f, 0.5f, false}, Cut{0.05f, 1.f, 1.f, false}, Cut{1.f, 0.f, 0.7f, true}}) {
+            const std::size_t second = 48000;
+            std::vector<float> in(60 * second, 0.f);
+            Noise noise(31u);
+            for (std::size_t i = 0; i < 4800; ++i) in[1000 + i] = 0.5f * noise.next();
+            in[40 * second + 1237] = 5e-5f;
+            std::vector<float> ways[4];
+            const std::size_t sizes[4] = {64, 48, 0, 256};
+            for (int way = 0; way < 4; ++way) {
+                std::unique_ptr<Effect> r = fresh(room, c.size, c.damping, c.mix);
+                if (c.bus) r->setOnBus(true);
+                Stereo io(in.size());
+                io.l = in;
+                for (std::size_t i = 0; i < in.size(); ++i) io.r[i] = -0.5f * in[i];
+                for (std::size_t at = 0, n = sizes[way] ? sizes[way] : 1; at < io.frames(); at += n, n = sizes[way] ? sizes[way] : n % 61 + 1) {
+                    if (at + n > io.frames()) n = io.frames() - at;
+                    r->process(io.l.data() + at, io.r.data() + at, static_cast<int>(n));
+                }
+                ways[way] = io.l;
+                ways[way].insert(ways[way].end(), io.r.begin(), io.r.end());
+            }
+            bool same = true;
+            for (int way = 1; way < 4; ++way) same = same && ways[way] == ways[0];
+            std::size_t lastBefore = 0, lastAfter = 0;
+            for (std::size_t i = 0; i < 40 * second; ++i) lastBefore = ways[0][i] != 0.f ? i : lastBefore;
+            for (std::size_t i = 40 * second; i < 60 * second; ++i) lastAfter = ways[0][i] != 0.f ? i : lastAfter;
+            SAY("room     size %3.0f%% damping %3.0f%%%s: cut four ways %s; asleep from %.2f s, woken and asleep again from %.2f s\n", c.size * 100.0, c.damping * 100.0, c.bus ? " on a bus" : "", same ? "the same" : "APART",
+                static_cast<double>(lastBefore) / 48000.0, static_cast<double>(lastAfter) / 48000.0);
+            CHECK(same && lastBefore > second && lastBefore < 20 * second && lastAfter > 40 * second && lastAfter < 50 * second);
+        }
+    }
+    // WOKEN, IT PLAYS AS ONE FRESH FROM THE BOX (what is left in it is under 240 dB down), and a setting turned while it
+    // slept is simply there. Asleep at MIX 0 the sound is not touched.
+    {
+        std::unique_ptr<Effect> slept = fresh(room, 0.2f, 0.5f, 0.7f), box = fresh(room, 0.2f, 0.5f, 0.7f), turned = fresh(room, 1.f, 0.f, 0.f);
+        const Stereo first = clickBoth(*slept, 3.0), a = clickBoth(*slept, 3.0, 0.5f, -0.25f), b = clickBoth(*box, 3.0, 0.5f, -0.25f);
+        float apart = 0.f;
+        for (std::size_t i = 0; i < a.frames(); ++i) apart = std::fmax(apart, std::fmax(std::fabs(a.l[i] - b.l[i]), std::fabs(a.r[i] - b.r[i])));
+        CHECK(first.l.back() == 0.f && a.l.back() == 0.f && apart < 1e-9f && rmsOf(a.l, 96, 4800) > 1e-3);
+        clickBoth(*turned, 3.0, 0.f, 0.f);
+        turned->setParam(0, 0.2f);
+        turned->setParam(1, 0.5f);
+        turned->setParam(2, 0.7f);
+        const Stereo c = clickBoth(*turned, 3.0, 0.5f, -0.25f);
+        CHECK(c.l == b.l && c.r == b.r);
+        slept->setParam(2, 0.f);
+        Stereo faint(256);
+        faint.l.assign(256, 1e-20f);
+        through(*slept, faint);
+        CHECK(faint.l[0] == 1e-20f && faint.l[255] == 1e-20f);
+    }
+    // MEMORY, each line its own length: ROOM 142 KB, HALL 245 KB a copy at 48 kHz (the old ROOM 58 KB, HALL 284 KB).
+    // (Counted from the lines' lengths in fdn.hpp's voices, not asked of the effect: an Effect does not say.)
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--print") {
         printPins();
@@ -12713,6 +13046,8 @@ int main(int argc, char** argv) {
         {"testPitch", testPitch},
         {"testPitchMatched", testPitchMatched},
         {"testPitchStaleSearch", testPitchStaleSearch},
+        {"testRoom", testRoom},
+        {"testReverbQuality", testReverbQuality},
     };
     // `effects_test --part 1` and `--part 2`: ctest runs it as two tests, each about half the time,
     // so neither comes near its two minutes on a busy machine. Part 2 is everything from

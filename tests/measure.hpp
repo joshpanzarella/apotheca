@@ -417,4 +417,143 @@ inline double t60At(const std::vector<float>& v, double hz, double t1, double ap
     return apart * 60.0 / (dB(a) - dB(b));
 }
 
+// THE REVERB STUDY'S MEASURES (docs/plans/reverb-quality.md; tools/reverb_metrics.py has the same in Python), for
+// ROOM's and HALL's tests (2026-12-01). Each reads an impulse response from its click (sample 0).
+// Where it first answers: the first sample within 40 dB of the loudest.
+inline std::size_t onsetOf(const std::vector<float>& v) {
+    float peak = 0.f;
+    for (float x : v) peak = std::max(peak, std::fabs(x));
+    for (std::size_t i = 0; i < v.size(); ++i)
+        if (std::fabs(v[i]) > 0.01f * peak) return i;
+    return 0;
+}
+// ECHO DENSITY (NED, Abel and Huang 2006): in a sliding 20 ms Hann window (moved 1 ms at a time), the share of
+// samples beyond one standard deviation, over what Gaussian noise gives (0.3173). 1: as dense as noise; a few
+// separate echoes, far less. The mean over the windows starting `fromMs` to `toMs` after the onset.
+inline double echoDensity(const std::vector<float>& v, double fromMs, double toMs, double rate = 48000.0) {
+    const std::size_t w = static_cast<std::size_t>(0.02 * rate), hop = static_cast<std::size_t>(rate / 1000.0), o = onsetOf(v);
+    std::vector<double> win(w);
+    double total = 0.0;
+    for (std::size_t i = 0; i < w; ++i) total += win[i] = 0.5 - 0.5 * std::cos(2.0 * kPi * static_cast<double>(i) / static_cast<double>(w - 1));
+    for (double& x : win) x /= total;
+    double sum = 0.0;
+    int n = 0;
+    for (double ms = fromMs; ms < toMs; ms += 1.0, ++n) {
+        const std::size_t at = o + static_cast<std::size_t>(ms) * hop;
+        if (at + w > v.size()) break;
+        double sd = 0.0;
+        for (std::size_t i = 0; i < w; ++i) sd += win[i] * static_cast<double>(v[at + i]) * v[at + i];
+        sd = std::sqrt(sd);
+        double beyond = 0.0;
+        for (std::size_t i = 0; i < w; ++i) beyond += std::fabs(v[at + i]) > sd ? win[i] : 0.0;
+        sum += sd > 0.0 ? beyond / 0.3173 : 0.0;
+    }
+    return n ? sum / n : 0.0;
+}
+// RINGING (the tail's fine structure): 65536 samples of the tail from 100 ms after the onset, its fall taken out
+// (an RT60 of `rt` s), as one spectrum; each bin from 200 Hz to 8 kHz against the power within a twelfth of an
+// octave either side, in dB. Their standard deviation (`sd`; Gaussian noise: about 5.6 dB) and the loudest
+// thousandth (`top`, the 99.9th percentile; noise about 8.3 dB). Notes that ring on push both up.
+struct TailFine {
+    double sd, top;
+};
+inline TailFine fineOf(const std::vector<float>& v, double rt, double rate = 48000.0) {
+    const std::size_t n = 65536, from = onsetOf(v) + static_cast<std::size_t>(0.1 * rate);
+    if (from + n > v.size() || rt <= 0.0) return {0.0, 0.0};
+    std::vector<float> seg(n);
+    for (std::size_t i = 0; i < n; ++i) seg[i] = static_cast<float>(v[from + i] * std::exp(6.9078 * static_cast<double>(i) / rate / rt));
+    const std::vector<double> size = spectrumOf(seg.data(), n);
+    std::vector<double> sum(size.size() + 1, 0.0);
+    for (std::size_t i = 0; i < size.size(); ++i) sum[i + 1] = sum[i] + size[i] * size[i];
+    const double bin = rate / static_cast<double>(n);
+    std::vector<double> off;
+    for (std::size_t i = static_cast<std::size_t>(200.0 / bin); i < static_cast<std::size_t>(8000.0 / bin); ++i) {
+        const std::size_t lo = static_cast<std::size_t>(static_cast<double>(i) * std::pow(2.0, -1.0 / 12.0)), hi = static_cast<std::size_t>(static_cast<double>(i) * std::pow(2.0, 1.0 / 12.0)) + 1;
+        const double smooth = (sum[hi] - sum[lo]) / static_cast<double>(hi - lo);
+        off.push_back(10.0 * std::log10(size[i] * size[i] / smooth + 1e-300));
+    }
+    double mean = 0.0, sq = 0.0;
+    for (double x : off) mean += x / static_cast<double>(off.size());
+    for (double x : off) sq += (x - mean) * (x - mean) / static_cast<double>(off.size());
+    std::vector<double> sorted = off;
+    std::sort(sorted.begin(), sorted.end());
+    return {std::sqrt(sq), sorted[static_cast<std::size_t>(0.999 * static_cast<double>(sorted.size()))]};
+}
+// HOW EVENLY IT FALLS: the 5 ms loudness (every 1 ms, in dB) from 30 ms after the onset down to 40 dB under where it
+// started (at least 400 ms), less its slow course (a 101 ms running mean). `sd`: its standard deviation (dB; noise
+// falling away 0.4). `flutter`: its spectrum from 4 to 60 Hz, the highest peak over the median, dB (an echo coming
+// back every 17 to 250 ms is a peak there: a buzz on drums; noise falling away reads about 8 to 10).
+struct Bumps {
+    double sd, flutter;
+};
+inline Bumps bumpsOf(const std::vector<float>& v, double rate = 48000.0) {
+    const std::size_t w = static_cast<std::size_t>(0.005 * rate), hop = static_cast<std::size_t>(0.001 * rate), o = onsetOf(v);
+    std::vector<double> d;
+    for (std::size_t at = o + static_cast<std::size_t>(0.03 * rate); at + w <= v.size(); at += hop) {
+        double e = 0.0;
+        for (std::size_t i = 0; i < w; ++i) e += static_cast<double>(v[at + i]) * v[at + i];
+        d.push_back(10.0 * std::log10(e / static_cast<double>(w) + 1e-40));
+    }
+    if (d.size() < 500) return {0.0, 0.0};
+    double first = 0.0;
+    for (int i = 0; i < 20; ++i) first += d[static_cast<std::size_t>(i)] / 20.0;
+    std::size_t end = 400;
+    while (end < d.size() && d[end] > first - 40.0) ++end;
+    for (std::size_t i = 0; i < 400; ++i)
+        if (d[i] < first - 40.0) { end = 400; break; }
+    d.resize(end);
+    const int k = 101;
+    std::vector<double> r(d.size());
+    for (std::size_t i = 0; i < d.size(); ++i) {
+        double m = 0.0;
+        for (int j = -k / 2; j <= k / 2; ++j) {
+            const long at = std::min(std::max(static_cast<long>(i) + j, 0L), static_cast<long>(d.size()) - 1);
+            m += d[static_cast<std::size_t>(at)] / k;
+        }
+        r[i] = d[i] - m;
+    }
+    double mean = 0.0, sq = 0.0;
+    for (double x : r) mean += x / static_cast<double>(r.size());
+    for (double x : r) sq += (x - mean) * (x - mean) / static_cast<double>(r.size());
+    const std::size_t n = r.size();
+    std::vector<double> power;
+    for (std::size_t b = 0; b < n / 2; ++b) {
+        const double hz = 1000.0 * static_cast<double>(b) / static_cast<double>(n);
+        if (hz < 4.0 || hz > 60.0) continue;
+        double re = 0.0, im = 0.0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const double x = (r[i] - mean) * (0.5 - 0.5 * std::cos(2.0 * kPi * static_cast<double>(i) / static_cast<double>(n - 1)));
+            re += x * std::cos(2.0 * kPi * static_cast<double>(b * i) / static_cast<double>(n)), im -= x * std::sin(2.0 * kPi * static_cast<double>(b * i) / static_cast<double>(n));
+        }
+        power.push_back(re * re + im * im);
+    }
+    std::vector<double> sorted = power;
+    std::sort(sorted.begin(), sorted.end());
+    return {std::sqrt(sq), 10.0 * std::log10(sorted.back() / sorted[sorted.size() / 2])};
+}
+// EARLY AGAINST LATE (C80, dB): the energy in the first 80 ms after the onset against all after (halls: -4 to +2).
+inline double c80Of(const std::vector<float>& v, double rate = 48000.0) {
+    const std::size_t o = onsetOf(v), cut = o + static_cast<std::size_t>(0.08 * rate);
+    double early = 0.0, late = 0.0;
+    for (std::size_t i = o; i < v.size(); ++i) (i < cut ? early : late) += static_cast<double>(v[i]) * v[i];
+    return 10.0 * std::log10(early / (late + 1e-300));
+}
+// A FALL'S TIME by Schroeder's curve from the click: 60 dB over the slope of a straight line through it from `hi`
+// to `lo` dB down. (0, 10): the early decay time (EDT); (5, 35): T30. EDT about T30: no "slap, then a thin tail".
+inline double fallOf(const std::vector<float>& v, double hi, double lo, double rate = 48000.0) {
+    std::vector<double> left(v.size() + 1, 0.0);
+    for (std::size_t i = v.size(); i-- > 0;) left[i] = left[i + 1] + static_cast<double>(v[i]) * v[i];
+    double st = 0.0, sd = 0.0, stt = 0.0, std_ = 0.0;
+    long count = 0;
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        const double down = -10.0 * std::log10(left[i] / left[0] + 1e-300);
+        if (down < hi || down > lo) continue;
+        const double t = static_cast<double>(i) / rate;
+        st += t, sd += down, stt += t * t, std_ += t * down, ++count;
+    }
+    if (count < 10) return 0.0;
+    const double slope = (count * std_ - st * sd) / (count * stt - st * st); // dB a second, down
+    return slope > 0.0 ? 60.0 / slope : 0.0;
+}
+
 #endif

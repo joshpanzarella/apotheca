@@ -267,9 +267,9 @@ SPRING's wobble, TAPE's flutter) still stand; this study found nothing to move t
 
 | Batch | What | Acceptance (numbers, by `reverb_study` and `reverb_metrics.py`, at the defaults unless named) |
 | --- | --- | --- |
-| **R1. The new HALL** | A new kind (36), one FDN engine shared with R2 (as `tank.hpp` is), 16 lines. SIZE, DECAY, TONE, MIX named and scaled as HALL's. Early echoes from SIZE, pre-delay from SIZE. All the house rules: glides, `soundOnly()`, sleeps, same however cut into blocks, HALL's small-number floor | NED **≥ 0.9** in 0-20 and 20-50 ms after the first sound (HALL 0.20, 0.58). Ringing **≤ 6.5 dB** and its 99.9th percentile ≤ 10.5 (HALL 6.2, 10.4). Flutter **≤ 9** (13.4). Bumpy ≤ 1.0 dB. **EDT/RT ≥ 0.75** (0.60), **C80 -2 to +2 dB** (+4.1). TR 0.75-0.9 at TONE 50% (0.62), BR 1.0-1.25. ICC ≤ 0.1. RT60 at 500 Hz-1 kHz within 10% of DECAY at 15 settings (as testHall). 1 kHz width ≤ 4 Hz (5.3). Held chord within 1 dB of HALL's level. **No denormals** with flush-to-zero off. Cost **≤ 0.40% desk, ≤ 75 M instructions a second**, then SPEED TEST on the device |
-| **R2. The new ROOM** | A new kind (37) on R1's engine with short lines (11-47 ms) and a closer, denser set of early echoes. ROOM's settings: SIZE (now a real size), DAMPING, MIX, so a TYPE change from the old ROOM carries | First sound ≤ 5 ms. NED ≥ 0.9 from 0 ms. Ringing ≤ 7 dB (ROOM 19.1). Flutter ≤ 9 (18.9). Under 250 Hz within +2 dB of 1 kHz with white noise, and **no clipping** with the test chord at SIZE 100%. Same house rules and cost line as R1 |
-| **R3. The defaults** | Point `kNewSongBus` at the new HALL, with a separate constant so a song with no `busfx` line keeps the old HALL. Factory presets that name HALL or ROOM left alone unless the owner says | `effects_test --print` unchanged for every old render. An old song (with and without `busfx`) the same to the bit |
+| **R1. The new HALL** (**done 2026-12-01, in place**: kind 7 rebuilt, not a new kind; see "As built") | A new kind (36), one FDN engine shared with R2 (as `tank.hpp` is), 16 lines. SIZE, DECAY, TONE, MIX named and scaled as HALL's. Early echoes from SIZE, pre-delay from SIZE. All the house rules: glides, `soundOnly()`, sleeps, same however cut into blocks, HALL's small-number floor | NED **≥ 0.9** in 0-20 and 20-50 ms after the first sound (HALL 0.20, 0.58). Ringing **≤ 6.5 dB** and its 99.9th percentile ≤ 10.5 (HALL 6.2, 10.4). Flutter **≤ 9** (13.4). Bumpy ≤ 1.0 dB. **EDT/RT ≥ 0.75** (0.60), **C80 -2 to +2 dB** (+4.1). TR 0.75-0.9 at TONE 50% (0.62), BR 1.0-1.25. ICC ≤ 0.1. RT60 at 500 Hz-1 kHz within 10% of DECAY at 15 settings (as testHall). 1 kHz width ≤ 4 Hz (5.3). Held chord within 1 dB of HALL's level. **No denormals** with flush-to-zero off. Cost **≤ 0.40% desk, ≤ 75 M instructions a second**, then SPEED TEST on the device |
+| **R2. The new ROOM** (**done 2026-12-01, in place**: kind 4 rebuilt; see "As built") | A new kind (37) on R1's engine with short lines (11-47 ms) and a closer, denser set of early echoes. ROOM's settings: SIZE (now a real size), DAMPING, MIX, so a TYPE change from the old ROOM carries | First sound ≤ 5 ms. NED ≥ 0.9 from 0 ms. Ringing ≤ 7 dB (ROOM 19.1). Flutter ≤ 9 (18.9). Under 250 Hz within +2 dB of 1 kHz with white noise, and **no clipping** with the test chord at SIZE 100%. Same house rules and cost line as R1 |
+| **R3. The defaults** (**done by the rebuild**: `kNewSongBus` names `Hall`, which is the new one; no old HALL is kept, by the owner's decision) | Point `kNewSongBus` at the new HALL, with a separate constant so a song with no `busfx` line keeps the old HALL. Factory presets that name HALL or ROOM left alone unless the owner says | `effects_test --print` unchanged for every old render. An old song (with and without `busfx`) the same to the bit |
 | R4. Drive aliasing | FOLD's ADAA, then SATURATE HARD's | Aliases ≤ -45 dB at the 4987 Hz test; cost ≤ +3% handheld each (estimate) |
 
 PLATE, SPRING, BLOOM and SHIMMER measured well enough to leave alone (PLATE is the best of today's on every measure
@@ -295,7 +295,97 @@ but ringing, 7.6 dB).
 - Whether the old HALL's "slap" is what you want on drums.
 - Whether the old ROOM's metallic sound is a character worth keeping in the list.
 
+## As built (2026-12-01): R1 and R2 done, in place
+
+ROOM (kind 4, `reverb`) and HALL (kind 7, `hall`) were rebuilt on one 16-line engine, `engine/src/fx/fdn.hpp`
+(engine.md, "ROOM and HALL on one 16-line engine"). Their numbers, words, places, setting names and scales are
+the old ones; the sound is new. The SPACE bus of a new song gets the new HALL with no change (`kNewSongBus`).
+**Nothing here has been heard, and nothing has run on the handheld.**
+
+### Before and after, every measure of section 2 (the Python readers, defaults, one take)
+
+| | First sound | NED 0-20 / 20-50 / 50-100 | Ringing (fine SD / 99.9th) | Flutter | Bumpy | EDT/RT | C80 | TR | BR | ICC tail | 1 kHz width | Chord level | Denormals in 30 s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ROOM before | 29.8 ms | 0.19 / 0.26 / 0.34 | 19.1 / 12.0 dB | 18.9 | 2.47 | 0.43 | +7.9 | 0.57 | 1.13 | 0.02 | 0.67 Hz | -0.9 dB | 11,834 |
+| **ROOM after** | **2.0 ms** | **0.98 / 1.01 / 0.99** | **6.18 / 10.0 dB** | **3.9** | 0.77 | 0.77 | +5.9 | 0.82 | 1.00 | 0.03 | 3.3 Hz | -1.1 dB | **0** |
+| HALL before | 18.8 ms | 0.20 / 0.58 / 0.78 | 6.17 / 10.4 dB | 13.4 | 1.09 | 0.60 | +4.1 | 0.62 | 1.06 | 0.02 | 5.3 Hz | -1.0 dB | 0 |
+| **HALL after** | 15.4 ms | **0.94 / 0.96 / 1.02** | **5.78 / 9.5 dB** | 9.5 (7.9 mean of 8 takes) | 1.08 (1.03 mean) | **0.79** | **-0.6** | **0.79** | 1.13 | 0.01 | **3.3 Hz** | **-0.7 dB** | **0** |
+
+**ROOM at its corners** (after; before in brackets): SIZE 0% first sound 0.4 ms (29.8), ringing 7.1 dB (19.3);
+SIZE 30% flutter 9.5 (18.1); **SIZE 100%: RT 2.0 s (11.2), ringing 6.1 dB (18.8), white noise under 250 Hz -0.9 to
++0.7 dB of 1 kHz (+3.0 to +5.4), 8 kHz -3.1 dB (-9.8), chord peak -1.9 dBFS (+0.4: it clipped)**. DAMPING 100%:
+TR 0.48 (it is dark), bumpy 1.7.
+
+**HALL at its corners**: every SIZE and TONE NED 0.93 to 1.0 from the start; ringing 5.7 to 6.0 dB; TONE 80% TR 0.87
+(0.79 before), TONE 0% 0.50; DECAY 5.9 s EDT/RT 0.68 and C80 -3.4 (0.44 and +2.2 before), TR 0.64 (the lines'
+reads dull the top a hair each trip, and a long tail makes more trips). RT60 at 500 Hz within 7% of DECAY at all
+fifteen settings of testHall (3 SIZEs x 5 DECAYs).
+
+**Against the acceptance lines**: every R1 line is met at the defaults but two, by a hair: the fall's bumpiness
+1.03 to 1.08 (line 1.0; the old HALL 1.09) and flutter 9.5 in this one take (line 9; noise itself reads 10.3 on this
+measure, and eight takes at other bend phases average 7.9, from 5.5 to 9.7). Every R2 line is met.
+
+**Clicks** (section 4's test, a setting jumped end to end, dB over held still): ROOM SIZE -2.8 (+29.0 before),
+DAMPING -0.5 (+11.5), MIX -0.7 (+46.9); HALL SIZE -4.0 (+7.8), DECAY -8.9, TONE -2.4, MIX -3.3.
+
+### What it costs
+
+| | Instructions a second (callgrind, one second of noise) | Desk, % of a core (`reverb_study --time`) | Handheld, estimated: alone / in a song | Memory a copy |
+| --- | --- | --- | --- | --- |
+| ROOM before / after | 12.3 M / **29.5 M** | 0.06% / 0.18% | 0.8 / 1.3% then **2.0 / 3.1%** | 58 KB / **142 KB** |
+| HALL before / after | 33.4 M / **29.2 M** | 0.17% / 0.17% | 2.2 / 3.5% then **1.9 / 3.1%** | 284 KB / **245 KB** (its lines 173 KB) |
+| The busiest song (six HALLs and SPACE's) | 1,438.8 M / 1,421.8 M (**-1.2%**) | | | |
+| The typical song | 423.1 M / 418.9 M (-1.0%) | | | |
+
+The study's estimate for option B "once optimised" was 55 to 75 M (3.7 to 5% alone); it came in at 29 M, under
+today's HALL. The handheld figures use speed-plan.md's rule (1.5 G desk instructions a handheld core-second for an
+effect alone, 0.95 G in a song). **SPEED TEST on the handheld is the next step**; nothing here ran there.
+
+### The owner's calls still open
+
+- The bends (HALL 0.3 ms, ROOM 0.2 ms): a held note comes back 3.3 Hz wide (the old HALL 5.3); the tail's notes drift
+  a little less than the old HALL's (`ringOnOf` 0.10 against 0.06).
+- TONE's middle is now a real hall's (TR 0.79); the old HALL was darker (0.62). TONE 25% is near the old sound.
+- ROOM's SIZE now sets how long it rings as well as its size (0.3 to 2.4 s); the old ROOM rang to 11 s at full.
+- The early echoes keep a sound's side (6 of 8 taps on its own side): 2.3 dB (HALL) to 3.8 dB (ROOM) in the first
+  50 ms; the old HALL kept it 0.3 to 6 dB all through.
+- No old ROOM or old HALL is kept (no "ROOM OLD"): the owner's decision of 2026-12-01 read as "rebuild in place".
+
+### Mutants
+
+Twenty mutants of `fdn.hpp`, each built and run against the tests named (a scratch tree): **20 killed**, three of them
+only after a test was made sharper or pointed at the right test.
+
+| Mutant | Killed by |
+| --- | --- |
+| 4 smearing stages, not 6 | testReverbQuality (8 checks: density, ringing) |
+| every other early echo crossed (no side kept) | testRoom (3: the side) |
+| no bends | testReverbQuality (2: ringing, the 1 kHz width) |
+| never asleep | a hang (the stretch cap goes negative): ctest's time limit, not a check |
+| the stretch not capped by the sleep | testRoom (2: block cuts) |
+| bends worked out at a call's start | testRoom (3: block cuts) |
+| no floor (kFdnFloor 0) | testRoom (4: TooSmall, flush on and off) |
+| SIZE one glide, not two | testReverbQuality (4: clicks) |
+| the dry sound always cleaned | testRoom (1: MIX 0 to the bit) |
+| no low shelf | testHall (25: TONE's table, the lows' times); lived against testReverbQuality alone |
+| the highs kept whole | testRoom (8: DAMPING); lived against testReverbQuality alone |
+| one row of the mix for both sides | testReverbQuality (9: sides alike) |
+| the feed not by DECAY | testRoom, testReverbQuality (5: levels) |
+| the older read not carried | testReverbQuality (19) |
+| lengths never rounded at rest | testRoom (1) |
+| no soundOnly | testNotSound (40) |
+| the early echoes jump, not slide | testReverbQuality (4: clicks) |
+| bends not started again on waking | testRoom (1: woken as a fresh one) |
+| a sign in the mix | testReverbQuality (2) |
+| the gap read a sample late | testRoom (4), once its first-sound check was made exact (it lived at "within 12 samples") |
+
 ## Listening files
+
+**The rebuilt ROOM and HALL (2026-12-01)**: `/tmp/claude-0/-home-user/6e651755-2a5f-538c-83cf-2f4a940824c5/scratchpad/reverbs-new/`.
+`room_new_heard_snare.wav` / `_chord.wav` and `hall_new_heard_*` are in a track's slot at the usual MIX (30%), each
+beside the old one (`room_old_heard_*`, `hall_old_heard_*`). `NAME_new_wet_*` and `NAME_old_wet_*` are wet only (ir,
+snare, chord) for `room_default`, `room_size100`, `hall_default`, `hall_decay6s`. `reverb_study --render DIR room
+hall` makes the new ones again. The study's files, below, are of the old ROOM and HALL.
 
 All in `/tmp/claude-0/-home-user/6e651755-2a5f-538c-83cf-2f4a940824c5/scratchpad/reverb/` (32-bit float WAVs,
 48 kHz stereo). The scratchpad can be cleared; `reverb_study --render DIR` makes them again in 15 s.
