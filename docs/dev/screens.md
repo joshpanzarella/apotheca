@@ -365,7 +365,27 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     renderer, dummy sound): 1.1 s of CPU, against 5.8 s drawing every frame. A pass's drawing in
     the test's software renderer: 1.8 to 2.4 ms by screen; deciding whether to draw: 0.001 ms.
     **Not measured on the handheld**, where the renderer and the present are its own.
-- **The help card says how hard the program works, above the battery** (owner, 2026-11-15):
+- **The help card: every row one shape, chip | JOB | how** (owner, 2026-12-01: "function capitalized and then
+  description... something that makes it look cleaner"). The button's chip (the bar's own: `keyWidth`/`drawKey`),
+  the JOB in one or two words, upper case, in `kTeal` (the cursor's colour), then how, short, lower case, in `kDim`;
+  three aligned columns, every row one line. **A held use is a row of its own with a HOLD chip** (drawn HLD-X, as
+  the bar writes it): no "Held:" sentence inside a how, no full stops. The rows are `App::helpRow` (ON EVERY SCREEN
+  rows 0 to 10, PANIC the last of them since the STOP ALL SOUND heading went; WITH SEL HELD 11 to 18, START's last,
+  `quitWords` QUIT or TURN OFF with `quitHow`); `App::helpColumns` puts the jobs `kHelpGap` right of the widest chip
+  and the hows `kHelpGap` right of the widest job, AT THE SIZE DRAWN (the chips grow at XL). A how that the chosen
+  size would take past the margin is held at LARGE (`Fonts::within`): **at LARGE and under none is**; at XL the
+  longest are, and each fits held (`app_test testTheHelpCardRowsAreOneShape`, which also reads the drawn card: the shape of every row, the columns at every size, with
+  either START row). Rows are 19 apart (they were 22), headings 18, the groups 4: nineteen rows and two headings
+  fill the same 560 x 440 box. Every fact of the old card is kept; the words were cut to fit the third column
+  ("record knob moves in play, on / off"; TURN OFF's how "save the song, turn off": SEL + START saves first,
+  main.cpp). `testTheHelpCardDrawsSel` reads every row as drawn (chip, job's colour, how's colour). **Not seen on
+  the handheld.**
+- **The card's foot is one line under the rows** (2026-12-01): how hard the program works at the left, the battery
+  (CHARGING, the cell, BATTERY N%) and `BUILD N` at the right (APOTHECA went from it: with a battery charging there
+  was no room). At its longest (the load at 100%, the battery charging at 100%) it fits at XL with the load
+  `kLoadClear` clear of CHARGING, so nothing is held at LARGE (`testTheHelpCardSaysTheLoad` reads it off the
+  DrawLog at every size: `App::pretendBattery`, still `help-load`). A longer word there needs that test first.
+- **The help card says how hard the program works, in its foot** (owner, 2026-11-15; above the battery until 2026-12-01):
   `SOUND 43%  CPU 37%` (**WORST, the worst call in the second, is still measured but not shown**: owner,
   2026-11-17, "not that helpful"). **Every `Engine::render()` is timed** (`LoadMeter`,
   `apotheca/load_meter.hpp`: a steady clock at the call's start and end against its frames at the
@@ -375,8 +395,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   the wall time over the cores: `app/cpu_use.hpp`), read once a second on the app thread only while
   the card is open, a second after it opens. The App keeps the numbers it draws (`loadShown`), and
   the redraw compares them (`Readouts::load`, `kStirLoad`; a belt in `idle_test`: the card is up
-  only while MENU or SELECT is held). The line's room ends 10 pixels right of `quit Apotheca` at
-  the size drawn, so it is held at LARGE at XL. `load_test`, `app_test`
+  only while MENU or SELECT is held). `load_test`, `app_test`
   `testTheHelpCardSaysTheLoad`, stills `help`, `help-load`. **Not run on the handheld.**
 - **A new `Session` tells the engine what the buses hold** (its constructor).
   The engine starts as a new song in every other way, but with empty buses;
@@ -711,10 +730,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   sampler's SOUND says `A pick from list` (a tap opens it, as the KIT's SOUND); PRESET keeps `HOLD A pick one`.
   Pinned by `app_test testTheHintsFitAndSayWhatTheyDo` (`hintKeyed`, now one copy in `tests/canvas.hpp`) and
   `under_test`'s bars.
-- **The help card's B line reads "delete, empty, or go back. X held: empty the effects"** (gesture
-  audit G11, 2026-11-24): X + B empties what X shows on a hit, a lane's name, a note and a chord,
-  and no held strip has room for its chip (next rule). It fits the card at every size (held at LARGE
-  at XL, as the card's other lines); `testTheHelpCardDrawsSel` reads it.
+- **The help card says X held + B empties the effects** (gesture audit G11, 2026-11-24; its own row since
+  2026-12-01: HLD-X + B | EMPTY FX | empty a step's effects): X + B empties what X shows on a hit, a lane's name,
+  a note and a chord, and no held strip has room for its chip (next rule). `testTheHelpCardDrawsSel` reads it.
 - **With X held on a hit, a note or a chord, each button's chip stands under
   the field it sets** (owner, 2026-11-12; `ui::hintsUnder`): no word, the
   field's label says it; the dice alone at the left (a chord: at the right). On a note the

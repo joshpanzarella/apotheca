@@ -2205,7 +2205,7 @@ void testTheOtherScreens() {
     rig.key(MENU, true);
     rig.frames(2);
     holds(rig, "the help card", 0, true);
-    CHECK(drew("UNDO the last change (20 deep)")); // (it was "...to the patterns": undo covers the sounds and effects too, gesture audit G10)
+    CHECK(drew("UNDO") && drew("the last change, 20 deep")); // (it was "...to the patterns": undo covers the sounds and effects too, gesture audit G10; chip | JOB | how since 2026-12-01)
     rig.key(MENU, false);
     rig.frames(2);
     for (SDL_Keycode shoulder : {L1, R1, L2, R2}) rig.key(shoulder, true);

@@ -28,7 +28,7 @@
 //                  fx-mod-stepper, fx-mod-new, fx-mod-full, fx-sends-mod-held (X held on an FX setting or a send)
 //                  mod, mod-lfo, mod-steps, mod-target, mod-off, mod-drums, mod-deleting, mod-12, mod-free (the MOD tab;
 //                  with --hold-a on mod-target and mod-drums, the list of targets), device-mod-free
-//                  help (the card, with how hard the program works: 43, 88 and 37%), help-load (its longest line),
+//                  help (the card, with how hard the program works: 43, 88 and 37%), help-load (its longest lines, the battery charging at 100%),
 //                  copy-bar, copy-bar-notes, copy-bar-refused (L1 held on the drum grid / the roll after a
 //                  copy: the bar's hints and BAR 1 COPIED; a drum bar pasted on a synth track: refused)
 //                  volume (the SET page, on VOLUME), setup-lights, setup-light (on our own firmware: BRIGHTNESS,
