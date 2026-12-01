@@ -45,6 +45,10 @@ or only the songs or only the samples), never overwriting without saying so. It 
 zip can be bigger than free memory: stream it, never hold it whole) and the same checks as an upload. It would
 also make INSTALL.md's "back up the apotheca folder before a new card image" one click.
 
+15. **An interactive manual on the website** (owner, 2026-12-01: "for the plan for now"): the handheld's screen,
+hover or tap any part for an overview, click it for a short clip of it in use, with sound. Planned:
+`docs/plans/interactive-manual-plan.md`. Not started.
+
 Open: FM-6's banks ROM2A, 3A and 4A (in the same archive; not taken: the job asked for the B sides), more presets, own WiFi hotspot, an automation
 step-editor, a picture of FM-6's ALGORITHM (its wiring; msfa's table says each). **Twin Analog is gone** (owner, 2026-11-11: rethink it; 2026-11-13: it
 becomes a faithful Roland JX-3P clone, which is what it was meant to be). The
