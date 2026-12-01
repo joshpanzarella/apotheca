@@ -84,7 +84,7 @@ public:
     static const char* updateNowWords(bool turnsOff) {
         return turnsOff ? "To update now: SEL + START turns off; then turn it on." : "To update now: SEL + START quits; then start it again.";
     }
-    static constexpr float kLoadClear = 10.f; // its room on the help card ends this far right of the words to its left
+    static constexpr float kLoadClear = 6.f; // its room on the help card ends this far right of the words to its left (10 missed by half a pixel at XL once BUILD N had wider digits: 2026-12-01)
     const int* loadShown() const { return load_; }
     // For the stills and the tests: the line says these numbers, whatever is measured (-1: none).
     void pretendLoad(int sound, int worst, int all) { pretend_[0] = sound, pretend_[1] = worst, pretend_[2] = all, pretending_ = true; }
