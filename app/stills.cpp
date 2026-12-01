@@ -16,6 +16,7 @@
 #include "apotheca/engine.hpp"
 #include "app.hpp"
 #include "scales.hpp"
+#include "pad_play.hpp"
 #include "drum_voices.hpp"
 #include "power_off.hpp"
 #include "redraw.hpp"
@@ -733,6 +734,28 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         app.phazed().goTo(0, SynthScreen::kFirstMacro);
         pushKey(SDLK_x, true);  // hold A on TONE
         tapKey(SDLK_UP, 6);     // and turn it up
+    } else if (std::strcmp(view, "pads") == 0 || std::strncmp(view, "pads-", 5) == 0) {
+        // The PADS tab (pad_play.hpp). pads: track 2 (Strings & Pads) in NOTES, C MAJOR. pads-chords: CHORDS in C
+        // MAJOR. pads-chords7: CHORDS 7 in A HARMONIC MINOR (its widest names, Cmaj7#5 and AmMaj7). pads-scaleoff:
+        // CHORDS with SCALE off in Eb (the KEY taken as major, said: the longest head line). pads-chordnotes: CHORD
+        // NOTES after Am7 was played in CHORDS 7, OCT 3. pads-drums: the kit (no mode). Recording on: PLAY + RECORD.
+        Session& s = app.session();
+        const bool drums = std::strcmp(view, "pads-drums") == 0;
+        app.project().track = drums ? 0 : 2;
+        s.view = View::Pads;
+        s.setMidiRecording(true);
+        TrackData& t = app.project().tracks[2];
+        if (std::strcmp(view, "pads-chords7") == 0) {
+            s.setScale(9, kScaleHarmonicMinor);
+            t.padPlay = kPadChords7;
+        } else if (std::strcmp(view, "pads-scaleoff") == 0) {
+            s.setScale(3, kScaleOff);
+            t.padPlay = kPadChords;
+        } else {
+            s.setScale(0, kScaleMajor);
+            if (std::strcmp(view, "pads-chords") == 0) t.padPlay = kPadChords;
+            if (std::strcmp(view, "pads-chordnotes") == 0) t.padPlay = kPadChordNotes, t.padChord = 5, t.padSeventh = 1, t.padOctave = 3;
+        }
     } else if (std::strcmp(view, "mod") == 0 || std::strncmp(view, "mod-", 4) == 0) {
         // The MOD tab. A Phazed track with an LFO (TRIANGLE, +40%, 1/2, PHASE 1/4) on TONE and a STEPPER (8 long,
         // 1/4) on its ECHO send. mod: in the list, on MOD 1. mod-lfo: on MOD 1's DEPTH, X held (stopped: it runs,

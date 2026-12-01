@@ -1768,9 +1768,34 @@ on the top row, the D-pad's Up Right Down Left below.
   recording on (SET: USB KEYBOARD at PLAY + RECORD) and the song playing,
   each hit is written into the cell that is playing, on the step it was
   played in.
-- **A synth track: eight notes up from C4.** In the song's scale where one
-  is on (degrees, never a wrong note); every semitone where it is off. A
-  note is as long as it is held, in whole steps, as a MIDI key's is.
+- **A synth track plays what its PLAY mode says.** The line under the top
+  bar names the mode, the key and the octave (`CHORDS - C MAJOR - OCT 4`);
+  each pad shows what it plays. **Push the stick left / right to change the
+  mode, up / down to change the octave**: one step a push, however long you
+  hold it, stopping at the ends.
+
+  | Mode | Each pad plays | In C major, OCT 4, pads 1 to 8 |
+  | --- | --- | --- |
+  | NOTES | a key of the song's scale (every semitone when SCALE is off) | C4 D4 E4 F4 G4 A4 B4 C5 |
+  | CHORDS | a chord on each degree of the key | C Dm Em F G Am Bdim C (an octave up) |
+  | CHORDS 7 | the same with the seventh | Cmaj7 Dm7 Em7 Fmaj7 G7 Am7 Bm7b5 Cmaj7 |
+  | CHORD NOTES | the notes of the last chord you played in CHORDS, up the pads (root, 3rd, 5th, 7th if it has one, then the next octave); I of the key until you have played one | after Am: A4 C5 E5 A5 C6 E6 A6 C7 |
+
+  - Chords are three or four notes close together, the lowest note the
+    chord's own. A chord pad shows its name (`Am`) with its notes small
+    under it; a CHORD NOTES pad says which note of the chord it is (`3RD`).
+  - Chords follow the song's KEY and SCALE (SET). A scale of five or six notes
+    builds them in its parent: MAJOR PENT in MAJOR, MINOR PENT and BLUES in
+    MINOR. **With SCALE off, the chords are in the KEY as a major key**, and
+    the line says `(SCALE OFF)`.
+  - The octave goes as high as every pad still fits on the piano roll. A
+    mode that cannot go as high plays at its highest.
+  - Each track keeps its own mode, octave and last chord, with the song.
+    Changing them is not an edit: SEL + B does not undo it.
+  - A note is as long as it is held, in whole steps, as a MIDI key's is. **A
+    chord pad records its notes as separate notes**, all on the step it was
+    played in, as a USB keyboard's chord is. Two pads that share a note
+    sound it once, and it lasts until the last of them is let go.
 - **L1 / R1** play the track before / after. **START** plays and stops the
   song. Holding one pad does not cut the others.
 - A frozen track's pads say UNFREEZE FIRST instead of writing; they still

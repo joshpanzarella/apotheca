@@ -536,6 +536,7 @@ void App::update(const Input& input, Uint32 nowMs) {
     session_.keepHearing(input.held(Button::X), &screenNow());
     session_.keepModsHeard(input.held(Button::X), &screenNow()); // (X held on a knob's MOD while stopped: it ran)
     pads_.pollReleases(input, nowMs); // pads let go, on their tab or another: nothing stuck
+    pads_.watchStick(input);          // ...and the stick's pushes, so one made elsewhere is no click on PADS
     if (session_.resyncs() != resyncsSeen_) { // the engine fell behind and was sent the song again; that stops it
         resyncsSeen_ = session_.resyncs();
         std::snprintf(undoSaid_, sizeof undoSaid_, "SOUND FELL BEHIND AND WAS RESET: PRESS START");

@@ -1,4 +1,6 @@
 #include "song_file.hpp"
+
+#include "pad_play.hpp"
 #include "scales.hpp"
 #include "line_in.hpp"
 #include "instruments.hpp"
@@ -674,6 +676,13 @@ void putTrack(std::string& out, const TrackData& track) {
         put(out, "mix %.0f", track.mixDb);
         put(out, " %.0f\n", track.mixPan);
     }
+    // padplay MODE OCTAVE CHORD SEVENTH: PADS on a synth track (pad_play.hpp). Left out as a new track's (NOTES, OCT 4, no chord).
+    if (isSynth(track.kind) && (track.padPlay != 0 || track.padOctave != kPadOctaveAsBuilt || track.padChord != -1 || track.padSeventh != 0)) {
+        put(out, "padplay %.0f", track.padPlay);
+        put(out, " %.0f", track.padOctave);
+        put(out, " %.0f", track.padChord);
+        put(out, " %.0f\n", track.padSeventh);
+    }
     out += soundText(track.kind, track.effects, track.send, track.glideFrom, track.mods);
     if (track.kind == TrackKind::Drums) {
         putKit(out, track);
@@ -785,8 +794,9 @@ void putHead(std::string& out, const ProjectHead& project) {
     // songend N: what the song does at its end (1: STOP). Left out at LOOP, so a song that loops is
     // written as it always was, and a program from before (which skips the line) plays it round.
     if (project.songEnd != kSongLoop) put(out, "songend %.0f\n", project.songEnd);
-    // scale KEY KIND: SCALE LOCK (scales.hpp). Left out at OFF, so a song with none is written as before.
-    if (project.scaleKind != kScaleOff) {
+    // scale KEY KIND: SCALE LOCK (scales.hpp). Left out at OFF in C, so a song with none is written as before. A KEY
+    // with SCALE off is kept (`scale 3 0`): PADS' chords are built in it, as a major key (pad_play.hpp).
+    if (project.scaleKind != kScaleOff || project.scaleKey != 0) {
         put(out, "scale %.0f", project.scaleKey);
         put(out, " %.0f\n", project.scaleKind);
     }
@@ -1098,6 +1108,16 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             track->mixPan = wholeIn(pan, -kPanMost, kPanMost);
         } else if (word == "muted") {
             track->muted = true;
+        } else if (word == "padplay" && isSynth(track->kind)) {
+            double play = 0, octave = kPadOctaveAsBuilt, chord = -1, seventh = 0;
+            if (!(in >> play)) continue;
+            if (!(in >> octave)) octave = kPadOctaveAsBuilt; // (each as a new track's where it is missing)
+            if (!(in >> chord)) chord = -1;
+            if (!(in >> seventh)) seventh = 0;
+            track->padPlay = static_cast<std::uint8_t>(padPlayOf(wholeIn(play, -1, 255)));
+            track->padOctave = static_cast<std::int8_t>(wholeIn(octave, kPadOctaveLowest, kPadOctaveHighest));
+            track->padChord = static_cast<std::int8_t>(wholeIn(chord, -1, 6));
+            track->padSeventh = wholeIn(seventh, 0, 1) != 0 ? 1 : 0;
         } else if (word == "divide") {
             double rate = 1;
             if (in >> rate) track->divide = divSnap(static_cast<float>(rate));
