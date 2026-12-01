@@ -40,12 +40,15 @@
 // It runs on its own thread and only ever touches files. No SDL, no engine.
 
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
 namespace apotheca {
+
+namespace backup { struct Part; }
 
 // The sound-designer page talks to the program through one of these. The
 // server only passes text along; what it means is the session's business
@@ -88,6 +91,28 @@ public:
     static int saveWaitMs; // 10000; tests make it short
     // A backup going out: how much of it has gone, 0 to 1; -1 when none is. Any thread.
     float backupPart() const;
+
+    // ---- RESTORE (docs/plans/backup-restore-plan.md, batches 3 and 4) ----
+    // The page reads the backup in the browser and sends back only what the player chose, one file at a time:
+    //   GET /PIN/restore/card               every file a backup would hold, bounces too, with its size (JSON)
+    //   GET /PIN/restore/sum?path=P         one of them: its size and CRC-32, read on this thread (SAME or not)
+    //   PUT /PIN/restore/P                  a file ("X-Restore: new" or "replace"; "X-Time: seconds", its date kept)
+    //   PUT /PIN/restore/samples/A/B/       a folder of the recordings, empty ones too
+    // P is the path inside the backup ("samples/kicks/808.wav", "songs/a.3.rev", "settings.txt"): only what a
+    // backup holds (backupKindOf). Never controls.txt, never the WiFi's saved networks.
+    // A file is written beside its place (".restore.part", never held whole) and renamed into it once it is whole
+    // and checked: a restore cut off leaves the card's file as it was. "new" never writes over anything.
+    // Settings are not written here: the app thread takes them (takeSettings) and sets them as SET does.
+    struct SettingsSent { std::string file, text; }; // "settings.txt" or "volume.txt", and what it said
+    std::vector<SettingsSent> takeSettings();
+    unsigned settingsArrived() const { return settingsArrived_.load(); } // goes up for each, before received()
+    unsigned presetsReceived() const { return presetsReceived_.load(); } // presets and kits restored: the lists read again
+    unsigned songsReceived() const { return songsReceived_.load(); }     // songs and revs sent, restored or deleted
+    unsigned foldersReceived() const { return foldersReceived_.load(); } // folders of recordings made by a restore
+    // The most a recording or a bounce restored may be (a frozen track can pass kLargestFile: it is streamed,
+    // never held); and the slowest a restore's upload may come before it is given up.
+    static constexpr unsigned long long kLargestRestore = 2048ull * 1024ull * 1024ull;
+    static constexpr unsigned long long kSlowestBytesPerSecond = 64ull * 1024ull;
     // Goes up each time a new program has been set aside for confirming.
     unsigned updatesArrived() const { return updates_.load(); }
     bool running() const { return listening_ >= 0; }
@@ -136,6 +161,11 @@ private:
     void sendBackup(int connection, bool bounces, std::string date); // on backupThread_
     std::string backupPlanJson(bool bounces);
     std::string folderFor(const std::string& kind) const;
+    // RESTORE's answers (above); `body` is what came after the headers, `started` when the request did.
+    void answerRestore(int fd, const std::string& method, const std::string& path, const std::string& query, const std::string& head, std::string body,
+                       std::chrono::steady_clock::time_point started);
+    std::string restoreCardJson();
+    std::vector<backup::Part> restoreParts(); // backupParts with the bounces, every chord pack on the card
 
     std::string samples_, songs_, chords_, pin_, program_, bounces_, presets_, lettering_;
     std::atomic<unsigned> saveAsked_{0}, saveDone_{0};
@@ -158,6 +188,8 @@ private:
     std::atomic<int> benchGroup_{0}; // the speed test's process group, while it runs
     bool stopped() const { return stopping_.load(); }
     std::atomic<unsigned> received_{0}, chordsReceived_{0};
+    std::atomic<unsigned> settingsArrived_{0}, presetsReceived_{0}, songsReceived_{0}, foldersReceived_{0};
+    std::vector<SettingsSent> settingsSent_; // under changesMutex_
     std::mutex changesMutex_, songFiles_, openMutex_;
     std::string openSong_; // under openMutex_
     int wrong_ = 0;                // wrong numbers since the last lockout or quiet spell (the server's thread only)
@@ -179,9 +211,20 @@ std::string safeFileName(const std::string& fromAddress, const std::string& endi
 // chords folder): left out of a backup.
 bool isShippedPackCopy(const std::string& text);
 
-namespace backup { struct Part; }
 // BACK UP's parts and their rules (transfer.cpp), in the order sent; `bounces` "" leaves them out.
 std::vector<backup::Part> backupParts(const std::string& songs, const std::string& presets, const std::string& chords, const std::string& program,
                                       const std::string& samples, const std::string& bounces, std::mutex* songLock);
+
+// RESTORE: what kind of file a path inside a backup is, by the backup's own rules ("samples/kicks/808.wav" is
+// "recordings", "samples/kicks/" "folders", "songs/a.3.rev" "revs", "settings.txt" "settings"...); "" for
+// anything a backup never holds and a restore never writes: controls.txt, the WiFi's saved networks
+// (wifi/networks.conf, with their passwords: owner, 2026-12-01), BACKUP.txt, a name the handheld refuses.
+std::string backupKindOf(const std::string& path);
+// The CRC-32 (the one zip and PNG use) of `size` bytes, carried on from `crc` (0 to begin).
+unsigned crc32Of(const void* data, std::size_t size, unsigned crc = 0);
+// settings.txt's text as the page may send it back: short lines of a word and a number, nothing else.
+bool settingsTextOk(const std::string& text);
+// volume.txt's: a whole number 0 to 100.
+bool volumeTextOk(const std::string& text);
 
 } // namespace apotheca

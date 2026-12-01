@@ -15,6 +15,7 @@
 #include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <utime.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
 #endif
@@ -134,6 +135,33 @@ input.pick{width:18px;height:18px;margin:0;cursor:pointer;flex:none}
 #backupSays{font-family:var(--data);letter-spacing:0;color:var(--text)}
 #backup label.tick{display:flex;align-items:center;gap:7px;cursor:pointer}
 #bounceSize{font-family:var(--data);letter-spacing:0;text-transform:none}
+#restoreLine{margin-top:10px;padding-top:10px;border-top:1px solid rgba(110,88,56,.45)}
+#restoreLine .say{margin:0}
+/* RESTORE's box: the table, the choice, what goes */
+#restore .warn{color:var(--warn)}
+#restore p{font-family:var(--data);letter-spacing:0}
+.rtable{width:100%;border-collapse:collapse;margin:8px 0 10px;font:14px var(--data)}
+.rtable th{font:12px var(--font);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);text-align:left;padding:4px 6px;border-bottom:1px solid var(--edge)}
+.rtable td{padding:6px;border-bottom:1px solid rgba(75,61,47,.55);vertical-align:middle}
+.rtable td.kind{color:var(--text)}
+.rtable td.new{color:var(--teal)}
+.rtable td.same{color:var(--dim)}
+.rtable td.different{color:var(--warn)}
+.rtable input{width:18px;height:18px;margin:0}
+#restore details{border-top:1px solid rgba(75,61,47,.7);padding:6px 0;font:14px var(--data)}
+#restore summary{cursor:pointer}
+#restore details ul{margin:6px 0 2px 18px;max-height:180px;overflow:auto}
+.choice{display:flex;flex-direction:column;gap:6px;margin:10px 0;padding:10px;background:var(--well);border:1px solid var(--edge);border-radius:4px}
+.pickone{display:flex;align-items:baseline;gap:8px;cursor:pointer;font:14px var(--data);letter-spacing:0;color:var(--dim)}
+.pickone b{font:15px var(--font);letter-spacing:.1em;text-transform:uppercase;color:var(--text);font-weight:normal}
+.pickone.red b,.pickone.red span{color:var(--stop)}
+#restore .total{margin:10px 0}
+.rdone{max-height:40vh;overflow:auto;margin-top:10px}
+.rdone li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:4px 2px;border-bottom:1px solid rgba(75,61,47,.55);font:13px var(--data)}
+.rdone .what{overflow-wrap:anywhere}
+.rdone .ok .state{color:var(--teal)}
+.rdone .no .state{color:var(--warn)}
+@media (max-width:560px){.rtable td,.rtable th{padding:5px 3px}.rtable{font-size:13px}}
 /* songs, bounces, chord packs */
 .lib{display:flex;flex-direction:column}
 .lib .tabs{border-bottom:1px solid var(--edge);margin:-2px 0 10px}
@@ -219,6 +247,8 @@ box-shadow:0 0 0 100vmax rgba(6,5,4,.74),0 12px 40px #000;padding:18px 20px}
  <p class="say small">One file (.tar) of all that is yours on the card: recordings, songs and their revs, presets and kits, your chord packs, settings. Not the program, not the buttons' setup (controls.txt).</p>
  <p class="say" id="backupSays">Looking at the card...</p>
  <div class="line"><label class="tick"><input type="checkbox" id="withBounces"> include bounces <span id="bounceSize"></span></label><span class="grow"></span><button class="main" id="backupGo" disabled>Back up</button></div>
+ <div class="line" id="restoreLine"><span class="say small grow">Put a backup back: you see what it would do first, and only what you choose is sent.</span><button id="restorePick">Restore</button></div>
+ <input id="restoreFile" class="hid" type="file" accept=".tar,application/x-tar">
 </section>
 <section class="plate hid" id="activity" data-section="Activity">
  <div class="head"><h2>Sent and done</h2><span class="grow"></span><button id="clear">Clear the list</button></div>
@@ -236,6 +266,7 @@ box-shadow:0 0 0 100vmax rgba(6,5,4,.74),0 12px 40px #000;padding:18px 20px}
 </main>
 </div>
 <div id="plan" class="dialog plate hid" role="dialog" aria-modal="true"></div>
+<div id="restore" class="dialog plate hid" role="dialog" aria-modal="true" data-section="Restore"></div>
 <div id="updateBox" class="dialog plate hid" role="dialog" aria-modal="true" data-section="Update">
  <h2>Update Apotheca</h2>
  <p>Choose the new <b>apotheca</b> program file (inside the apotheca folder of the zip).</p>
@@ -348,6 +379,346 @@ $('backupGo').onclick = () => {
   $('backupSays').textContent = 'On its way: your browser shows it as a download. Keep the WiFi page on until it is done.';
   setTimeout(backupLook, 15000);
 };
+// ---- RESTORE: a backup read here, in the browser, a block at a time; only what is chosen is sent back ----
+// restore-reader.js: everything to the end marker is pure (no DOM, no fetch) and tested from node (tests/wifi_restore.js).
+const CRC_TABLE = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes, crc) { // the handheld's crc32Of: the CRC-32 zip and PNG use, carried on from `crc`
+  let c = ~(crc || 0) >>> 0;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return (~c) >>> 0;
+}
+function utf8(u8) { return new TextDecoder().decode(u8); }
+function nbytes(s) { return new TextEncoder().encode(s).length; }
+function tarText(h, from, len) { let end = from; while (end < from + len && h[end]) end++; return utf8(h.subarray(from, end)); }
+function tarNumber(h, from, len) { // octal, or GNU's base-256 for a big one (its first byte's top bit set)
+  if (h[from] & 0x80) { let n = h[from] & 0x3f; for (let i = from + 1; i < from + len; i++) n = n * 256 + h[i]; return n; }
+  const t = tarText(h, from, len).trim();
+  return t ? parseInt(t, 8) : 0;
+}
+function paxRecords(u8) { // "LEN key=value\n" after "LEN key=value\n"
+  const out = {}, text = utf8(u8);
+  let at = 0;
+  while (at < text.length) {
+    const sp = text.indexOf(' ', at); if (sp < 0) break;
+    const len = parseInt(text.slice(at, sp), 10); if (!(len > 0)) break;
+    const rec = new TextEncoder().encode(text.slice(at)).subarray(0, len), line = utf8(rec);
+    const eq = line.indexOf('=');
+    if (eq > 0) out[line.slice(line.indexOf(' ') + 1, eq)] = line.slice(eq + 1).replace(/\n$/, '');
+    at += line.length;
+  }
+  return out;
+}
+// The entries of a tar: {name, size, at (where its bytes start), mtime, folder}. `file` is anything with .size and
+// .slice(a, b).arrayBuffer() (a File, a Blob): only the headers are read here, 512 bytes each, never the files.
+// ustar with pax 'x' headers (the handheld's), GNU 'L' long names (a desk's own tar), a ustar prefix.
+async function readTar(file, step) {
+  const entries = [];
+  let at = 0, pax = null, longName = null;
+  while (at + 512 <= file.size) {
+    const h = new Uint8Array(await file.slice(at, at + 512).arrayBuffer());
+    if (h.every(b => b == 0)) break; // the end
+    let sum = 0;
+    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : h[i];
+    if (sum != tarNumber(h, 148, 8)) throw new Error(entries.length ? 'damaged after ' + entries.length + ' files' : 'not a backup (.tar) file');
+    const type = h[156] ? String.fromCharCode(h[156]) : '0', data = at + 512;
+    let size = tarNumber(h, 124, 12);
+    if (type == 'x' || type == 'g' || type == 'L') {
+      if (size > 1048576) throw new Error('damaged after ' + entries.length + ' files');
+      const body = new Uint8Array(await file.slice(data, data + size).arrayBuffer());
+      if (type == 'x') pax = paxRecords(body); else if (type == 'L') longName = tarText(body, 0, body.length);
+      at = data + Math.ceil(size / 512) * 512;
+      continue;
+    }
+    let name = tarText(h, 0, 100);
+    const prefix = tarText(h, 257, 5) == 'ustar' ? tarText(h, 345, 155) : '';
+    if (prefix) name = prefix + '/' + name;
+    if (longName != null) name = longName;
+    let mtime = tarNumber(h, 136, 12);
+    if (pax) { if (pax.path != null) name = pax.path; if (pax.size != null) size = Number(pax.size); if (pax.mtime != null) mtime = Math.floor(Number(pax.mtime)); }
+    pax = longName = null;
+    if (type == '5') entries.push({name: name.endsWith('/') ? name : name + '/', size: 0, at: data, mtime, folder: true});
+    else if (type == '0' || type == '7') entries.push({name, size, at: data, mtime, folder: false});
+    // (links and the like: nothing a backup holds)
+    at = data + Math.ceil(size / 512) * 512;
+    if (data + size > file.size) { entries.pop(); entries.cut = name; break; } // a download cut short: its last file is not whole
+    if (step && entries.length % 50 == 0) step(entries.length);
+  }
+  return entries;
+}
+// A path inside the backup: "./" and the one folder everything is in (apotheca-backup/, or a copy's own name) taken off.
+const TOPS = ['samples', 'songs', 'presets', 'chords', 'bounces', 'settings.txt', 'volume.txt', 'BACKUP.txt', 'CHANGED.txt', 'controls.txt', 'wifi'];
+function backupPath(name) {
+  let p = name.replace(/^(\.\/)+/, '');
+  const first = p.split('/')[0];
+  if (!TOPS.includes(first) && p.includes('/')) p = p.slice(first.length + 1);
+  else if (!TOPS.includes(first)) p = '';
+  return p;
+}
+// CHANGED.txt names a file per line, "samples/x.wav: grew, ..."; those are not restored. `more`: lines it had no room for.
+function changedNames(text) {
+  const names = new Set(); let more = 0;
+  for (const line of text.split('\n')) {
+    const m = /^\.\.\.and (\d+) more/.exec(line);
+    if (m) { more = Number(m[1]); continue; }
+    const at = line.indexOf(': ');
+    if (at > 0 && /\.[A-Za-z0-9]+$/.test(line.slice(0, at))) names.add(line.slice(0, at)); // (a file's name: the sentences above them are not)
+  }
+  return {names, more};
+}
+// The handheld's name rules (plainName, safeFileName, safeSamplePath, sampleNameOk), so the table says now what the
+// handheld would refuse. The handheld checks every file again as it comes.
+function plainOk(n, most) { return !!n && nbytes(n) <= most && !/^[. ]/.test(n) && !n.includes('..') && !/[\x00-\x1f\x7f\/\\:"<>|?*]/.test(n); }
+function endsIn(n, end) { return n.length > end.length && n.slice(-end.length).toLowerCase() == end; }
+function fileOk(n, end) { return plainOk(n, 60) && endsIn(n, end); }
+// What a path is: the handheld's kind (backupKindOf), or '' with `why`. endings: the presets' own (/restore/card).
+function restoreKind(path, endings) {
+  const parts = path.split('/'), top = parts[0], rest = parts.slice(1).join('/'), one = parts.length == 2;
+  if (path == 'BACKUP.txt' || path == 'CHANGED.txt' || path == '' || (parts.length == 2 && !rest && TOPS.includes(top))) return {kind: '', why: 'about'}; // (a part's own folder: a desk's tar has each)
+  if (path == 'controls.txt') return {kind: '', why: 'never: the buttons belong to one handheld'};
+  if (top == 'wifi') return {kind: '', why: 'never: saved WiFi networks stay on the handheld'};
+  if (path == 'settings.txt' || path == 'volume.txt') return {kind: 'settings'};
+  if (path.endsWith('/')) {
+    const f = rest.slice(0, -1).split('/');
+    return top == 'samples' && f.length <= 2 && f.every(x => plainOk(x, 24)) ? {kind: 'folders'} : {kind: '', why: 'not a folder the handheld takes'};
+  }
+  if (top == 'songs' && one && fileOk(rest, '.song')) return {kind: 'songs'};
+  if (top == 'songs' && one && fileOk(rest, '.rev')) return {kind: 'revs'};
+  if (top == 'presets' && one && fileOk(rest, '.kit')) return {kind: 'kits'};
+  if (top == 'presets' && one && (endings || []).some(e => fileOk(rest, e))) return {kind: 'presets'};
+  if (top == 'chords' && one && fileOk(rest, '.json')) return {kind: 'chord packs'};
+  if (top == 'bounces' && one && (fileOk(rest, '.wav') || fileOk(rest, '.mid'))) return {kind: 'bounces'};
+  if (top == 'samples' && endsIn(rest, '.wav')) {
+    const f = rest.split('/'), file = f.pop(), whole = rest.slice(0, -4);
+    if (f.length <= 2 && f.every(x => plainOk(x, 24)) && plainOk(file, 60) && nbytes(whole) < 64) return {kind: 'recordings'};
+  }
+  return {kind: '', why: 'not a file the handheld takes'};
+}
+const GROUPS = [['recordings', 'Recordings'], ['songs', 'Songs and revs'], ['presets', 'Presets and kits'], ['chords', 'Chord packs'], ['settings', 'Settings'], ['bounces', 'Bounces']];
+function groupOf(kind) { return {recordings: 'recordings', folders: 'recordings', songs: 'songs', revs: 'songs', presets: 'presets', kits: 'presets', 'chord packs': 'chords', settings: 'settings', bounces: 'bounces'}[kind]; }
+// The backup against the card. card: /restore/card ({files: [[path, size]], folders: [path]}). Each file the
+// backup holds is NEW (no file of that name on the card, in any case), DIFFERENT (another size), or CHECK (the
+// same size: the page asks the handheld for its CRC, then SAME or DIFFERENT). A folder is NEW or SAME.
+// Left out, with why: what is never restored, what the handheld would refuse, what CHANGED.txt names.
+function compareBackup(entries, card, changed) {
+  const files = new Map(), folders = new Set((card.folders || []).map(f => f.toLowerCase()));
+  for (const [path, size] of card.files || []) files.set(path.toLowerCase(), {path, size});
+  const items = [], left = [];
+  for (const e of entries) {
+    const path = backupPath(e.name);
+    if (!path) continue;
+    const {kind, why} = restoreKind(path, card.endings);
+    if (!kind) { if (why != 'about') left.push({path, why}); continue; }
+    if (changed && changed.names.has(path)) { left.push({path, why: 'changed while the backup was made'}); continue; }
+    const item = {path, kind, group: groupOf(kind), size: e.size, at: e.at, mtime: e.mtime};
+    if (kind == 'folders') item.state = folders.has(path.toLowerCase()) ? 'same' : 'new';
+    else {
+      const c = files.get(path.toLowerCase());
+      item.card = c ? c.path : '';
+      item.state = !c ? 'new' : c.size != e.size ? 'different' : 'check';
+    }
+    items.push(item);
+  }
+  return {items, left};
+}
+// A name with " (2)" (the next free number) before its ending, kept within `fits`: the name is cut, never the number.
+function numbered(stem, end, n, fits, mark) {
+  const tail = mark(n) + end;
+  let s = [...stem];
+  while (s.length && !fits(s.join('').trimEnd() + tail)) s.pop();
+  return s.join('').trimEnd() + tail;
+}
+// What a restore sends: [{item, to, how}] in the backup's order. ticks: the groups ticked; choice for DIFFERENT:
+// 'keep' (the card's stays: nothing sent), 'replace' (the backup's in its place, the card's own spelling), 'both'
+// (the backup's beside it: recordings, songs, chord packs and bounces as "name (2)"; presets as "NAME 2", the way
+// the handheld names them; a kit as the next "kit N"; a rev as its song's next number). Settings ticked and not
+// the same are always sent (set as on SET). A song kept both takes its revs along under its new name. No `to`
+// is a name the card has or another job has, in any case.
+function restoreJobs(items, ticks, choice, card) {
+  const taken = new Set((card.files || []).map(f => f[0].toLowerCase()));
+  const take = to => { taken.add(to.toLowerCase()); return to; };
+  const free = (make) => { for (let n = 2; n < 10000; n++) { const to = make(n); if (!taken.has(to.toLowerCase())) return take(to); } return ''; };
+  const split = p => { const i = p.lastIndexOf('/'), dot = p.lastIndexOf('.'); return [p.slice(0, i + 1), p.slice(i + 1, dot), p.slice(dot)]; };
+  const paren = n => ' (' + n + ')', spaced = n => ' ' + n;
+  const both = item => {
+    const [dir, stem, end] = split(item.path);
+    if (item.kind == 'kits') return free(n => dir + 'kit ' + n + end);
+    if (item.kind == 'presets') return free(n => dir + numbered(stem, end, n, s => nbytes(s) <= 60 && nbytes(s) - end.length <= 24, spaced));
+    if (item.kind == 'recordings') return free(n => dir + numbered(stem, end, n, s => nbytes(s) <= 60 && nbytes(dir.slice(8) + s) - 4 < 64, paren));
+    return free(n => dir + numbered(stem, end, n, s => nbytes(s) <= 60, paren)); // songs, chord packs, bounces
+  };
+  const want = item => ticks.has(item.group) && (item.state == 'new' || (item.state == 'different' && (item.kind == 'settings' || choice != 'keep')));
+  const jobs = [], songsKept = new Map(); // a song kept both: its stem (lower case) -> the new one
+  for (const item of items)
+    if (item.kind == 'songs' && want(item) && item.state == 'different' && choice == 'both') {
+      const to = both(item);
+      if (to) songsKept.set(split(item.path)[1].toLowerCase(), split(to)[1]);
+      item.to = to;
+    }
+  const revOf = p => /^songs\/(.*)\.(\d+)\.rev$/i.exec(p);
+  for (const item of items) {
+    const rev = item.kind == 'revs' ? revOf(item.path) : null, kept = rev ? songsKept.get(rev[1].toLowerCase()) : undefined;
+    if (kept != null && ticks.has('songs')) { jobs.push({item, to: take('songs/' + kept + '.' + rev[2] + '.rev'), how: 'new'}); continue; } // with its song, under its new name
+    if (!want(item)) continue;
+    if (item.state == 'new') { jobs.push({item, to: take(item.path), how: 'new'}); continue; }
+    if (item.kind == 'settings' || choice == 'replace') { jobs.push({item, to: item.card || item.path, how: 'replace'}); continue; }
+    let to = item.kind == 'songs' ? item.to : '';
+    if (rev) {
+      let most = 0;
+      const head = 'songs/' + rev[1].toLowerCase() + '.';
+      for (const t of taken) { const m = t.startsWith(head) && /^(\d+)\.rev$/.exec(t.slice(head.length)); if (m) most = Math.max(most, Number(m[1])); }
+      to = take('songs/' + rev[1] + '.' + (most + 1) + '.rev');
+    } else if (!to) to = both(item);
+    if (to) jobs.push({item, to, how: 'new'});
+  }
+  return jobs;
+}
+// end restore-reader.js
+// RESTORE's box: reading, the table, then the files going one at a time.
+let restoring = null; // {file, items, left, card, cut, more, stop, xhr}
+const STATE = {new: 'New', same: 'Same', different: 'Different'};
+function restoreBox(title) { const box = $('restore'); box.textContent = ''; box.append(el('h3', '', title)); box.classList.remove('hid'); return box; }
+function restoreClose() { if (restoring && restoring.running) return; $('restore').classList.add('hid'); $('restore').textContent = ''; restoring = null; }
+$('restorePick').onclick = () => $('restoreFile').click();
+$('restoreFile').onchange = () => { const f = $('restoreFile').files[0]; $('restoreFile').value = ''; if (f) restoreRead(f); };
+async function restoreRead(file) {
+  restoring = {file, stop: false};
+  const box = restoreBox('Restore: ' + file.name), says = el('p', '', 'Reading the backup...'), no = el('button', '', 'Cancel');
+  no.onclick = () => { if (restoring) restoring.stop = true; restoreClose(); };
+  box.append(says, no);
+  const me = restoring;
+  try {
+    const entries = await readTar(file, n => { says.textContent = 'Reading the backup: ' + n + ' files so far...'; });
+    if (me.stop) return;
+    let changed = {names: new Set(), more: 0};
+    const said = entries.find(e => backupPath(e.name) == 'CHANGED.txt');
+    if (said && said.size <= 65536) changed = changedNames(utf8(new Uint8Array(await file.slice(said.at, said.at + said.size).arrayBuffer())));
+    says.textContent = 'Looking at the card...';
+    const r = await fetch(base + '/restore/card', {cache: 'no-store'});
+    if (!r.ok) throw new Error((await r.text()).trim() || 'the handheld would not say what it has');
+    const card = await r.json();
+    if (me.stop) return;
+    const {items, left} = compareBackup(entries, card, changed);
+    Object.assign(me, {items, left, card, cut: entries.cut, more: changed.more});
+    // The same size: the same bytes? Read here from the backup, and on the handheld from the card.
+    const checks = items.filter(i => i.state == 'check');
+    for (let k = 0; k < checks.length && !me.stop; k++) {
+      const item = checks[k];
+      says.textContent = 'Checking what is the same: ' + (k + 1) + ' of ' + checks.length + ' (' + item.path + ')';
+      let crc = 0;
+      for (let at = 0; at < item.size; at += 1048576) crc = crc32(new Uint8Array(await file.slice(item.at + at, item.at + Math.min(item.size, at + 1048576)).arrayBuffer()), crc);
+      let theirs = null;
+      try { const s = await fetch(base + '/restore/sum?path=' + encodeURIComponent(item.card), {cache: 'no-store'}); if (s.ok) theirs = await s.json(); } catch (e) {}
+      item.state = theirs && theirs.size == item.size && parseInt(theirs.crc, 16) == crc ? 'same' : 'different';
+    }
+    if (!me.stop) restoreTable();
+  } catch (e) {
+    if (me.stop) return;
+    says.textContent = 'Could not read it: ' + (e && e.message ? e.message : 'no answer from the handheld') + '.';
+    says.className = 'warn';
+    no.textContent = 'Close';
+  }
+}
+function restoreTable() {
+  const me = restoring, box = restoreBox('Restore: ' + me.file.name);
+  const has = new Set(me.items.map(i => i.group)), ticks = new Set(has); // every kind the backup has, ticked (bounces too: they are in it only because they were asked for)
+  box.append(el('p', '', 'What the backup holds against what is on the card. Only what is ticked, and new or chosen, is sent. Nothing on the card is deleted.'));
+  if (me.cut) box.append(el('p', 'warn', 'The file is cut short (a download not finished?): what came after ' + me.cut + ' is not in it.'));
+  const table = el('table', 'rtable'), headRow = el('tr');
+  for (const h of ['', 'Kind', 'New', 'Same', 'Different']) headRow.append(el('th', '', h));
+  table.append(headRow);
+  for (const [group, title] of GROUPS) {
+    if (!has.has(group)) continue;
+    const mine = me.items.filter(i => i.group == group), tr = el('tr'), tick = el('input'), cell = el('td');
+    tick.type = 'checkbox'; tick.checked = true; tick.dataset.group = group; tick.setAttribute('aria-label', title);
+    tick.onchange = () => { if (tick.checked) ticks.add(group); else ticks.delete(group); sum(); };
+    cell.append(tick); tr.append(cell, el('td', 'kind', title));
+    for (const state of ['new', 'same', 'different']) {
+      const these = mine.filter(i => i.state == state), files = these.filter(i => i.kind != 'folders');
+      const words = these.length ? files.length + (these.length > files.length ? ' + ' + (these.length - files.length) + ' folder' + (these.length - files.length == 1 ? '' : 's') : '') + (state != 'same' && files.length ? ' · ' + bigSize(files.reduce((a, i) => a + i.size, 0)) : '') : '-';
+      tr.append(el('td', 'n ' + state, words));
+    }
+    table.append(tr);
+  }
+  box.append(table);
+  const different = me.items.filter(i => i.state == 'different' && i.kind != 'settings');
+  let choice = 'keep';
+  if (different.length) {
+    const d = el('details'), s = el('summary', '', different.length + ' different from the card\'s file of that name');
+    d.append(s);
+    const ul = el('ul'); for (const i of different.slice(0, 300)) ul.append(el('li', '', i.path)); if (different.length > 300) ul.append(el('li', '', '...and ' + (different.length - 300) + ' more'));
+    d.append(ul); box.append(d);
+    const how = el('div', 'choice'); how.setAttribute('role', 'radiogroup');
+    how.append(el('div', 'small', 'Where the card has a different file of that name:'));
+    for (const [v, words, note] of [['keep', 'Keep the card\'s', 'the backup\'s is not sent'], ['replace', 'Replace', 'the card\'s version is gone: this cannot be undone'], ['both', 'Keep both', 'the backup\'s comes in beside it, as "name (2)"']]) {
+      const lab = el('label', 'pickone' + (v == 'replace' ? ' red' : '')), r = el('input');
+      r.type = 'radio'; r.name = 'restoreHow'; r.value = v; r.checked = v == choice;
+      r.onchange = () => { choice = v; sum(); };
+      lab.append(r, el('b', '', words), el('span', '', ' ' + note)); how.append(lab);
+    }
+    box.append(how);
+  }
+  if (me.items.some(i => i.kind == 'settings' && i.state == 'different')) box.append(el('p', 'small', 'Settings ticked: the backup\'s take the place of the handheld\'s, as if set on SET.'));
+  const left = me.left.slice();
+  if (me.more) left.push({path: me.more + ' more', why: 'changed while the backup was made (CHANGED.txt had no room to name them: they are restored)'});
+  if (left.length) {
+    const d = el('details'), ul = el('ul');
+    d.append(el('summary', '', left.length + ' not restored'));
+    for (const l of left.slice(0, 300)) ul.append(el('li', '', l.path + ': ' + l.why));
+    d.append(ul); box.append(d);
+  }
+  const total = el('p', 'total'), line = el('div', 'line'), go = el('button', 'main'), no = el('button', '', 'Cancel');
+  go.id = 'restoreGo'; no.onclick = restoreClose;
+  line.append(go, no); box.append(total, line);
+  function sum() {
+    const jobs = restoreJobs(me.items, ticks, choice, me.card), files = jobs.filter(j => j.item.kind != 'folders'), bytes = files.reduce((a, j) => a + j.item.size, 0);
+    const tooBig = me.card.free >= 0 && bytes / 1048576 > me.card.free;
+    total.textContent = !jobs.length ? 'Nothing to send: the card has all of it.' : 'Sends ' + files.length + ' file' + (files.length == 1 ? '' : 's') + (jobs.length > files.length ? ' and ' + (jobs.length - files.length) + ' folder' + (jobs.length - files.length == 1 ? '' : 's') : '') + ', ' + bigSize(bytes) + (me.card.free >= 0 ? '. Free on the card: ' + bigSize(me.card.free * 1048576) + '.' : '.') + (tooBig ? ' TOO BIG FOR THE CARD.' : '') + (jobs.some(j => j.how == 'replace' && j.item.kind != 'settings') ? ' Replaced files cannot be put back.' : '');
+    total.className = 'total' + (tooBig ? ' warn' : '');
+    go.textContent = 'Restore' + (jobs.length ? ' ' + jobs.length : '');
+    go.className = jobs.some(j => j.how == 'replace' && j.item.kind != 'settings') ? 'sure' : 'main';
+    go.disabled = !jobs.length || tooBig;
+    go.onclick = () => restoreRun(jobs);
+  }
+  sum();
+}
+async function restoreRun(jobs) {
+  const me = restoring;
+  me.running = true;
+  const box = restoreBox('Restoring: ' + me.file.name), says = el('p', '', ''), bar = el('div', 'bar'), fill = el('i'), stop = el('button', '', 'Stop'), done = el('ul', 'rdone');
+  bar.append(fill); box.append(says, bar, stop, done);
+  const n = note('restore ' + me.file.name, 'waiting', 'busy');
+  const all = jobs.reduce((a, j) => a + j.item.size, 0) || 1;
+  let sent = 0, good = 0, refused = 0, silent = 0;
+  stop.onclick = () => { me.stop = true; if (me.xhr) me.xhr.abort(); };
+  const said = (path, state, cls) => { const li = el('li', cls); li.append(el('span', 'what', path), el('span', 'state', state)); done.prepend(li); };
+  for (let k = 0; k < jobs.length && !me.stop; k++) {
+    const j = jobs[k], it = j.item;
+    says.textContent = (k + 1) + ' of ' + jobs.length + ': ' + j.to;
+    n.state.textContent = (k + 1) + ' of ' + jobs.length;
+    const r = await new Promise(finish => {
+      const x = new XMLHttpRequest(); me.xhr = x;
+      x.open('PUT', base + '/restore/' + j.to.split('/').map(encodeURIComponent).join('/'));
+      if (it.kind != 'settings') x.setRequestHeader('X-Restore', j.how);
+      if (it.mtime > 0) x.setRequestHeader('X-Time', String(Math.floor(it.mtime)));
+      x.upload.onprogress = e => { if (e.lengthComputable) fill.style.width = Math.round(100 * (sent + e.loaded) / all) + '%'; };
+      x.onload = () => finish({ok: x.status == 200, text: x.responseText.trim()});
+      x.onerror = x.ontimeout = () => finish({ok: false, text: 'no answer from the handheld'});
+      x.onabort = () => finish({ok: false, text: 'stopped: not sent', stopped: true});
+      x.send(it.kind == 'folders' ? '' : me.file.slice(it.at, it.at + it.size));
+    });
+    me.xhr = null;
+    sent += it.size; fill.style.width = Math.round(100 * sent / all) + '%';
+    if (r.ok) { good++; silent = 0; said(j.to + (j.to != it.path ? ' (from ' + it.path + ')' : ''), r.text, 'ok'); }
+    else { refused++; said(j.to, r.stopped ? r.text : 'refused: ' + r.text, 'no'); if (!r.stopped && r.text == 'no answer from the handheld' && ++silent >= 3) me.stop = true; }
+  }
+  const notSent = jobs.length - good - refused;
+  me.running = false;
+  says.textContent = good + ' restored' + (refused ? ', ' + refused + ' refused' : '') + (notSent ? ', ' + notSent + ' not sent (' + (silent >= 3 ? 'no answer from the handheld' : 'stopped') + ')' : '') + '.';
+  n.li.className = refused || notSent ? 'no' : 'ok';
+  n.state.textContent = says.textContent;
+  stop.textContent = 'Close'; stop.onclick = restoreClose;
+  list();
+}
 function draw() {
   folderSelect($('into'), $('intoNew').classList.contains('hid') ? into : NEW);
   drawRecordings();
@@ -536,7 +907,7 @@ $('openUpdate').onclick = () => $('updateBox').classList.remove('hid');
 $('closeUpdate').onclick = () => $('updateBox').classList.add('hid');
 $('pickUpdate').onclick = () => $('update').click();
 $('update').onchange = () => { const file = $('update').files[0]; if (file && file.size > 30 * 1048576) note('update: ' + file.name, 'refused: too big: 30 MB at most', 'no'); else if (file) add('update: ' + file.name, base + '/update/apotheca', file, false); $('update').value = ''; if (file) $('updateBox').classList.add('hid'); };
-document.addEventListener('keydown', e => { if (e.key == 'Escape') $('updateBox').classList.add('hid'); });
+document.addEventListener('keydown', e => { if (e.key == 'Escape') { $('updateBox').classList.add('hid'); if (!$('restore').classList.contains('hid')) restoreClose(); } });
 
 // ---- a whole folder: every recording in it, however deep ----
 // A dropped folder keeps its shape here. Loose files go where RECORDINGS GO IN says. One folder
@@ -1285,6 +1656,70 @@ std::vector<backup::Part> backupParts(const std::string& songs, const std::strin
     return parts;
 }
 
+std::string backupKindOf(const std::string& path) {
+    if (path.empty() || path.size() > 512) return "";
+    if (path.back() == '/') { // a folder: only the recordings' own, one or two deep (the backup keeps them, empty ones too)
+        if (path.size() <= 9 || path.compare(0, 8, "samples/") != 0) return "";
+        const std::string inside = path.substr(8, path.size() - 9);
+        return safeFolderPath(inside) == inside ? "folders" : "";
+    }
+    const std::size_t slash = path.find('/');
+    const std::string as = slash == std::string::npos ? "" : path.substr(0, slash), rest = slash == std::string::npos ? path : path.substr(slash + 1);
+    // The backup's own parts and rules: a restore writes only what a backup could hold. The program's part takes
+    // settings.txt and volume.txt and nothing else (never controls.txt), and no part is "wifi" (never the saved
+    // networks, with their passwords: owner, 2026-12-01).
+    for (const backup::Part& part : backupParts("-", "-", "-", "-", "-", "-", nullptr))
+        if (part.as == as && part.kindOf) return part.kindOf(rest);
+    return "";
+}
+
+unsigned crc32Of(const void* data, std::size_t size, unsigned crc) {
+    static const struct Table {
+        unsigned t[256];
+        Table() {
+            for (unsigned n = 0; n < 256; ++n) {
+                unsigned c = n;
+                for (int k = 0; k < 8; ++k) c = c & 1u ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+                t[n] = c;
+            }
+        }
+    } table;
+    const unsigned char* b = static_cast<const unsigned char*>(data);
+    crc = ~crc;
+    for (std::size_t i = 0; i < size; ++i) crc = table.t[(crc ^ b[i]) & 0xFFu] ^ (crc >> 8);
+    return ~crc;
+}
+
+bool settingsTextOk(const std::string& text) {
+    if (text.empty() || text.size() > 4096) return false;
+    for (std::size_t from = 0; from < text.size();) {
+        std::size_t end = text.find('\n', from);
+        if (end == std::string::npos) end = text.size();
+        const std::string line = text.substr(from, end - from);
+        from = end + 1;
+        if (line.empty()) continue;
+        const std::size_t space = line.find(' ');
+        if (space == 0 || space == std::string::npos || space > 24) return false;
+        for (std::size_t i = 0; i < space; ++i)
+            if (line[i] < 'a' || line[i] > 'z') return false;
+        std::size_t at = space + 1;
+        if (at < line.size() && line[at] == '-') ++at;
+        if (at >= line.size() || line.size() - at > 6) return false;
+        for (; at < line.size(); ++at)
+            if (line[at] < '0' || line[at] > '9') return false;
+    }
+    return true;
+}
+
+bool volumeTextOk(const std::string& text) {
+    std::string digits = text;
+    if (!digits.empty() && digits.back() == '\n') digits.pop_back();
+    if (digits.empty() || digits.size() > 3) return false;
+    for (char c : digits)
+        if (c < '0' || c > '9') return false;
+    return std::atoi(digits.c_str()) <= 100;
+}
+
 int Transfer::saveWaitMs = 10000;
 
 float Transfer::backupPart() const {
@@ -1347,6 +1782,345 @@ void Transfer::sendBackup(int fd, bool bounces, std::string date) {
         close(fd);
     }
     backingUp_.store(false);
+}
+
+// ---- RESTORE ----
+namespace {
+// A name taken in `folder`, in any case ("Kick.wav" takes "kick.wav": a card may not tell them apart).
+bool takenAnyCase(const std::string& folder, const std::string& name) {
+    const std::size_t slash = name.rfind('/');
+    const std::string where = slash == std::string::npos ? folder : folder + "/" + name.substr(0, slash), leaf = slash == std::string::npos ? name : name.substr(slash + 1);
+    const auto lower = [](std::string s) {
+        for (char& c : s) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+        return s;
+    };
+    const std::string want = lower(leaf);
+    bool taken = false;
+    if (DIR* dir = opendir(where.c_str())) {
+        while (const dirent* entry = readdir(dir))
+            if (lower(entry->d_name) == want) taken = true;
+        closedir(dir);
+    }
+    return taken;
+}
+// The folder a file was renamed into, written to the card now (as writeTextFile does).
+void syncFolderOf(const std::string& path) {
+    const std::size_t slash = path.rfind('/');
+    const int dir = open(slash == std::string::npos ? "." : path.substr(0, slash).c_str(), O_RDONLY | O_CLOEXEC);
+    if (dir >= 0) {
+        fsync(dir);
+        close(dir);
+    }
+}
+bool fileStarts(const std::string& path, const char* head) {
+    const std::size_t n = std::strlen(head);
+    std::string got(n, '\0');
+    std::FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return false;
+    const bool ok = std::fread(&got[0], 1, n, f) == n;
+    std::fclose(f);
+    return ok && got == head;
+}
+std::string jsonText(const std::string& s) {
+    std::string out = "\"";
+    for (char c : s) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + "\"";
+}
+} // namespace
+
+std::vector<backup::Part> Transfer::restoreParts() {
+    std::vector<backup::Part> parts = backupParts(songs_, presets_, chords_, program_, samples_, bounces_, &songFiles_);
+    for (backup::Part& part : parts) part.quietlyOut = nullptr; // a shipped pack's copy on the card is still a file of that name
+    return parts;
+}
+
+std::string Transfer::restoreCardJson() {
+    const backup::Plan plan = backup::planBackup(restoreParts());
+    std::string files = "[", folders = "[";
+    for (const backup::Item& item : plan.items) {
+        if (item.source.empty()) folders += (folders.size() > 1 ? "," : "") + jsonText(item.path);
+        else files += (files.size() > 1 ? ",[" : "[") + jsonText(item.path) + "," + std::to_string(item.size) + "]";
+    }
+    std::string endings = "[\".sampler\",\".kit\"";
+    for (int i = 0; i < kInstrumentCount; ++i)
+        if (kInstruments[i].presetEnding) endings += "," + jsonText(kInstruments[i].presetEnding);
+    std::string open;
+    {
+        std::lock_guard<std::mutex> hold(openMutex_);
+        open = openSong_;
+    }
+    return "{\"build\":\"" + std::string(kVersion) + "\",\"free\":" + std::to_string(megabytesFree(exists(samples_) ? samples_ : songs_)) + ",\"open\":" + jsonText(open) +
+           ",\"endings\":" + endings + "],\"files\":" + files + "],\"folders\":" + folders + "]}";
+}
+
+void Transfer::answerRestore(int fd, const std::string& method, const std::string& path, const std::string& query, const std::string& head, std::string body,
+                             std::chrono::steady_clock::time_point started) {
+    // Where a path inside the backup is on the card: its part's folder and the name inside it.
+    const auto placeOf = [&](const std::string& inside, std::string& folder, std::string& name) {
+        const std::size_t slash = inside.find('/');
+        const std::string as = slash == std::string::npos ? "" : inside.substr(0, slash);
+        name = slash == std::string::npos ? inside : inside.substr(slash + 1);
+        folder = as.empty() ? program_ : as == "samples" ? samples_ : as == "songs" ? songs_ : as == "presets" ? presets_ : as == "chords" ? chords_ : as == "bounces" ? bounces_ : "";
+        return !folder.empty();
+    };
+    const auto openSongIs = [&](const std::string& file) { // the song open on the handheld (case not counted)
+        std::string open;
+        {
+            std::lock_guard<std::mutex> hold(openMutex_);
+            open = openSong_.empty() ? "" : openSong_ + ".song";
+        }
+        std::string a = file;
+        for (char& c : a) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+        for (char& c : open) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+        return !open.empty() && a == open;
+    };
+
+    if (path == "/restore/card") {
+        if (method != "GET") return reply(fd, "405 Not Allowed", "text/plain", "only GET\n");
+        return reply(fd, "200 OK", "application/json", restoreCardJson());
+    }
+    if (path == "/restore/sum") { // SAME or not: the card's file, read here (the server's thread, never the app's)
+        if (method != "GET") return reply(fd, "405 Not Allowed", "text/plain", "only GET\n");
+        const std::string inside = unescape(queryValue(query, "path")), kind = backupKindOf(inside);
+        std::string folder, name;
+        if (kind.empty() || kind == "folders" || !placeOf(inside, folder, name)) return reply(fd, "400 Bad Request", "text/plain", "not a file a backup holds\n");
+        if (!realFile(folder, name)) return reply(fd, "404 Not Found", "text/plain", "no such file\n");
+        int file = -1;
+        {
+            std::unique_lock<std::mutex> songs(songFiles_, std::defer_lock);
+            if (kind == "songs" || kind == "revs") songs.lock(); // only to open it: a song is renamed over whole
+            file = open((folder + "/" + name).c_str(), O_RDONLY | O_CLOEXEC);
+        }
+        if (file < 0) return reply(fd, "404 Not Found", "text/plain", "no such file\n");
+        std::unique_ptr<char[]> buffer(new char[backup::kBlock]);
+        unsigned crc = 0;
+        unsigned long long size = 0;
+        for (;;) {
+            if (stopped()) {
+                close(file);
+                return;
+            }
+            const ssize_t got = read(file, buffer.get(), backup::kBlock);
+            if (got < 0 && errno == EINTR) continue;
+            if (got <= 0) break;
+            crc = crc32Of(buffer.get(), static_cast<std::size_t>(got), crc);
+            size += static_cast<unsigned long long>(got);
+        }
+#ifdef POSIX_FADV_DONTNEED
+        posix_fadvise(file, 0, 0, POSIX_FADV_DONTNEED);
+#endif
+        close(file);
+        char text[64];
+        std::snprintf(text, sizeof text, "{\"size\":%llu,\"crc\":\"%08x\"}", size, crc);
+        return reply(fd, "200 OK", "application/json", text);
+    }
+    if (path.size() <= 9 || path.compare(0, 9, "/restore/") != 0) return reply(fd, "404 Not Found", "text/plain", "no such thing\n");
+    if (method != "PUT") return reply(fd, "405 Not Allowed", "text/plain", "only PUT\n");
+    const std::string inside = unescape(path.substr(9)), kind = backupKindOf(inside);
+    if (kind.empty()) {
+        // Never, whatever a tar holds: the buttons belong to one handheld, and the saved networks (with their
+        // passwords) stay on the handheld that joined them (owner, 2026-12-01).
+        if (inside == "controls.txt") return reply(fd, "403 Never", "text/plain", "never restored: the buttons belong to one handheld\n");
+        if (inside.compare(0, 5, "wifi/") == 0) return reply(fd, "403 Never", "text/plain", "never restored: saved WiFi networks stay on the handheld\n");
+        return reply(fd, "400 Bad Request", "text/plain", "not a file a backup holds\n");
+    }
+    if (kind == "folders") {
+        if (samples_.empty()) return reply(fd, "400 Bad Request", "text/plain", "nowhere to put it on this handheld\n");
+        mkdir(samples_.c_str(), 0755);
+        std::vector<std::string> made;
+        if (!foldersMade(samples_, inside.substr(8) + "x", made)) {
+            dropMade(made);
+            return reply(fd, "400 Bad Request", "text/plain", "not a folder this can use\n");
+        }
+        if (made.empty()) return reply(fd, "200 OK", "text/plain", "there already\n");
+        foldersReceived_.fetch_add(1); // (before received_: the session reads that first)
+        received_.fetch_add(1);
+        return reply(fd, "200 OK", "text/plain", "made\n");
+    }
+    // How big it says it is.
+    std::string lower = head;
+    for (char& c : lower) c = static_cast<char>(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    const std::size_t at = lower.find("\r\ncontent-length:");
+    if (at == std::string::npos) return reply(fd, "411 Length Required", "text/plain", "how big is it?\n");
+    const unsigned long long length = std::strtoull(lower.c_str() + at + 17, nullptr, 10);
+    const bool continuing = lower.find("\r\nexpect: 100-continue") != std::string::npos;
+    const auto tooSlowFor = [&](unsigned long long bytes) {
+        const long long most = requestMs + static_cast<long long>(bytes * 1000ull / kSlowestBytesPerSecond); // a big file has its time, a trickle does not
+        return stopped() || std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count() > most;
+    };
+    char block[2048];
+
+    // Settings: never written here. The app thread takes them and sets each as SET does (Session::update).
+    if (kind == "settings") {
+        if (length > 4096) return reply(fd, "413 Too Large", "text/plain", "too big for settings\n");
+        if (continuing) sendAll(fd, "HTTP/1.1 100 Continue\r\n\r\n", 25);
+        if (body.size() > length) body.resize(static_cast<std::size_t>(length));
+        while (body.size() < length && !tooSlowFor(0)) {
+            const ssize_t got = recv(fd, block, sizeof block, 0);
+            if (got <= 0) return;
+            body.append(block, std::min(static_cast<std::size_t>(got), static_cast<std::size_t>(length) - body.size()));
+        }
+        if (body.size() < length) return;
+        if (!(inside == "settings.txt" ? settingsTextOk(body) : volumeTextOk(body))) return reply(fd, "400 Bad Request", "text/plain", "not the handheld's settings\n");
+        {
+            std::lock_guard<std::mutex> lock(changesMutex_);
+            if (settingsSent_.size() < 16) settingsSent_.push_back({inside, body});
+        }
+        settingsArrived_.fetch_add(1);
+        received_.fetch_add(1);
+        return reply(fd, "200 OK", "text/plain", "sent: the handheld takes them at once\n");
+    }
+
+    const std::string how = headerValue(head, "x-restore");
+    if (how != "new" && how != "replace") return reply(fd, "400 Bad Request", "text/plain", "X-Restore: new or replace\n");
+    std::string folder, name;
+    if (!placeOf(inside, folder, name)) return reply(fd, "400 Bad Request", "text/plain", "nowhere to put it on this handheld\n");
+    const bool sound = kind == "recordings" || kind == "bounces", wav = endsWithCase(name, ".wav");
+    if (length > (sound ? kLargestRestore : static_cast<unsigned long long>(kLargestFile)))
+        return reply(fd, "413 Too Large", "text/plain", sound ? "too big: 2 GB at most\n" : "too big: 30 MB at most\n");
+    mkdir(folder.c_str(), 0755); // (fine if it is there)
+    const long long freeMb = megabytesFree(folder);
+    if (freeMb >= 0 && static_cast<long long>(length / (1024ull * 1024ull)) + 16 > freeMb) {
+        char text[96];
+        std::snprintf(text, sizeof text, "not enough room on the card: %lld MB free\n", freeMb);
+        return reply(fd, "507 No Room", "text/plain", text);
+    }
+    // THE MEMORY GUARD: a recording up to the upload cap is checked as a dropped one is, read whole (its sound
+    // as floats too, about twice its bytes again); the rest is checked from its start alone, or is small text.
+    const bool whole = kind == "recordings" && length <= kLargestFile;
+    const unsigned long long held = whole ? length * 3 : sound ? 0 : length;
+    if (!roomToTake(static_cast<long long>(held))) return reply(fd, "503 No Memory", "text/plain", noMemoryWords().c_str());
+    const std::string file = folder + "/" + name, part = file + ".restore.part";
+    if (how == "new" && takenAnyCase(folder, name)) return reply(fd, "409 Taken", "text/plain", "there is one of that name already\n");
+    if (kind == "songs" && openSongIs(name)) return reply(fd, "409 Open", "text/plain", "that song is open on the handheld\n");
+    std::vector<std::string> made;
+    if (!foldersMade(folder, name, made)) {
+        dropMade(made);
+        return reply(fd, "400 Bad Request", "text/plain", "not a folder this can use\n");
+    }
+    if (continuing) sendAll(fd, "HTTP/1.1 100 Continue\r\n\r\n", 25);
+
+    // Written beside its place, a block at a time: never whole in memory, and never over the card's own file
+    // until it has all come and been checked.
+    const int out = open(part.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (out < 0) {
+        dropMade(made);
+        return reply(fd, "500 Could Not Save", "text/plain", "could not save it: is the card full?\n");
+    }
+    const auto giveUp = [&] { // nothing of it is kept
+        close(out);
+        unlink(part.c_str());
+        dropMade(made);
+    };
+    const auto put = [&](const char* data, std::size_t size) {
+        while (size > 0) {
+            const ssize_t n = write(out, data, size);
+            if (n < 0 && errno == EINTR) continue;
+            if (n <= 0) return false;
+            data += n;
+            size -= static_cast<std::size_t>(n);
+        }
+        return true;
+    };
+    if (body.size() > length) body.resize(static_cast<std::size_t>(length));
+    unsigned long long came = body.size();
+    bool written = put(body.data(), body.size());
+    std::string().swap(body);
+    std::unique_ptr<char[]> buffer(new char[backup::kBlock]);
+    while (written && came < length) {
+        if (tooSlowFor(length)) return giveUp();
+        const ssize_t got = recv(fd, buffer.get(), static_cast<std::size_t>(std::min<unsigned long long>(backup::kBlock, length - came)), 0);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) return giveUp(); // cut off (the page stopped it, the WiFi went): nothing is kept
+        written = put(buffer.get(), static_cast<std::size_t>(got));
+        came += static_cast<unsigned long long>(got);
+    }
+    written = written && fsync(out) == 0;
+    if (close(out) != 0) written = false;
+    if (!written) {
+        unlink(part.c_str());
+        dropMade(made);
+        return reply(fd, "500 Could Not Save", "text/plain", "could not save it: is the card full?\n");
+    }
+
+    // Is it what it says it is? The same checks as its kind's file on the card.
+    bool good = false;
+    const char* refused = "not a file this can read\n";
+    if (kind == "recordings" && whole) {
+        std::string bytes;
+        std::vector<float> heard;
+        good = readTextFile(part, bytes) && parseWav(bytes, heard) && !heard.empty();
+        refused = "not a WAV file this can read\n";
+    } else if (sound && wav) { // a frozen track past the cap, a bounce: from its start alone
+        WavSize w;
+        good = wavSize(part, w) && w.frames > 0;
+        refused = "not a WAV file this can read\n";
+    } else if (sound) {
+        good = fileStarts(part, "MThd");
+        refused = "not a MIDI file\n";
+    } else {
+        std::string text;
+        const bool read = readTextFile(part, text);
+        if (kind == "songs" || kind == "revs") good = read && isSongText(text), refused = "not an Apotheca song\n";
+        else if (kind == "chord packs") {
+            ChordPack pack;
+            good = read && parseChordPack(text, pack);
+            refused = "not a chord pack\n";
+        } else if (kind == "kits") good = read && text.compare(0, 12, "apotheca-kit") == 0, refused = "not an Apotheca kit\n";
+        else if (endsWithCase(name, ".sampler")) good = read && text.compare(0, 16, "apotheca-sampler") == 0, refused = "not an Apotheca preset\n";
+        else good = read && text.compare(0, 15, "apotheca-preset") == 0, refused = "not an Apotheca preset\n";
+    }
+    if (!good) {
+        unlink(part.c_str());
+        dropMade(made);
+        return reply(fd, "400 Bad Request", "text/plain", refused);
+    }
+
+    // Into its place: a rename, so the card's file is whole before and whole after.
+    std::unique_lock<std::mutex> songs(songFiles_, std::defer_lock);
+    if (kind == "songs" || kind == "revs") songs.lock(); // not while the session writes or goes through them
+    const char* taken = nullptr;
+    if (how == "new" && takenAnyCase(folder, name)) taken = "409 Taken"; // (made while it came)
+    else if (kind == "songs" && openSongIs(name)) taken = "409 Open";
+    if (taken) {
+        if (songs.owns_lock()) songs.unlock();
+        unlink(part.c_str());
+        dropMade(made);
+        return reply(fd, taken, "text/plain", taken[4] == 'T' ? "there is one of that name already\n" : "that song is open on the handheld\n");
+    }
+    const bool replacing = exists(file);
+    const bool moved = std::rename(part.c_str(), file.c_str()) == 0;
+    if (moved) syncFolderOf(file);
+    if (songs.owns_lock()) songs.unlock();
+    if (!moved) {
+        unlink(part.c_str());
+        dropMade(made);
+        return reply(fd, "500 Could Not Save", "text/plain", "could not save it: is the card full?\n");
+    }
+    // Its date as the backup has it (the song list goes newest first: restored songs keep their order).
+    const std::string when = headerValue(head, "x-time");
+    if (!when.empty() && when.size() <= 11 && when.find_first_not_of("0123456789") == std::string::npos) {
+        utimbuf times;
+        times.actime = times.modtime = static_cast<time_t>(std::atoll(when.c_str()));
+        utime(file.c_str(), &times);
+    }
+    // Told as a file sent is told: before received_ (the session reads the counters, then the list).
+    if (kind == "recordings") noteChange("", name);
+    if (kind == "chord packs") chordsReceived_.fetch_add(1);
+    if (kind == "presets" || kind == "kits") presetsReceived_.fetch_add(1);
+    if (kind == "songs" || kind == "revs") songsReceived_.fetch_add(1);
+    received_.fetch_add(1);
+    reply(fd, "200 OK", "text/plain", replacing ? "restored in place of the card's\n" : "restored\n");
+}
+
+std::vector<Transfer::SettingsSent> Transfer::takeSettings() {
+    std::lock_guard<std::mutex> lock(changesMutex_);
+    std::vector<SettingsSent> taken;
+    taken.swap(settingsSent_);
+    return taken;
 }
 
 bool Transfer::renameBroken = false;
@@ -1605,6 +2379,9 @@ void Transfer::answer(int fd) {
         return;
     }
 
+    // RESTORE: what the card has, a file's sum, and the files the page sends back (answerRestore).
+    if (path.compare(0, 9, "/restore/") == 0) return answerRestore(fd, method, path, query, head, std::move(body), started);
+
     // The sound-designer page and what it says to the program.
     if (path == "/design" || path.compare(0, 8, "/design/") == 0) {
         if (!desk_) return reply(fd, "404 Not Found", "text/plain", "no sound designer here\n");
@@ -1769,6 +2546,7 @@ void Transfer::answer(int fd) {
         if (!gone) return reply(fd, "500 Could Not Delete", "text/plain", "could not delete it\n");
         if (kind == "samples") noteChange(name, ""); // (its folder stays, empty or not)
         if (kind == "chords") chordsReceived_.fetch_add(1); // (before received_: the session reads that first)
+        if (kind == "songs") songsReceived_.fetch_add(1);
         received_.fetch_add(1);
         return reply(fd, "200 OK", "text/plain", "deleted\n");
     }
@@ -1873,6 +2651,7 @@ void Transfer::answer(int fd) {
     if (!written) return reply(fd, "500 Could Not Save", "text/plain", "could not save it: is the card full?\n");
     if (kind == "samples") noteChange("", name);
     if (kind == "chords") chordsReceived_.fetch_add(1); // (before received_: the session reads that first)
+    if (kind == "songs") songsReceived_.fetch_add(1);
     received_.fetch_add(1);
     reply(fd, "200 OK", "text/plain", "saved\n");
 }

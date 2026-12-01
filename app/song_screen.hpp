@@ -261,7 +261,8 @@ private:
     void transpose(int by);
 
     bool listing_ = false;  // the list of songs is open
-    std::vector<std::string> songs_; // as it was when the list opened, newest first
+    std::vector<std::string> songs_; // as it was when the list opened (or a song came from the WiFi page), newest first
+    unsigned songsSeen_ = 0;         // Session::songsArrived() when songs_ was last read for it
     int listCursor_ = 0;    // 0 is NEW SONG
     bool bHeld_ = false;    // B is down on a song's row
     Uint32 bDownAt_ = 0;    // ...since when

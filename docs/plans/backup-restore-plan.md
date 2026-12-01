@@ -9,8 +9,8 @@ Read first: `CLAUDE.md` (house rules, shipping), `docs/dev/wifi-and-bounce.md` (
 `docs/dev/drums-and-samples.md` ("The memory guard"; names and the two folder levels), `docs/dev/files.md`
 (song files, presets, kits, settings.txt). **Nothing here has run on the handheld.**
 
-**State (2026-12-01): batches 0, 1 and 2 are done** (branch `backup`): BACK UP works on the desk, read back by GNU
-tar and by libarchive (bsdtar's library). RESTORE (batches 3 and 4) is not begun; putting a backup back is by hand.
+**State (2026-12-01): batches 0 to 5 are done** (BACK UP on branch `backup`, RESTORE on branch `restore`): both work on
+the desk and in Chromium. Batch 6 (the review and the handheld check list) is the owner's.
 
 ## What a player gets
 
@@ -60,7 +60,8 @@ folders: `samples`, `songs`, `presets`, `bounces`, `chords`, `logs`) and against
 itself that a player would miss (anything new since this plan: freeze's files, PADS's, per-step locks).
 
 Also never in it (found by the survey): the card image's `wifi/networks.conf` (saved networks WITH their passwords:
-**an owner's call if it should ever be**; a reflashed card must join WiFi on the handheld to reach the page anyway),
+**owner, 2026-12-01: never in a backup, and a restore never writes them even if a tar holds them**; pinned by
+`backup_test never` and `transfer_test`; a reflashed card must join WiFi on the handheld to reach the page anyway),
 `power.txt`, `gpu-off` and `sound-card` (one handheld's own overrides, written by hand), `licences/`, the lettering,
 `system-version`, `apotheca.log` and the port's `device-info.log`.
 
@@ -186,13 +187,46 @@ song is written as a new file renamed over: the open file is whole), so a slow b
 3. **The restore reader in the page**: read the tar a block at a time, list, compare with `/list`, show the table
    (NEW / SAME / DIFFERENT per kind), the choices. A node test of the reader (where node exists) on tars made by
    batch 1, and on one made by the desk's own `tar` (so a backup re-packed on a computer still restores).
+   **Done 2026-12-01.** The reader reads headers only (`File.slice`, 512 bytes each); compared with a new
+   `GET /restore/card` (the backup walk's own list, bounces too) rather than `/list`, which knows only recordings,
+   songs, chord packs and bounces. SAME is size plus CRC-32 (`GET /restore/sum`, read on the server's thread), asked
+   only where sizes match. Every kind ticked, bounces too; settings sent when ticked whatever the DIFFERENT choice.
+   `wifirestore` (node) reads the handheld's tars and GNU tar's gnu, pax and ustar re-packs to the same bytes.
+   Details: wifi-and-bounce.md, "RESTORE".
 4. **The restore's uploads**: the missing endpoints (presets, kits, settings, revs, empty folders, bounces), each with
    its kind's checks; KEEP BOTH's `(2)` names inside the name rules; REPLACE through the same path a dropped file
    with that name takes today (decide: is that allowed for songs, revs, settings?). Settings restored take effect
    as if set on SET (the app thread reads them; the WiFi thread never sets them). Tests per kind.
+   **Done 2026-12-01.** One endpoint for every kind (`PUT /restore/PATH`, `X-Restore: new|replace`), not the page's
+   upload path: that one writes in place, holds the file whole and caps at 30 MB. REPLACE is allowed for every kind
+   but the open song (409); songs and revs under `songs.lock`. Each file goes to `NAME.restore.part` a block at a time
+   and is renamed once whole and checked; NEW never writes over (checked before the body and again before the rename,
+   any case). A recording or a bounce up to 2 GB streams (a frozen track); the card's room is checked. Settings go to
+   the app thread (`takeSettings`, `Session::applySettings`). The handheld sees songs (an open song list too),
+   recordings, folders, presets and kits, chord packs at once. `transfer_test` `testTheRestore`,
+   `testTheRestoreReachesTheHandheld`.
 5. **Docs**: the manual's WiFi section (BACK UP, RESTORE, what is in a backup and what is not, the buttons not
    being in it), INSTALL.md's "back up the apotheca folder before a new card image" becomes "BACK UP on the WiFi
    page", `docs/dev/wifi-and-bounce.md` (the decisions), the road map.
+   **Done 2026-12-01** (the manual's BACK UP and RESTORE, its script table, INSTALL.md's step 3, wifi-and-bounce.md,
+   next.md).
+
+**What batches 3 to 5 learned**:
+- `/list` was not enough to compare with: it has no presets, kits, revs, settings or folders, and leaves out what a
+  backup holds by other rules. The card's side is the backup walk itself (`restoreParts`: `backupParts` with every
+  chord pack, since a shipped pack's copy still takes its name).
+- With owner's call 4 (DIFFERENT: keep the card's) applied to settings, call 3 (settings restored by default) could
+  never happen on a fresh card, whose settings.txt is always there and always different. Settings ticked are sent
+  whatever the choice: **open to the owner**.
+- A desk's tar has an entry for each part's own folder (`songs/`, `presets/`): read as nothing, not as refused.
+- The song list on the handheld was read only when opened; a song sent from the page never showed in an open list.
+  It does now (`Session::songsArrived`), for a song sent the old way too.
+- Mutants: 23 on the page's reader and jobs (all killed by `wifirestore`), 60 on the server, the session and the song
+  list (59 killed; one equivalent: `dropMade` after a folder restore's `foldersMade` fails, which cannot fail once it
+  has made the outer folder, but for a race; kept as the guard every other path has).
+- Untested: the card's 507 (a full card cannot be made on the desk), STOP pressed in a real browser (the cut-off is
+  tested on the server), Safari and Firefox, the handheld (its card read for the SAME check and its WiFi set the
+  pace: not timed).
 6. **Review and the handheld check list** for the owner: a backup of the real card, opened on the Mac; a restore onto
    a freshly flashed card; a restore with DIFFERENT files; WiFi dropped half way.
 

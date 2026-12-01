@@ -510,6 +510,23 @@ void Session::update(Uint32 nowMs) {
         seenChords_ = transfer_.chordsReceived();
         if (!chordFolder_.empty()) packs = loadChordPacks(chordFolder_);
     }
+    // RESTORE on the page: settings set as SET sets them (and kept once they stand still), the player's
+    // presets and kits read again, and an open list of recordings shows a folder made.
+    if (transfer_.settingsArrived() != seenSettings_) {
+        seenSettings_ = transfer_.settingsArrived();
+        for (const Transfer::SettingsSent& sent : transfer_.takeSettings()) {
+            if (sent.file == "settings.txt") applySettings(sent.text);
+            if (sent.file == "volume.txt") setVolume(static_cast<float>(std::atoi(sent.text.c_str())) / 100.f);
+        }
+    }
+    if (transfer_.presetsReceived() != seenPresets_) {
+        seenPresets_ = transfer_.presetsReceived();
+        if (!presetFolder_.empty()) usePresetFolder(presetFolder_);
+    }
+    if (transfer_.foldersReceived() != seenFolders_) {
+        seenFolders_ = transfer_.foldersReceived();
+        ++sampleFiles_;
+    }
     // And a recording renamed, moved, deleted or sent from the page: the open song follows.
     // The songs that are shut follow a rename or a move too, on this thread: the one that autosaves.
     // Open lists of recordings read the card again (sampleFiles_).

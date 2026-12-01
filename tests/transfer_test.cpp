@@ -4,6 +4,7 @@
 #include <SDL.h>
 
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <stdlib.h>
@@ -12,11 +13,13 @@
 #include <unistd.h>
 #include <utime.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -25,6 +28,7 @@
 
 #include "app.hpp"
 #include "backup.hpp"
+#include "chords.hpp"
 #include "memory.hpp"
 #include "version.hpp"
 #include "samples.hpp"
@@ -1930,10 +1934,361 @@ static void testTheBackupHasWhatIsOwed() {
     session.toggleTransfer(5);
 }
 
+// ---- RESTORE (backup-restore-plan.md, batches 3 and 4) ------------------------------------------------------------
+
+Answer restorePut(int port, const std::string& path, const std::string& body, const std::string& how, const std::string& more = "") {
+    std::string address; // spaces written the way an address writes them
+    for (char c : path) address += c == ' ' ? std::string("%20") : std::string(1, c);
+    return raw(port, "PUT " + address + " HTTP/1.1\r\nHost: x\r\n" + (how.empty() ? "" : "X-Restore: " + how + "\r\n") + more + "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body);
+}
+bool partsLeft(const std::string& folder) { // a ".restore.part" anywhere two deep
+    bool found = false;
+    std::function<void(const std::string&, int)> look = [&](const std::string& f, int depth) {
+        if (DIR* dir = opendir(f.c_str())) {
+            while (const dirent* e = readdir(dir)) {
+                const std::string n = e->d_name;
+                if (n == "." || n == "..") continue;
+                if (n.size() > 13 && n.compare(n.size() - 13, 13, ".restore.part") == 0) found = true;
+                if (depth < 3) look(f + "/" + n, depth + 1);
+            }
+            closedir(dir);
+        }
+    };
+    look(folder, 0);
+    return found;
+}
+
+static void testTheRestore() {
+    const std::string root = tempFolder("transfer-restore");
+    for (const char* f : {"samples", "samples/kicks", "songs", "chords", "presets"}) mkdir((root + "/" + f).c_str(), 0755);
+    const std::string wav = aWav(0.2f), other = aWav(0.3f), song = "apotheca-song 1\ntempo 90\n";
+    writeFile(root + "/samples/kicks/808.wav", wav);
+    writeFile(root + "/songs/Quiet Road.song", song);
+    writeFile(root + "/songs/Open One.song", song);
+    writeFile(root + "/settings.txt", "theme 2\n");
+    writeFile(root + "/controls.txt", "apotheca-controls 1\n");
+    mkdir((root + "/wifi").c_str(), 0755);
+    writeFile(root + "/wifi/networks.conf", "psk=\"secret\"\n");
+    Transfer t;
+    t.setProgramFolder(root);
+    t.setBounceFolder(root + "/bounces");
+    t.setPresetFolder(root + "/presets");
+    t.setOpenSong("Open One");
+    CHECK(t.start(root + "/samples", root + "/songs", root + "/chords", 0, 21));
+    const int port = t.port();
+    const std::string door = "/" + t.pin(), at = door + "/restore/";
+
+    // What the card has, in the backup's own paths: never controls.txt, never the networks.
+    const Answer card = get(port, door + "/restore/card");
+    CHECK(card.status == 200 && card.head.find("application/json") != std::string::npos);
+    CHECK(card.body.find("[\"samples/kicks/808.wav\"," + std::to_string(wav.size()) + "]") != std::string::npos);
+    CHECK(card.body.find("[\"songs/Quiet Road.song\"," + std::to_string(song.size()) + "]") != std::string::npos);
+    CHECK(card.body.find("[\"settings.txt\",8]") != std::string::npos);
+    CHECK(card.body.find("\"samples/kicks/\"") != std::string::npos && card.body.find("\"open\":\"Open One\"") != std::string::npos);
+    CHECK(card.body.find("\".phazed\"") != std::string::npos && card.body.find("\".kit\"") != std::string::npos);
+    CHECK(card.body.find("controls") == std::string::npos && card.body.find("networks") == std::string::npos && card.body.find("wifi") == std::string::npos);
+    CHECK(raw(port, "PUT " + door + "/restore/card HTTP/1.1\r\nContent-Length: 0\r\n\r\n").status == 405);
+    CHECK(get(port, "/restore/card").status == 403); // the number first, as everywhere
+
+    // SAME or not: the card's file's CRC-32, read on the server's thread.
+    const Answer sum = get(port, door + "/restore/sum?path=samples%2Fkicks%2F808.wav");
+    char want[64];
+    std::snprintf(want, sizeof want, "{\"size\":%zu,\"crc\":\"%08x\"}", wav.size(), crc32Of(wav.data(), wav.size()));
+    CHECK(sum.status == 200 && sum.body == want);
+    CHECK(get(port, door + "/restore/sum?path=settings.txt").status == 200);
+    CHECK(get(port, door + "/restore/sum?path=samples%2Fnone.wav").status == 404);
+    CHECK(symlink((root + "/samples/kicks/808.wav").c_str(), (root + "/samples/link.wav").c_str()) == 0); // not through a link
+    CHECK(get(port, door + "/restore/sum?path=samples%2Flink.wav").status == 404);
+    unlink((root + "/samples/link.wav").c_str());
+    CHECK(get(port, door + "/restore/sum?path=controls.txt").status == 400);
+    CHECK(get(port, door + "/restore/sum?path=wifi%2Fnetworks.conf").status == 400);
+    CHECK(get(port, door + "/restore/sum?path=samples%2F..%2F..%2Fcontrols.txt").status == 400);
+
+    // A recording, NEW: in, the session told, nothing beside it.
+    const unsigned received = t.received();
+    Answer a = restorePut(port, at + "samples/kicks/909.wav", other, "new", "X-Time: 1700000000\r\n");
+    CHECK(a.status == 200 && a.body == "restored\n");
+    CHECK(fileText(root + "/samples/kicks/909.wav") == other);
+    struct stat info;
+    CHECK(stat((root + "/samples/kicks/909.wav").c_str(), &info) == 0 && info.st_mtime == 1700000000); // its date kept
+    std::vector<Transfer::Change> changes = t.takeChanges();
+    CHECK(changes.size() == 1 && changes[0].from.empty() && changes[0].to == "kicks/909");
+    CHECK(t.received() == received + 1);
+    // NEW never writes over: not the same name, not one in another case.
+    CHECK(restorePut(port, at + "samples/kicks/808.wav", other, "new").status == 409);
+    CHECK(restorePut(port, at + "samples/kicks/808.WAV", other, "new").status == 409);
+    CHECK(fileText(root + "/samples/kicks/808.wav") == wav);
+    // REPLACE: in its place, whole.
+    a = restorePut(port, at + "samples/kicks/808.wav", other, "replace");
+    CHECK(a.status == 200 && a.body == "restored in place of the card's\n" && fileText(root + "/samples/kicks/808.wav") == other);
+    // KEEP BOTH is a NEW with the page's "(2)" name: a folder two deep made for it.
+    CHECK(restorePut(port, at + "samples/drums/kicks/808 (2).wav", wav, "new").status == 200 && fileText(root + "/samples/drums/kicks/808 (2).wav") == wav);
+    // Refused: not a WAV (and the folders made for it go again), no X-Restore, a name the handheld would not take.
+    CHECK(restorePut(port, at + "samples/junk/x.wav", "not a wav", "new").status == 400);
+    CHECK(!exists(root + "/samples/junk") && !exists(root + "/samples/junk/x.wav"));
+    CHECK(restorePut(port, at + "samples/y.wav", wav, "").status == 400 && !exists(root + "/samples/y.wav"));
+    CHECK(restorePut(port, at + "samples/y.wav", wav, "both").status == 400);
+    CHECK(restorePut(port, at + "samples/a/b/c/y.wav", wav, "new").status == 400);
+    CHECK(restorePut(port, at + "samples/..%2F..%2Fy.wav", wav, "new").status == 400 && !exists(root + "/y.wav"));
+    CHECK(!partsLeft(root));
+
+    // Never: controls.txt, the saved networks (owner, 2026-12-01), whatever a tar holds.
+    a = restorePut(port, at + "controls.txt", "apotheca-controls 1\nA 9\n", "replace");
+    CHECK(a.status == 403 && a.body.find("buttons") != std::string::npos);
+    CHECK(fileText(root + "/controls.txt") == "apotheca-controls 1\n");
+    a = restorePut(port, at + "wifi/networks.conf", "psk=\"theirs\"\n", "replace");
+    CHECK(a.status == 403 && a.body.find("WiFi") != std::string::npos);
+    CHECK(fileText(root + "/wifi/networks.conf") == "psk=\"secret\"\n");
+    CHECK(restorePut(port, at + "networks.conf", "psk=\"theirs\"\n", "new").status == 400 && !exists(root + "/networks.conf"));
+    CHECK(restorePut(port, at + "BACKUP.txt", "x", "new").status == 400 && !exists(root + "/BACKUP.txt"));
+
+    // Songs and revs: under songs.lock, the open one never replaced, the session told.
+    const unsigned songsWere = t.songsReceived();
+    CHECK(restorePut(port, at + "songs/New One.song", song, "new").status == 200 && fileText(root + "/songs/New One.song") == song);
+    CHECK(restorePut(port, at + "songs/New One.2.rev", song, "new").status == 200 && exists(root + "/songs/New One.2.rev"));
+    CHECK(t.songsReceived() == songsWere + 2);
+    CHECK(put(port, door + "/songs/Sent%20Old%20Way.song", song).status == 200 && t.songsReceived() == songsWere + 3); // a song sent or deleted the old way: an open list reads the card again
+    CHECK(del(port, door + "/songs/Sent%20Old%20Way.song").status == 200 && t.songsReceived() == songsWere + 4);
+    CHECK(restorePut(port, at + "songs/Quiet Road.song", "apotheca-song 1\ntempo 120\n", "replace").status == 200 && fileText(root + "/songs/Quiet Road.song").find("tempo 120") != std::string::npos);
+    a = restorePut(port, at + "songs/open one.song", "apotheca-song 1\ntempo 1\n", "replace");
+    CHECK(a.status == 409 && a.body == "that song is open on the handheld\n" && fileText(root + "/songs/Open One.song") == song);
+    CHECK(restorePut(port, at + "songs/Bad.song", "not a song", "new").status == 400 && !exists(root + "/songs/Bad.song"));
+    std::thread late;
+    {
+        std::lock_guard<std::mutex> hold(t.songFiles()); // the autosave writing: the song waits for it, whole
+        late = std::thread([&] { a = restorePut(port, at + "songs/Late.song", song, "new"); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        CHECK(!exists(root + "/songs/Late.song"));
+    }
+    late.join();
+    CHECK(a.status == 200 && fileText(root + "/songs/Late.song") == song);
+
+    // Presets and kits (the preset lists read again: presetsReceived), chord packs, bounces.
+    const unsigned presetsWere = t.presetsReceived(), chordsWere = t.chordsReceived();
+    CHECK(restorePut(port, at + "presets/MY PAD.phazed", "apotheca-preset 1\nsynth phazed\n", "new").status == 200 && exists(root + "/presets/MY PAD.phazed"));
+    CHECK(restorePut(port, at + "presets/kit 3.kit", "apotheca-kit 1\n", "new").status == 200 && exists(root + "/presets/kit 3.kit"));
+    CHECK(restorePut(port, at + "presets/LOOP.sampler", "apotheca-sampler 1\n", "new").status == 200);
+    CHECK(restorePut(port, at + "presets/BAD.phazed", "apotheca-kit 1\n", "new").status == 400 && !exists(root + "/presets/BAD.phazed"));
+    CHECK(restorePut(port, at + "presets/BAD.kit", "apotheca-preset 1\n", "new").status == 400);
+    CHECK(restorePut(port, at + "presets/BAD.sampler", "apotheca-preset 1\n", "new").status == 400);
+    CHECK(t.presetsReceived() == presetsWere + 3);
+    CHECK(restorePut(port, at + "chords/mine.json", kPack, "new").status == 200 && fileText(root + "/chords/mine.json") == kPack && t.chordsReceived() == chordsWere + 1);
+    CHECK(restorePut(port, at + "chords/bad.json", "{}", "new").status == 400);
+    CHECK(restorePut(port, at + "bounces/Song take 1.wav", wav, "new").status == 200 && fileText(root + "/bounces/Song take 1.wav") == wav);
+    CHECK(restorePut(port, at + "bounces/Song 1.mid", "MThd\0\0\0\6", "new").status == 200);
+    CHECK(restorePut(port, at + "bounces/Bad.mid", "RIFF", "new").status == 400 && !exists(root + "/bounces/Bad.mid"));
+
+    // Settings: never written by the server; the app thread takes them (testTheRestoreReachesTheHandheld).
+    const unsigned settingsWere = t.settingsArrived();
+    CHECK(restorePut(port, at + "settings.txt", "theme 4\ntext 2\n", "").status == 200);
+    CHECK(restorePut(port, at + "volume.txt", "55\n", "replace").status == 200);
+    CHECK(restorePut(port, at + "settings.txt", "theme 4\nrm -rf /\n", "").status == 400);
+    CHECK(restorePut(port, at + "volume.txt", "500\n", "").status == 400);
+    CHECK(restorePut(port, at + "settings.txt", std::string(5000, '\n'), "").status == 413); // refused before it is read
+    CHECK(t.settingsArrived() == settingsWere + 2);
+    CHECK(fileText(root + "/settings.txt") == "theme 2\n");
+    const std::vector<Transfer::SettingsSent> sent = t.takeSettings();
+    CHECK(sent.size() == 2 && sent[0].file == "settings.txt" && sent[0].text == "theme 4\ntext 2\n" && sent[1].file == "volume.txt" && sent[1].text == "55\n");
+    CHECK(t.takeSettings().empty());
+
+    // Empty folders.
+    const unsigned foldersWere = t.foldersReceived();
+    a = restorePut(port, at + "samples/empty/inner/", "", "new");
+    CHECK(a.status == 200 && a.body == "made\n" && exists(root + "/samples/empty/inner"));
+    CHECK(restorePut(port, at + "samples/empty/inner/", "", "new").body == "there already\n");
+    CHECK(t.foldersReceived() == foldersWere + 1);
+    CHECK(restorePut(port, at + "samples/a/b/c/", "", "new").status == 400 && !exists(root + "/samples/a"));
+    CHECK(restorePut(port, at + "songs/sub/", "", "new").status == 400 && !exists(root + "/songs/sub"));
+
+    // Cut off half way (the page stopped, the WiFi went): nothing of it kept, the card's own file whole.
+    for (const char* how : {"new", "replace"}) {
+        const std::string name = std::string(how) == "new" ? "samples/half/cut.wav" : "samples/kicks/808.wav";
+        const std::string was = fileText(root + "/" + name);
+        const std::string body = aWav(2.f);
+        const int fd = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in where = {};
+        where.sin_family = AF_INET;
+        where.sin_port = htons(static_cast<uint16_t>(port));
+        inet_pton(AF_INET, "127.0.0.1", &where.sin_addr);
+        CHECK(connect(fd, reinterpret_cast<sockaddr*>(&where), sizeof where) == 0);
+        const std::string ask = "PUT " + at + name + " HTTP/1.1\r\nX-Restore: " + how + "\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body.substr(0, body.size() / 2);
+        CHECK(send(fd, ask.data(), ask.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(ask.size()));
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        close(fd);
+        CHECK(get(port, door + "/list").status == 200); // (the server has finished with it)
+        CHECK(fileText(root + "/" + name) == was);
+        CHECK(!partsLeft(root));
+    }
+    CHECK(!exists(root + "/samples/half"));
+
+    // Too big: a song past the upload cap; any file past 2 GB, refused before a byte of it is taken.
+    CHECK(restorePut(port, at + "songs/Big.song", "apotheca-song 1\n" + std::string(Transfer::kLargestFile, '#'), "new").status == 413);
+    CHECK(raw(port, "PUT " + at + "samples/huge.wav HTTP/1.1\r\nX-Restore: new\r\nContent-Length: 3000000000\r\n\r\n").status == 413);
+    CHECK(!partsLeft(root) && !exists(root + "/samples/huge.wav"));
+
+    // Past the 30 MB cap (a frozen track): the page's upload refuses it; the restore streams it, never holding it
+    // whole, so even with almost no memory free it goes; a small recording read whole is held to the memory guard.
+    std::vector<float> long_(16u * 1024u * 1024u + 100u);
+    for (std::size_t i = 0; i < long_.size(); ++i) long_[i] = 0.2f * std::sin(0.01f * static_cast<float>(i % 6283));
+    const std::string frozen = wavBytes(long_, 48000);
+    std::vector<float>().swap(long_);
+    CHECK(frozen.size() > Transfer::kLargestFile);
+    CHECK(put(port, door + "/samples/frozen/big.wav", frozen).status == 413);
+    memory::pretend([] { return memory::kMargin + 2 * memory::kMegabyte; }); // 2 MB room
+    a = restorePut(port, at + "samples/frozen/big.wav", frozen, "new");
+    CHECK(a.status == 200);
+    CHECK(fileText(root + "/samples/frozen/big.wav") == frozen);
+    CHECK(restorePut(port, at + "samples/small.wav", aWav(8.f), "new").status == 503 && !exists(root + "/samples/small.wav")); // 768 KB, three times over: 2.3 MB
+    CHECK(restorePut(port, at + "samples/frozen/notwav.wav", std::string(Transfer::kLargestFile + 10, 'x'), "new").status == 400);
+    memory::pretend(nullptr);
+    CHECK(!exists(root + "/samples/frozen/notwav.wav") && !partsLeft(root));
+
+    // Refused at once, before a byte of the file comes (a name taken, the open song): the browser is not made
+    // to send it all first.
+    CHECK(raw(port, "PUT " + at + "samples/kicks/909.wav HTTP/1.1\r\nX-Restore: new\r\nContent-Length: 5000\r\n\r\n").status == 409);
+    CHECK(raw(port, "PUT " + at + "songs/Open%20One.song HTTP/1.1\r\nX-Restore: replace\r\nContent-Length: 5000\r\n\r\n").status == 409);
+    // ...and again once it has all come: a name taken meanwhile, or the song opened meanwhile, and nothing is written.
+    const auto halfThen = [&](const std::string& name, const std::string& how, const std::string& body, const std::function<void()>& meanwhile) {
+        const int fd = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in where = {};
+        where.sin_family = AF_INET;
+        where.sin_port = htons(static_cast<uint16_t>(port));
+        inet_pton(AF_INET, "127.0.0.1", &where.sin_addr);
+        Answer got;
+        if (connect(fd, reinterpret_cast<sockaddr*>(&where), sizeof where) != 0) return got;
+        const std::string first = "PUT " + at + name + " HTTP/1.1\r\nX-Restore: " + how + "\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body.substr(0, body.size() / 2);
+        send(fd, first.data(), first.size(), MSG_NOSIGNAL);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        meanwhile();
+        const std::string rest = body.substr(body.size() / 2);
+        send(fd, rest.data(), rest.size(), MSG_NOSIGNAL);
+        shutdown(fd, SHUT_WR);
+        std::string all;
+        char b[4096];
+        for (ssize_t n; (n = recv(fd, b, sizeof b, 0)) > 0;) all.append(b, static_cast<std::size_t>(n));
+        close(fd);
+        if (all.size() > 12) got.status = std::atoi(all.c_str() + 9);
+        const std::size_t blank = all.find("\r\n\r\n");
+        if (blank != std::string::npos) got.body = all.substr(blank + 4);
+        return got;
+    };
+    a = halfThen("samples/race.wav", "new", wav, [&] { writeFile(root + "/samples/Race.wav", "mine"); });
+    CHECK(a.status == 409 && fileText(root + "/samples/Race.wav") == "mine" && !exists(root + "/samples/race.wav"));
+    a = halfThen("songs/Quiet%20Road.song", "replace", "apotheca-song 1\ntempo 33\n" + std::string(4000, '#'), [&] { t.setOpenSong("quiet road"); });
+    CHECK(a.status == 409 && fileText(root + "/songs/Quiet Road.song").find("tempo 33") == std::string::npos);
+    t.setOpenSong("Open One");
+    CHECK(!partsLeft(root));
+
+    // The card's list has a shipped pack's copy too (a backup leaves it out; a restore must not take its name).
+    writeFile(root + "/chords/shipped.json", shippedPackTexts().front());
+    CHECK(get(port, door + "/restore/card").body.find("\"chords/shipped.json\"") != std::string::npos);
+    // A sum of a file read in many blocks.
+    const std::string longer = aWav(3.f);
+    writeFile(root + "/samples/long.wav", longer);
+    std::snprintf(want, sizeof want, "{\"size\":%zu,\"crc\":\"%08x\"}", longer.size(), crc32Of(longer.data(), longer.size()));
+    CHECK(get(port, door + "/restore/sum?path=samples%2Flong.wav").body == want);
+
+    // Time: a big file is given what it needs at the slowest pace allowed; a trickle under it is given up.
+    const int requestWas = Transfer::requestMs;
+    Transfer::requestMs = 300;
+    const auto paced = [&](const std::string& name, const std::string& body, std::size_t step, int pauseMs) {
+        const int fd = socket(AF_INET, SOCK_STREAM, 0);
+        sockaddr_in where = {};
+        where.sin_family = AF_INET;
+        where.sin_port = htons(static_cast<uint16_t>(port));
+        inet_pton(AF_INET, "127.0.0.1", &where.sin_addr);
+        int status = 0;
+        if (connect(fd, reinterpret_cast<sockaddr*>(&where), sizeof where) != 0) return status;
+        const std::string headers = "PUT " + at + name + " HTTP/1.1\r\nX-Restore: new\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n";
+        send(fd, headers.data(), headers.size(), MSG_NOSIGNAL);
+        for (std::size_t from = 0; from < body.size(); from += step) {
+            if (send(fd, body.data() + from, std::min(step, body.size() - from), MSG_NOSIGNAL) <= 0) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(pauseMs));
+        }
+        shutdown(fd, SHUT_WR);
+        char b[512];
+        const ssize_t n = recv(fd, b, sizeof b, 0);
+        if (n > 12) status = std::atoi(b + 9);
+        close(fd);
+        return status;
+    };
+    const std::string body = aWav(6.f); // 576 KB: 9 s allowed at the slowest pace (and 0.3 s more)
+    CHECK(paced("samples/paced.wav", body, body.size() / 8, 150) == 200 && fileText(root + "/samples/paced.wav") == body); // 1.2 s: over requestMs, in its time
+    const std::string small = aWav(1.f); // 96 KB: 1.8 s allowed
+    CHECK(paced("samples/trickle.wav", small, small.size() / 10, 300) == 0 && !exists(root + "/samples/trickle.wav")); // 3 s: given up
+    Transfer::requestMs = requestWas;
+    CHECK(!partsLeft(root));
+    t.stop();
+}
+
+// A restore reaches the handheld with no restart: settings set as SET sets them (and written once they stand
+// still), the song list, the recordings' lists and the kits read again.
+static void testTheRestoreReachesTheHandheld() {
+    const std::string root = tempFolder("transfer-restore-app");
+    std::unique_ptr<Engine> engine(new Engine);
+    Input input;
+    App app(*engine);
+    Session& session = app.session();
+    session.useProgramFolder(root);
+    session.useSongFolder(root + "/songs", 3);
+    session.useSampleFolder(root + "/samples");
+    session.useChordFolder(root + "/chords");
+    session.usePresetFolder(root + "/presets");
+    CHECK(session.toggleTransfer(9));
+    const std::string address = session.transferAddress();
+    const int port = portOf(address);
+    const std::string at = address.substr(address.find('/')) + "/restore/";
+    Uint32 clock = 1000;
+    app.update(input, clock += 16);
+    const int themeWas = session.theme();
+    CHECK(themeWas != 4);
+    CHECK(restorePut(port, at + "settings.txt", "theme 4\n", "").status == 200);
+    CHECK(restorePut(port, at + "volume.txt", "55\n", "").status == 200);
+    app.update(input, clock += 16);
+    CHECK(session.theme() == 4);
+    CHECK(std::fabs(session.volume() - 0.55f) < 0.03f);
+    for (int i = 0; i < 100; ++i) app.update(input, clock += 16); // stood still: kept
+    CHECK(fileText(root + "/settings.txt").find("theme 4") != std::string::npos);
+    CHECK(fileText(root + "/volume.txt") == "55\n");
+    // A song: the list has it; songsArrived moves (an open list reads the card again: SongScreen).
+    const unsigned songs = session.songsArrived();
+    CHECK(restorePut(port, at + "songs/From Backup.song", "apotheca-song 1\ntempo 90\n", "new").status == 200);
+    CHECK(session.songsArrived() == songs + 1);
+    const std::vector<std::string> names = session.songNames();
+    CHECK(std::find(names.begin(), names.end(), "From Backup") != names.end());
+    // With the list of songs open on the handheld, a song restored is in it at the next pass, the cursor kept.
+    app.song().onButton({Button::Select, true}, input);
+    app.song().onButton({Button::Select, false}, input);
+    CHECK(app.song().listingSongs());
+    const std::size_t listed = app.song().listedSongs().size();
+    CHECK(restorePut(port, at + "songs/Second.song", "apotheca-song 1\ntempo 91\n", "new").status == 200);
+    app.song().update(input, clock += 16);
+    CHECK(app.song().listedSongs().size() == listed + 1);
+    app.song().onButton({Button::Select, true}, input);
+    app.song().onButton({Button::Select, false}, input);
+    // A recording and a folder: the open lists of recordings read the card again.
+    unsigned files = session.sampleFiles();
+    CHECK(restorePut(port, at + "samples/kicks/808.wav", aWav(0.1f), "new").status == 200);
+    app.update(input, clock += 16);
+    CHECK(session.sampleFiles() > files);
+    files = session.sampleFiles();
+    CHECK(restorePut(port, at + "samples/empty/", "", "new").status == 200);
+    app.update(input, clock += 16);
+    CHECK(session.sampleFiles() == files + 1);
+    // A kit: the kits read again.
+    std::size_t kits = session.kits().size();
+    CHECK(restorePut(port, at + "presets/kit 7.kit", "apotheca-kit 1\n", "new").status == 200);
+    app.update(input, clock += 16);
+    CHECK(session.kits().size() == kits + 1);
+    session.toggleTransfer(9);
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--say-hello") { std::printf("hello from transfer_test\n"); return 0; } // (testTheSpeedTest runs this program again)
     testTheBackup();
     testTheBackupHasWhatIsOwed();
+    testTheRestore();
+    testTheRestoreReachesTheHandheld();
     testTheOpenSongIsRefused();
     testTooManyWrongNumbers();
     testTheSpeedTest();
