@@ -262,6 +262,8 @@ public:
         startShifter();
         arrive();
     }
+    // A silent track (Effect::asleep): asleep, a block of exact zeros changes nothing in the room.
+    bool asleep() const override { return asleep_; }
     void process(float* left, float* right, int frames) override {
         if (lines_.empty() || frames <= 0) return;
         soundOnly(left, right, frames);

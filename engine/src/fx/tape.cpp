@@ -126,6 +126,8 @@ public:
     // Asleep and awake by turns, each change on its own SAMPLE and not at a block's edge: the
     // sound is then the same to the bit however it is cut into blocks. (Asleep at the end of the
     // call it was in, the last breath of a tail, 1e-23 or so, was a few samples longer or shorter.)
+    // A silent track (Effect::asleep): asleep, a block of exact zeros changes nothing in it.
+    bool asleep() const override { return asleep_; }
     void process(float* left, float* right, int frames) override {
         if (size_ == 0 || frames <= 0) return;
         soundOnly(left, right, frames);

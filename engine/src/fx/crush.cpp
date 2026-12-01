@@ -43,6 +43,12 @@ public:
         quietIn_ = 0;
         settled_ = false; // asleep: the first sound starts where the settings are, with no slide
     }
+    // A silent track (Effect::asleep): asleep, a block of exact zeros only moves the tick on.
+    bool asleep() const override { return !settled_; }
+    void restFor(int frames) override {
+        if (frames <= 0) return;
+        tick_ = (tick_ + frames) % kTick;
+    }
     void process(float* left, float* right, int frames) override {
         if (frames <= 0) return;
         soundOnly(left, right, frames);

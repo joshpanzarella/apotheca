@@ -55,6 +55,14 @@ public:
         held_ = down_ = meter_ = 0.f;
         settled_ = false;
     }
+    // A silent track (Effect::asleep). COMP never sleeps, but let go, its detector still and its glides landed, a
+    // block of exact zeros changes nothing in it (the detector's zeros stay +0, nothing is wanted, nothing held) but
+    // the meter, which reads 0.
+    bool asleep() const override {
+        return settled_ && held_ == 0.f && down_ == 0.f && !makeUp_.moving() && !mix_.moving() && state_[0][0] == 0.f && state_[0][1] == 0.f &&
+               state_[1][0] == 0.f && state_[1][1] == 0.f;
+    }
+    void restFor(int) override { meter_ = 0.f; }
     void process(float* left, float* right, int frames) override {
         soundOnly(left, right, frames);
         float most = 0.f;
