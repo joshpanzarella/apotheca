@@ -1,0 +1,20 @@
+# The interactive manual: SONG's track heads. Y mutes, X solos, hold A is the mixer.
+title TRACK HEADS
+about On a track's head: Y mutes it, X solos it, hold A and down turns it down.
+caption SONG: HEADS
+run --demo --view song
+# (before 0.5, not recorded: up to the drums' head)
+0.2 tap UP
+from 0.5
+length 8.6
+
+0.7 say Y mutes the drums.
+1.0 tap Y
+2.6 say Y again: back.
+2.6 tap Y
+3.8 say X solos the track.
+4.0 tap X
+5.6 tap X
+5.8 say Hold A: the mixer. Down: quieter.
+5.8 hold A 2.6
+6.4 tap DOWN 4 0.3

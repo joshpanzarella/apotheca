@@ -5,6 +5,7 @@
 
 #include <SDL.h>
 #include <string>
+#include <vector>
 
 #include "apotheca/engine.hpp"
 #include "session.hpp"
@@ -131,6 +132,23 @@ inline const SDL_Color& kStop = gTheme.stop; // the stop square in the top bar: 
 constexpr int kScreenW = 640, kScreenH = 480;
 constexpr int kTopBarH = 26, kHintsH = 24;
 
+// The interactive manual's hot spots (docs/plans/interactive-manual-plan.md): a screen's drawing code names each
+// part it draws, `tag("song.cells", x, y, w, h)`, and a still's `--hotspots FILE` writes them out as JSON for the
+// website. Nothing is kept unless `gHotspots` points at a log (only main.cpp's --hotspots and the tests set it), so
+// on the handheld a tag is one test of a pointer that is always null: a few dozen a frame, against the thousands of
+// fills a frame draws. The ids are stable names; docs/manual-hotspots.json gives each its words.
+struct HotspotLog {
+    struct Spot { std::string id; int x, y, w, h; };
+    std::vector<Spot> spots;
+};
+inline HotspotLog* gHotspots = nullptr;
+inline bool tagging() { return gHotspots != nullptr; }
+inline void tag(const char* id, int x, int y, int w, int h) {
+    if (gHotspots) gHotspots->spots.push_back({id, x, y, w, h});
+}
+// The log as JSON: {"view": VIEW, "tab": TAB, "width": 640, "height": 480, "hotspots": [{"id", "rect": [x, y, w, h]}]}
+std::string hotspotsJson(const HotspotLog& log, const char* view, const char* tab);
+
 // How fast the stick moves and turns things, on every screen: 1 is as first
 // built; lower is slower. The owner asked for a quarter off (2026-11): the
 // default of the SET page's STICK SPEED (Session::setStickSpeed). A variable,
@@ -163,6 +181,7 @@ constexpr float kTabPad = 4.f; // either side of a tab's word in the top bar (5 
 // The seven tabs' words, in View's order. PTRN: owner, 2026-11-18, to give the tabs their room. INST, the instrument
 // (owner, 2026-11-28: it read DVICE, shortened from DEVICE, and a player did not see a kit is picked there).
 constexpr const char* kTabNames[7] = {"SONG", "PTRN", "INST", "FX", "MOD", "PADS", "SET"};
+constexpr const char* kTabTags[7] = {"tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set"}; // each tab's hot spot
 struct TopBar { float tempoNumberRight, tempoRight, wordsX = 0.f, wordsRoom = 0.f, wordsWidth = 0.f; }; // wordsX / wordsRoom: where the screen's own words start, and the room they had; wordsWidth: how wide they drew
 TopBar topBar(SDL_Renderer* r, const Fonts& fonts, View view, const char* context, const Project& project);
 // The cursor on the top bar's tempo (the drum grid's and the roll's TEMPO stop, up from the top of the grid): its box

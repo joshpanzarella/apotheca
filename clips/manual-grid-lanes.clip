@@ -1,0 +1,19 @@
+# The interactive manual: a lane's name. X hears the drum, hold Y and up adds hits, a tap of Y rolls them anew.
+title LANES
+about On a lane's name: X hears the drum, hold Y and up adds hits by the dice, a tap of Y rolls them anew.
+caption DRUMS: LANES
+run --demo --view drums
+# (before 1.2, not recorded: left to the snare's name)
+0.2 tap LEFT 5 0.15
+from 1.2
+length 8.6
+
+1.4 say The snare's lane.
+2.0 say X hears the drum.
+2.0 tap X 2 0.5
+3.4 say Hold Y, up: the dice add hits.
+3.4 hold Y 2.0
+3.9 tap UP 3 0.4
+5.8 say Tap Y: rolled anew.
+6.0 tap Y
+7.2 tap Y

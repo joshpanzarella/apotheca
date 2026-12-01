@@ -1,0 +1,12 @@
+# The interactive manual: START plays and stops.
+title PLAY / STOP
+about START stops the song; START again plays it from the scene the cursor is on.
+caption START
+run --demo --view song
+from 0.3
+length 5.0
+
+0.6 say START stops.
+1.0 tap START
+2.6 say START again: it plays.
+3.0 tap START

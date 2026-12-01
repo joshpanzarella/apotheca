@@ -1,0 +1,14 @@
+# The interactive manual: the roll's keys. L1 zooms: one octave, three, two.
+title KEYS
+about A tap of L1 zooms the keys: one octave, then three, then two again.
+caption PIANO ROLL: KEYS
+run --demo --view notes
+from 0.3
+length 6.0
+
+0.5 say L1: closer, one octave.
+0.8 tap L1
+2.4 say Again: three.
+2.6 tap L1
+4.2 say And back to two.
+4.4 tap L1
