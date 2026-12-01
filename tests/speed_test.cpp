@@ -5,6 +5,7 @@
 //   speed_test              everything
 //   speed_test NAME...      just those tests (by the names in main)
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -16,6 +17,7 @@
 
 #include "apotheca/chord_rule.hpp"
 #include "apotheca/drums.hpp"
+#include "apotheca/effects.hpp"
 #include "apotheca/engine.hpp"
 #include "apotheca/glide_rule.hpp"
 #include "apotheca/phazed.hpp"
@@ -535,6 +537,411 @@ void testDrumRunsInTheSong() {
     CHECK(sameBits(outs[0], outs[1]));
     if (!sameBits(outs[0], outs[1])) std::printf("  apart from sample %ld\n", firstApart(outs[0], outs[1]));
 }
+
+// ---- #13: a silent track costs nothing -------------------------------------------------------
+
+// What the skip asks of a chunk: every sample on both sides an exact zero, +0 or -0. One sample
+// that is anything else, on either side, anywhere in the chunk (the first, the last), is sound:
+// the smallest denormal, not-a-number, an infinity.
+void testExactZeros() {
+    const float odd[] = {1e-45f, -1e-45f, 1e-30f, -0.5f, 3.f, std::nanf(""), INFINITY, -INFINITY};
+    for (int frames = 1; frames <= 64; ++frames) {
+        std::vector<float> l(frames, 0.f), r(frames, -0.f);
+        CHECK(exactZeros(l.data(), r.data(), frames));
+        CHECK(exactZeros(r.data(), l.data(), frames));
+        for (int at = 0; at < frames; ++at)
+            for (float v : odd)
+                for (int side = 0; side < 2; ++side) {
+                    std::vector<float>& s = side ? r : l;
+                    const float was = s[at];
+                    s[at] = v;
+                    CHECK(!exactZeros(l.data(), r.data(), frames));
+                    s[at] = was;
+                }
+    }
+    float none = 1.f;
+    CHECK(exactZeros(&none, &none, 0)); // (no samples: nothing in it)
+}
+
+// Every effect by itself: one that says asleep() and is given restFor() in place of a block of exact
+// zeros is the same, to the bit, as one given the zeros, every block after and every meter reading:
+// a sound, the silence it falls asleep in, a setting turned a moment before the next sound (where
+// the TICK's grid falls shows then), that sound, silence, a short sound. Blocks of 1 to 300. Every
+// kind but CHORUS (its waves run on for good) falls asleep, and is rested.
+void testEffectsRestAsTheyWould() {
+    std::uint32_t dice = 4242u;
+    for (int k = 1; k < static_cast<int>(EffectKind::Count); ++k) {
+        const EffectKind kind = static_cast<EffectKind>(k);
+        std::unique_ptr<Effect> fx[2] = {makeEffect(kind, 48000.f, 120.f), makeEffect(kind, 48000.f, 120.f)};
+        std::vector<float> outs[2], meters[2], inL(300), inR(300), l(300), r(300);
+        std::uint32_t noise = 1u;
+        long rested = 0, frames = 0;
+        bool slept = false;
+        // `seconds` of sound or of exact zeros; `untilAsleep`: zeros until the one given them all says asleep (40 s at
+        // most); `hit`: a drum hit told at the start (DUCK's), before asleep() is asked.
+        const auto run = [&](double seconds, bool sound, bool untilAsleep, bool hit) {
+            const long end = frames + static_cast<long>(seconds * 48000.0);
+            const long most = frames + 40L * 48000L;
+            while (untilAsleep ? !fx[0]->asleep() && frames < most : frames < end) {
+                dice = dice * 1664525u + 1013904223u;
+                int n = 1 + static_cast<int>((dice >> 8) % 300);
+                if (!untilAsleep && n > end - frames) n = static_cast<int>(end - frames);
+                for (int i = 0; i < n; ++i) {
+                    noise = noise * 1664525u + 1013904223u;
+                    inL[i] = sound ? 0.4f * (static_cast<float>(noise >> 9) / 4194304.f - 1.f) : 0.f;
+                    inR[i] = sound ? 0.7f * inL[i] : 0.f;
+                }
+                if (hit) fx[0]->drumHits(~0u), fx[1]->drumHits(~0u), hit = false; // (every lane: SOURCE is turned below)
+                std::copy(inL.begin(), inL.begin() + n, l.begin()), std::copy(inR.begin(), inR.begin() + n, r.begin());
+                fx[0]->process(l.data(), r.data(), n);
+                for (int i = 0; i < n; ++i) outs[0].push_back(l[i]), outs[0].push_back(r[i]);
+                const bool rest = !sound && fx[1]->asleep();
+                if (rest) {
+                    fx[1]->restFor(n);
+                    rested += n;
+                    bool zeros = true; // what the one given the zeros put out: zeros (the engine keeps the instrument's)
+                    for (int i = 0; i < n; ++i) zeros = zeros && l[i] == 0.f && r[i] == 0.f;
+                    CHECK(zeros);
+                    for (int i = 0; i < n; ++i) outs[1].push_back(l[i]), outs[1].push_back(r[i]);
+                } else {
+                    std::copy(inL.begin(), inL.begin() + n, l.begin()), std::copy(inR.begin(), inR.begin() + n, r.begin());
+                    fx[1]->process(l.data(), r.data(), n);
+                    for (int i = 0; i < n; ++i) outs[1].push_back(l[i]), outs[1].push_back(r[i]);
+                }
+                meters[0].push_back(fx[0]->meter()), meters[1].push_back(fx[1]->meter());
+                frames += n;
+            }
+            slept = slept || fx[0]->asleep();
+        };
+        const auto turn = [&](float to) {
+            for (auto& f : fx)
+                for (int i = 0; i < effectInfo(kind).params; ++i) f->setParam(i, to);
+        };
+        run(0.5, true, false, true);
+        const long fell = frames;
+        run(0.0, false, true, false);
+        std::printf("  %s asleep %.2f s after the sound\n", effectInfo(kind).name, static_cast<double>(frames - fell) / 48000.0);
+        // (Silences of an odd number of samples: a whole number of ticks would hide a tick not moved on.)
+        run(1.3001, false, false, false);
+        turn(0.3f); // a moment before the sound
+        run(0.0041, false, false, false);
+        run(0.5, true, false, true);
+        run(0.0, false, true, false);
+        run(0.2007, false, false, false);
+        run(0.0503, false, false, true); // a hit while asleep: DUCK dips the silence
+        run(0.002, true, false, false);
+        turn(0.6f); // within a glide of waking: the TICK's grid (counted asleep too) shows here
+        run(0.3, true, false, false);
+        run(0.0, false, true, false);
+        run(0.2, true, false, true);
+        run(6.0, false, false, false);
+        const bool same = sameBits(outs[0], outs[1]) && sameBits(meters[0], meters[1]);
+        CHECK(same);
+        if (!same) std::printf("  %s: apart from sample %ld, meters from block %ld\n", effectInfo(kind).name, firstApart(outs[0], outs[1]), firstApart(meters[0], meters[1]));
+        CHECK(anySound(outs[0]));
+        if (kind != EffectKind::Chorus) {
+            CHECK(slept);
+            CHECK(rested > 48000);
+            if (!slept || rested <= 48000) std::printf("  %s: slept %d, rested %ld\n", effectInfo(kind).name, slept ? 1 : 0, rested);
+        }
+    }
+}
+
+// In the engine: twelve tracks (drums, every synth, a sampler with nothing to play), every effect in
+// a slot somewhere, sends and both buses, a drum pattern (DUCK's hits): played, silent long enough
+// for every effect to sleep (DUB takes 30 s), woken mid-song (once a moment after every setting was
+// turned), muted and heard, a level and a pan turned, the scope and CATCH on a track, an effect
+// swapped on a silent track, the drums back (a DUCK asleep on a skipped track is hit). The output,
+// every track's peak and every slot's meter, block by block. 50 s.
+std::vector<float> silentSong(int helpers, std::vector<float>* readouts, long* skipped) {
+    std::unique_ptr<Engine> engine(new Engine);
+    if (helpers > 0) engine->useWorkers(helpers);
+    const SynthKind kinds[] = {SynthKind::Phazed, SynthKind::Jx3p, SynthKind::Fm6, SynthKind::Physic, SynthKind::Acid, SynthKind::Morph,
+                               SynthKind::Phazed, SynthKind::Jx3p, SynthKind::Fm6, SynthKind::Physic, SynthKind::Sampler};
+    for (int t = 1; t < kNumTracks; ++t) CHECK(engine->addSynthTrack(t, kinds[t - 1])); // (track 0 is the drum track a new engine has)
+    const int count = static_cast<int>(EffectKind::Count) - 1;
+    for (int t = 0; t < kNumTracks; ++t)
+        for (int slot = 0; slot < kTrackSlots; ++slot) CHECK(engine->setEffect(t, slot, static_cast<EffectKind>(1 + (t * kTrackSlots + slot) % count)));
+    CHECK(engine->setEffect(kEchoBus, 0, EffectKind::Delay));
+    CHECK(engine->setEffect(kSpaceBus, 0, EffectKind::Hall));
+    for (int t = 0; t < kNumTracks; ++t) {
+        if (t % 3 == 0) CHECK(engine->send(make(Command::SetSend, t, 0, 0, 0.4f)));
+        if (t % 4 == 1) CHECK(engine->send(make(Command::SetSend, t, 1, 0, 0.3f)));
+    }
+    for (int step = 0; step < kSteps; step += 4) CHECK(engine->send(make(Command::SetStep, 0, 0, step, 0.9f)));
+    CHECK(engine->send(make(Command::Play)));
+    const auto notes = [&](bool on, int from, int to) {
+        for (int t = from; t <= to; ++t) CHECK(engine->send(make(on ? Command::NoteOn : Command::NoteOff, t, 48 + t, 0, 0.8f)));
+    };
+    std::vector<float> out, block(600);
+    std::uint32_t dice = 31u;
+    long frames = 0;
+    const long end = 48000L * 50;
+    while (frames < end) {
+        dice = dice * 1664525u + 1013904223u;
+        const int n = 1 + static_cast<int>((dice >> 8) % 300);
+        const auto crossed = [&](double s) { return frames <= static_cast<long>(s * 48000.0) && frames + n > static_cast<long>(s * 48000.0); };
+        if (crossed(0.0)) engine->setScopeTrack(7), engine->setCatchTrack(8); // from the start: their rings hold sound when they fall silent
+        if (crossed(0.1)) notes(true, 1, 11);
+        if (crossed(0.5)) notes(false, 1, 11);
+        if (crossed(2.0)) // the drums stop (DUCK's hits with them), and come back with the song's last notes
+            for (int step = 0; step < kSteps; step += 4) CHECK(engine->send(make(Command::SetStep, 0, 0, step, 0.f)));
+        if (crossed(42.5))
+            for (int step = 0; step < kSteps; step += 4) CHECK(engine->send(make(Command::SetStep, 0, 0, step, 0.9f)));
+        if (crossed(39)) notes(true, 1, 3); // woken mid-song
+        if (crossed(39.4)) notes(false, 1, 3);
+        if (crossed(21.0)) { // CATCH of the track it followed, the ring gone round once (20 s): what came while it was silent
+            const Engine::Caught caught = engine->lastBars(4, 8);
+            readouts->insert(readouts->end(), caught.sound.begin(), caught.sound.end());
+            readouts->insert(readouts->end(), caught.right.begin(), caught.right.end());
+            engine->setScopeTrack(-1), engine->setCatchTrack(-1);
+        }
+        if (crossed(40)) CHECK(engine->send(make(Command::SetTrackHeard, 4, 0))); // muted while silent
+        if (crossed(40.2)) notes(true, 4, 4);
+        if (crossed(40.3)) notes(false, 4, 4);
+        if (crossed(40.5)) CHECK(engine->send(make(Command::SetTrackHeard, 4, 1)));
+        if (crossed(41)) CHECK(engine->send(make(Command::SetTrackLevel, 5, 0, 0, 0.5f)));
+        if (crossed(41.2)) CHECK(engine->send(make(Command::SetTrackPan, 6, 0, 0, -0.5f)));
+        if (crossed(41.3)) CHECK(engine->send(make(Command::SetTrackPan, 7, 0, 0, 0.5f))); // (the other side moves)
+        if (crossed(42)) engine->setScopeTrack(7), engine->setCatchTrack(8);
+        if (crossed(42.99))
+            for (int t = 0; t < kNumTracks; ++t)
+                for (int slot = 0; slot < kTrackSlots; ++slot) CHECK(engine->send(make(Command::SetEffectParam, t, slot, 0, 0.3f)));
+        if (crossed(42.52)) notes(true, 3, 3); // just after a drum hit: the DUCK on it (asleep, skipped) was told
+        if (crossed(42.7)) notes(false, 3, 3);
+        if (crossed(43)) notes(true, 1, 11);
+        if (crossed(43.4)) notes(false, 1, 11);
+        if (crossed(45)) CHECK(engine->setEffect(10, 1, EffectKind::Filter)); // swapped on a silent track: it fades
+        if (crossed(49)) engine->setScopeTrack(-1), engine->setCatchTrack(-1);
+        if (crossed(48.9)) { // CATCH of the track it followed: what was caught while it was skipped too
+            const Engine::Caught caught = engine->lastBars(4, 8);
+            readouts->insert(readouts->end(), caught.sound.begin(), caught.sound.end());
+            readouts->insert(readouts->end(), caught.right.begin(), caught.right.end());
+        }
+        if (crossed(47)) notes(true, 5, 6), notes(true, 10, 10); // (10: through the swapped slot)
+        if (crossed(47.3)) notes(false, 5, 6), notes(false, 10, 10);
+        engine->render(block.data(), n);
+        engine->collectGarbage();
+        out.insert(out.end(), block.begin(), block.begin() + 2 * n);
+        for (int t = 0; t < kNumTracks; ++t) {
+            readouts->push_back(engine->trackPeak(t));
+            for (int slot = 0; slot < kTrackSlots; ++slot) readouts->push_back(engine->effectMeter(t, slot));
+        }
+        float scope[64];
+        engine->readScope(scope, 64);
+        readouts->insert(readouts->end(), scope, scope + 64);
+        frames += n;
+    }
+    CHECK(engine->dropped() == 0);
+    for (int t = 0; t < kNumTracks; ++t) skipped[t] = engine->skippedChunksForTests(t);
+    return out;
+}
+void testSilentTracksSkipped() {
+    std::vector<float> outs[3], readouts[3];
+    long skipped[3][kNumTracks] = {};
+    for (int k = 0; k < 3; ++k) {
+        gSkipSilentTracks = k != 1;
+        outs[k] = silentSong(k == 2 ? 2 : 0, &readouts[k], skipped[k]);
+    }
+    gSkipSilentTracks = true;
+    CHECK(anySound(outs[0]));
+    for (int k = 1; k < 3; ++k) {
+        CHECK(sameBits(outs[0], outs[k]));
+        if (!sameBits(outs[0], outs[k])) std::printf("  run %d: apart from sample %ld\n", k, firstApart(outs[0], outs[k]));
+        CHECK(sameBits(readouts[0], readouts[k]));
+        if (!sameBits(readouts[0], readouts[k])) std::printf("  run %d: readouts apart from %ld\n", k, firstApart(readouts[0], readouts[k]));
+    }
+    for (int t = 0; t < kNumTracks; ++t) {
+        CHECK(skipped[1][t] == 0);
+        std::printf("  track %d: skipped %ld chunks (%ld with helpers)\n", t, skipped[0][t], skipped[2][t]);
+    }
+    for (int t = 0; t < kNumTracks; ++t) // every track sleeps through its long silence but the one holding CHORUS (its waves run on)
+        if (t != 2) CHECK(skipped[0][t] > 5000);
+    CHECK(skipped[0][2] == 0);
+}
+
+// One track that wakes: a JX-3P behind a FILTER and a COMP, silent and skipped, given a note in the
+// middle of a render: its sound is there from the note's first sample, as the track worked out whole
+// gives it. Its peak falls to 0 in the render after the note is over and the track is skipped again.
+// Then each thing that moves by itself on a silent track (its level, its pan either way, its mute
+// and back) is turned while it is skipped, and a note follows: the move must have been made meanwhile.
+void testSilentTrackWakes() {
+    std::vector<float> outs[2];
+    float peaks[2][3] = {};
+    for (int k = 0; k < 2; ++k) {
+        gSkipSilentTracks = k == 0;
+        std::unique_ptr<Engine> engine(new Engine);
+        CHECK(engine->addSynthTrack(1, SynthKind::Jx3p));
+        CHECK(engine->setEffect(1, 0, EffectKind::Filter));
+        CHECK(engine->setEffect(1, 1, EffectKind::Comp));
+        std::vector<float> block(512);
+        const auto play = [&](int blocks) { // the sound, and the slots' meters after each render (COMP's falls to 0 asleep)
+            for (int b = 0; b < blocks; ++b) {
+                engine->render(block.data(), 256);
+                outs[k].insert(outs[k].end(), block.begin(), block.end());
+                for (int slot = 0; slot < kTrackSlots; ++slot) outs[k].push_back(engine->effectMeter(1, slot));
+            }
+        };
+        play(400); // two seconds: everything settled, asleep
+        const long before = engine->skippedChunksForTests(1);
+        if (k == 0) CHECK(before > 1000);
+        CHECK(engine->send(make(Command::NoteOn, 1, 60, 0, 0.9f)));
+        play(1);
+        peaks[k][0] = engine->trackPeak(1);
+        CHECK(block[0] != 0.f || block[1] != 0.f); // heard from its first sample
+        CHECK(engine->skippedChunksForTests(1) == before); // and not skipped while it sounds
+        play(40);
+        CHECK(engine->send(make(Command::NoteOff, 1, 60)));
+        play(1000);
+        peaks[k][1] = engine->trackPeak(1);
+        play(1);
+        peaks[k][2] = engine->trackPeak(1);
+        if (k == 0) CHECK(engine->skippedChunksForTests(1) > before + 100); // asleep again, skipped again
+        // (Right of the middle only the left side's gain moves, left of it only the right's.)
+        const Command turns[] = {make(Command::SetTrackLevel, 1, 0, 0, 0.4f), make(Command::SetTrackPan, 1, 0, 0, 0.7f), make(Command::SetTrackPan, 1, 0, 0, 0.f),
+                                 make(Command::SetTrackPan, 1, 0, 0, -0.6f),
+                                 make(Command::SetTrackHeard, 1, 0), make(Command::SetTrackHeard, 1, 1)};
+        for (const Command& turn : turns) {
+            CHECK(engine->send(turn));
+            play(2); // 10.7 ms: past the 5 ms the move takes (worked out whole while it moves, then skipped)
+            CHECK(engine->send(make(Command::NoteOn, 1, 62, 0, 0.9f)));
+            play(20);
+            CHECK(engine->send(make(Command::NoteOff, 1, 62)));
+            play(1000);
+        }
+    }
+    gSkipSilentTracks = true;
+    CHECK(sameBits(outs[0], outs[1]));
+    if (!sameBits(outs[0], outs[1])) std::printf("  apart from sample %ld\n", firstApart(outs[0], outs[1]));
+    CHECK(peaks[0][0] > 0.f);
+    CHECK(peaks[0][2] == 0.f); // the meter falls: nothing in the last render
+    for (int i = 0; i < 3; ++i) CHECK(peaks[0][i] == peaks[1][i]);
+}
+
+// A DUCK asleep on a silent, skipped track is still told the drum hits: a chunk with a hit in it is
+// worked out whole. A JX-3P with a DUCK, the drum track hit once a bar, notes 10 ms after hits.
+void testSilentDuckIsHit() {
+    std::vector<float> outs[2];
+    for (int k = 0; k < 2; ++k) {
+        gSkipSilentTracks = k == 0;
+        std::unique_ptr<Engine> engine(new Engine);
+        CHECK(engine->addSynthTrack(1, SynthKind::Jx3p));
+        CHECK(engine->setEffect(1, 0, EffectKind::Duck));
+        CHECK(engine->send(make(Command::SetStep, 0, 0, 0, 0.9f)));
+        CHECK(engine->send(make(Command::Play)));
+        std::vector<float> block(512);
+        for (int b = 0; b < 2400; ++b) {
+            if (b % 375 == 2) CHECK(engine->send(make(Command::NoteOn, 1, 64, 0, 0.9f))); // bars are 375 blocks (2 s at 120 BPM)
+            if (b % 375 == 40) CHECK(engine->send(make(Command::NoteOff, 1, 64)));
+            engine->render(block.data(), 256);
+            outs[k].insert(outs[k].end(), block.begin(), block.end());
+        }
+        if (k == 0) CHECK(engine->skippedChunksForTests(1) > 3000); // (of about 9,600 chunks)
+    }
+    gSkipSilentTracks = true;
+    CHECK(anySound(outs[0]));
+    CHECK(sameBits(outs[0], outs[1]));
+    if (!sameBits(outs[0], outs[1])) std::printf("  apart from sample %ld\n", firstApart(outs[0], outs[1]));
+}
+
+// A track taken away while it sounded fades out first (5 ms) and only then goes, and what was sent
+// after it waits for that. Its instrument silent at once (a note let go with the removal), the fade
+// must still run on the skipped track, or it never goes and the instrument put in its place never
+// comes: a little synth that sounds while a key is held, taken away with its key let go, a JX-3P
+// put in its place and played.
+void testSilentTrackGoes() {
+    std::vector<float> outs[2];
+    for (int k = 0; k < 2; ++k) {
+        gSkipSilentTracks = k == 0;
+        std::vector<Told> log; // (before the engine: the little synth writes to it until it is freed)
+        std::unique_ptr<Engine> engine(new Engine);
+        Command c = make(Command::InstallSynth, 1);
+        c.pointer = new Spy(&log, 1);
+        CHECK(engine->send(c));
+        std::vector<float> block(512);
+        engine->render(block.data(), 64);
+        CHECK(engine->send(make(Command::NoteOn, 1, 60, 0, 0.9f)));
+        engine->render(block.data(), 256);
+        CHECK(engine->trackPeak(1) > 0.f);
+        CHECK(engine->send(make(Command::NoteOff, 1, 60)));
+        CHECK(engine->send(make(Command::RemoveInstrument, 1))); // (as removeTrack sends: the little synth was put in by hand, not claimed)
+        CHECK(engine->addSynthTrack(1, SynthKind::Jx3p));
+        CHECK(engine->send(make(Command::NoteOn, 1, 62, 0, 0.9f)));
+        for (int b = 0; b < 100; ++b) engine->render(block.data(), 256), outs[k].insert(outs[k].end(), block.begin(), block.end());
+    }
+    gSkipSilentTracks = true;
+    CHECK(anySound(outs[0])); // the JX-3P came, and was heard
+    CHECK(sameBits(outs[0], outs[1]));
+}
+
+// The scope and CATCH listen to a track sign and all, so their track is never skipped: a little synth
+// that stops dead (its sound at once -0: no tail, no effects) with the scope and CATCH on it shows and
+// catches its zeros, not the last of its sound. Then, let go of, it is skipped.
+struct Dead : Instrument {
+    int held = 0;
+    void prepare(float) override {}
+    void selectPreset(int) override {}
+    void setSetting(int, int) override {}
+    void setMacro(int, float) override {}
+    void noteOn(int, float) override { ++held; }
+    void noteOff(int) override { held = held > 0 ? held - 1 : 0; }
+    void allNotesOff() override { held = 0; }
+    void render(float* left, float* right, int frames) override {
+        for (int i = 0; i < frames; ++i) left[i] = right[i] = held ? 0.3f : -0.f;
+    }
+};
+void testSilentTrackHeardByScope() {
+    std::vector<float> outs[2];
+    long skipped[2] = {};
+    for (int k = 0; k < 2; ++k) {
+        gSkipSilentTracks = k == 0;
+        std::unique_ptr<Engine> engine(new Engine);
+        Command c = make(Command::InstallSynth, 1);
+        c.pointer = new Dead;
+        CHECK(engine->send(c));
+        std::vector<float> block(512);
+        float scope[64];
+        for (int phase = 0; phase < 2; ++phase) { // the scope on it, then CATCH (each alone)
+            engine->setScopeTrack(phase == 0 ? 1 : -1);
+            engine->setCatchTrack(phase == 1 ? 1 : -1);
+            CHECK(engine->send(make(Command::NoteOn, 1, 60, 0, 0.9f)));
+            for (int b = 0; b < 200; ++b) {
+                if (b == 10) CHECK(engine->send(make(Command::NoteOff, 1, 60)));
+                engine->render(block.data(), 256);
+                outs[k].insert(outs[k].end(), block.begin(), block.end());
+                engine->readScope(scope, 64);
+                outs[k].insert(outs[k].end(), scope, scope + 64);
+                if (b == 9 || b == 12) CHECK(phase == 1 || (b == 9) == (scope[63] != 0.f)); // the scope shows the sound, then its zeros
+            }
+        }
+        const Engine::Caught caught = engine->lastBars(1, 1);
+        outs[k].insert(outs[k].end(), caught.sound.begin(), caught.sound.end());
+        outs[k].insert(outs[k].end(), caught.right.begin(), caught.right.end());
+        CHECK(!caught.sound.empty());
+        skipped[k] = engine->skippedChunksForTests(1);
+        engine->setScopeTrack(-1);
+        engine->setCatchTrack(-1);
+        for (int b = 0; b < 20; ++b) engine->render(block.data(), 256);
+        if (k == 0) CHECK(engine->skippedChunksForTests(1) > skipped[k]);
+    }
+    gSkipSilentTracks = true;
+    CHECK(skipped[0] == 0);
+    CHECK(sameBits(outs[0], outs[1]));
+    if (!sameBits(outs[0], outs[1])) std::printf("  apart from %ld\n", firstApart(outs[0], outs[1]));
+}
+
+// The busiest song the same with the skip and without.
+void testSongsSkipAlike() {
+    std::vector<float> outs[2];
+    for (int k = 0; k < 2; ++k) {
+        gSkipSilentTracks = k == 0;
+        outs[k] = busiest(0, false, 4.0);
+    }
+    gSkipSilentTracks = true;
+    CHECK(anySound(outs[0]));
+    CHECK(sameBits(outs[0], outs[1]));
+    if (!sameBits(outs[0], outs[1])) std::printf("  busiest: apart from sample %ld\n", firstApart(outs[0], outs[1]));
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -549,6 +956,14 @@ int main(int argc, char** argv) {
         {"testSoundOnly", testSoundOnly},
         {"testDrumRuns", testDrumRuns},
         {"testDrumRunsInTheSong", testDrumRunsInTheSong},
+        {"testExactZeros", testExactZeros},
+        {"testEffectsRestAsTheyWould", testEffectsRestAsTheyWould},
+        {"testSilentTracksSkipped", testSilentTracksSkipped},
+        {"testSilentTrackWakes", testSilentTrackWakes},
+        {"testSilentDuckIsHit", testSilentDuckIsHit},
+        {"testSilentTrackGoes", testSilentTrackGoes},
+        {"testSilentTrackHeardByScope", testSilentTrackHeardByScope},
+        {"testSongsSkipAlike", testSongsSkipAlike},
     };
     for (const auto& test : tests) {
         bool wanted = argc < 2;

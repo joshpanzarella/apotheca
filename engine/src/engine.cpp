@@ -3245,6 +3245,25 @@ void Engine::renderFrozen(Track& track, float* left, float* right, int frames) {
     }
 }
 
+// May a track whose instrument gave exact zeros this chunk be skipped (speed plan #13)? Only if
+// nothing but its sound could come of working it out: no hit thrown to a bus, not fading out as it
+// goes, not the track the scope or CATCH listens to (they write what it gives, sign and all), its mute
+// arrived, its level and pan still (a MOD on LEVEL or PAN moves them, and then it is run), and every
+// slot empty or asleep with no swap fading and no drum hit for a DUCK to be told. A frozen track's
+// live slots are not run at all.
+bool Engine::quietChunk(const Track& track, int t, int thrown, bool froze) const {
+    if (thrown || track.going || t == chunkScope_ || t == chunkCatch_) return false;
+    if (track.gate != (track.heard ? 1.f : 0.f) || track.levelNow != track.level || track.panLNow != track.panL || track.panRNow != track.panR) return false;
+    if (froze) return true;
+    for (int slot = 0; slot < kTrackSlots; ++slot) {
+        const Effect* effect = track.effects[slot].get();
+        if (track.fades[slot].left > 0) return false;
+        if (chunkHits_ && (effect || track.fades[slot].leaving)) return false;
+        if (effect && !effect->asleep()) return false;
+    }
+    return true;
+}
+
 void Engine::renderTrack(int t) {
     Track& track = tracks_[t];
     const int frames = chunkFrames_;
@@ -3266,6 +3285,25 @@ void Engine::renderTrack(int t) {
         track.grainCount.store(shown, std::memory_order_relaxed);
     } else thrown = track.drums.render(left, right, frames, thrown_[t][0], thrown_[t][1]);
     thrownMask_[t] = thrown;
+    skipped_[t] = false;
+    if (gSkipSilentTracks && quietChunk(track, t, thrown, froze) && exactZeros(left, right, frames)) {
+        // A SILENT TRACK COSTS NOTHING (speed plan #13): its slots would give back the zeros and change
+        // nothing but what restFor changes, its level loop would make zeros of zeros and move nothing, and
+        // its peak would stay where it is. So none of it is run, and renderChunk adds nothing of it to the
+        // mix (adding a zero changes no sum: the mix starts at +0, so it is never -0).
+        for (int slot = 0; slot < kTrackSlots; ++slot) {
+            if (froze) {
+                track.meters[slot].store(0.f, std::memory_order_relaxed);
+                continue;
+            }
+            if (track.effects[slot]) track.effects[slot]->restFor(frames);
+            track.meters[slot].store(track.effects[slot] ? track.effects[slot]->meter() : 0.f, std::memory_order_relaxed);
+            track.kinds[slot].store(track.effects[slot] ? track.effects[slot]->madeAs : 0, std::memory_order_relaxed);
+        }
+        skipped_[t] = true;
+        ++skippedChunks_[t];
+        return;
+    }
     for (int slot = 0; slot < kTrackSlots; ++slot) {
         if (froze) { // its effects are in its file: the live ones rest, their meters dark
             track.meters[slot].store(0.f, std::memory_order_relaxed);
@@ -3437,6 +3475,7 @@ void Engine::feedBuses(const int* active, int count, int frames, float busL[][kM
             const float* hit = (thrownMask_[active[i]] >> bus) & 1 ? thrown_[active[i]][bus] : nullptr;
             const bool held = track.throwLeft[bus] > 0.0 || track.throwNow[bus] != 0.f;
             if (to == 0.f && track.sendNow[bus] == 0.f && !hit && !held) continue;
+            if (skipped_[active[i]] && track.sendNow[bus] == to && !hit && !held) continue; // silent, its send still: zeros change no bus
             if (!fed[bus]) {
                 for (int f = 0; f < frames; ++f) busL[bus][f] = busR[bus][f] = 0.f;
                 fed[bus] = true;
@@ -3643,6 +3682,7 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
     // Mixed in track order, always, so the sum is the same however the work was shared.
     for (int i = 0; i < count; ++i) {
         const int t = active_[i];
+        if (skipped_[t]) continue; // a silent track skipped: its zeros would change no sum
         for (int f = 0; f < frames; ++f) {
             mixL[f] += trackL_[t][f];
             mixR[f] += trackR_[t][f];

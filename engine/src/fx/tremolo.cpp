@@ -112,6 +112,12 @@ public:
         if (bpm >= 20.f && bpm <= 400.f) tempo_ = bpm;
         changed();
     }
+    // A silent track (Effect::asleep): asleep, a block of exact zeros only moves the tick on.
+    bool asleep() const override { return asleep_; }
+    void restFor(int frames) override {
+        if (frames <= 0) return;
+        tick_ = (tick_ + frames) % kTick;
+    }
     void process(float* left, float* right, int frames) override {
         if (frames <= 0) return;
         soundOnly(left, right, frames);

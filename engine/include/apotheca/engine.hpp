@@ -42,6 +42,7 @@
 #include <thread>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -132,6 +133,21 @@ constexpr double kNoNote = 1e30;
 // which is the order a walk of every place found them in. (The step clock walked every synth
 // track's 256 waiting-note places and 128 keys three times a chunk, nearly always empty: a quarter
 // of the busiest song's cache misses.)
+// A SILENT TRACK COSTS NOTHING (speed plan #13; renderTrack, engine.md): off, every track is worked
+// out whole every chunk (the old way, for the tests to compare with).
+inline bool gSkipSilentTracks = true;
+// Every sample of a chunk an exact zero, of either sign (speed plan #13). Bits, not compares: one
+// sweep the compiler does several samples at a time, and not-a-number is not silence.
+inline bool exactZeros(const float* left, const float* right, int frames) {
+    std::uint32_t any = 0;
+    for (int i = 0; i < frames; ++i) {
+        std::uint32_t l, r;
+        std::memcpy(&l, &left[i], sizeof l);
+        std::memcpy(&r, &right[i], sizeof r);
+        any |= l | r;
+    }
+    return (any & 0x7fffffffu) == 0;
+}
 inline bool gWalkEveryPlace = false; // for the tests: every place is walked, bits or not (the old way, to compare with)
 template <int N>
 struct PlaceBits {
@@ -649,6 +665,7 @@ public:
     // bit. Off unless asked for: the SPEED TEST times it (docs/plans/speed-plan.md, batch 0).
     // Before the sound starts, not while render() runs.
     void setHeaviestFirst(bool on) { heaviestFirst_ = on; }
+    long skippedChunksForTests(int track) const { return track >= 0 && track < kNumTracks ? skippedChunks_[track] : 0; } // chunks a silent track was skipped (speed plan #13)
 
     // Which of a track's slots have their automation held, a bit a slot (HoldEffectAutomation). For the
     // tests: read between renders, never while one is under way.
@@ -1057,6 +1074,7 @@ private:
     void letGoOfNotes(bool stopping = false); // stopping: Stop (each synth's stopNotes), else Play and panic (allNotesOff)
     void letGoOfAuditions(); // every key an audition holds (auditioned), as its NoteOff would (the song's note on a key plays on)
     void renderChunk(float* interleaved, int frames, float* peaks);
+    bool quietChunk(const Track& track, int t, int thrown, bool froze) const; // may a silent chunk be skipped (renderTrack)
     void renderTrack(int t);   // one track's chunk into trackL_ / trackR_, with its effects, level and mute
     void shareOutTracks();     // take tracks from the list until none is left
     void workerLoop(void (*atStart)());
@@ -1067,6 +1085,10 @@ private:
     // drum machine). thrownMask_ says which were written (bit = bus); the rest hold nothing.
     float thrown_[kNumTracks][kBuses][kMaxBlock];
     int thrownMask_[kNumTracks] = {};
+    // A silent track skipped this chunk (renderTrack): its instrument gave exact zeros, its slots were
+    // asleep, its level and pan still. trackL_ / trackR_ hold the instrument's zeros; it adds nothing to the mix.
+    bool skipped_[kNumTracks] = {};
+    long skippedChunks_[kNumTracks] = {}; // how many, for the tests (each track's own: one thread at a time)
     void closeThrows(); // every note's THROW is over: the sends shut (in 5 ms)
     int chunkFrames_ = 0, chunkScope_ = -1;
     // DUCK: the lanes of the first drum track hit on this chunk's first sample.

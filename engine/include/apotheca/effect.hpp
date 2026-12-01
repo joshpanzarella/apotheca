@@ -36,6 +36,16 @@ public:
     // keeps it where the screen can ask (Engine::effectMeter): nothing else
     // may call it while the effect is in a slot.
     virtual float meter() const { return 0.f; }
+    // A SILENT TRACK COSTS NOTHING (speed plan #13; engine.md says when a track is skipped). true
+    // promises: process() given a block of EXACT ZEROS would put out zeros (of either sign) and
+    // change nothing in this effect but what restFor() changes. The engine then calls restFor(frames)
+    // in place of process() on a silent track. false (the default) and the effect is always run:
+    // an effect that does not answer costs what it always did and sounds as it always did.
+    virtual bool asleep() const { return false; }
+    // What process() of `frames` exact zeros does to an effect that said asleep(): its count of
+    // samples moved on (the TICK's grid falls where it would have), its meter as it would read.
+    // Realtime safe; called only right after asleep() said true, by the thread that runs it.
+    virtual void restFor(int frames) { (void)frames; }
     // The EffectKind makeEffect made it as (0: one made by hand). Set before it goes in a slot and never
     // changed there; the audio thread keeps it where any thread can ask (Engine::effectKindIn).
     int madeAs = 0;
