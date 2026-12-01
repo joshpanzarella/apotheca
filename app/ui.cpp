@@ -90,6 +90,7 @@ const SDL_Color& tabAccent(View view) {
     case View::Device: return kBrass;
     case View::Effects: return kTeal;
     case View::Mods: return kPurple;
+    case View::Pads: return kTeal;
     case View::Settings: return kText;
     }
     return kTeal;
@@ -140,9 +141,9 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     x += 8.f;
     x += chip(x, "L2") + 4.f;
     const char* const* tabs = kTabNames;
-    for (int i = 0; i < 6; ++i) {
-        // (5 pixels either side of a tab's word again: it was 3 while the tabs read PATTERN and DEVICE. The four
-        // letters saved pay for it and leave the screen's own words a little more room than they had.)
+    for (int i = 0; i < static_cast<int>(View::Settings) + 1; ++i) {
+        // (4 pixels either side of a tab's word: 5 while six tabs, 3 while the tabs read PATTERN and DEVICE.
+        // The four letters saved paid for 5; the seventh tab pays a pixel a side back.)
         const float w = fonts.small.width(tabs[i]) + 2.f * kTabPad;
         const bool here = static_cast<int>(view) == i;
         if (here) fill(r, static_cast<int>(x), 2, static_cast<int>(w), kTopBarH - 4, tabAccent(view)); // (every tab was teal)

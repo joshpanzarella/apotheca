@@ -137,6 +137,8 @@ void testTabs() {
     rig.tap(R2);
     CHECK(rig.view() == View::Mods); // the MOD tab, after FX
     rig.tap(R2);
+    CHECK(rig.view() == View::Pads); // the PADS tab, after MOD
+    rig.tap(R2);
     CHECK(rig.view() == View::Settings);
     rig.tap(R2);
     CHECK(rig.view() == View::Song);
@@ -144,11 +146,13 @@ void testTabs() {
     CHECK(rig.view() == View::Settings);
     // Not while shaping something: a slip of the finger must not change screens.
     rig.tap(L2, 4);
-    CHECK(rig.view() == View::Pattern);
+    CHECK(rig.view() == View::Device);
     rig.key(A, true);
     rig.tap(L2);
-    CHECK(rig.view() == View::Pattern);
+    CHECK(rig.view() == View::Device);
     rig.key(A, false);
+    rig.tap(L2);
+    CHECK(rig.view() == View::Pattern);
     // On the drum grid R2 is the next screen AT ONCE, on the press: no waiting
     // to see whether it is being held.
     rig.app.drums().moveCursorTo(3, 5);
@@ -4526,13 +4530,19 @@ void testTheSetupScreen() {
         session.useProgramFolder(folder);
         session.loadSettings(); // nothing kept yet: as built
         CHECK(session.octavesShown() == 2 && near(session.stickSpeed(), stickBefore));
-        // The last tab, one past MOD; R2 there goes round to SONG (G35), L2 back.
+        // PADS past MOD, SET past PADS; R2 on SET goes round to SONG (G35), L2 back.
         session.view = View::Mods;
+        rig.tap(R2);
+        CHECK(rig.view() == View::Pads);
         rig.tap(R2);
         CHECK(rig.view() == View::Settings);
         rig.tap(R2);
         CHECK(rig.view() == View::Song);
         rig.tap(L2);
+        CHECK(rig.view() == View::Settings);
+        rig.tap(L2);
+        CHECK(rig.view() == View::Pads);
+        rig.tap(R2);
         CHECK(rig.view() == View::Settings);
         SettingsScreen& setup = rig.app.settings();
         CHECK(setup.cursorRow() == SettingsScreen::kTempo);

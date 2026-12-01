@@ -124,6 +124,7 @@ const char* viewWords(View v) {
     case View::Device: return "the track's sound";
     case View::Effects: return "FX";
     case View::Mods: return "MOD";
+    case View::Pads: return "the pads";
     case View::Settings: return "SET";
     }
     return "?";

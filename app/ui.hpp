@@ -159,10 +159,10 @@ SDL_Color faded(SDL_Color c, int alpha);
 // tabs (L2 and R2 move along them), what is being worked on, the tempo and
 // whether it is playing. Returns the x where the tempo's number ends and the
 // x of the play mark, for a screen that puts a cursor on the tempo.
-constexpr float kTabPad = 5.f; // either side of a tab's word in the top bar
-// The six tabs' words, in View's order. PTRN: owner, 2026-11-18, to give the tabs their room. INST, the instrument
+constexpr float kTabPad = 4.f; // either side of a tab's word in the top bar (5 while six tabs; seven pay a pixel a side so the words keep their room)
+// The seven tabs' words, in View's order. PTRN: owner, 2026-11-18, to give the tabs their room. INST, the instrument
 // (owner, 2026-11-28: it read DVICE, shortened from DEVICE, and a player did not see a kit is picked there).
-constexpr const char* kTabNames[6] = {"SONG", "PTRN", "INST", "FX", "MOD", "SET"};
+constexpr const char* kTabNames[7] = {"SONG", "PTRN", "INST", "FX", "MOD", "PADS", "SET"};
 struct TopBar { float tempoNumberRight, tempoRight, wordsX = 0.f, wordsRoom = 0.f, wordsWidth = 0.f; }; // wordsX / wordsRoom: where the screen's own words start, and the room they had; wordsWidth: how wide they drew
 TopBar topBar(SDL_Renderer* r, const Fonts& fonts, View view, const char* context, const Project& project);
 // The cursor on the top bar's tempo (the drum grid's and the roll's TEMPO stop, up from the top of the grid): its box

@@ -43,6 +43,7 @@ the bottom bar always says what the buttons do where you are.
 - [The envelope](#the-envelope)
 - [The same on every screen](#the-same-on-every-screen)
 - [A USB keyboard](#a-usb-keyboard)
+- [PADS: playing on the device](#pads-playing-on-the-device)
 - [All four cores](#all-four-cores)
 
 
@@ -158,7 +159,7 @@ working on, that cell keeps its bar). Leave it alone, or leave it on a track's
 head, REPEATS, + TRACK or MASTER, and nothing changes. So a trip to mute or solo
 another track (Y or X) on its head leaves your cell; on one of its cells it
 takes that track.
-The bar at the top writes PATTERN as **PTRN**, to give the six tabs room; this
+The bar at the top writes PATTERN as **PTRN**, to give the seven tabs room; this
 manual keeps the full word. **INST** is the instrument: the track's synth, its
 sampler or its drum kit (the tab read DVICE before).
 **SELECT**, tapped by itself, goes to SONG from anywhere (and on SONG opens
@@ -1757,6 +1758,24 @@ The keys are read on a thread of their own and go straight to the sound, so
 a note does not wait for the screen. Not tested on a real keyboard yet: the
 tests use made-up ones. The handheld's log (`device-info.log`) lists any
 MIDI device it sees.
+
+## PADS: playing on the device
+
+The PADS tab (past MOD, before SET) is the controller as an instrument, for
+playing right on the device where there is no keyboard. Eight pads: A B X Y
+on the top row, the D-pad's Up Right Down Left below.
+
+- **A drum track: the eight lanes, in order.** What is held sounds; with
+  recording on (SET: USB KEYBOARD at PLAY + RECORD) and the song playing,
+  each hit is written into the cell that is playing, on the step it was
+  played in.
+- **A synth track: eight notes up from C4.** In the song's scale where one
+  is on (degrees, never a wrong note); every semitone where it is off. A
+  note is as long as it is held, in whole steps, as a MIDI key's is.
+- **L1 / R1** play the track before / after. **START** plays and stops the
+  song. Holding one pad does not cut the others.
+- A frozen track's pads say UNFREEZE FIRST instead of writing; they still
+  sound while stopped, as X does.
 
 ## SONG
 
