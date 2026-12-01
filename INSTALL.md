@@ -157,12 +157,19 @@ Only the app updates by file. **A change to the system under it** (the
 start-up picture, the screen's set-up, power, WiFi parts) **needs a new card
 image**, and **flashing deletes everything on the card**. First:
 
-1. Copy the whole **`apotheca`** folder from the APOTHECA drive to your
-   computer.
+1. **Back up**: on the WiFi page, tick **include bounces** if you want them
+   and press **BACK UP**. Your computer saves one file,
+   `apotheca-backup-<date>-build<N>.tar`. (Or the old way: copy the whole
+   **`apotheca`** folder from the APOTHECA drive to your computer.)
 2. Flash the new image as in A step 3, and start it once (A step 4).
-3. Copy your **`songs`**, **`samples`**, **`presets`** and **`bounces`**
-   folders back into the new card's `apotheca` folder. Leave the rest: the
-   new card makes its own. You join WiFi again.
+3. **Putting it back is by hand for now** (the page's RESTORE is still to
+   come). Open the `.tar` (a double click on a Mac) and copy what is inside
+   its `apotheca-backup` folder (**`songs`**, **`samples`**, **`presets`**,
+   **`chords`**, **`bounces`**, `settings.txt`, `volume.txt`) into the new
+   card's `apotheca` folder; `BACKUP.txt` and `CHANGED.txt` can stay behind.
+   From a copy made the old way: **`songs`**, **`samples`**, **`presets`**
+   and **`bounces`**. Leave the rest, `controls.txt` included: the new card
+   makes its own. You join WiFi again.
 
 ### Way B
 

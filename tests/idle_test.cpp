@@ -32,9 +32,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "apotheca/engine.hpp"
@@ -661,7 +663,8 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.run(5000); // it closes by itself
 
     rig.part = "SETUP: a bounce";
-    rig.byHand([&] { s.useBounceFolder(tempFolder("idle-bounces")); });
+    const std::string bounceFolder = tempFolder("idle-bounces");
+    rig.byHand([&] { s.useBounceFolder(bounceFolder); });
     rig.byHand([&] { rig.app->settings().goTo(SettingsScreen::kBounce); });
     rig.press(A);
     for (int i = 0; i < 2000 && s.bouncing(); ++i) rig.pass();
@@ -687,6 +690,41 @@ void theSession(Rig& rig, const std::string& samples) {
     }
     rig.run(1500); // the notice comes up by itself
     CHECK(s.updateWaiting());
+    {
+        // BACK UP from the page: the WIFI PAGE row says SENDING BACKUP and how far, by itself, as a browser
+        // reads it (slowly here: 64 KB every 40 ms of a 3 MB bounce). The app answers the save on a pass.
+        rig.byHand([&] { writeTextFile(bounceFolder + "/big.wav", std::string(3u << 20, 'b')); });
+        const std::string address = s.transferAddress();
+        const std::size_t slash = address.find('/'), colon = address.find(':');
+        const int port = colon == std::string::npos || colon > slash ? 80 : std::atoi(address.c_str() + colon + 1);
+        std::atomic<bool> done{false};
+        std::thread reader([&] {
+            const int fd = socket(AF_INET, SOCK_STREAM, 0);
+            int small = 16384;
+            setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small, sizeof small);
+            sockaddr_in where = {};
+            where.sin_family = AF_INET;
+            where.sin_port = htons(static_cast<uint16_t>(port));
+            inet_pton(AF_INET, "127.0.0.1", &where.sin_addr);
+            if (connect(fd, reinterpret_cast<sockaddr*>(&where), sizeof where) == 0) {
+                const std::string ask = "GET " + address.substr(slash) + "/backup?bounces=1&date=2026-12-01 HTTP/1.1\r\nHost: x\r\n\r\n";
+                send(fd, ask.data(), ask.size(), MSG_NOSIGNAL);
+                char block[65536];
+                while (recv(fd, block, sizeof block, 0) > 0) std::this_thread::sleep_for(std::chrono::milliseconds(40));
+            }
+            close(fd);
+            done = true;
+        });
+        rig.part = "SETUP: WiFi on, a backup going out";
+        float midway = -1.f;
+        for (int i = 0; i < 5000 && !done.load(); ++i) {
+            rig.pass();
+            if (s.backupPart() > 0.2f && s.backupPart() < 0.8f) midway = s.backupPart();
+        }
+        reader.join();
+        CHECK(midway > 0.f); // (seen part way: the row moved by itself)
+        rig.run(1500);
+    }
     rig.hold(A, 1200); // accepted
     rig.press(A);      // WiFi off; UPDATE ACCEPTED stays for five seconds
     rig.run(6000);

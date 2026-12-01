@@ -24,7 +24,9 @@
 #include <vector>
 
 #include "app.hpp"
+#include "backup.hpp"
 #include "memory.hpp"
+#include "version.hpp"
 #include "samples.hpp"
 #include "song_file.hpp"
 #include "transfer.hpp"
@@ -1736,8 +1738,202 @@ static void testStopNeverWaits() {
     Transfer::benchCommand = was;
 }
 
+// ---- BACK UP (backup-restore-plan.md, batch 2) ------------------------------------------------------------
+
+std::string fileText(const std::string& path) {
+    std::string out;
+    readTextFile(path, out);
+    return out;
+}
+void writeFile(const std::string& path, const std::string& bytes) {
+    std::FILE* f = std::fopen(path.c_str(), "wb");
+    if (f) std::fwrite(bytes.data(), 1, bytes.size(), f), std::fclose(f);
+}
+std::string headerOf(const std::string& head, const char* name) {
+    const std::size_t at = head.find(std::string("\r\n") + name + ": ");
+    if (at == std::string::npos) return "";
+    const std::size_t from = at + 4 + std::strlen(name), end = head.find("\r\n", from);
+    return head.substr(from, end == std::string::npos ? std::string::npos : end - from);
+}
+// The answer's tar unpacked by the desk's own tar into `into`; true if tar was content.
+bool untar(const std::string& bytes, const std::string& into) {
+    writeFile(into + ".tar", bytes);
+    mkdir(into.c_str(), 0755);
+    return std::system(("tar -xf '" + into + ".tar' -C '" + into + "'").c_str()) == 0;
+}
+
+// The download by itself (no session: nobody answers the save, and BACKUP.txt says so): the plan, the
+// tar read back, the name, the length, what is refused.
+static void testTheBackup() {
+    const std::string root = tempFolder("transfer-backup");
+    for (const char* f : {"samples", "samples/kicks", "samples/empty", "songs", "chords", "presets", "bounces"}) mkdir((root + "/" + f).c_str(), 0755);
+    const std::string wav = aWav(0.5f), song = "apotheca-song 1\ntrack drums\nscene 1\nhit 1 1 1\n";
+    writeFile(root + "/samples/kicks/808.wav", wav);
+    writeFile(root + "/samples/notes.txt", "mine");
+    writeFile(root + "/songs/Quiet Road.song", song);
+    writeFile(root + "/presets/MY PAD.phazed", "phazed preset\n");
+    writeFile(root + "/chords/mine.json", kPack);
+    writeFile(root + "/settings.txt", "theme 2\n");
+    writeFile(root + "/controls.txt", "A button 1 0 0\n");
+    writeFile(root + "/bounces/Quiet Road take 1.wav", wav + wav);
+    Transfer t;
+    t.setProgramFolder(root);
+    t.setBounceFolder(root + "/bounces");
+    t.setPresetFolder(root + "/presets");
+    const int waitWas = Transfer::saveWaitMs;
+    Transfer::saveWaitMs = 200;
+    CHECK(t.start(root + "/samples", root + "/songs", root + "/chords", 0, 11));
+    const int port = t.port();
+    const std::string door = "/" + t.pin();
+    CHECK(t.backupPart() < 0.f);
+
+    // The plan: counts and sizes, with and without the bounces.
+    const Answer plan = get(port, door + "/backup/plan?bounces=0");
+    CHECK(plan.status == 200 && plan.head.find("application/json") != std::string::npos);
+    CHECK(plan.body.find("{\"kind\":\"recordings\",\"files\":1,\"bytes\":" + std::to_string(wav.size()) + "}") != std::string::npos);
+    CHECK(plan.body.find("{\"kind\":\"songs\",\"files\":1,") != std::string::npos);
+    CHECK(plan.body.find("{\"kind\":\"settings\",\"files\":1,") != std::string::npos); // settings.txt, never controls.txt
+    CHECK(plan.body.find("\"bounces\"") == std::string::npos && plan.body.find("\"bouncesLeft\":{\"files\":1,\"bytes\":" + std::to_string(2 * wav.size()) + "}") != std::string::npos);
+    CHECK(plan.body.find("\"leftOut\":1") != std::string::npos); // notes.txt
+    CHECK(plan.body.find("\"build\":\"" + std::string(kVersion) + "\"") != std::string::npos);
+    const Answer withBounces = get(port, door + "/backup/plan?bounces=1");
+    CHECK(withBounces.status == 200 && withBounces.body.find("{\"kind\":\"bounces\",\"files\":1,") != std::string::npos);
+    CHECK(withBounces.body.find("\"bouncesLeft\":{\"files\":0,\"bytes\":0}") != std::string::npos);
+    // Refused: no bounces said, another method, a date that is not one, no number.
+    CHECK(get(port, door + "/backup/plan").status == 400);
+    CHECK(get(port, door + "/backup/plan?bounces=2").status == 400);
+    CHECK(get(port, door + "/backup?bounces=0").status == 400);
+    for (const char* bad : {"2026-13-01", "2026-12-32", "2026-12-0", "2026/12/01", "2026-12-01x", "x026-12-01", "2026-00-10", "2026-12-00"})
+        CHECK(get(port, door + "/backup?bounces=0&date=" + bad).status == 400);
+    CHECK(raw(port, "PUT " + door + "/backup?bounces=0&date=2026-12-01 HTTP/1.1\r\nContent-Length: 0\r\n\r\n").status == 405);
+    CHECK(get(port, "/backup?bounces=0&date=2026-12-01").status == 403);
+
+    // The tar: its length promised and kept, its name, and every byte read back by tar.
+    for (const bool bounces : {false, true}) {
+        const Answer tar = get(port, door + "/backup?date=2026-12-01&bounces=" + (bounces ? "1" : "0"));
+        CHECK(tar.status == 200);
+        CHECK(headerOf(tar.head, "Content-Type") == "application/x-tar");
+        CHECK(headerOf(tar.head, "Content-Length") == std::to_string(tar.body.size()));
+        CHECK(headerOf(tar.head, "Content-Disposition") == "attachment; filename=\"apotheca-backup-2026-12-01-build" + std::string(kVersion) + ".tar\"");
+        const std::string into = root + (bounces ? "/with" : "/without");
+        CHECK(untar(tar.body, into));
+        const std::string top = into + "/apotheca-backup/";
+        CHECK(fileText(top + "samples/kicks/808.wav") == wav);
+        CHECK(fileText(top + "songs/Quiet Road.song") == song);
+        CHECK(fileText(top + "presets/MY PAD.phazed") == "phazed preset\n");
+        CHECK(fileText(top + "chords/mine.json") == kPack);
+        CHECK(fileText(top + "settings.txt") == "theme 2\n");
+        CHECK(exists(top + "samples/empty") && !exists(top + "controls.txt") && !exists(top + "samples/notes.txt"));
+        CHECK(exists(top + "bounces/Quiet Road take 1.wav") == bounces);
+        const std::string said = fileText(top + "BACKUP.txt");
+        CHECK(said.find("Build " + std::string(kVersion) + ", made 2026-12-01.") != std::string::npos);
+        CHECK(said.find("did not answer in time") != std::string::npos); // nobody here to save
+        CHECK((said.find("Bounces were left out") != std::string::npos) == !bounces);
+        CHECK(said.find("samples/notes.txt") != std::string::npos);
+        // The plan's size is the tar's, but for BACKUP.txt's own words (the date and the notes).
+        const std::string planBytes = (bounces ? withBounces : plan).body;
+        const std::size_t at = planBytes.find("\"bytes\":", planBytes.find("\"leftOut\""));
+        const long long promised = std::atoll(planBytes.c_str() + at + 8);
+        CHECK(std::llabs(promised - static_cast<long long>(tar.body.size())) <= 1024);
+    }
+    CHECK(t.saveAsked() == 2); // asked once a backup
+
+    // A slow browser holds nothing else up: the page answers meanwhile, a second backup is told to wait,
+    // and the handheld can read how far it is.
+    std::string big;
+    for (int i = 0; i < 40; ++i) big += aWav(1.f); // 3.8 MB: more than the sockets hold
+    writeFile(root + "/samples/big.wav", big);
+    const int fd = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in where = {};
+    where.sin_family = AF_INET;
+    where.sin_port = htons(static_cast<uint16_t>(port));
+    inet_pton(AF_INET, "127.0.0.1", &where.sin_addr);
+    int small = 4096;
+    setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &small, sizeof small);
+    CHECK(connect(fd, reinterpret_cast<sockaddr*>(&where), sizeof where) == 0);
+    const std::string ask = "GET " + door + "/backup?bounces=1&date=2026-12-01 HTTP/1.1\r\nHost: x\r\n\r\n";
+    CHECK(send(fd, ask.data(), ask.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(ask.size()));
+    char first[1024];
+    CHECK(recv(fd, first, sizeof first, 0) > 0); // under way (after the 200 ms the save is waited for)
+    const auto asked = std::chrono::steady_clock::now();
+    CHECK(get(port, door + "/list").status == 200);
+    CHECK(get(port, door + "/backup?bounces=0&date=2026-12-01").status == 409);
+    CHECK(std::chrono::steady_clock::now() - asked < std::chrono::seconds(2));
+    const float part = t.backupPart();
+    CHECK(part >= 0.f && part < 1.f);
+    // Read to the end: then it is over.
+    std::size_t got = 0;
+    char block[65536];
+    for (ssize_t n; (n = recv(fd, block, sizeof block, 0)) > 0;) got += static_cast<std::size_t>(n);
+    close(fd);
+    CHECK(got > big.size());
+    for (int i = 0; i < 100 && t.backupPart() >= 0.f; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(t.backupPart() < 0.f);
+    CHECK(get(port, door + "/backup/plan?bounces=0").status == 200);
+
+    // Turned off in the middle of one a browser has stopped reading: it does not wait for it.
+    const int stuck = socket(AF_INET, SOCK_STREAM, 0);
+    setsockopt(stuck, SOL_SOCKET, SO_RCVBUF, &small, sizeof small);
+    CHECK(connect(stuck, reinterpret_cast<sockaddr*>(&where), sizeof where) == 0);
+    CHECK(send(stuck, ask.data(), ask.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(ask.size()));
+    CHECK(recv(stuck, first, sizeof first, 0) > 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(t.backupPart() >= 0.f);
+    const auto stopping = std::chrono::steady_clock::now();
+    t.stop();
+    CHECK(std::chrono::steady_clock::now() - stopping < std::chrono::seconds(2));
+    close(stuck);
+    CHECK(t.backupPart() < 0.f);
+    Transfer::saveWaitMs = waitWas;
+}
+
+// With the handheld there: the open song's last change and a setting that has not stood still a second
+// are written before the walk, so the backup has them (the app thread saves; the server waits for it).
+static void testTheBackupHasWhatIsOwed() {
+    const std::string root = tempFolder("transfer-backup-owed");
+    std::unique_ptr<Engine> engine(new Engine);
+    Input input;
+    App app(*engine);
+    Session& session = app.session();
+    session.useProgramFolder(root);
+    session.useSongFolder(root + "/songs", 3);
+    session.useSampleFolder(root + "/samples");
+    session.useChordFolder(root + "/chords");
+    session.usePresetFolder(root + "/presets");
+    CHECK(session.toggleTransfer(5));
+    const std::string address = session.transferAddress();
+    const int port = portOf(address);
+    const std::string door = address.substr(address.find('/'));
+    Uint32 clock = 1000;
+    app.update(input, clock += 16);
+    app.project().tempo = 97.f; // a change the autosave has not written yet
+    session.setTheme(3);        // and a setting not yet a second old
+    std::atomic<bool> done{false};
+    Answer tar;
+    std::thread asking([&] { tar = get(port, door + "/backup?bounces=0&date=2026-12-02"); done = true; });
+    for (int i = 0; i < 2000 && !done.load(); ++i) {
+        app.update(input, clock += 16);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    asking.join();
+    CHECK(tar.status == 200);
+    const std::string into = root + "/back";
+    CHECK(untar(tar.body, into));
+    const std::string said = fileText(into + "/apotheca-backup/BACKUP.txt");
+    CHECK(said.find("did not answer") == std::string::npos);
+    const std::string song = fileText(into + "/apotheca-backup/songs/" + session.songName() + ".song");
+    CHECK(!song.empty() && song == fileText(root + "/songs/" + session.songName() + ".song"));
+    CHECK(song.find("tempo 97") != std::string::npos);
+    CHECK(fileText(into + "/apotheca-backup/settings.txt") == fileText(root + "/settings.txt"));
+    CHECK(fileText(root + "/settings.txt").find("theme 3") != std::string::npos);
+    CHECK(session.backupPart() < 0.f);
+    session.toggleTransfer(5);
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--say-hello") { std::printf("hello from transfer_test\n"); return 0; } // (testTheSpeedTest runs this program again)
+    testTheBackup();
+    testTheBackupHasWhatIsOwed();
     testTheOpenSongIsRefused();
     testTooManyWrongNumbers();
     testTheSpeedTest();
