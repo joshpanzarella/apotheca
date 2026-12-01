@@ -74,6 +74,20 @@ public:
     bool hasLettering() const { return !lettering_.empty(); }
     // Where bounced songs are: listed on the page, to be fetched (and nothing is sent there).
     void setBounceFolder(const std::string& folder) { bounces_ = folder; }
+    // Where the player's presets and kits are: only read, for BACK UP.
+    void setPresetFolder(const std::string& folder) { presets_ = folder; }
+
+    // ---- BACK UP (backup.hpp; docs/plans/backup-restore-plan.md) ----
+    // GET /PIN/backup/plan?bounces=0|1: what a backup holds (JSON). GET /PIN/backup?bounces=0|1&date=YYYY-MM-DD:
+    // the tar, streamed on a thread of its own (the server goes on answering), one at a time.
+    // Before it is walked the app thread is asked to write what it owes (the open song, the settings):
+    // `saveAsked` goes up; the session saves and says `savedFor(that number)`; the backup waits for it
+    // `saveWaitMs` at most, and BACKUP.txt says so if no answer came.
+    unsigned saveAsked() const { return saveAsked_.load(); }
+    void savedFor(unsigned asked) { saveDone_.store(asked); }
+    static int saveWaitMs; // 10000; tests make it short
+    // A backup going out: how much of it has gone, 0 to 1; -1 when none is. Any thread.
+    float backupPart() const;
     // Goes up each time a new program has been set aside for confirming.
     unsigned updatesArrived() const { return updates_.load(); }
     bool running() const { return listening_ >= 0; }
@@ -119,9 +133,17 @@ public:
 private:
     void serve();
     void answer(int connection);
+    void sendBackup(int connection, bool bounces, std::string date); // on backupThread_
+    std::string backupPlanJson(bool bounces);
     std::string folderFor(const std::string& kind) const;
 
-    std::string samples_, songs_, chords_, pin_, program_, bounces_, lettering_;
+    std::string samples_, songs_, chords_, pin_, program_, bounces_, presets_, lettering_;
+    std::atomic<unsigned> saveAsked_{0}, saveDone_{0};
+    std::thread backupThread_;
+    std::atomic<bool> backingUp_{false};
+    std::atomic<unsigned long long> backupSent_{0}, backupTotal_{0};
+    int backupConnection_ = -1; // under servingMutex_: the backup's connection, shut by `stop`
+    int handedOff_ = -1;        // the server's thread only: the connection `answer` gave to the backup's thread
     std::atomic<unsigned> updates_{0};
     DesignDesk* desk_ = nullptr;
     int port_ = 0;
@@ -152,5 +174,14 @@ bool isProgramForThisMachine(const std::string& bytes);
 // A file's name as it came in a web address, made safe: "" if it is not a
 // plain name ending in `ending` (".wav", ".json" or ".song").
 std::string safeFileName(const std::string& fromAddress, const std::string& ending);
+
+// A chord pack's text that is a shipped pack's own (the copies the card image and the port put in the
+// chords folder): left out of a backup.
+bool isShippedPackCopy(const std::string& text);
+
+namespace backup { struct Part; }
+// BACK UP's parts and their rules (transfer.cpp), in the order sent; `bounces` "" leaves them out.
+std::vector<backup::Part> backupParts(const std::string& songs, const std::string& presets, const std::string& chords, const std::string& program,
+                                      const std::string& samples, const std::string& bounces, std::mutex* songLock);
 
 } // namespace apotheca

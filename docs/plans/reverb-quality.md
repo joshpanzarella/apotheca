@@ -1,0 +1,343 @@
+# Reverb quality: what is wrong with ROOM and HALL, and what better would take
+
+Written 2026-12-01 (branch `reverb-study`). **A study: no sound in the program changed.** Nothing here has been
+heard, and nothing has run on the handheld. Every number comes from renders of the real engine code on the desk
+(`tools/reverb_study.cpp`) measured by `tools/reverb_metrics.py`. Handheld costs are worked out from instruction
+counts (speed-plan.md's rule) and are estimates.
+
+## The owner's decision (2026-12-01)
+
+"When you are considering the effects plan, do not consider previous songs. Nothing is shipped so we do not need to
+worry about backwards compatibility. Please go with the best version that's acceptable for this application."
+
+So: **no pin, no "OLD" types, no new kinds where a rebuild will do.** ROOM and HALL are rebuilt in place (their
+kinds, words and places stay; their sound changes), on the best engine that fits the handheld: the **16-line**
+candidate. The old five's clicks on a jumping setting are fixed (they glide like every other effect), and DRIVE's
+aliasing is fixed with the drive family's. Where this document says "pinned", "cannot be fixed" or "a new type",
+read it as written before this decision.
+
+## The answer
+
+- **ROOM is a 1960s design and measures like one.** It rings metallic, its echoes come in a grainy trickle, and it
+  flutters at about 25 Hz. It is the pinned old REVERB, so **it cannot be fixed. A better room has to be a new type.**
+- **HALL's tail is good. Its first 100 ms are not.** The wash is smooth and wide, but the start is a "slap": too
+  sparse, too loud against the tail, with a flutter at the shortest line (26 ms). It is also darker than a real hall,
+  and its long bends smear the pitch.
+- **A 16-line candidate**, built in the study tool only, reaches the "good reverb" figures on every measure. It
+  costs **about 2 to 3 times HALL**: some 4 to 7% of a handheld core per copy (an estimate).
+- **Freeze pays for it.** Freezing one synth track gives back about 6 to 18% of a handheld core (an estimate). The
+  new reverb on the SPACE bus would cost about 2 to 5% more than HALL does today.
+- **The other effects need little.** The modulation and delay effects measure clean. The drive family aliases (bright
+  "fizz" that does not follow the note), and the old five step when a setting jumps. Those are pinned, so only new
+  types can change them.
+
+## 1. What ROOM and HALL are today
+
+### The REVERB family
+
+| Type | Kind (number) | Word in songs | Pinned? | What it is |
+| --- | --- | --- | --- | --- |
+| **ROOM** | Reverb (4) | `reverb` | **Yes, to the bit** (one of the old five) | Schroeder: 4 combs + 2 allpasses a side |
+| **HALL** | Hall (7) | `hall` | By its own test (`testHall`), not by the five-rule | An 8-line FDN (definitions below) |
+| SPRING | Spring (13) | `spring` | By its test | A spring model at a fifth of the rate |
+| PLATE | Plate (14) | `plate` | By its test | Dattorro's plate tank, with 4 extra smears |
+| BLOOM | Bloom (31) | `bloom` | By its test | An 8-line tank with a 64-tap swell |
+| SHIMMER | Shimmer (32) | `shimmer` | By its test | The same tank with an octave shifter |
+
+Words used below:
+
+- **Comb**: a delay line fed back into itself. One alone repeats an echo every N ms, which you hear as a pitch.
+- **Allpass / "smear"**: a short delay that spreads a click into a burst without changing the tone on average.
+- **FDN** (feedback delay network): several delay lines whose outputs are mixed into each other's inputs every
+  trip. More lines and a full mixing matrix give more echoes and more resonances. The modern standard (Jot 1991).
+- **Bend / modulation**: a line's length moved slowly so its resonances do not ring on one note.
+
+### ROOM (engine/src/fx/reverb.cpp, pinned)
+
+| Part | Value |
+| --- | --- |
+| Network | 4 parallel combs, then 2 allpasses, **per side**. Left and right are separate rooms |
+| Comb lengths | 29.73, 33.71, 37.97, 42.19 ms (right side +0.53 ms each) |
+| Allpasses | 5.03 and 1.67 ms, gain 0.5 |
+| SIZE (0 to 1) | **Only the feedback**, 0.70 to 0.98. The lines never change length, so SIZE is really "how long" |
+| DAMPING | A one-pole low-pass in each comb's loop, 1.2 to 16.8 kHz |
+| MIX | Dry eases to half as wet comes up (not equal power) |
+| Pre-delay, early echoes, modulation | **None.** The first sound is always the shortest comb, at 29.7 ms |
+| Memory | about 58 KB |
+
+### HALL (engine/src/fx/hall.cpp)
+
+| Part | Value |
+| --- | --- |
+| Network | 8 lines, Hadamard-mixed (energy in = energy out), left feeds the even lines, right the odd |
+| Line lengths | 37.1 to 101.9 ms at SIZE full, times 0.25 + 0.75 SIZE (26 to 71 ms at the default 60%) |
+| Before the lines | Pre-delay 2 to 30 ms (tied to SIZE), then 4 smears a side: 3.6 to 13.4 ms, gains 0.6 to 0.7 |
+| Out | **Half of the smeared input goes straight out** (`kEarly` 0.5), plus 4 lines a side at 0.42 |
+| DECAY | 0.3 to 20 s, a true RT60 (time to fall 60 dB) |
+| TONE | Above a corner of 600 Hz to 12 kHz, the tail lasts **0.3** of DECAY. Above 50%, lows under 200 Hz shortened too |
+| Bends | All 8 lines, 0.4 ms either way, 0.31 to 0.67 Hz, worked out every 8 samples |
+| Memory | about 284 KB (8 rings of 8192 floats, the gap, the smears) |
+
+### How an improvement fits the pinned rules
+
+- **ROOM cannot change.** A better room is a **new `EffectKind` appended (36 or later) with a new word**. Old songs
+  say `reverb` and keep the old sound to the bit.
+- **HALL could change in place**, but HALL is on every song's SPACE bus (`kNewSongBus`), so every song would sound
+  different. The house way (as BAND was added beside EQ) is **a new kind beside it.**
+- **TYPE carry works for free** if the new types keep HALL's setting names and scales: SIZE, DECAY ("2.0 S", the
+  same curve), TONE, MIX, MIX fourth. Then a TYPE change from HALL carries all four to the bit, and their
+  automation lanes move as they do today (files.md, "Changing TYPE carries settings by NAME").
+- **The place in the list is free** (`kList`), so the new HALL can sit where HALL is and the old one move to the end.
+- **One trap:** a song with no `busfx` line gets `kNewSongBus`. If the new HALL becomes the new-song default, old
+  bus-less songs need their own constant that stays `Hall`, or they change too.
+- A "version" field inside one kind would be new file machinery. **New kinds need none.**
+
+## 2. Why they do not sound good: the measurements
+
+**How it was measured.** Each type rendered through `makeEffect` on a bus (wet only, MIX full), 48 kHz stereo,
+64-sample blocks, flush-to-zero on as in the program. Sounds: a centred click, a snare (body and noise burst),
+a C major saw chord held 2 s, a held 1 kHz sine, white noise. Each measure was also run on a **reference: Gaussian
+noise falling exponentially**, which is what an ideal late tail is (Schroeder 1962; Abel and Huang 2006).
+
+The measures, in plain words:
+
+| Measure | What it catches | Good |
+| --- | --- | --- |
+| **Echo density (NED)** in the first 0-20, 20-50, 50-100 ms after the first sound | Grainy, "rattly" starts | Near **1.0** (as dense as noise). Abel and Huang 2006 |
+| **Ringing (fine SD)**: the tail's long spectrum, how far each frequency stands off the smooth curve | Metallic tone; notes that ring on | **5.6 dB** is noise. Its 99.9th percentile: 8.3 dB |
+| **Flutter**: a repeating bump in the fall (4-60 Hz) | Buzzy "boing-boing" flutter echo | Noise's own figure is 10.3 dB; under that is smooth |
+| **Bumpiness (env SD)** of the fall | Uneven, lumpy tail | Noise: 0.4 dB |
+| **RT60 by octave**, and the bass ratio (BR) and treble ratio (TR) | Boomy, dull or tinny | Halls: BR about 1.1-1.25, TR about 0.8-0.9 (Beranek 2004) |
+| **EDT/RT** (how fast the first 10 dB falls against the whole) and **C80** (first 80 ms against the rest) | "Slap then thin tail" | EDT about equal to RT; C80 about -4 to +2 dB in halls (ISO 3382-1 measures; Beranek) |
+| **ICC**: how alike left and right are | A narrow, mono tail | Under 0.2 |
+| **1 kHz width, wander** (held sine) | Pitch smear, chorusing | Small width; wander is a taste call |
+
+### The results (defaults unless named)
+
+| | First sound | NED 0-20 / 20-50 / 50-100 ms | Ringing (fine SD) | Flutter | Bumpy | EDT/RT | C80 | TR | ICC |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| *Reference (noise)* | 0 ms | 0.98 / 1.04 / 0.96 | 5.6 dB | 10.3 | 0.4 | 0.99 | -1.4 | 1.0 | 0.00 |
+| **ROOM** | **29.8 ms** | **0.19 / 0.26 / 0.34** | **19.1 dB** | **18.9** | 2.5 | **0.43** | 7.9 | 0.57 | 0.02 |
+| ROOM, SIZE 100% | 29.8 ms | 0.19 / 0.25 / 0.34 | 18.8 dB | 17.5 | 2.3 | 0.62 | 0.5 | **0.25** | 0.05 |
+| **HALL** | 18.8 ms | **0.20 / 0.58** / 0.78 | 6.2 dB | **13.4** | 1.1 | **0.60** | **+4.1** | **0.62** | 0.02 |
+| HALL, SIZE 100% | 30.0 ms | 0.21 / 0.49 / 0.64 | 6.1 dB | 6.3 | 1.1 | 0.74 | 2.3 | 0.65 | 0.00 |
+| HALL, TONE 80% | 18.8 ms | 0.20 / 0.58 / 0.80 | 6.1 dB | 10.6 | 0.8 | 0.69 | 3.0 | 0.87 | 0.02 |
+| HALL, DECAY 5.9 s | 18.8 ms | 0.20 / 0.57 / 0.80 | 6.1 dB | 8.8 | 1.2 | **0.44** | 2.2 | 0.61 | 0.01 |
+| PLATE | 18.9 ms | 0.96 / 0.99 / 1.01 | 7.6 dB | 7.5 | 0.7 | 0.93 | -3.3 | 0.94 | 0.00 |
+| SPRING | 3.3 ms | 0.60 / 0.82 / 1.04 | 23.3 dB | 6.5 | 16.7 | 1.05 | 4.4 | 0.81 | **0.68** |
+| BLOOM | 69.7 ms | 0.63 / 0.76 / 0.90 | 7.1 dB | 8.0 | 0.9 | (a swell) | | 0.86 | -0.01 |
+| SHIMMER | 43.8 ms | 0.39 / 0.74 / 0.88 | 6.8 dB | 7.1 | 0.7 | 0.87 | -3.9 | 0.90 | 0.07 |
+| **Candidate hall (16 lines)** | 12.2 ms | **0.90 / 0.99 / 0.98** | **6.35 dB** | **8.1** | 0.9 | 0.72 | **0.0** | **0.79** | 0.01 |
+| Candidate hall (8 lines) | 12.2 ms | 0.90 / 0.97 / 0.98 | 7.4 dB | 8.4 | 1.0 | 0.78 | -1.2 | 0.78 | 0.00 |
+| **Candidate room (16 lines)** | 3.1 ms | **0.96 / 1.02 / 0.98** | **6.4 dB** | **8.2** | 1.0 | 0.90 | 5.3 | 0.84 | -0.06 |
+
+RT60 by octave (seconds; DECAY reads 2.0 S for HALL and PLATE):
+
+| | 125 | 250 | 500 | 1k | 2k | 4k | 8k | Bass ratio |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| ROOM | 2.00 | 1.82 | 1.76 | 1.62 | 1.22 | 0.71 | **0.36** | 1.13 |
+| ROOM, SIZE 100% | 12.4 | 11.8 | 10.2 | 6.8 | 3.1 | 1.1 | **0.43** | **1.43** |
+| HALL | 1.99 | 1.90 | 1.96 | 1.72 | 1.33 | 0.93 | **0.72** | 1.06 |
+| PLATE | 1.54 | 1.91 | 2.03 | 2.13 | 2.04 | 1.88 | 1.59 | 0.83 |
+| Candidate hall | 2.33 | 2.23 | 2.03 | 1.91 | 1.71 | 1.41 | 0.98 | 1.16 |
+
+### What that means for ROOM (pinned)
+
+- **Metallic.** Its tail spectrum stands **19 dB** off smooth (noise: 5.6). Four combs give too few, too even
+  resonances. This is Schroeder's design as published in 1962; even Freeverb (2000) doubled it to 8 combs + 4 allpasses.
+- **Grainy start.** Echo density stays at 0.2-0.34 for the first 100 ms and reaches 0.8 only after **230 ms**.
+- **Flutter.** A repeating bump at 24.7 Hz (40 ms): the combs' echoes, heard as a buzz on drums.
+- **Late and with no room in it.** Nothing comes out before 29.8 ms at any SIZE. No early echoes.
+- **SIZE does not change the size.** It only lengthens the ring, to 11 s, and then the low end piles up:
+  white noise in comes out **+3 to +5 dB under 250 Hz** and **-10 dB at 8-16 kHz**. A chord comes out 6 dB louder
+  than it went in (wet only), peaking at +0.4 dBFS: **it can clip at SIZE 100%.**
+- **Small numbers:** at SIZE 0 to 60% it makes about 11,800 denormal samples in 30 s with flush-to-zero off. The
+  program runs with it on, so this costs nothing today.
+
+### What that means for HALL
+
+- **The tail is fine.** Ringing 6.2 dB (noise 5.6), stereo unrelated (0.02), level right, no small numbers.
+- **The first 50 ms are sparse.** Echo density 0.20 then 0.58; it takes **60 ms after the first sound** to reach 0.8.
+  PLATE is dense from the first millisecond.
+- **"Slap, then a thin tail."** The first 10 dB falls 1.7 times as fast as the rest (**EDT/RT 0.60**, 0.44 at a
+  6 s DECAY), and the first 80 ms hold **4 dB more** than the rest. The cause is in the design: half of the smeared
+  input goes straight out (`kEarly` 0.5, hall.cpp:258). The room then sounds smaller and shorter than DECAY says.
+- **A flutter at its shortest line.** A bump every **26.0 ms** (38.5 Hz), which is exactly the shortest line at
+  SIZE 60% (37.1 x 0.7). At SIZE 100% and 20% it moves out of the range and the figure drops to 6.
+- **Dark.** At the default TONE the tail above 2 kHz dies fast: **treble ratio 0.62**, 8 kHz lasting 0.42 of 1 kHz.
+  Real halls measure about 0.8. TONE 80% gets to 0.87, so this is partly the default and partly "highs last 0.3".
+- **Pitch smear.** A held 1 kHz sine comes back **5.3 Hz wide** (PLATE 2.0, the candidate 4.0), from the
+  0.4 ms bends. Its level wanders 15 dB. That is the price of no ringing; the candidate gets the same smoothness
+  with less bend because it has twice the lines.
+
+### Gain staging
+
+Wet only, MIX full: no type clips except ROOM at SIZE 100% (above). HALL's snare peaks at -7.4 dBFS and its RMS
+sits 2.3 dB under the dry snare's; PLATE and HALL are within 1 dB of each other. Level is not a problem.
+
+## 3. What better would take
+
+### The candidate (in the study tool only)
+
+`Candidate` in tools/reverb_study.cpp. Its settings were found by trying (`reverb_study --try`):
+
+- **6 short smears before the lines** (0.8 to 8.4 ms, gain 0.65): dense from the first millisecond.
+- **8 early echoes a side, read after the smears** (each a burst, not a click), over 40 ms, at a level that puts
+  C80 near 0 dB. This is Moorer's (1979) tapped delay, made dense.
+- **16 lines**, 19 to 89 ms, each a prime number of samples, a 16 x 16 Hadamard mix.
+- **Two shelves per line** (Jot 1991): highs above 4 kHz last 0.5 of DECAY, lows under 250 Hz 1.2 of it.
+- **Every line bent 0.15 ms** (HALL: 0.4), read with straight-line interpolation.
+- The room version: lines 11 to 47 ms, early echoes over 25 ms, bends 0.2 ms.
+
+**The trade-off it shows**: bends against ringing.
+
+| Candidate hall, 16 lines | Ringing (fine SD) | 1 kHz width | Desk cost |
+| --- | --- | --- | --- |
+| No bends | **10.1 dB** (metallic) | 0.7 Hz | 0.39% |
+| Bends 0.06 ms | 7.1 dB | 1.3 Hz | 0.45% |
+| **Bends 0.15 ms** | **6.35 dB** | 4.0 Hz | 0.44% |
+| 8 lines, bends 0.15 ms | 7.4 dB | 2.7 Hz | 0.29% |
+
+### The options
+
+Costs: desk from `reverb_study --time` (as `bench` times an effect). Handheld from callgrind instructions in one
+second of sound: **an effect alone runs about 1.5 G desk instructions a handheld core-second, a whole song
+about 0.95 G** (speed-plan.md section 0; PLATE alone measured 2.3% on the device for 34 M). Estimates.
+
+| Option | What it fixes | Desk | Instr./s | Handheld, alone / in a song | Memory |
+| --- | --- | --- | --- | --- | --- |
+| ROOM today | | 0.06% | 12 M | 0.8% / 1.3% | 58 KB |
+| HALL today | | 0.16-0.20% | 33 M | 2.2% / 3.5% | 284 KB |
+| PLATE today | | 0.15-0.23% | 30 M | 2.0% / 3.2% (2.3% measured) | |
+| **A. HALL retuned, 8 lines** (6 smears, early echoes after them, kEarly gone, bends 0.15 ms, TONE's highs 0.5) | Sparse start, slap, flutter, darkness, smear | 0.29% prototype | 61 M prototype; **35-45 M** with HALL's tricks (estimate) | **2.3-3% / 3.7-4.7%** | about 280 KB |
+| **B. 16-line FDN** (the candidate) | All of A, and less ringing at a smaller bend | 0.44% prototype | 100 M prototype; **55-75 M** with HALL's tricks (estimate) | **3.7-5% / 5.8-7.9%** (prototype: 6.7% / 10.5%) | 650 KB as built; about 170 KB with each ring its own size |
+| C. Cubic reads in B | Nothing measured | +0.21% | | +2-3% | |
+| D. Convolution, a 2 s stereo IR, 256-sample partitions | Any sound, if we had the IRs | (not built) | about 145 M multiply-adds a second, by arithmetic | **about 7-15%**, and 3 MB streamed each block (past the cache) | about 3 MB |
+| E. A new ROOM on B's code with short lines | Everything wrong with ROOM | 0.44% prototype | same as B | same as B | |
+
+- **"HALL's tricks"** are what made HALL cheap: the loop on locals, bends worked out every 8 samples, plain reads
+  when nothing moves, sleeping when silent (engine.md). The prototype has none of them. Its parts: bends +12%,
+  early echoes +7%, two extra smears +3%.
+- **Convolution is out.** It is several times B's cost, cannot follow SIZE or DECAY without a new IR, adds 5 ms of
+  delay at 256-sample partitions, and needs IR files to manage.
+- **The candidate is not finished**: it makes 245,000-360,000 denormal samples in 30 s with flush-to-zero off
+  (HALL's floor trick fixes that), does not glide, does not sleep, and its level was not trimmed (its chord sits
+  6 dB under HALL's). Those are known house rules, not open questions.
+
+### How many fit
+
+| Where | Today's HALL | Option B (estimate) |
+| --- | --- | --- |
+| On the SPACE bus (one per song) | 2.2-3.5% of a core | 3.7-7.9% |
+| One on every one of 12 tracks | 26-42% | 44-95%: **too much unless the tracks are frozen** |
+| The busiest song's 6 HALLs | 13-21% | 22-47% |
+
+**What freezing gives back** (estimates from measured.md's desk figures times 13 to 20): a synth track is about
+**6-18% of a handheld core** (FM-6 8 notes 6-10%; JAX-EP 6 notes 7-11%; Phazed 8 notes 12-18%), plus 1-6% for each
+of its effects. A frozen track plays a file, which was not timed but should be close to a sample voice. So:
+
+- **The SPACE bus upgrade costs about a third of one frozen track** (+1.5-4.5% over HALL).
+- **A reverb inside a frozen track costs nothing after the freeze**: it is in the file. So a dear reverb on a track
+  is affordable for anyone who freezes, and only the SPACE bus copy runs all the time.
+
+## 4. The rest of the effects, briefly
+
+Measured with the same tool: a 4987 Hz sine at 0.8 into the drive family (aliases: tones that do not belong to the
+note's harmonics, heard as "fizz"); a 1 kHz sine through the modulation and delay effects (spurs: stray tones);
+white noise (top-end loss from reading between samples); a setting jumped end to end in one block (a click above
+5 kHz, "zipper").
+
+| Rank | Effect | Measured | Gain from a pass | Effort |
+| --- | --- | --- | --- | --- |
+| 1 | **FOLD** | Aliases **-20.6 dB** under the harmonics, even at 4x | Clear on high notes | Medium: antiderivative anti-aliasing (ADAA) for its folder. +1-3% a copy (estimate) |
+| 2 | **SATURATE HARD** | -27.3 dB (TAPE curve: -39.5) | High notes at high DRIVE | Small: ADAA on one curve (effect-quality.md, "Maybe") |
+| 3 | **FUZZ** | -24.4 dB at this harsh test (effect-quality.md predicted -52 on its saw test with the average, since built) | Small; mostly done | None now |
+| 4 | **DRIVE** (pinned) | -27.2 dB; **-13.2 dB at DRIVE 100%** | Only as a new type; SATURATE already covers it | Owner's call; low |
+| 5 | **FILTER, ROOM, DELAY** (pinned) | A jumped setting clicks: **+44, +47, +28 dB** over the steady top. Every new effect: 0 to +3 dB | Clicks on MOD steps and scene changes | Pinned: they must not glide (engine.md). Only by a new type, or the owner relaxing the pin |
+| 6 | CHORUS, FLANGER, PHASER, ENSEMBLE, TREMOLO, PITCH, WAH | Stray tones **-110 to -170 dB** | None | None |
+| 7 | TAPE, PING, DELAY, DUB | Stray tones -84 to -101 dB; top end within 0.4 dB (PING, DELAY), TAPE -3.3 and DUB -4.7 dB at 20 kHz (their tone, by design) | None | None |
+| - | CRUSH, WEAR | Aliases -4.5 / -7.2 dB | It is what they are for | None |
+
+The remaining "maybe" rows of effect-quality.md (COMP, FLANGER's sinc, COMB's 6-point read, VOWEL's widths,
+SPRING's wobble, TAPE's flutter) still stand; this study found nothing to move them up.
+
+## 5. The plan
+
+### Batches, in order
+
+| Batch | What | Acceptance (numbers, by `reverb_study` and `reverb_metrics.py`, at the defaults unless named) |
+| --- | --- | --- |
+| **R1. The new HALL** | A new kind (36), one FDN engine shared with R2 (as `tank.hpp` is), 16 lines. SIZE, DECAY, TONE, MIX named and scaled as HALL's. Early echoes from SIZE, pre-delay from SIZE. All the house rules: glides, `soundOnly()`, sleeps, same however cut into blocks, HALL's small-number floor | NED **≥ 0.9** in 0-20 and 20-50 ms after the first sound (HALL 0.20, 0.58). Ringing **≤ 6.5 dB** and its 99.9th percentile ≤ 10.5 (HALL 6.2, 10.4). Flutter **≤ 9** (13.4). Bumpy ≤ 1.0 dB. **EDT/RT ≥ 0.75** (0.60), **C80 -2 to +2 dB** (+4.1). TR 0.75-0.9 at TONE 50% (0.62), BR 1.0-1.25. ICC ≤ 0.1. RT60 at 500 Hz-1 kHz within 10% of DECAY at 15 settings (as testHall). 1 kHz width ≤ 4 Hz (5.3). Held chord within 1 dB of HALL's level. **No denormals** with flush-to-zero off. Cost **≤ 0.40% desk, ≤ 75 M instructions a second**, then SPEED TEST on the device |
+| **R2. The new ROOM** | A new kind (37) on R1's engine with short lines (11-47 ms) and a closer, denser set of early echoes. ROOM's settings: SIZE (now a real size), DAMPING, MIX, so a TYPE change from the old ROOM carries | First sound ≤ 5 ms. NED ≥ 0.9 from 0 ms. Ringing ≤ 7 dB (ROOM 19.1). Flutter ≤ 9 (18.9). Under 250 Hz within +2 dB of 1 kHz with white noise, and **no clipping** with the test chord at SIZE 100%. Same house rules and cost line as R1 |
+| **R3. The defaults** | Point `kNewSongBus` at the new HALL, with a separate constant so a song with no `busfx` line keeps the old HALL. Factory presets that name HALL or ROOM left alone unless the owner says | `effects_test --print` unchanged for every old render. An old song (with and without `busfx`) the same to the bit |
+| R4. Drive aliasing | FOLD's ADAA, then SATURATE HARD's | Aliases ≤ -45 dB at the 4987 Hz test; cost ≤ +3% handheld each (estimate) |
+
+PLATE, SPRING, BLOOM and SHIMMER measured well enough to leave alone (PLATE is the best of today's on every measure
+but ringing, 7.6 dB).
+
+### The owner's calls
+
+1. **New types, or change HALL in place?** In place changes every song's SPACE bus. New types keep old songs exact.
+   Recommended: **new types**.
+2. **Names.** For example the new ones are HALL and ROOM, and the old ones become "HALL OLD" and "ROOM OLD" (or
+   "CLASSIC") at the end of the list. The word in song files cannot change; only what the screen shows.
+3. **The new HALL as the SPACE bus default for new songs?** Recommended: yes, after you have heard it.
+4. **16 lines or 8?** 16 measures better (ringing 6.35 against 7.4 dB) at about 1.6 times the cost. Recommended:
+   16, falling back to 8 if SPEED TEST says the busiest song does not fit.
+5. **The pinned five's clicks** (FILTER, ROOM, DELAY on a MOD or a scene change): leave them, or allow a glide that
+   changes old songs that move those settings. Recommended: leave them; new types cover it.
+
+### What only your ears can judge
+
+- Whether 0.15 ms bends sound like a slight chorus on held notes (the candidate's 1 kHz tone is 4 Hz wide).
+- The early echo pattern's "room" character, and its level.
+- TONE's default brightness. The numbers say HALL is darker than a real hall; you may like it dark.
+- Whether the old HALL's "slap" is what you want on drums.
+- Whether the old ROOM's metallic sound is a character worth keeping in the list.
+
+## Listening files
+
+All in `/tmp/claude-0/-home-user/6e651755-2a5f-538c-83cf-2f4a940824c5/scratchpad/reverb/` (32-bit float WAVs,
+48 kHz stereo). The scratchpad can be cleared; `reverb_study --render DIR` makes them again in 15 s.
+
+| File | What |
+| --- | --- |
+| `heard_reverb_snare.wav`, `heard_reverb_chord.wav` | ROOM in a track slot at its usual MIX |
+| `heard_hall_snare.wav`, `heard_hall_chord.wav` | HALL the same |
+| `heard_plate_snare.wav`, `heard_plate_chord.wav` | PLATE the same |
+| `heard_candhall_*.wav`, `heard_candroom_*.wav` | The candidate hall and room at MIX 30%, equal power |
+| `NAME_ir.wav`, `NAME_snare.wav`, `NAME_chord.wav`, `NAME_sine1k.wav`, `NAME_noise.wav` | Wet only, for NAME in: `room_default`, `room_size30`, `room_size100`, `hall_default`, `hall_size20`, `hall_size100`, `hall_tone80`, `hall_decay6s`, `plate_default`, `spring_default`, `bloom_default`, `shimmer_default`, `cand_hall16`, `cand_room16`, `cand_hall8` |
+| `png/NAME_ir.png`, `png/NAME_snare.png` | Spectrograms (log frequency, 90 dB). ROOM's shows vertical stripes (the flutter) and horizontal lines (the ringing) |
+| `other_*.wav` | The section 4 renders |
+
+## How to run it again
+
+```
+cmake --build build --target reverb_study
+./build/reverb_study --render DIR        # the renders (about 15 s)
+python3 tools/reverb_metrics.py DIR --png  # every table above (numpy; PIL for the pictures)
+./build/reverb_study --time              # desk cost
+./build/reverb_study --try DIR NAME lines=16 bend=0.15 ...   # a candidate with other settings
+valgrind --tool=callgrind --toggle-collect='*process*' ./build/reverb_study --one hall_default   # instructions
+```
+
+`ctest -R reverb_study` runs `--check`: every render finite, sounding and falling away.
+
+## Sources
+
+- Schroeder, M. R. (1962). "Natural sounding artificial reverberation." *JAES* 10(3). Combs and allpasses; the
+  modal and echo density a reverb needs.
+- Moorer, J. A. (1979). "About this reverberation business." *Computer Music Journal* 3(2). Low-pass in the loops;
+  early echoes from a tapped delay.
+- Jot, J.-M. and Chaigne, A. (1991). "Digital delay networks for designing artificial reverberators." AES 90th
+  Convention. The FDN; a filter per line for a decay that differs by frequency.
+- Dattorro, J. (1997). "Effect design, part 1: reverberator and other filters." *JAES* 45(9). The plate tank
+  PLATE is built on; input diffusion; slow modulation against ringing.
+- Abel, J. S. and Huang, P. (2006). "A simple, robust measure of reverberation echo density." AES 121st
+  Convention. The NED measure.
+- Välimäki, V. et al. (2012). "Fifty years of artificial reverberation." *IEEE Trans. Audio, Speech and Language
+  Processing* 20(5). Review: FDNs with modulation as the usual modern design.
+- ISO 3382-1 (2009). Room acoustics measures: RT, EDT, C80. Beranek, L. (2004). *Concert Halls and Opera
+  Houses*, 2nd ed. Typical bass and treble ratios and C80 of concert halls.
+- The "5.6 dB" of noise: the standard deviation of a periodogram in dB (an exponential distribution's log),
+  10/ln 10 x pi/sqrt 6.

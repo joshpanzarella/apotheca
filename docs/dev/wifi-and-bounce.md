@@ -281,3 +281,44 @@ folder inside another showed only its own name with no indent: a phone showed tw
 MULTISAMPLES' JUPIPOLY looked like any other, off to the right. Now the row wraps onto more lines (every folder in
 sight) and a folder inside another reads PARENT / NAME there (`.fparent`, hidden on a wide screen, where the indent
 says it).
+
+**BACK UP** (2026-12-01; `docs/plans/backup-restore-plan.md`, batches 0 to 2; owner's calls the same day: a .tar,
+bounces off by default, settings in but never `controls.txt`, the browser's date in the name, one line on the WiFi
+row). RESTORE is not built: a backup goes back by hand.
+- **The writer is `app/backup.hpp/.cpp`** (no SDL, no Project): `planBackup` walks the parts, `Plan::tarBytes` is
+  the exact length (so a `Content-Length`, and the browser shows progress), `writeTar` sends it through a callback,
+  64 KB at most at once, from one buffer: **no allocation scales with a file** (`backup_test onebuffer` counts
+  every `new`: 64 KB the largest, the same total for a 4 MB file and a 40 MB one).
+- **The format is POSIX ustar, with a pax `x` header (`path=`) for a name past 100 bytes or past plain ASCII.**
+  Chosen over GNU `L` because pax is the standard and says its names are UTF-8; GNU tar 1.35 and libarchive 3.7
+  (bsdtar's library: macOS's `tar` and Archive Utility, Windows 11's `tar`) both read it to the byte (tried: the
+  test's tars extracted by both and compared, `diff -r` the same). No recording's path passes 100 bytes today
+  (63 letters at most: 91 with the folders), so in practice the pax header carries UTF-8 names.
+- **What is in it is the page's own rules** (`backupParts`, transfer.cpp): WAVs `safeSamplePath` takes, two folder
+  levels, empty folders kept; `.song` and `.rev`; presets by every synth's ending, `.sampler`, `.kit`; the player's
+  chord packs (`isShippedPackCopy`: a file whose JSON, its spaces between parts taken out, is a shipped text, is the
+  card image's or the port's copy, and stays out, so an old copy never goes back over a later build's pack);
+  `settings.txt`, `volume.txt`. **Never `controls.txt`.** Hidden names, links, `.part` files: never, and the first
+  two named in BACKUP.txt as left out with anything else the rules refuse (50 lines, then a count).
+- **Order**: BACKUP.txt, the songs, presets, chord packs, settings, the recordings, the bounces, CHANGED.txt.
+- **A file that changes size while it is sent** keeps the promise: grown, cut to the walk's size; shrunk or gone,
+  padded with zeros; named in **CHANGED.txt, always the last entry and always 1024 bytes**. (`backup_test
+  changed`.) Restore must skip what it names.
+- **The download runs on a thread of its own** (`Transfer::sendBackup`), handed the connection by `answer`
+  (`handedOff_`): the page, the designer and the updates are answered meanwhile; one backup at a time (409); `stop`
+  shuts it and joins without waiting on a browser. Its connection waits a minute for a browser that stops
+  reading. It touches no Project: only files, and `songs.lock` only to OPEN each song.
+- **The save handshake** (the first on the page that waits for the app thread): `Transfer::saveAsked` up,
+  `Session::update` runs `followNow`, `saveNow`, `keepSettingsNow`, then `savedFor`; waited for 10 s at most
+  (`saveWaitMs`), else BACKUP.txt says the open song may miss its last seconds. (`transfer_test
+  testTheBackupHasWhatIsOwed`: a tempo not yet autosaved and a theme not yet a second old are both in it.)
+- **The handheld's row**: WIFI PAGE's note says `SENDING BACKUP 40%` while one goes out (`Session::backupPart`),
+  words only (a bar between the name and the address was a dot at XL). It moves by itself; the WIFI stir already
+  draws every pass while the page is on, and `idle_test` has a part with a backup read slowly (it fails without
+  the WIFI stir, as it must). Still `setup-backup`.
+- **The box on the page** (BACK UP, under SEND TO THE HANDHELD; on a phone after SEND): what is in it from
+  `/backup/plan` (asked again after every `/list`), the size, **include bounces** (off) with what it would add, the
+  button (an `<a>` clicked; the `Content-Disposition` keeps the page where it is). Tried in Chromium with
+  Playwright (kPage filled from web_look.cpp, `/list` and `/backup/plan` made up, at 1440x900 and 390x844): the
+  words, the tick, the file's name with the browser's date, the page still one screen high, no script errors.
+  Not tried: Safari, Firefox, a real phone, the handheld's WiFi.

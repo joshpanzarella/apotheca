@@ -727,6 +727,7 @@ bool Session::toggleTransfer(unsigned seed) {
         transfer_.setLettering(std::string(ttf.begin(), ttf.end()));
     }
     transfer_.setBounceFolder(bounceFolder_);
+    transfer_.setPresetFolder(presetFolder_); // (only read: BACK UP)
     transfer_.setOpenSong(songName_); // (and again from update() whenever it changes)
     toldOpenSong_ = songName_;
     const bool on = transfer_.start(sampleFolder_, folder_, chords, 80, seed) || transfer_.start(sampleFolder_, folder_, chords, 8080, seed) ||

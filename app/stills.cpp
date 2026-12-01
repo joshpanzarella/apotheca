@@ -981,6 +981,15 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             pushKey(SDLK_w, true);
             pushKey(SDLK_l, true);
         }
+    } else if (std::strcmp(view, "setup-backup") == 0) {
+        // BACK UP going out from the WiFi page (pretended: no server): the WIFI PAGE row, the page's name
+        // as its value, SENDING BACKUP 40% and its bar where the address was said.
+        Wifi::Now now;
+        now.status = wifiStatusFrom("joined The Old Mill 192.168.1.27 apotheca.local\n");
+        app.session().pretendWifi(now, "192.168.1.27:8080/4821");
+        app.session().pretendBackup(0.4f);
+        app.session().view = View::Settings;
+        app.settings().goTo(SettingsScreen::kWifi);
     } else if (std::strncmp(view, "setup-network", 13) == 0) {
         // NETWORK (our firmware's WiFi; pretended, nothing is run): the WIFI PAGE on, The Old Mill joined,
         // the page's name beside its address. setup-network: the cursor on NETWORK. -held: A held and

@@ -108,11 +108,14 @@ file gets only a new hard rule.**
   command goes through `Engine::send`**, which can fail. (`engine.md`)
 - **Ids are appended, never reordered or reused** (commands, settings, macros, effect kinds and settings, lanes,
   presets' places). An effect has a number, a word and a place, three things. (`files.md`)
-- **The five old effects are pinned to the bit** (FILTER, DRIVE, DELAY, REVERB, CRUSH): never touch their arithmetic.
-  A new effect glides its settings, calls `soundOnly()` first, looks after its own small numbers, sleeps by the rest
-  rule and sounds the same however it is cut into blocks. (`files.md`, `engine.md`)
-- **A song with nothing new in it is the same to the bit** (`effects_test --print`): a new feature at rest takes the
-  old path. (`engine.md`)
+- **No effect's sound is pinned for old songs any more** (owner, 2026-12-01: "Nothing is shipped so we do not need
+  to worry about backwards compatibility. Please go with the best version"). The old five (FILTER, DRIVE, DELAY,
+  REVERB, CRUSH) may be changed or rebuilt like any effect; `effects_test`'s checksums are remade (`--print`) when a
+  sound is changed on purpose, and the commit says which. Every effect, old or new, glides its settings, calls
+  `soundOnly()` first, looks after its own small numbers, sleeps by the rest rule and sounds the same however it is
+  cut into blocks. (`files.md`, `engine.md`)
+- **A song's sound changes only on purpose**: the checksums still catch an accidental change; a new feature at rest
+  still takes the old path. (`engine.md`)
 - **A new roll in the engine goes through `takeSeed(seed, take_)`** (the dice start from `setTake`): a bounce is a
   TAKE, and a roll that skips it bounces the same in every take. Take 0 is the live song, to the bit. (`wifi-and-bounce.md`)
 - **Nothing on the app thread holds an `Effect` in a slot**; the WiFi server's thread never touches the `Project`.
