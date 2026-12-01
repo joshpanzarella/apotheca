@@ -1101,6 +1101,18 @@ void SongScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         fill(r, 8, y, kColumnsLeft + tracks * (colW + 1) - 10, 1, kPurple);
     }
     if (top_ > 0) fonts.small.draw(r, 10.f, kGridTop + 28.f, "^", kDim);
+    if (ui::tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        const int rowsH = kVisibleRows * kRowH - 4;
+        tag("song.heads", kColumnsLeft, kGridTop, tracks * (colW + 1) - 1, kHeadH);
+        if (addColumn() >= 0) tag("song.add-track", kColumnsLeft + tracks * (colW + 1), kGridTop, colW, kHeadH);
+        tag("song.master", masterX(), kGridTop, colW, kHeadH);
+        tag("song.scenes", 8, kRowsTop, kNumberW - 2, rowsH);
+        tag("song.repeats", 8 + kNumberW, kRowsTop, kRepeatW - 4, rowsH);
+        const int endRow = songEndRow() - top_;
+        if (songEndRow() >= 0 && endRow >= 0 && endRow < kVisibleRows) tag("song.song-end", 8 + kNumberW, kRowsTop + endRow * kRowH, kRepeatW - 4, kRowH - 4);
+        tag("song.cells", kColumnsLeft, kRowsTop, tracks * (colW + 1) - 1, rowsH);
+    }
 
     drawMixCard(r, fonts);
 

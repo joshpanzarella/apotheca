@@ -1,0 +1,17 @@
+# The interactive manual: + TRACK. A opens the list of instruments; A on one adds the track.
+title + TRACK
+about A on + TRACK opens the list of instruments; A on one adds a track with it.
+caption SONG: + TRACK
+run --demo --view song
+# (before 1.0, not recorded: up to the heads and along to + TRACK)
+0.2 tap UP
+0.4 tap RIGHT 3 0.15
+from 1.0
+length 7.4
+
+1.2 say + TRACK adds a track.
+2.0 say A: the instruments.
+2.0 tap A
+3.0 tap DOWN 2 0.5
+4.6 say A: it is added.
+4.8 tap A

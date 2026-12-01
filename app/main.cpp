@@ -304,6 +304,7 @@ int main(int argc, char** argv) {
     const char* samples = nullptr;
     int textSize = -1;           // --text-size small | medium | large | xl: a still at that TEXT SIZE
     const char* texts = nullptr; // --texts FILE: what the last frame drew, at each text size in turn (for textsize_test)
+    const char* hotspots = nullptr; // --hotspots FILE: the parts the last frame drew, named (ui::tag), as JSON for the website's manual
     const char* themes = nullptr; // --themes PREFIX: the last frame drawn in every theme, PREFIX0.bmp to PREFIX7.bmp (for theme_test)
     int theme = -1;              // --theme NAME: a still in that THEME (brown, dracula, nord, gruvbox, tokyo, monokai, solarized, github)
     int stillMs = 1000;          // --still-ms N: how long a still (or the smoke run) goes before its picture is taken
@@ -333,6 +334,7 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--songs") == 0 && i + 1 < argc) songs = argv[++i];
         else if (std::strcmp(argv[i], "--samples") == 0 && i + 1 < argc) samples = argv[++i];
         else if (std::strcmp(argv[i], "--texts") == 0 && i + 1 < argc) texts = argv[++i];
+        else if (std::strcmp(argv[i], "--hotspots") == 0 && i + 1 < argc) hotspots = argv[++i];
         else if (std::strcmp(argv[i], "--still-ms") == 0 && i + 1 < argc) stillMs = std::atoi(argv[++i]);
         else if (std::strcmp(argv[i], "--themes") == 0 && i + 1 < argc) themes = argv[++i];
         else if (std::strcmp(argv[i], "--theme") == 0 && i + 1 < argc) {
@@ -355,7 +357,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    if ((texts || themes || clip.script) && !shot) shot = ""; // a still in every way, with no picture kept
+    if ((texts || hotspots || themes || clip.script) && !shot) shot = ""; // a still in every way, with no picture kept
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0) {
         std::fprintf(stderr, "SDL_Init failed: %s\n", SDL_GetError());
         return 1;
@@ -839,6 +841,22 @@ int main(int argc, char** argv) {
             }
             fonts.load(renderer, ttf, fontsAt);
             app.draw(renderer, fonts); // the picture, if one is asked for, is at the size asked for
+        }
+        if (!running && hotspots && !learning) {
+            // The same moment drawn once more with the tags kept (ui.hpp's tag): every part the screen drew, named,
+            // for the interactive manual (docs/plans/interactive-manual-plan.md). The sound is held still meanwhile,
+            // so the picture kept below is the one the hot spots were read from.
+            ui::HotspotLog log;
+            SDL_LockAudioDevice(device);
+            ui::gHotspots = &log;
+            app.draw(renderer, fonts);
+            ui::gHotspots = nullptr;
+            SDL_UnlockAudioDevice(device);
+            const int tab = static_cast<int>(app.session().view);
+            const std::string json = ui::hotspotsJson(log, view, tab >= 0 && tab < 7 ? ui::kTabNames[tab] : "");
+            FILE* out = std::fopen(hotspots, "w");
+            if (!out || std::fwrite(json.data(), 1, json.size(), out) != json.size()) std::fprintf(stderr, "could not write %s\n", hotspots);
+            if (out) std::fclose(out);
         }
         // A picture of the screen as it is now, kept as a BMP file.
         const auto keepPicture = [&](const char* path) {

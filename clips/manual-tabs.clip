@@ -1,0 +1,12 @@
+# The interactive manual: the tabs. R2 the screen after, L2 the screen before.
+title THE TABS
+about R2 walks along the screens, L2 back: SONG, PTRN, INST, FX, MOD.
+caption TABS
+run --demo --view song
+from 0.3
+length 7.6
+
+0.5 say R2: the next screen.
+0.8 tap R2 4 0.9
+4.6 say L2: back.
+4.8 tap L2 4 0.6

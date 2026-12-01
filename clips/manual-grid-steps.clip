@@ -1,0 +1,19 @@
+# The interactive manual: the drum grid's steps. A places, hold A shapes, Y chance, B deletes.
+title THE DRUM GRID
+about A places a hit, hold A and down makes it softer, Y lowers its chance, B deletes it.
+caption DRUMS
+run --demo --view drums
+from 0.3
+length 8.4
+
+0.5 tap RIGHT 2 0.25
+1.2 say A places a hit.
+1.2 tap A
+2.2 say Hold A, down: softer.
+2.2 hold A 1.8
+2.6 tap DOWN 4 0.3
+4.4 say Y: its chance.
+4.4 tap Y
+5.2 tap Y
+6.4 say B deletes it.
+6.6 tap B

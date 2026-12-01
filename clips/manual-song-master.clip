@@ -1,0 +1,17 @@
+# The interactive manual: MASTER. Hold A and down: everything quieter; B with A held puts it back.
+title MASTER
+about Everything after the tracks are mixed: hold A and down turns the whole song down, B with A still held puts it back.
+caption SONG: MASTER
+run --demo --view song
+# (before 1.3, not recorded: up to the heads and along to MASTER)
+0.2 tap UP
+0.4 tap RIGHT 4 0.15
+from 1.3
+length 7.0
+
+1.5 say MASTER: everything, mixed.
+2.2 say Hold A, down: quieter.
+2.2 hold A 3.8
+2.8 press DOWN 0.8
+4.6 say B: back to 0 DB.
+5.0 tap B

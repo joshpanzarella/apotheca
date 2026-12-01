@@ -1,0 +1,13 @@
+# The interactive manual: the TEMPO stop, up from the top lane. A tapped in time sets it.
+title TEMPO
+about Up from the top lane is the tempo: tap A in time and it follows, from the second tap.
+caption TEMPO
+run --demo --view drums
+# (before 0.7, not recorded: up past the kick to the tempo)
+0.2 tap UP 2 0.2
+from 0.7
+length 6.4
+
+0.9 say Up from the top lane: TEMPO.
+1.8 say Tap A in time: the tempo follows.
+2.0 tap A 8 0.42

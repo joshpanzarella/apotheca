@@ -298,6 +298,13 @@ if(APOTHECA_BUILD_APP)
     target_link_libraries(clip_test PRIVATE apotheca_app)
     add_test(NAME clip COMMAND clip_test run $<TARGET_FILE:apotheca>)
     set_tests_properties(clip PROPERTIES TIMEOUT 120)
+    # The interactive manual's hot spots (docs/plans/interactive-manual-plan.md): the tag registry and the words
+    # file against the manual; then each screen the words file names, drawn by the program with --hotspots.
+    add_executable(hotspots_test tests/hotspots_test.cpp)
+    target_link_libraries(hotspots_test PRIVATE apotheca_app)
+    add_test(NAME hotspots COMMAND hotspots_test ${CMAKE_SOURCE_DIR})
+    add_test(NAME hotspotviews COMMAND hotspots_test views ${CMAKE_SOURCE_DIR} $<TARGET_FILE:apotheca>)
+    set_tests_properties(hotspots hotspotviews PROPERTIES TIMEOUT 120)
     # THEME: the six palettes, the setting and its row; and every still drawn by the program in all six.
     add_executable(theme_test tests/theme_test.cpp)
     target_link_libraries(theme_test PRIVATE apotheca_app)
