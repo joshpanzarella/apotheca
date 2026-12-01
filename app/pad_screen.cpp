@@ -160,9 +160,12 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     const TrackData& track = project_.current();
     const bool drums = track.kind == TrackKind::Drums;
     const bool melodic = isSynth(track.kind);
-    // The head: which track, and whether what is played is written.
+    // The top bar, as every screen draws it first: it clears the whole screen and lights the PADS tab (owner,
+    // 2026-12-01, BUILD 1119: "it does not highlight the tab, and it shows remanence of the previous screen": this
+    // screen drew straight over the last one's picture and left the top bar as it was). The track's name is the
+    // bar's, as on every other screen; the head below says only whether what is played is written.
     trackName(project_, project_.track, text, sizeof text);
-    fonts.small.draw(r, 8.f, static_cast<float>(kTopBarH + 8), text, kText);
+    topBar(r, fonts, View::Pads, text, project_);
     const char* arm = track.kind == TrackKind::None ? "" : session_.frozenLocked(project_.track) ? "FROZEN" : session_.midiRecording() ? "PLAY + RECORD" : "PLAY ONLY";
     const SDL_Color armColour = track.kind == TrackKind::None ? kDim : session_.frozenLocked(project_.track) ? kPurple : session_.midiRecording() ? kText : kDim;
     fonts.small.drawRight(r, static_cast<float>(kScreenW - 8), static_cast<float>(kTopBarH + 8), arm, armColour);
