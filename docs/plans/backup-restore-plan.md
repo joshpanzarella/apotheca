@@ -121,7 +121,9 @@ already useful) and again when 4 is done.
 
 ## The owner's calls (batch 0)
 
-| # | Question | Recommended |
+**Answered 2026-12-01: every recommendation taken** ("Tar works", "Concur", "That's fine").
+
+| # | Question | Taken |
 | --- | --- | --- |
 | 1 | .tar or .zip | **.tar** (streams; opens on a Mac with a double click). Zip only if Windows players matter more than the cost |
 | 2 | Bounces in by default | **No**, a tick box |
