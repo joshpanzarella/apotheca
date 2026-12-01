@@ -111,7 +111,7 @@ the chips read on a phone.
 
 **The interactive manual's clips** are `clips/manual-*.clip` (3 to 8 s each, one per part that acts; the words file
 `docs/manual-hotspots.json` names which part plays which). `scripts/interactive-manual.sh` records them with
-`WEB=1`, which also writes `NAME.webm` (VP9 + Opus) and `NAME.png` (the first frame, the player's poster).
+`WEB=1`, which also writes `NAME.png` (the first frame, the player's poster).
 
 The web pages (the files page, the sound designer) are a browser's, not the handheld's: no clip.
 

@@ -4,7 +4,7 @@
     interactive_manual.py WORDS SPOTS_DIR CLIPS_DIR OUT_JSON [BUILD]
 
 WORDS is docs/manual-hotspots.json; SPOTS_DIR holds SCREEN.json, what `apotheca --hotspots` wrote for each screen;
-CLIPS_DIR holds NAME.mp4 / .webm / .png from scripts/make-clips.sh with WEB=1. Writes OUT_JSON, the site's
+CLIPS_DIR holds NAME.mp4 / .png from scripts/make-clips.sh with WEB=1. Writes OUT_JSON, the site's
 src/data/apotheca-manual.json: every screen with its still and its parts, each part's words from WORDS (SCREEN:ID
 first, then ID) and its clip. Generated: never edited by hand. Fails on a part with no words, as hotspots_test does.
 """
@@ -57,7 +57,6 @@ def main():
                     clips_used[clip] = {
                         "id": clip,
                         "mp4": f"{STILLS}/clips/{clip}.mp4",
-                        "webm": f"{STILLS}/clips/{clip}.webm",
                         "poster": f"{STILLS}/clips/{clip}.png",
                         "seconds": duration(mp4),
                     }

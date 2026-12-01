@@ -9,7 +9,7 @@
 #   VIDEOS=/some/folder scripts/make-clips.sh   somewhere else
 #   BUILD=/path/to/build                   another build folder (default: build/ beside this script's checkout)
 #   WEB=1                                  for the website's interactive manual (scripts/interactive-manual.sh) too:
-#                                          NN-name.webm (VP9 + Opus, the same picture) and NN-name.png (the
+#                                          NN-name.png (the
 #                                          first frame, at 1x, the player's poster)
 #
 # A clip's script names the program's options on its `run` line (--demo --view NAME ...). "$SAMPLES" in it is a
@@ -50,10 +50,7 @@ for script in "$root"/clips/*.clip; do
     ffmpeg -hide_banner -loglevel error -y -f rawvideo -pix_fmt rgb24 -s "${w}x${h}" -r 30 -i "$out/frames.rgb" -i "$out/sound.wav" \
         -vf "scale=$((w * 2)):$((h * 2)):flags=neighbor" -c:v libx264 -preset slow -tune animation -crf 22 -pix_fmt yuv420p \
         -c:a aac -b:a 160k -movflags +faststart "$videos/$name.mp4"
-    if [ "${WEB:-0}" = 1 ]; then
-        ffmpeg -hide_banner -loglevel error -y -f rawvideo -pix_fmt rgb24 -s "${w}x${h}" -r 30 -i "$out/frames.rgb" -i "$out/sound.wav" \
-            -vf "scale=$((w * 2)):$((h * 2)):flags=neighbor" -c:v libvpx-vp9 -crf 36 -b:v 0 -row-mt 1 -deadline good -cpu-used 2 -pix_fmt yuv420p \
-            -c:a libopus -b:a 96k "$videos/$name.webm"
+    if [ "${WEB:-0}" = 1 ]; then # (the poster only: the site plays the MP4 alone, owner 2026-12-01)
         ffmpeg -hide_banner -loglevel error -y -f rawvideo -pix_fmt rgb24 -s "${w}x${h}" -i "$out/frames.rgb" -frames:v 1 "$videos/$name.png"
     fi
     cp "$out/clip.md" "$videos/$name.md"

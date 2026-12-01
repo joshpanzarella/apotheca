@@ -1,10 +1,10 @@
 #!/bin/bash
 # The interactive manual on the website (docs/plans/interactive-manual-plan.md): every screen docs/manual-hotspots.json
 # names drawn by the desk build as a still with its hot spots (--hotspots), every clips/manual-*.clip recorded
-# (scripts/make-clips.sh, WEB=1: MP4, WebM and a poster), and all of it written into the website's checkout:
+# (scripts/make-clips.sh, WEB=1: MP4 and a poster; no WebM: owner, 2026-12-01), and all of it written into the website's checkout:
 #
 #   SITE/public/apotheca/manual/SCREEN.png            the stills (640x480; the page doubles them, nearest-neighbour)
-#   SITE/public/apotheca/manual/clips/NAME.mp4 .webm  the clips (1280x1120, sound), and NAME.png their posters
+#   SITE/public/apotheca/manual/clips/NAME.mp4  the clips (1280x1120, sound), and NAME.png their posters
 #   SITE/src/data/apotheca-manual.json                the screens, their parts and their words (generated)
 #
 #   scripts/interactive-manual.sh ~/src/shapetaker-site
@@ -41,10 +41,10 @@ if [ "${STILLS_ONLY:-0}" = 1 ]; then
     cp "$public"/clips/*.mp4 "$work/clips/" 2>/dev/null || true
 else
     WEB=1 VIDEOS="$work/clips" BUILD="$build" "$root/scripts/make-clips.sh" manual-
-    rm -f "$public"/clips/manual-*.mp4 "$public"/clips/manual-*.webm "$public"/clips/manual-*.png # (a clip taken out of the manual goes)
+    rm -f "$public"/clips/manual-*.mp4 "$public"/clips/manual-*.png # (a clip taken out of the manual goes)
     for f in "$work"/clips/manual-*.mp4; do
         name=$(basename "$f" .mp4)
-        cp "$work/clips/$name.mp4" "$work/clips/$name.webm" "$work/clips/$name.png" "$public/clips/"
+        cp "$work/clips/$name.mp4" "$work/clips/$name.png" "$public/clips/"
     done
 fi
 

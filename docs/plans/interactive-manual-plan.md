@@ -46,7 +46,7 @@ regenerated per release:
 4. **The clips**: the clip tool (`docs/dev/videos.md`, `scripts/make-clips.sh`, `clips/*.clip`) already makes clips
    with the key band and the real sound, frame-exact. One short script per hot spot that does something (3 to 8 s).
 5. **One script** (`scripts/interactive-manual.sh`) renders all of it and writes it into the website repository:
-   `public/apotheca/manual/<screen>.png`, `.../clips/<id>.mp4` (and `.webm`), and `src/data/apotheca-manual.json`.
+   `public/apotheca/manual/<screen>.png`, `.../clips/<id>.mp4`, and `src/data/apotheca-manual.json`.
 
 ## GIF, or video?
 
@@ -176,3 +176,5 @@ them).
   hard to tap; the screen buttons above the screen are the way round for now.
 - A ship-step line: remake the manual (`scripts/interactive-manual.sh`) when a screen in it changes (in
   `docs/dev/stills.md` now).
+
+**MP4 only (owner, 2026-12-01):** the WebM copies were dropped; they saved little and cost 3.5 MB. The owner took the slice as built (the readout beside the screen on a computer, below it on a phone; the small tabs on a phone with the screen buttons above as the way round) and published it.
