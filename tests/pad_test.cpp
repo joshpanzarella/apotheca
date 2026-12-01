@@ -530,6 +530,8 @@ void testPadPlayChordNotes() {
     // The chord follows the key: the same degree in A minor is F.
     CHECK(plays(padSound(setupOf(9, kScaleMinor, kPadChordNotes, 4, 5), 0), {65}, "F4"));
     CHECK(std::string(padChord(9, kScaleMinor, 5, false, 4).name) == "F");
+    // A root that lands on the next octave's C (V of F major) starts in the octave chosen: C4, not C5.
+    CHECK(plays(padSound(setupOf(5, kScaleMajor, kPadChordNotes, 4, 4), 0), {60}, "C4"));
 }
 
 // The octave: from OCT 0 up to the highest where every pad's every key is on the roll (C0..C8), whatever the mode,
@@ -583,6 +585,8 @@ void testPadPlayHeadLine() {
     CHECK(head(setupOf(0, kScaleMajor, kPadChords7, 8)) == "CHORDS 7 - C MAJOR - OCT 6"); // the octave heard
     CHECK(head(setupOf(0, kScaleMajor, 9)) == "NOTES - C MAJOR - OCT 4");                   // a later program's mode
     CHECK(std::string(padPlayName(kPadChordNotes)) == "CHORD NOTES" && std::string(padPlayName(-1)) == "NOTES");
+    CHECK(padPlayOf(kPadPlays) == kPadNotes && padPlayOf(kPadChordNotes) == kPadChordNotes && padPlayOf(-1) == kPadNotes);
+    CHECK(std::string(padPlayName(kPadPlays)) == "NOTES");
 }
 
 // The stick on PADS: LEFT / RIGHT the mode, UP / DOWN the octave, once a push however long it is held, stopping at the
@@ -726,6 +730,20 @@ void testPadsSharedKeys() {
     CHECK(length(60) >= 2.f);
     CHECK(length(64) > length(60));
     CHECK(length(67) == length(64) && length(71) == length(64));
+    // The second pad pressed a step later: its shared keys are already sounding and written, so nothing is struck or
+    // written again (a second key-on would leave a voice the one key-off cannot end).
+    rig.key(A, true);
+    rig.frames(1);
+    const int at = rig.project().playStep;
+    for (int i = 0; i < 500 && rig.project().playStep == at; ++i) rig.frames(1);
+    const int before = rig.notes().used();
+    rig.key(X, true);
+    rig.frames(1);
+    CHECK(rig.notes().used() == before + 1); // Em's B alone: its E and G are C's, still held
+    rig.key(A, false);
+    rig.key(X, false);
+    rig.frames(1);
+    CHECK(rig.app.pads().heldCount() == 0);
 }
 
 // Drums keep their eight lanes whatever the synth tracks are set to, and say no mode.
@@ -750,7 +768,7 @@ void testPadsDrumsUnaffected() {
     bool lanes = false, head = false;
     for (const DrawLog::Text& t : log.texts) {
         lanes = lanes || t.words == DrumKit::laneName(0);
-        head = head || t.words.find(" - OCT ") != std::string::npos || t.words == "mode / octave";
+        head = head || t.words.find(" - OCT ") != std::string::npos || t.words == "octave";
     }
     CHECK(lanes && !head);
 }
@@ -787,7 +805,7 @@ void testPadsHeadFitsAtXl() {
             const textfit::Text* arm = nullptr;
             bool stickHint = false;
             for (const textfit::Text& x : f.texts) {
-                stickHint = stickHint || x.words == "mode / octave";
+                stickHint = stickHint || x.words == "octave"; // (drawDoes draws "mode / octave" a part at a time)
                 if (x.words.find(" - OCT ") != std::string::npos) head = &x;
                 if (x.words == "PLAY + RECORD") arm = &x;
                 CHECK(textfit::onScreen(x));
