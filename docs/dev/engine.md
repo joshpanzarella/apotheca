@@ -535,17 +535,50 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (REPEATS slices) by its number since waking (`stutterRoll`); on ECHO it gives
   back only the repeats. A slot's output there is `in * (1 - mix * a) + mix *
   rep`, never `in + mix * (rep - in)`: that one is not the slice to the bit.
-- **REVERB's newer types (BLOOM, SHIMMER) share `fx/tank.hpp`** and keep the
-  TICK; nothing under kQuiet goes on a line, so a woken one is fresh to the
-  bit. **BLOOM sleeps 5.5 s after its tail** (its swell's 4 s ring must be all
-  zeros). BLOOM turned moves its taps at most half a sample a sample (0.05 s
-  to 4 s takes 8 s; the swell bends down an octave at most on the way).
-  **SHIMMER's way round never gains**: what goes up an octave is mixed with
-  what stays at equal power, the two grains' lost quarter is given back, its
-  wait in the shifter is paid for in DECAY, and the shifter takes nothing
-  under 40 Hz (an octave of a steady offset is itself) or over 7 kHz (with the tank's damping, a steady 14 or 15 kHz folds back 42 dB under itself; `testShimmer` holds it under 30). The
-  octaves climb out past 7 kHz, so at SHIMMER full a 20 s tail is 0.58 as long
-  (tested). A ceiling of 64 on a line is a guard only.
+- **BLOOM and SHIMMER on the 16-line engine, 2026-12-01** (`fx/fdn.hpp`, voiced as ROOM and HALL are;
+  `docs/plans/reverb-quality.md`, "BLOOM and SHIMMER as built"; owner: "move BLOOM and SHIMMER onto the new reverb
+  engine for a denser, smoother tail, keeping their character"). Kinds 31 and 32, words, places, setting names and
+  scales are the old ones (TYPE carries), the sound is new. `fx/tank.hpp`, the 8-line tank they were built on, is
+  deleted (nothing else used it).
+  - **What is kept, and why**: BLOOM's swell to its taps (64 over the last BLOOM seconds, a straight rise, squares
+    adding to 1, `bloomTaps`), mono in as it was (a stereo swell would double its 0.75 MB ring and its cost), turned
+    at most half a sample a sample. SHIMMER's shifter as it was (40 Hz and 7 kHz cuts, four poles; two grains of 60
+    ms read at twice the speed on whole samples, sin^2 windows adding to 1; the lost quarter given back; the wait in
+    the shifter paid for in DECAY), now on one group of four of the sixteen lines (lines 3, 7, 11, 15, worked side
+    by side), SHIMMER's share at full 0.45 (it was 0.3 of four of eight: a quarter of the lines go round now).
+  - **What the engine gives them**: HALL's sixteen lines at its SIZE 80% (21 to 98 ms), bent 0.2 ms (HALL 0.3: at
+    0.3 a held note's octave smeared more, `reverb_metrics.py`'s sidebands -2.6 dB against the old -3.8; at 0.2,
+    -3.9), six smearing stages a side, no gap and no early echoes (BLOOM's would answer at once; SHIMMER never had
+    them). TONE as the old ones (corner 1.2 to 18 kHz), the highs lasting half of DECAY (the old 0.4: the 16 lines'
+    straight-line reads dull the top a little each trip), the lows as the middle. The feed (0.46 BLOOM, 0.49 SHIMMER at
+    2 s) sets the study's chord as loud as the old ones' on average.
+  - **Their settings glide a TICK at a time** (`awakeTicked`: `kFdnTick` 64 samples counted from waking, each slide
+    a step a sample across it, whatever calls cut it), in two steps (`pre_` then the glide, 15 ms each, as SIZE's and
+    svf.hpp's Gentle), TONE's corner slid too: so they are **the same to the bit however the blocks are cut, settings
+    moving too**, as the tank was (ROOM and HALL: settings at rest; their path is untouched, `--print` the same).
+    One step, DECAY turned up read 2.9 times the sharpest corner held still, TONE 3.9, MIX 4.0; in two, 1.4 at most.
+  - **Asleep** as ROOM and HALL: a quarter of a second of nothing coming in and nothing over kQuiet going round,
+    BLOOM's swell ring (4 s and a stretch) besides: **BLOOM sleeps 4.25 s after its tail** (the tank: 5.5 s). Until
+    then the engine's floor (360 dB down) keeps the output from exact zeros. **Woken, they are fresh within 1e-9, not
+    to the bit** (the lines keep what is under kQuiet, as ROOM's and HALL's; holdsTheRules' `room`), and asleep at a
+    MIX over 0 sound too faint to be sound is none, as awake. SHIMMER's shifter filters are made exact zeros under
+    kTiny on the bends' ticks and fed the floor, so nothing in them is too small to hold (TooSmall, flush on and off).
+  - **SHIMMER's way round**: what goes up an octave is mixed with what stays at equal power, as before; the
+    octaves climb out past 7 kHz sooner than on the tank (shorter lines, more trips), so at SHIMMER full a 20 s tail
+    is 0.44 as long (the tank 0.58; tested). No ceiling on a line (the tank had 64, a guard): every way round loses
+    what DECAY says.
+  - **The four lanes splice together.** Staggering them an eighth of a window apart measured no better (a held note's
+    octave flutter at the splices' rate 24.7 dB staggered, 24.6 in step; the tank 33.7: it is the sixteen bent lines
+    that smooth it) and cost gathers (36.0 M instructions a second against 33.2 M, before the 20 Hz cut below).
+  - **No steady offset goes into their lines** (a one-pole high-pass at `kFdnDcHz`, 20 Hz, a side, on the way in): the
+    sixteen lines add a held offset up in step, +15.7 dB (BLOOM) and +17.4 (SHIMMER) over itself without it, and an
+    FM-6 pad's offset (Bloom Strings) came out 9.6 dB louder than on the old BLOOM. **ROOM and HALL have the same cut**
+    (owner, 2026-12-01: they added it up +12.3 and +14.1 dB), on what goes into the room only; the dry sound passes
+    untouched. `testBloomShimmerQuality` holds all four to no offset out.
+  - **Cost**: BLOOM 88.7 M to 40.6 M instructions a second, SHIMMER 64.1 M to 34.7 M (callgrind, a second of noise,
+    `reverb_study --one`); the swell at rest is two weights a tap worked over a stretch four at a time (9.7 M of
+    BLOOM's), moving it is worked tap by tap a sample, as before. Memory a copy: BLOOM 1,177 KB to 928 KB (the swell's
+    ring its own length, not a power of two), SHIMMER 228 KB to 253 KB. `measured.md` has the rest.
 - **WAH (FILTER) and PITCH (MOD), 2026-11-24.** WAH's level is followed every sample (louder of left
   and right, in fast, back slowly) but its corner is aimed once a TICK from the level then and slid to
   (`Slide`), as VOWEL's; its low-pass is made up by `1/sqrt(Q)` so RESONANCE does not make it much

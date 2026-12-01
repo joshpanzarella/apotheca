@@ -379,7 +379,172 @@ only after a test was made sharper or pointed at the right test.
 | a sign in the mix | testReverbQuality (2) |
 | the gap read a sample late | testRoom (4), once its first-sound check was made exact (it lived at "within 12 samples") |
 
+## BLOOM and SHIMMER as built (2026-12-01)
+
+The owner: move BLOOM and SHIMMER onto the new engine "for a denser, smoother tail, keeping their character". Both
+are now voices of `fdn.hpp` (engine.md, "BLOOM and SHIMMER on the 16-line engine"); their kinds (31, 32), words,
+places, setting names and scales are the old ones, so TYPE carries; the sound is new. `fx/tank.hpp`, the 8-line tank
+they shared, had no other user and is deleted. **Nothing here has been heard, and nothing has run on the handheld.**
+
+**What of the old design was kept, and why**
+
+- **BLOOM's swell, to its taps**: the 64 unevenly spread taps over the last BLOOM seconds, each later one louder,
+  squares adding to 1, moved at most half a sample a sample. It is what makes BLOOM itself. Mono in, as before: a
+  stereo swell would double its ring (0.75 MB) and its cost for a side the sixteen lines spread anyway.
+- **SHIMMER's shifter**: the 40 Hz and 7 kHz cuts (four poles), two 60 ms grains read twice as fast on whole samples
+  (an octave exactly), sin^2 windows adding to 1, the lost quarter given back, the wait paid for in DECAY. It now
+  works on one group of four of the sixteen lines, side by side (one vector), inside the loop.
+- **Not kept**: the 8 lines, the 4 smears, the 0.12 ms sway, the four-point reads, the ceiling of 64 (the new loop
+  loses what DECAY says every way round), the in-cut. Neither gets a gap or early echoes (BLOOM's would answer at
+  once; SHIMMER never had them).
+
+**Before and after** (the Python readers, `reverb_study --render` / `reverb_metrics.py`, wet only, MIX full, a
+click, at the usual settings unless named; BLOOM's tail measures from its swell's peak; ringing and flutter as the
+mean of 8 clicks at other bend phases, `reverb_study --takes`)
+
+| | First sound | NED 0-20 / 20-50 / 50-100 | Ringing (fine SD / 99.9th) | Flutter (8 takes) | Bumpy | TR | 8 kHz / 1 kHz RT | ICC tail | 1 kHz width | Denormals in 30 s |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| BLOOM before | 69.7 ms | 0.63 / 0.76 / 0.90 | 7.40 / 12.1 dB | 8.7 | 0.83 | 0.86 | 0.61 | -0.01 | 2.67 Hz | 0 |
+| **BLOOM after** | 55.9 ms | **0.95 / 0.96 / 0.98** | **6.19 / 10.8 dB** | 9.4 | 0.93 | 0.85 | 0.52 | 0.02 | 2.67 Hz | 0 |
+| SHIMMER before | 43.8 ms | 0.39 / 0.74 / 0.88 | 6.73 / 10.8 dB | 9.7 | 0.76 | 0.91 | 0.70 | 0.07 | 2.67 Hz | 0 |
+| **SHIMMER after** | **20.9 ms** | **0.93 / 0.98 / 0.98** | **6.00 / 9.9 dB** | 9.5 | 0.85 | 0.86 | 0.60 | 0.00 | 2.67 Hz | 0 |
+| SHIMMER full, before / after | | 0.39 / 0.74 / 0.89 ; 0.93 / 0.97 / 0.99 | 6.96 / 12.4 ; 6.60 / 11.8 dB | 9.1 ; 8.2 | | 0.94 ; 0.93 | 0.85 ; 0.78 | | | 0 |
+
+Flutter's floor is noise's own 10.3 on this measure; both are under it before and after (the single take reads 7 to
+12 either way). Ringing over 8 takes, BLOOM 0.29 s / 4 s: 7.65 / 7.24 dB before, 6.35 / 6.04 after.
+
+**BLOOM's swell** (a click; the loudest 50 ms, its centre, `swell_metrics`):
+
+| BLOOM | 0.05 s | 0.29 s | 0.69 s | 1.67 s | 4 s |
+| --- | --- | --- | --- | --- | --- |
+| Loudest at, before | 125 ms | 375 | 775 | 1675 | 4025 |
+| **Loudest at, after** | 125 ms | **325 (-13%)** | **725 (-6%)** | 1675 | 3975 (-1%) |
+| From 20 dB under its peak to it, before / after | | 264 / 262 ms | 572 / 563 | 1388 / 1380 | 3498 / 3502 |
+| The reverb 50 ms after the click, against its peak, before / after | -11.7 / -5.0 dB | -33.0 / -24.9 | -41.7 / -33.9 | -50.4 / -41.4 | -57.9 / -47.1 |
+
+The new swell peaks a hair sooner and its first 50 ms is 8 to 11 dB less far under the peak: the shortest of the
+sixteen lines answers at 21 ms where the tank's answered at 44.
+
+**SHIMMER's octave** (half a second of 440 Hz, then the tail: the octave and two octaves against the note, dB):
+
+| Window | 0.5-1 s | 1-2 s | 2-3 s | 3-5 s |
+| --- | --- | --- | --- | --- |
+| 50% before: octave / two | -10.7 / -23.9 | -6.9 / -11.3 | +0.8 / -5.3 | +2.9 / +1.6 |
+| **50% after** | **-7.2 / -14.7** | **+0.4 / -5.5** | +0.7 / +1.5 | **+5.4 / +4.0** |
+| Full before | -5.5 / -13.1 | -0.2 / +0.9 | +7.4 / +7.4 | +11.3 / +13.7 |
+| Full after | -2.0 / -3.1 | +4.2 / +3.9 | +7.4 / +14.6 | +6.9 / +11.9 |
+
+At the usual 50% the octave comes sooner and ends louder; at full it comes sooner and climbs on out past 7 kHz sooner
+(more trips a second), so the late octave is lower and a 20 s tail is 0.44 as long as at none (the tank 0.58).
+Nothing goes down an octave either way (-52 to -65 dB). `testShimmer`'s tail at 1 to 3 s: 50% -5.7 dB, full -2.8
+(the tank -12.7, -8.1). SHIMMER's share at full is 0.45 of the four lines (the tank's 0.3 of four of eight): tried
+0.3, 0.45 and 0.6.
+
+**The shifter's artifacts** (a held note at SHIMMER 50%, four notes averaged):
+
+| | Octave's level SD | Flutter at the splices (33 Hz) | Power over 5 Hz off the octave | Fold-back: 9 / 14 / 15 kHz |
+| --- | --- | --- | --- | --- |
+| Before | 4.63 dB | 33.7 dB | -3.8 dB | -57.3 / -50.6 / -50.9 dB |
+| **After** | 5.44 dB | **24.6 dB** | -4.4 dB | **-76.7 / -51.1 / -58.3 dB** |
+
+(`testBloomShimmerQuality`'s own reader, at SHIMMER full: flutter 39.4 dB before, 23.6 after.) The level SD is a
+little higher: the octave's level wanders with the room's moving notes, as a held note's does in any bent reverb.
+Tried and not kept: the four lanes staggered an eighth of a window apart (24.7 dB, no better, and gathers cost);
+grains of 80 and 100 ms (no better on four notes; 40 and 120 ms on one, no better); bends of 0.3 ms (the octave smears more: -2.6 dB
+off it) and 0.12 ms (it rings more: 6.3 dB).
+
+**Levels and clicks** (MIX full). The study's chord averaged over BLOOM 0.05 to 4 s: -1.64 dB before, -1.02 after;
+over SHIMMER 0, 50%, full: +1.28 before, +1.35 after (`testBloomShimmerQuality`). Held white noise is then 1.6 to
+1.9 dB under the old (-4.7 and -3.8 dB against -2.8 and -2.2): the new tails are darker at the very top, where white
+noise has most of its power. BLOOM at its usual settings meets the chord 2.7 dB louder than the old (an average of
+four takes; at other BLOOMs within 0.7 dB), its peak +1.7 dBFS (the old +0.9: both clip at MIX full with this chord).
+Clicks, a setting jumped end to end (dB over held still): BLOOM's BLOOM -4.9, DECAY -17.4, TONE -7.8, MIX -11.6 (the
+old MIX +4.7); SHIMMER's SHIMMER -47.7, DECAY -41.9, TONE -15.7, MIX -17.2.
+
+**What it costs**
+
+| | Instructions a second (callgrind, a second of noise) | Desk, % of a core (`reverb_study --time`, load 10) | Handheld, estimated: alone / in a song | Memory a copy |
+| --- | --- | --- | --- | --- |
+| BLOOM before / after | 88.7 M / **40.6 M** | 0.53-0.55% / **0.23-0.24%** | 5.9 / 9.3% then **2.7 / 4.3%** | 1,177 KB / **928 KB** |
+| SHIMMER before / after | 64.1 M / **34.7 M** | 0.34-0.35% / **0.19-0.21%** | 4.3 / 6.7% then **2.3 / 3.7%** | 228 KB / 253 KB |
+
+Handheld by speed-plan.md's rule (1.5 G desk instructions a handheld core-second for an effect alone, 0.95 G in a
+song); **SPEED TEST on the handheld is the next step**. The busiest and typical songs hold no BLOOM or SHIMMER, and
+ROOM's and HALL's arithmetic is untouched (`effects_test --print` the same to the bit), so their figures do not move.
+Where the time goes: BLOOM's swell at rest is two weights a tap worked four samples at a time (9.7 M of its 40.6 M);
+SHIMMER's shifter about 4 to 6 M; the rest is HALL's loop. Moving BLOOM reads each tap where it is on each sample, as
+before (`bench`'s BLOOM TURNING row).
+
+**No steady offset goes in** (found by `presets_heard_fm6`, the full suite, after the first numbers above). FM-6's
+Bloom Strings came out 9.6 dB louder than on the old BLOOM (-8.4 dB against -18.0): the pad carries an offset, and
+the sixteen lines add a held offset up in step trip after trip, **+15.7 dB over itself in BLOOM, +17.4 in SHIMMER**
+(the old tank +5.6, +6.3). So what goes into their lines is cut under 20 Hz (a one-pole high-pass a side): an offset
+now comes out -67 and -73 dB, 5 Hz -15.5 and -18.9 dB, 15 Hz -5.9 and +0.1, 40 Hz -5.2 and -1.6. Bloom Strings then
+plays -18.5 dB (the other FM-6 presets with BLOOM or SHIMMER: within 0.5 dB of the old ones). Every figure above was taken again with it in (the same within a few hundredths but the two flutter
+takes and the cost: +1.3 M and +1.5 M instructions a second). **ROOM and HALL had the same offset gain (+12.3 and
++14.1 dB) and now have the same cut (owner, 2026-12-01)**: on what goes into the room only, the dry sound untouched. A
+0.25 offset now leaves 1.2e-5 and 1.4e-5 (it was 1.03 and 1.27). It moved ROOM at SIZE 0 a little shorter (RT60 0.28 to
+0.25 s) and the held-still sweep levels a few hundredths; the pinned renders of ROOM's five and HALL's three and the
+song sum were remade on purpose.
+
+**Settings that glide a tick at a time.** ROOM and HALL glide a call at a time (the same however cut, settings at
+rest). BLOOM and SHIMMER kept the tank's stronger rule: the same to the bit however the blocks are cut, settings
+moving too, so their glides go a 64-sample tick at a time counted from waking, in two steps.
+
+### Mutants (BLOOM and SHIMMER)
+
+Twenty-six mutants of `fdn.hpp`'s new parts, each built and run against testBloom, testShimmer and
+testBloomShimmerQuality (a scratch tree): **23 killed**, two of them only after a check was written (the swell read at
+its resting places while it moves; MIX 0 written anyway). One lived and its line was taken out (the floor fed into
+the shifter: nothing measured needed it, the flush on the bends' ticks does the work; the sums did not move). Two
+live, both equivalent. (The first twenty-four were run before the 20 Hz cut went in; eight of them and the two on
+the cut were run after it: all ten killed.)
+
+| Mutant | Killed by |
+| --- | --- |
+| the swell not read (the sound straight in) | testBloom, testBloomShimmerQuality (17) |
+| the moving swell read at its resting places | testBloom (1: the taps move), once that check was written |
+| the swell moved at any speed | testBloom (2: lands, cuts) |
+| the taps not worked out again on landing | testBloom (1: a click after landing) |
+| asleep before the swell's ring is empty | testBloom (1: last sound) |
+| BLOOM from the left alone | testBloom (1: both sides taken in together) |
+| BLOOM's taps not worked out on waking | 56 checks |
+| SHIMMER's wait not paid | testShimmer (2: the tail's length at SHIMMER full) |
+| no 40 Hz cut | 17 (a steady offset builds up, ringing, levels) |
+| no 7 kHz cut | testShimmer (2: fold-back) |
+| the shifter's filters never flushed | holdsTheRules (TooSmall) |
+| the lost quarter not given back | testShimmer (3) |
+| MIX in one step, not two | the corners (4) |
+| DECAY and TONE in one step | the corners (1) |
+| TONE's corner stepped a tick at a time | the corners (2) |
+| ticks counted per call, not from waking | holdsTheRules (2: cut four ways, settings moving) |
+| the dry not kept part way through a tick | 6 (cuts, corners) |
+| the gains not kept part way through a tick | 4 (cuts, corners) |
+| MIX 0 written anyway | testBloomShimmerQuality (2: -0 kept), once that check was written |
+| the shifter not started again on waking | holdsTheRules (2: woken as a fresh one) |
+| no 20 Hz cut on the way in | testShimmer, testBloomShimmerQuality (3: a steady offset) |
+| the 20 Hz cut's memory not taken off | the same (3) |
+| SHIMMER's share stepped, not slid | the corners (1) |
+| the floor into the shifter left out | lived; the line was taken out |
+| **lives**: the grains read a sample late | an extra sample of wait in the shifter: no measure tells; the pinned sums do (testPinnedSound, 3) |
+| **lives**: the feed's slide not counted as moving | the feed only moves with DECAY, which moves the gains too: equivalent |
+
+### The owner's calls still open
+
+- BLOOM's level: set by the study's chord on average; its usual setting meets that chord 2.7 dB louder than before.
+- The top of a long tail is darker than the tank's (8 kHz against 1 kHz at DECAY 20 s: BLOOM 0.26, the tank 0.50),
+  as HALL's: the straight-line reads dull the top a little each trip. Four-point reads would cost about +3 to 5 M a
+  second (not built).
+- SHIMMER full climbs out sooner (a 20 s tail 0.44 as long as at none; the tank 0.58).
+- Woken, they are fresh within 1e-9, not to the bit (as ROOM and HALL); BLOOM sleeps 4.25 s after its tail.
+
 ## Listening files
+
+**BLOOM and SHIMMER on the 16-line engine (2026-12-01)**: `/tmp/claude-0/-home-user/6e651755-2a5f-538c-83cf-2f4a940824c5/scratchpad/bloom-new/`.
+`bloom_new_heard_snare.wav` / `_chord.wav` and `shimmer_new_heard_*` are in a track's slot at the usual MIX (30%), each
+beside the old one (`*_old_heard_*`); `NAME_new_wet_*` and `NAME_old_wet_*` are wet only (ir, snare, chord) for
+`bloom_default` and `shimmer_default`, with `bloom_b100_*_wet_chord` (a 4 s swell) and `shimmer_s100_*_wet_held440`
+(a held A at SHIMMER full: the octave's grains). `reverb_study --render DIR bloom shimmer` makes the new ones again.
 
 **The rebuilt ROOM and HALL (2026-12-01)**: `/tmp/claude-0/-home-user/6e651755-2a5f-538c-83cf-2f4a940824c5/scratchpad/reverbs-new/`.
 `room_new_heard_snare.wav` / `_chord.wav` and `hall_new_heard_*` are in a track's slot at the usual MIX (30%), each

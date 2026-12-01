@@ -233,6 +233,91 @@ def sine_metrics(wet):
     return width, wander
 
 
+# ---- BLOOM and SHIMMER's own (2026-12-01) ---------------------------------------------------------------------
+
+def swell_metrics(l, r):
+    """BLOOM's swell, from its impulse response: when it is loudest (the centre of the loudest 50 ms of both sides, and
+    of a 100 ms running RMS), how far under that the reverb is 50 ms after the click, how long it takes from 20 dB under
+    its peak to the peak, and its tail from the peak on (RT60, ringing, bumps, flutter) where the swell is over."""
+    e = l * l + r * r
+    f = int(0.05 * SR)
+    frames = e[:len(e) // f * f].reshape(-1, f).sum(axis=1)
+    peak_ms = (np.argmax(frames) + 0.5) * 50.0
+    w = int(0.1 * SR)
+    c = np.concatenate([[0], np.cumsum(e)])
+    run = (c[w:] - c[:-w]) / w
+    at = int(np.argmax(run))
+    peak2_ms = 1000.0 * (at + w / 2) / SR
+    env = db(run / run[at])
+    early = float(env[max(int(0.05 * SR) - w // 2, 0)])
+    under = np.where(env[:at] < -20.0)[0]
+    rise_ms = 1000.0 * (at - under[-1]) / SR if len(under) else float("nan")
+    start = at + w // 2
+    m = (l + r) * 0.5
+    tail = m[start:]
+    rt = rt_from_edc(edc_db(tail))
+    sd, flutter = envelope_roughness(tail, rt)
+    fsd, fpk, _ = fine_structure(l[start:], rt)
+    return dict(peak_ms=peak_ms, peak2_ms=peak2_ms, early=early, rise_ms=rise_ms, rt=rt, env_sd=sd, flutter=flutter, fine_sd=fsd, fine_pk=fpk)
+
+
+def near(x, hz, cents=100):
+    """Power within `cents` of hz (both sides of a run, a Hann window)."""
+    S = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
+    f = np.fft.rfftfreq(len(x), 1 / SR)
+    m = (f > hz * 2 ** (-cents / 1200)) & (f < hz * 2 ** (cents / 1200))
+    return float(np.sum(S[m]))
+
+
+def octave_build(l, r):
+    """Half a second of 440 Hz, then the tail: the octave (880) and two (1760) against the note, and an octave down,
+    in dB, in the windows 0.5-1, 1-2, 2-3 and 3-5 s."""
+    out = []
+    for a, b in [(0.5, 1.0), (1.0, 2.0), (2.0, 3.0), (3.0, 5.0)]:
+        x, y = l[int(a * SR):int(b * SR)], r[int(a * SR):int(b * SR)]
+        base = near(x, 440) + near(y, 440)
+        out.append(tuple(db((near(x, hz) + near(y, hz)) / max(base, 1e-30)) for hz in (880, 1760, 220)))
+    return out
+
+
+def octave_grain(l, r, hz=440.0):
+    """A held note, seconds 2 to 5: its octave (+- 40 Hz, cut from the spectrum) as an envelope (5 ms RMS): how far
+    its level wanders (SD in dB), and its loudest flutter at 10 to 100 Hz (the grains' rate: two 60 ms grains splice
+    every 30 ms, 33 Hz) over the median there, in dB; and how much of the octave's power is more than 5 Hz from it
+    (sidebands: rough or warbling). How rough a two-grain shifter is depends on the pitch (the grains are in step
+    where the note's period divides half a window), so the table averages four notes."""
+    out = []
+    f8 = 2 * hz
+    for x in (l, r):
+        y = x[2 * SR:5 * SR]
+        n = len(y)
+        X = np.fft.rfft(y)
+        f = np.fft.rfftfreq(n, 1 / SR)
+        X[np.abs(f - f8) > 40] = 0
+        h = np.fft.irfft(X, n)
+        w = int(0.005 * SR)
+        e = np.sqrt(np.mean(h[:n // w * w].reshape(-1, w) ** 2, axis=1))
+        d = 20 * np.log10(np.maximum(e, 1e-20))
+        k = 41
+        slow = np.convolve(np.pad(d, k // 2, mode="edge"), np.ones(k) / k, mode="valid")
+        rr = d - slow
+        spec = np.abs(np.fft.rfft((rr - rr.mean()) * np.hanning(len(rr)))) ** 2
+        fe = np.fft.rfftfreq(len(rr), 0.005)
+        mm = (fe >= 10) & (fe <= 100)
+        S = np.abs(np.fft.rfft(y * np.hanning(n))) ** 2
+        side = np.sum(S[(np.abs(f - f8) > 5) & (np.abs(f - f8) < 60)]) / max(np.sum(S[np.abs(f - f8) < 60]), 1e-30)
+        out.append((float(np.std(d)), float(10 * np.log10(np.max(spec[mm]) / np.median(spec[mm]))), float(fe[mm][np.argmax(spec[mm])]), float(db(side))))
+    return tuple(float(np.mean([o[i] for o in out])) for i in range(4))
+
+
+def fold_back(l, r, hz):
+    """A steady sine at hz: what the shifter folds back (48 kHz - 2 hz above 12 kHz; for 9 kHz its second octave's
+    fold, 48 - 36 = 12 kHz) against the tone, seconds 2 to 4, dB."""
+    folded = SR - 2 * hz if hz > 12000 else SR - 4 * hz
+    x, y = l[2 * SR:4 * SR], r[2 * SR:4 * SR]
+    return db((near(x, folded, 20) + near(y, folded, 20)) / max(near(x, hz, 20) + near(y, hz, 20), 1e-30))
+
+
 # ---- the other effects --------------------------------------------------------------------------------------
 
 def other_alias(l, f0=4987.0):
@@ -332,7 +417,8 @@ def spectrogram_png(l, path, seconds=3.0, title=""):
 
 SUBJECTS = ["room_default", "room_size0", "room_size30", "room_size100", "room_damp0", "room_damp100", "hall_default", "hall_size0", "hall_size20",
             "hall_size100", "hall_tone0", "hall_tone80", "hall_tone100", "hall_decay6s", "plate_default", "spring_default", "bloom_default",
-            "shimmer_default", "cand_hall16", "cand_room16", "cand_hall8"]
+            "shimmer_default", "bloom_b0", "bloom_b40", "bloom_b80", "bloom_b100", "bloom_decay8s", "shimmer_s0", "shimmer_s100",
+            "shimmer_bright", "shimmer_decay8s", "cand_hall16", "cand_room16", "cand_hall8"]
 
 
 def main():
@@ -371,6 +457,26 @@ def main():
         cp, cr = level_metrics(dryc, W(s + "_chord"))
         width, wander = sine_metrics(W(s + "_sine1k"))
         print(f"{s:24} {sp:8.1f} {sr_:9.1f} {cp:8.1f} {cr:9.1f} {width:8.2f} {wander:7.1f}")
+    blooms = [s for s in SUBJECTS if s.startswith("bloom")]
+    if blooms:
+        print("\nBLOOM'S SWELL (a click, wet only): loudest 50 ms (centre), loudest 100 ms RMS, the reverb 50 ms after the click\n"
+              "against its peak, from 20 dB under the peak to it; the tail from the peak on")
+        print(f"{'':24} {'pk50':>6} {'pk100':>6} {'@50ms':>6} {'rise':>6} {'RT60':>5} {'envSD':>5} {'flut':>5} {'fineSD':>6} {'fine99.9':>8}")
+        for s in blooms:
+            m = swell_metrics(*W(s + "_ir"))
+            print(f"{s:24} {m['peak_ms']:6.0f} {m['peak2_ms']:6.0f} {m['early']:6.1f} {m['rise_ms']:6.0f} {m['rt']:5.2f} {m['env_sd']:5.2f} {m['flutter']:5.2f} {m['fine_sd']:6.2f} {m['fine_pk']:8.2f}")
+    shims = [s for s in SUBJECTS if s.startswith("shimmer") and os.path.exists(os.path.join(d, s + "_oct440.wav"))]
+    if shims:
+        print("\nSHIMMER'S OCTAVES: 0.5 s of 440 Hz, then the tail: octave / two octaves / octave down against the note (dB), by window")
+        for s in shims:
+            o = octave_build(*W(s + "_oct440"))
+            print(f"{s:24} " + "   ".join(f"{a:+6.1f} {b:+6.1f} {c:+6.1f}" for a, b, c in o) + "   (0.5-1, 1-2, 2-3, 3-5 s)")
+        print("\nSHIMMER'S GRAINS on four held notes, averaged (the octave's level SD dB, its loudest flutter dB at Hz, sidebands dB) and FOLD-BACK (dB under the tone)")
+        for s in shims:
+            each = [octave_grain(*W(s + "_held" + k), hz) for k, hz in (("330", 330.0), ("440", 440.0), ("554", 554.37), ("659", 659.25))]
+            g = tuple(float(np.mean([e[i] for e in each])) for i in range(4))
+            fb = [fold_back(*W(s + "_hf" + k), hz) for k, hz in (("9k", 9000), ("14k", 14000), ("15k", 15000))]
+            print(f"{s:24} SD {g[0]:5.2f}  flutter {g[1]:5.1f} at {g[2]:5.1f} Hz  sidebands {g[3]:6.1f}   fold 9k {fb[0]:6.1f}  14k {fb[1]:6.1f}  15k {fb[2]:6.1f}")
     sub = os.path.join(d, "subnormals.txt")
     if os.path.exists(sub):
         print("\nSMALL NUMBERS (flush-to-zero off): output samples under 1.2e-38 that are not zero, in a 30 s impulse response")

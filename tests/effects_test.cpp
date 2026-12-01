@@ -191,7 +191,9 @@ static const float D = -1.f; // "its default"
 // name, effect, sample rate, tempo, settings, moving, then what it made on 2026-11-11. ROOM's five ("reverb, ...")
 // were remade on 2026-12-01 when it was rebuilt on the 16-line engine, and HALL's three were added then
 // (`--print`: the other 35 the same to the bit). FILTER's, DRIVE's and the moving DELAY's and CRUSH's were remade
-// the same day when they were rebuilt (drive-quality.md; the other 19 the same to the bit).
+// the same day when they were rebuilt (drive-quality.md; the other 19 the same to the bit). BLOOM's three and
+// SHIMMER's three were added the same day, when they were moved onto the 16-line engine. ROOM's five and HALL's three
+// were remade again the same day for the 20 Hz cut on the way in (the other 41 the same to the bit).
 static const PinCase kPins[] = {
 #include "effects_pins.inc"
 };
@@ -209,6 +211,8 @@ static const char* kindWord(EffectKind kind) {
     case EffectKind::Reverb: return "Reverb";
     case EffectKind::Crush: return "Crush";
     case EffectKind::Hall: return "Hall";
+    case EffectKind::Bloom: return "Bloom";
+    case EffectKind::Shimmer: return "Shimmer";
     default: return "None";
     }
 }
@@ -401,8 +405,11 @@ static std::vector<float> effectsSong(int helpers, bool buses = false) {
 // (docs/plans/drive-quality.md). The song holds a FILTER (automated), a CRUSH, two DRIVEs and three DELAYs. It was
 // 0x73070d2f60a82c40, rms 0.319408293. `--print` gave the same maths line and the same renders for every effect
 // but FILTER, DRIVE and the moving DELAY and CRUSH (at rest those two are the same to the bit).
-static const std::uint64_t kSongSum = 0x183ad028310e1223ull;
-static const double kSongRms = 0.318768241;
+// REMADE A SEVENTH TIME, 2026-12-01, ON PURPOSE: ROOM and HALL cut what goes into the room under 20 Hz, as BLOOM
+// and SHIMMER do (reverb-quality.md). It was 0x183ad028310e1223, rms 0.318768241. `--print` gave the same maths
+// line and the same renders for every effect but ROOM's five and HALL's three.
+static const std::uint64_t kSongSum = 0x5ed79a6ee4d38cc4ull;
+static const double kSongRms = 0.326774097;
 
 static void testWholeSong() {
     const std::vector<float> alone = effectsSong(0);
@@ -816,9 +823,10 @@ static void testEveryEffect() {
         //   REVERSE TIME 1.6      FEEDBACK 1.6    MIX 2.3                    1.6  (the sine backwards laid on the sine: up to twice as
         //                                                 big at MIX 100%, which is where MIX's sweep ends; no window edge clicks: testReverse)
         //   STUTTER LENGTH 1.0    REPEATS 1.2     CHANCE 1.0  MIX 1.0        1.2  (its splices are 4 ms crossfades of the sine to itself)
-        //   BLOOM   BLOOM 1.5     DECAY 1.2       TONE 1.1    MIX 1.1        1.1  (BLOOM moves the swell's taps: its sound bends in pitch on
+        //   BLOOM   BLOOM 1.4     DECAY 0.7       TONE 0.7    MIX 1.1        0.7  (BLOOM moves the swell's taps: its sound bends in pitch on
         //                                                 the way, at most an octave down, as PLATE's PRE does)
-        //   SHIMMER SHIMMER 1.2   DECAY 1.3       TONE 1.1    MIX 1.1        1.1  (its octaves of the sine come and go as DECAY moves)
+        //   SHIMMER SHIMMER 1.1   DECAY 1.2       TONE 1.2    MIX 3.3        1.3  (its octaves of the sine come and go as DECAY moves; held
+        //                                                 still at MIX full they are 3.5: the 16-line one's octaves are louder)
         // (FOLD, FUZZ, RING, WEAR and LIMITER's GAIN: their own tests hold each turn to no rougher than held
         // still where the turn ends.)
         static const double today[kEffectKinds][kEffectParams + 1] = {
@@ -826,10 +834,10 @@ static void testEveryEffect() {
             {1.15, 1.00, 1.14, 1.00, 1.00},   // FILTER (glides since 2026-12-01: TYPE was 18.1, a jump)
             {12.1, 1.65, 1.64, 3.22, 1.65},   // DRIVE (rebuilt 2026-12-01; it was 5.87, 1.91, 1.90, 3.80, 1.91: DRIVE now keeps a sine level)
             {1.30, 1.50, 1.55, 2.54, 1.55},   // DELAY (TIME a 30 ms crossfade since 2026-12-01: it was 33.5)
-            {1.54, 0.77, 1.00, 0, 0.77},      // REVERB (ROOM; 0.94, 0.90, 1.09, 0.83 until it was rebuilt, 2026-12-01)
+            {1.59, 0.83, 1.00, 0, 0.83},      // REVERB (ROOM; 0.94, 0.90, 1.09, 0.83 until it was rebuilt, 2026-12-01; 1.54, 0.77, 1.00, 0.77 until the 20 Hz cut)
             {31.9, 36.3, 3.73, 0, 4.22},      // CRUSH (it glides since 2026-12-01: 38.2, 38.8, 3.79 before; steps by design)
             {1.15, 0.90, 1.01, 1.00, 0.88}, // TAPE
-            {1.33, 1.22, 1.30, 1.16, 1.27}, // HALL (16 lines since 2026-12-01, brighter: 1.37, 0.91, 0.77, 1.00, 0.67 before; 1.38, 0.96, 0.80, 1.00, 0.69 until every line was bent, 2026-11-25)
+            {1.38, 1.19, 1.27, 1.12, 1.23}, // HALL (1.33, 1.22, 1.30, 1.16, 1.27 until the 20 Hz cut, 2026-12-01; 16 lines since 2026-12-01, brighter: 1.37, 0.91, 0.77, 1.00, 0.67 before; 1.38, 0.96, 0.80, 1.00, 0.69 until every line was bent, 2026-11-25)
             {1.26, 1.67, 0.71, 1.25, 1.25},   // CHORUS
             {1.05, 0.91, 0.83, 1.00, 0.82},   // COMP
             {5.38, 2.10, 1.48, 1.46, 1.48},   // SATURATE (averaged at twice the rate since 2026-12-01: 5.42, 2.10, 1.44, 1.43, 1.44)
@@ -853,8 +861,8 @@ static void testEveryEffect() {
             {1.04, 0.99, 1.00, 1.00, 0.99},   // DUB
             {1.55, 1.64, 2.33, 0, 1.55},      // REVERSE
             {1.00, 1.19, 1.00, 1.00, 1.19},   // STUTTER
-            {1.48, 1.23, 1.13, 1.08, 1.14},   // BLOOM
-            {1.16, 1.30, 1.10, 1.12, 1.13},   // SHIMMER
+            {1.40, 0.73, 0.66, 1.10, 0.67},   // BLOOM (on the 16-line engine since 2026-12-01: 1.48, 1.23, 1.13, 1.08, 1.14 on the tank)
+            {1.12, 1.23, 1.22, 3.25, 1.25},   // SHIMMER (the same: 1.16, 1.30, 1.10, 1.12, 1.13 on the tank; MIX at full brings in its octaves of the sine)
             {0.54, 0.54, 1.00, 1.00, 0.54},   // WAH (a low-pass: the sine comes out gentler)
             {1.47, 1.53, 1.50, 1.97, 1.50},   // PITCH (an octave up beside the sine: steeper held still too)
             {1.00, 1.00, 1.00, 1.00, 1.00},   // BAND (as it comes, 0 dB: nothing to the sine)
@@ -876,6 +884,7 @@ static void testEveryEffect() {
                                          kind == EffectKind::Fold || kind == EffectKind::Fuzz || kind == EffectKind::Ring ||
                                          kind == EffectKind::Wear || (kind == EffectKind::Limiter && p == 0) || kind == EffectKind::Reverse ||
                                          (kind == EffectKind::Bloom && p == 0) || kind == EffectKind::Pitch || // (PITCH: an octave up is twice as steep)
+                                         (kind == EffectKind::Shimmer && p == 3) || // (SHIMMER's MIX up to full: its octaves of the sine held still there are 3.47, steeper than the sweep's 3.25)
                                          (kind == EffectKind::Reverb && p == 0) || // (ROOM's SIZE: the room bends in pitch as it changes size)
                                          (kind == EffectKind::Drive && (p == 0 || p == 3)) || (kind == EffectKind::Delay && p == 3); // (DRIVE squares the sine, OUTPUT doubles it; DELAY's MIX adds its echo)
             if (kind != EffectKind::Crush && !steeperByDesign) CHECK(jump < std::fmax(1.5, 1.05 * steady + 0.05)); // (no rougher than held still: DRIVE and DELAY are steeper than the sine held still) // (ROOM glides since 2026-12-01, FILTER, DRIVE and DELAY since later that day; CRUSH is steps by design)
@@ -1349,12 +1358,12 @@ static void testReverbTail() {
     // how long it rings: 0.3 to 2.4 s in the middle (0.3 x 8 ^ SIZE); all pitches together, as here, a little
     // less (the highs go sooner):
     //   SIZE     RT60       within 60 dB of its loudest for    echoes in the first 100 ms
-    //   0%       0.28 s          0.30 s                           1452
+    //   0%       0.25 s          0.28 s                           1450   (0.28 and 0.30 s before the 20 Hz cut)
     //   60%      0.85 s          0.83 s                           1476
     //   100%     2.00 s          1.82 s                           1473
     // (The old Schroeder ROOM: 0.59, 1.44 and 10.8 s, 0.51, 1.15 and 6.5 s, about 200 echoes at every SIZE.)
     struct Row { float size; double rt, tail; };
-    const Row rows[3] = {{0.f, 0.28, 0.30}, {0.6f, 0.85, 0.83}, {1.f, 2.00, 1.82}};
+    const Row rows[3] = {{0.f, 0.25, 0.28}, {0.6f, 0.85, 0.83}, {1.f, 2.00, 1.82}};
     double last = 0.0;
     for (const Row& row : rows) {
         std::unique_ptr<Effect> r = fresh(EffectKind::Reverb, row.size, 0.5f, 1.f);
@@ -2268,8 +2277,10 @@ static void testHall() {
         shares(48000 + 240, &dry[1], &share[1]);
         shares(48000 + 4800, &dry[2], &share[2]);
         SAY("hall     MIX turned to full: the room's share is %.3f over the first 2 ms, %.3f from 5 ms, %.4f from 100 ms; the sine's %.3f, %.3f, %.4f\n", share[0], share[1], share[2], dry[0], dry[1], dry[2]);
-        CHECK(share[0] > 0.015 && share[0] < 0.06 && share[1] > 0.12 && share[1] < 0.24 && share[2] > 0.94 && share[2] < 0.985);
-        for (int i = 0; i < 3; ++i) CHECK(std::fabs(dry[i] + share[i] - 1.0) < 0.012); // (0.008 off since 2026-12-01: the room's early echoes are a little like the sine itself, and the fit shares that out)
+        // (0.938 from 100 ms, and 0.035 off in all, since the 20 Hz cut went in, 2026-12-01: 0.958 and 0.008 before. A
+        // 1 kHz sine and a room's 1 kHz sine are much alike, so the fit is touchy; the ear-level checks are the sweep's.)
+        CHECK(share[0] > 0.015 && share[0] < 0.06 && share[1] > 0.12 && share[1] < 0.24 && share[2] > 0.92 && share[2] < 0.985);
+        for (int i = 0; i < 3; ++i) CHECK(std::fabs(dry[i] + share[i] - 1.0) < 0.05); // (the room's early echoes are a little like the sine itself, and the fit shares that out)
         // ...and turned back to none it lands: the sound untouched, to the bit, within a second.
         h->setParam(3, 0.f);
         Stereo more(96000);
@@ -8059,12 +8070,15 @@ static void testPlate() {
 
 // THE RULES EVERY NEW EFFECT KEEPS, for a type with no bus: one set of settings `set` (and `other`, turned to
 // while it sounds). `sleepBy` is how long after a click it is asleep at the most, with `set`. Says what it
-// measured; each type's own test holds the numbers.
+// measured; each type's own test holds the numbers. `room`: a type on the 16-line engine (fx/fdn.hpp: BLOOM,
+// SHIMMER), whose lines are not emptied when it falls asleep (what is left is under kQuiet, 240 dB down): woken, it
+// plays as one fresh from the box within 1e-9, not to the bit; and asleep, sound too faint to be sound is none
+// unless MIX is 0 (as it is awake).
 struct RulesSeen {
     double lastAfterClick = 0.0;  // seconds: the last sample that is not zero after a click
     double stepDown[4] = {}, stepUp[4] = {}, cornerDown[4] = {}, cornerUp[4] = {}; // a setting turned at once (see below)
 };
-static RulesSeen holdsTheRules(EffectKind kind, const float* set, const float* other, double sleepBy) {
+static RulesSeen holdsTheRules(EffectKind kind, const float* set, const float* other, double sleepBy, bool room = false) {
     RulesSeen seen;
     const EffectInfo& info = effectInfo(kind);
     const auto make = [&](const float* p) { return fresh(kind, p[0], p[1], p[2], p[3]); };
@@ -8151,19 +8165,25 @@ static RulesSeen holdsTheRules(EffectKind kind, const float* set, const float* o
         std::unique_ptr<Effect> slept = make(set), box = make(set), turned = make(other);
         clickBoth(*slept, sleepBy + 0.5);
         const Stereo a = clickBoth(*slept, 1.0, 0.5f, -0.25f), b = clickBoth(*box, 1.0, 0.5f, -0.25f);
-        CHECK(a.l == b.l && a.r == b.r && rmsOf(b.l) > 1e-4);
+        const auto apart = [](const Stereo& x, const Stereo& y) {
+            float most = 0.f;
+            for (std::size_t i = 0; i < x.frames(); ++i) most = std::fmax(most, std::fmax(std::fabs(x.l[i] - y.l[i]), std::fabs(x.r[i] - y.r[i])));
+            return most;
+        };
+        CHECK((room ? apart(a, b) < 1e-9f : (a.l == b.l && a.r == b.r)) && rmsOf(b.l) > 1e-4);
         clickBoth(*turned, 0.05, 0.f, 0.f);
         clickBoth(*turned, sleepBy + 0.5);
         for (int p = 0; p < info.params; ++p) turned->setParam(p, set[p]);
         const Stereo c = clickBoth(*turned, 1.0, 0.5f, -0.25f);
-        CHECK(c.l == b.l && c.r == b.r);
+        CHECK(room ? apart(c, b) < 1e-9f : (c.l == b.l && c.r == b.r));
         clickBoth(*slept, sleepBy + 0.5);
         Stereo faint(256);
         faint.l.assign(256, 1e-20f);
         faint.r.assign(256, -0.f);
         const Stereo before = faint;
         through(*slept, faint);
-        CHECK(std::memcmp(faint.l.data(), before.l.data(), 256 * sizeof(float)) == 0 && std::memcmp(faint.r.data(), before.r.data(), 256 * sizeof(float)) == 0);
+        if (room) CHECK(peakOf(faint.l) == 0.f && peakOf(faint.r) == 0.f);
+        else CHECK(std::memcmp(faint.l.data(), before.l.data(), 256 * sizeof(float)) == 0 && std::memcmp(faint.r.data(), before.r.data(), 256 * sizeof(float)) == 0);
     }
     // 4. By the clock (the app's way, flush-to-zero OFF): a block of 64 is no slower late in a tail than early,
     // and asleep it is next to nothing.
@@ -12308,7 +12328,7 @@ static void testStutter() {
     }
 }
 
-// ---- BLOOM, SHIMMER: REVERB's newer types (fx/tank.hpp) -----------------------------------------
+// ---- BLOOM, SHIMMER: REVERB's newer types (fx/fdn.hpp since 2026-12-01; an 8-line tank, fx/tank.hpp, before) --
 
 // Their row: the number and word a song stores, a TYPE of REVERB on the SPACE bus, DECAY, TONE and MIX named and
 // read as HALL's and PLATE's (so a TYPE change carries them to the bit, both ways).
@@ -12341,12 +12361,13 @@ static void tankOnABus(EffectKind kind, const float* at) {
     double worst = 0.0;
     for (std::size_t i = 0; i < wet.size(); ++i) worst = std::fmax(worst, std::fabs(static_cast<double>(some[i]) - 0.3 * wet[i]));
     CHECK(worst < 1e-6);
-    // ...a held sine there comes back with none of itself: before the tank answers (its shortest line, 43.7 ms), nothing.
+    // ...a held sine there comes back with none of itself: before the room answers (its shortest line, 20.9 ms, since
+    // 2026-12-01 on the 16-line engine; 43.7 ms on the old tank), nothing but the engine's floor (fdn.hpp, 360 dB down).
     std::unique_ptr<Effect> sine = fresh(kind, at[0], at[1], at[2], 1.f);
     sine->setOnBus(true);
     std::vector<float> got;
     wetOf(*sine, sineOf(1000.0, 0.25, 9600), &got);
-    CHECK(peakOf(std::vector<float>(got.begin(), got.begin() + 2000)) == 0.f && peakOf(got) > 1e-3f);
+    CHECK(peakOf(std::vector<float>(got.begin(), got.begin() + 1000)) < 1e-12f && peakOf(got) > 1e-3f);
     // ...asleep there, sound too faint to be sound gives back nothing at all (in a slot it would pass as it came).
     {
         std::unique_ptr<Effect> e = fresh(kind, at[0], at[1], at[2], 0.5f);
@@ -12356,21 +12377,22 @@ static void tankOnABus(EffectKind kind, const float* at) {
         through(*e, faint);
         CHECK(faint.l == std::vector<float>(256, 0.f) && faint.r == std::vector<float>(256, 0.f));
     }
-    // TOLD IT IS ON A BUS WHILE IT SOUNDS (nothing turned): the plain sound goes at once (a tick), the reverb is then
-    // MIX of it. Two with the same past at MIX 50%; one told at 0.5 s; from 0.1 s after, it is the other's reverb
-    // alone, times 0.5 / sin(45 degrees).
+    // TOLD IT IS ON A BUS WHILE IT SOUNDS (nothing turned): the plain sound glides away (as MIX turned does: since
+    // 2026-12-01 on the 16-line engine, where it went in a tick on the old tank), the reverb is then MIX of it. Two
+    // with the same past at MIX 50%; one told at 0.5 s; from 0.5 s after, it is the other's reverb alone, times
+    // 0.5 / sin(45 degrees).
     {
         std::unique_ptr<Effect> slot = fresh(kind, at[0], at[1], at[2], 0.5f), told = fresh(kind, at[0], at[1], at[2], 0.5f);
-        Stereo a(48000), b(48000);
-        a.l = a.r = b.l = b.r = sineOf(440.0, 0.25, 48000);
+        Stereo a(96000), b(96000);
+        a.l = a.r = b.l = b.r = sineOf(440.0, 0.25, 96000);
         const std::vector<float> in = a.l;
         through(*slot, a);
         through(*told, b, 0, 24000);
         told->setOnBus(true);
-        through(*told, b, 24000, 48000);
+        through(*told, b, 24000, 96000);
         double worst = 0.0;
-        for (std::size_t i = 28800; i < 48000; ++i) worst = std::fmax(worst, std::fabs(b.l[i] - (a.l[i] - std::cos(0.785398163) * in[i]) * 0.5 / std::sin(0.785398163)));
-        CHECK(worst < 1e-5 && rmsOf(b.l, 28800, 48000) > 1e-3);
+        for (std::size_t i = 48000; i < 96000; ++i) worst = std::fmax(worst, std::fabs(b.l[i] - (a.l[i] - std::cos(0.785398163) * in[i]) * 0.5 / std::sin(0.785398163)));
+        CHECK(worst < 1e-5 && rmsOf(b.l, 48000, 96000) > 1e-3);
     }
     // THE SAME AT ANY LEVEL up to its ceiling (36 dB over full scale): a click of 20 is twenty clicks of 1, to a float's grain.
     {
@@ -12446,10 +12468,12 @@ static void testBloom() {
     // DECAY IS A REAL TIME, once it has swelled. BLOOM 0.12 s, a click, MIX full: the RT60 at 500 Hz from 0.3 s on,
     // against what DECAY reads; and how dense it is (separate echoes in the 100 ms after the swell).
     //   DECAY     0.3 s   0.86 s   2.45 s   7.0 s   20 s
-    //   500 Hz    x1.07   x1.03    x1.01    x0.98   x0.99
-    //   8 kHz     x0.81   x0.66    x0.61    x0.57   x0.50
+    //   500 Hz    x0.96   x0.99    x0.97    x1.05   x0.98   (the old 8-line tank: 1.07, 1.03, 1.01, 0.98, 0.99)
+    //   8 kHz     x0.76   x0.67    x0.54    x0.39   x0.26   (the old tank: 0.81, 0.66, 0.61, 0.57, 0.50)
+    // (Since 2026-12-01 on the 16-line engine: its lines are read between two samples on a straight line, which dulls
+    // the top a little every trip, so a long tail's top dies sooner, as HALL's does; the old tank read four points.)
     {
-        const double want8k[5] = {0.81, 0.66, 0.61, 0.57, 0.50};
+        const double want8k[5] = {0.759, 0.666, 0.538, 0.393, 0.259};
         int row = 0;
         for (float decay : {0.f, 0.25f, 0.5f, 0.75f, 1.f}) {
             const double want = 0.3 * std::pow(20.0 / 0.3, decay);
@@ -12467,7 +12491,8 @@ static void testBloom() {
     for (float decay : {0.f, 0.25f, 0.55f, 1.f}) {
         const double level = tankHeld(bloom, 0.6f, decay);
         SAY("bloom    decay %3.0f%%: held noise comes out at %.1f dB\n", decay * 100.0, level);
-        CHECK(level > -5.5 && level < -0.5);
+        CHECK(level > -8.0 && level < -4.0); // (-7.5, -5.0, -4.7, -6.8; the old tank -4.7, -2.4, -2.8, -5.1: the new one's level is set by the
+                                             // study's chord, testBloomShimmerQuality, and its very top is darker, where white noise is loudest)
     }
     // WIDE: left and right nearly unrelated; left and right are taken in together (a click on the right alone is one on
     // the left alone, and half of one in each, to the bit).
@@ -12528,16 +12553,40 @@ static void testBloom() {
     }
     const float at[4] = {0.6f, 0.55f, 0.6f, 1.f};
     tankOnABus(bloom, at);
+    // THE TAPS MOVE WHILE BLOOM MOVES (each read where it is on that sample): BLOOM turned from 0.05 s to 4 s at
+    // 0.25 s, a click 2 s later, when the swell is about 1.05 s long and growing; what the click adds (against the same
+    // without it, a hiss 180 dB down keeping both awake) is loudest 1.9 s after it. Read at the 0.05 s places
+    // until it lands, it would be loudest within 0.15 s.
+    {
+        const std::size_t when = static_cast<std::size_t>(2.25 * 48000.0);
+        Stereo io[2];
+        for (int k = 0; k < 2; ++k) {
+            io[k] = Stereo(when + 3 * 48000);
+            Noise hiss(5u);
+            for (std::size_t i = 0; i < io[k].frames(); ++i) io[k].l[i] = io[k].r[i] = 1e-9f * hiss.next();
+            if (k == 0) io[k].l[when] = io[k].r[when] = 1.f;
+            std::unique_ptr<Effect> e = fresh(bloom, 0.f, 0.3f, 0.6f, 1.f);
+            through(*e, io[k], 0, 12000);
+            e->setParam(0, 1.f);
+            through(*e, io[k], 12000, io[k].frames());
+        }
+        Stereo added(3 * 48000);
+        for (std::size_t i = 0; i < added.frames(); ++i) added.l[i] = io[0].l[when + i] - io[1].l[when + i], added.r[i] = io[0].r[when + i] - io[1].r[when + i];
+        const double loudest = loudestFrameMs(added);
+        SAY("bloom    BLOOM turning, a click 2 s on: what it adds is loudest %.0f ms after it\n", loudest);
+        CHECK(loudest > 800.0 && loudest < 2900.0); // (1900 ms: the swell grows on while the click is in it)
+    }
     // THE SWELL MOVES SLOWLY AND LANDS: BLOOM turned from 0.05 s to 4 s takes about eight seconds (never more than half a
     // sample a sample, so its farthest tap bends an octave down at most), and once there its taps are on whole samples
     // again: a click then adds exactly what it adds to one at 4 s all along. Two of each, the same past (noise, then BLOOM
-    // turned); one of each pair then given a click.
+    // turned); one of each pair then given a click. (A hiss 180 dB down all the while keeps all four awake, so their
+    // lines' bends are where each other's are: one that slept would start them again when the click woke it.)
     for (double clickAt : {6.0, 9.0}) {
         const std::size_t when = static_cast<std::size_t>(clickAt * 48000.0);
         Stereo turned[2], still[2];
         Noise noise(11u);
         Stereo in(when + 6 * 48000);
-        for (std::size_t i = 0; i < 24000; ++i) in.l[i] = in.r[i] = 0.25f * noise.next();
+        for (std::size_t i = 0; i < in.frames(); ++i) in.l[i] = in.r[i] = i < 24000 ? 0.25f * noise.next() : 1e-9f * noise.next();
         for (int k = 0; k < 2; ++k) {
             turned[k] = still[k] = in;
             if (k == 0) turned[k].l[when] = turned[k].r[when] = still[k].l[when] = still[k].r[when] = 1.f;
@@ -12556,8 +12605,9 @@ static void testBloom() {
         SAY("bloom    BLOOM turned 0.05 s to 4 s: a click %.0f s after differs from one at 4 s all along by %.1e (its own sound %.1e)\n", clickAt, apart, loud);
         CHECK(loud > 1e-4 && (clickAt < 8.0 ? apart > 0.1 * loud : apart < 1e-6));
     }
-    // The rules every new effect keeps (fx/tank.hpp): the same in any blocks, settings moving too; asleep 5.5 s after
-    // the tail (its swell's ring, 4 s and a little, all zeros) and a fresh one when it wakes; nothing too small to hold.
+    // The rules every new effect keeps (fx/fdn.hpp): the same in any blocks, settings moving too (a tick at a time);
+    // asleep 4.25 s after the tail (its swell's ring, 4 s and a little, all zeros, and a quarter of a second) and a
+    // fresh one when it wakes (within 1e-9); nothing too small to hold.
     {
         // (At equal power the first 3 ms are the plain sound turned down by cos, which hardly moves: about 0 of the way.)
         const MixGot g = mixGlides(bloom, at);
@@ -12565,12 +12615,14 @@ static void testBloom() {
         CHECK(faintAfterANote(bloom, at));
     }
     const float set[4] = {0.3f, 0.f, 0.6f, 0.7f}, other[4] = {0.7f, 0.2f, 0.2f, 0.3f};
-    const RulesSeen seen = holdsTheRules(bloom, set, other, 10.0); // (`other`'s 1.1 s swell and 0.7 s tail, then 5.5 s of nothing)
+    const RulesSeen seen = holdsTheRules(bloom, set, other, 10.0, true); // (`other`'s 1.1 s swell and 0.7 s tail, then 4.25 s of nothing)
     SAY("bloom    the last sample that is not zero %.2f s after a click (BLOOM 0.19 s, DECAY 0.3 s)\n", seen.lastAfterClick);
-    CHECK(seen.lastAfterClick > 0.5 && seen.lastAfterClick < 3.0);
+    // (Asleep a quarter of a second and the swell's 4 s ring after nothing goes round: until then the engine's floor,
+    // 360 dB down, keeps the last samples from being exact zeros. The old tank's were zeros from 1 to 2 s on.)
+    CHECK(seen.lastAfterClick > 4.5 && seen.lastAfterClick < 6.5);
     for (int p = 0; p < 4; ++p) {
         SAY("bloom    turned at once %-9s down: step %.2f corner %.2f   up: step %.2f corner %.2f\n", info.paramNames[p], seen.stepDown[p], seen.cornerDown[p], seen.stepUp[p], seen.cornerUp[p]);
-        CHECK(seen.stepDown[p] < 1.4 && seen.stepUp[p] < 1.4 && seen.cornerDown[p] < 1.5 && seen.cornerUp[p] < 1.5); // (1.26 at most today)
+        CHECK(seen.stepDown[p] < 1.5 && seen.stepUp[p] < 1.5 && seen.cornerDown[p] < 1.5 && seen.cornerUp[p] < 1.5); // (1.42 at most: DECAY turned up, its step as the tail grows; the old tank 1.26)
     }
     // On a bus it comes to rest: DECAY 20 s, BLOOM 4 s, TONE full.
     {
@@ -12611,26 +12663,27 @@ static void testShimmer() {
             const double up2 = 10.0 * std::log10((powerNear(io.l, 48000, 96000, 1760.0) + powerNear(io.r, 48000, 96000, 1760.0)) / base);
             const double down = 10.0 * std::log10((powerNear(io.l, 48000, 96000, 220.0) + powerNear(io.r, 48000, 96000, 220.0)) / base);
             SAY("shimmer  SHIMMER %3.0f%%: in the tail, an octave up %+.1f dB, two %+.1f dB, an octave down %+.1f dB against the note\n", amount * 100.0, up, up2, down);
-            CHECK(up > was880 + 3.0 && down < -35.0);
+            CHECK(up > was880 + 2.0 && down < -35.0); // (none, 50%, full: -49.5, -5.7, -2.8 dB; the old tank -43.2, -12.7, -8.1)
             if (amount == 0.f) CHECK(up < -35.0 && up2 < -35.0);
             if (amount == 1.f) CHECK(up > -15.0 && up2 > -30.0);
             was880 = up;
         }
     }
-    // EXACTLY AN OCTAVE: a held 300 Hz sine for two seconds, then nothing; in the tail (0.5 to 1.5 s after), the
-    // strongest pitch within half a semitone of 600 Hz.
+    // EXACTLY AN OCTAVE: a held 300 Hz sine for two seconds; while it is held (1 to 2 s), the strongest pitch within
+    // half a semitone of 600 Hz. (Not in the free tail after it, as until 2026-12-01: there the room's own notes
+    // nearest 600 Hz ring, a few hertz either way, 603.1 Hz on the 16-line engine; the shifter is not what moves it.)
     {
         Stereo io(4 * 48000);
         const std::vector<float> s = sineOf(300.0, 0.3, 96000);
         for (std::size_t i = 0; i < 96000; ++i) io.l[i] = io.r[i] = s[i] * static_cast<float>(std::fmin(1.0, (96000.0 - i) / 480.0));
         through(*fresh(sh, 1.f, 0.8f, 0.6f, 1.f), io);
-        const std::vector<float> tail(io.l.begin() + 120000, io.l.begin() + 168000);
+        const std::vector<float> tail(io.l.begin() + 48000, io.l.begin() + 96000);
         double best = 0.0, bestHz = 0.0;
         for (int c = -50; c <= 50; ++c) {
             const double f = 600.0 * std::pow(2.0, c / 1200.0), p = partAt(tail.data(), tail.size(), f);
             if (p > best) best = p, bestHz = f;
         }
-        SAY("shimmer  a held 300 Hz sine: its octave in the tail at %.2f Hz (%.2f of the note)\n", bestHz, best / partAt(tail.data(), tail.size(), 300.0));
+        SAY("shimmer  a held 300 Hz sine: its octave at %.2f Hz (%.2f of the note)\n", bestHz, best / partAt(tail.data(), tail.size(), 300.0));
         CHECK(std::fabs(1200.0 * std::log2(bestHz / 600.0)) < 2.5);
     }
     // NOTHING FOLDS BACK DOWN: the shifter reads twice as fast, so what goes into it above 12 kHz would come out
@@ -12650,8 +12703,9 @@ static void testShimmer() {
     }
     // DECAY IS A REAL TIME: SHIMMER 0, a click, MIX full: the RT60 at 500 Hz against what DECAY reads. With SHIMMER at
     // full, the whole tail's RT60 against SHIMMER 0's (the octaves pay for their wait in the shifter: no slower; the
-    // octaves climb past 7 kHz and are taken away, so a little faster: at DECAY 20 s 0.58 as long).
-    const double fullTail[5] = {0.988, 0.968, 0.925, 0.817, 0.581};
+    // octaves climb past 7 kHz and are taken away, so a little faster: at DECAY 20 s 0.44 as long. On the old 8-line
+    // tank 0.988, 0.968, 0.925, 0.817, 0.581: the 16 lines are shorter, so the octaves climb out sooner.)
+    const double fullTail[5] = {0.981, 0.953, 0.887, 0.704, 0.440};
     int row = 0;
     for (float decay : {0.f, 0.25f, 0.5f, 0.75f, 1.f}) {
         const double want = 0.3 * std::pow(20.0 / 0.3, decay), seconds = std::fmin(45.0, 2.0 + want * 1.3);
@@ -12662,7 +12716,9 @@ static void testShimmer() {
         ++row;
     }
     // NOTHING BUILDS UP: a steady offset of 0.5 for 20 s at SHIMMER full, DECAY 20 s (an octave of nothing is nothing:
-    // the shifter takes nothing under 40 Hz), held under its ceiling, as steady at the end as at 10 s.
+    // the shifter takes nothing under 40 Hz). Since 2026-12-01 no offset goes into the lines at all (under 20 Hz is
+    // cut on the way in): after its first moment, nothing comes out. (On the old tank 3.9, steady; the 16 lines
+    // without the cut add an offset up 17 dB over itself.)
     {
         Stereo io(20 * 48000);
         io.l.assign(io.frames(), 0.5f);
@@ -12670,12 +12726,12 @@ static void testShimmer() {
         through(*fresh(sh, 1.f, 1.f, 1.f, 1.f), io);
         const double at10 = rmsOf(io.l, 10 * 48000, 11 * 48000), end = rmsOf(io.l, 19 * 48000, 20 * 48000);
         SAY("shimmer  a steady 0.5 at SHIMMER full, DECAY 20 s: %.3f at 10 s, %.3f at 20 s, peak %.3f\n", at10, end, static_cast<double>(peakOf(io.l)));
-        CHECK(std::fabs(dB(end / at10)) < 1.0 && peakOf(io.l) < 4.f);
+        CHECK(at10 < 1e-3 && end < 1e-3 && peakOf(io.l) < 0.2f); // (0.000, 0.000, peak 0.076)
     }
     for (float decay : {0.f, 0.25f, 0.6f, 1.f}) {
         const double level = tankHeld(sh, 0.5f, decay);
         SAY("shimmer  decay %3.0f%%: held noise comes out at %.1f dB\n", decay * 100.0, level);
-        CHECK(level > -5.5 && level < -0.5);
+        CHECK(level > -7.0 && level < -3.0); // (-6.0, -3.6, -3.8, -6.5; the old tank -3.9, -1.5, -2.2, -5.3: see BLOOM's)
     }
     {
         const Stereo both = clickBoth(*fresh(sh, 0.5f, 0.6f, 0.6f, 1.f), 4.0);
@@ -12691,12 +12747,12 @@ static void testShimmer() {
         CHECK(faintAfterANote(sh, at));
     }
     const float set[4] = {0.7f, 0.f, 0.6f, 0.7f}, other[4] = {0.2f, 0.2f, 0.2f, 0.3f};
-    const RulesSeen seen = holdsTheRules(sh, set, other, 3.0);
+    const RulesSeen seen = holdsTheRules(sh, set, other, 3.0, true);
     SAY("shimmer  the last sample that is not zero %.2f s after a click (SHIMMER 70%%, DECAY 0.3 s)\n", seen.lastAfterClick);
     CHECK(seen.lastAfterClick > 0.5 && seen.lastAfterClick < 2.5);
     for (int p = 0; p < 4; ++p) {
         SAY("shimmer  turned at once %-9s down: step %.2f corner %.2f   up: step %.2f corner %.2f\n", info.paramNames[p], seen.stepDown[p], seen.cornerDown[p], seen.stepUp[p], seen.cornerUp[p]);
-        CHECK(seen.stepDown[p] < 1.4 && seen.stepUp[p] < 1.4 && seen.cornerDown[p] < 1.5 && seen.cornerUp[p] < 1.5); // (1.26 at most today)
+        CHECK(seen.stepDown[p] < 1.4 && seen.stepUp[p] < 1.4 && seen.cornerDown[p] < 1.6 && seen.cornerUp[p] < 1.6); // (1.51 at most today, MIX's corner; the old tank 1.26)
     }
     {
         const float longest[4] = {1.f, 1.f, 1.f, 1.f};
@@ -12872,6 +12928,177 @@ static void testReverbQuality() {
         SAY("quality  %-6s %-8s %3.0f%% to %3.0f%% at once: above 5 kHz %+.1f dB over held still\n", effectInfo(j.kind).name, effectInfo(j.kind).paramNames[j.param], j.from * 100.0, j.to * 100.0, over);
         CHECK(over < 3.0);
     }
+}
+
+// HOW MUCH A HELD NOTE'S OCTAVE FLUTTERS AT THE SHIFTER'S SPLICES (SHIMMER; reverb_metrics.py's "grains", read on one
+// side): a note `hz` held 5 s, MIX full; its octave (a band-pass at 2 hz, Q 20) as a 5 ms envelope in dB over seconds
+// 2 to 5, its slow course taken out (a 41-point running mean), and the loudest of its spectrum from 10 to 100 Hz over
+// the median there, dB. Two grains splice every half window (30 ms: 33 Hz); out of step with the note, each splice
+// dips the octave, and a dip that comes round at one rate is a flutter.
+static double octaveFlutter(EffectKind kind, float shimmer, double hz) {
+    Stereo io(5 * 48000);
+    io.l = io.r = sineOf(hz, 0.3, io.frames());
+    through(*fresh(kind, shimmer, 0.6f, 0.6f, 1.f), io);
+    const double w0 = 2.0 * kPi * 2.0 * hz / 48000.0, alpha = std::sin(w0) / (2.0 * 20.0), a0 = 1.0 + alpha;
+    const double b0 = alpha / a0, a1 = -2.0 * std::cos(w0) / a0, a2 = (1.0 - alpha) / a0;
+    double x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0;
+    std::vector<double> band(io.frames());
+    for (std::size_t i = 0; i < io.frames(); ++i) {
+        const double y = b0 * io.l[i] - b0 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1, x1 = io.l[i], y2 = y1, y1 = y, band[i] = y;
+    }
+    std::vector<double> d;
+    for (std::size_t at = 2 * 48000; at + 240 <= io.frames(); at += 240) {
+        double e = 0.0;
+        for (std::size_t i = at; i < at + 240; ++i) e += band[i] * band[i];
+        d.push_back(10.0 * std::log10(e / 240.0 + 1e-30));
+    }
+    const int n = static_cast<int>(d.size()), k = 20;
+    std::vector<double> r(d.size());
+    for (int i = 0; i < n; ++i) {
+        double sum = 0.0;
+        for (int j = i - k; j <= i + k; ++j) sum += d[static_cast<std::size_t>(j < 0 ? 0 : (j >= n ? n - 1 : j))];
+        r[static_cast<std::size_t>(i)] = (d[static_cast<std::size_t>(i)] - sum / (2 * k + 1)) * (0.5 - 0.5 * std::cos(2.0 * kPi * i / (n - 1)));
+    }
+    std::vector<double> power;
+    for (double f = 10.0; f <= 100.0; f += 1.0 / 3.0) {
+        double re = 0.0, im = 0.0;
+        for (int i = 0; i < n; ++i) re += r[static_cast<std::size_t>(i)] * std::cos(2.0 * kPi * f * i / 200.0), im += r[static_cast<std::size_t>(i)] * std::sin(2.0 * kPi * f * i / 200.0);
+        power.push_back(re * re + im * im);
+    }
+    std::vector<double> sorted = power;
+    std::sort(sorted.begin(), sorted.end());
+    return 10.0 * std::log10(*std::max_element(power.begin(), power.end()) / sorted[sorted.size() / 2]);
+}
+
+// BLOOM AND SHIMMER ON THE 16-LINE ENGINE (2026-12-01; docs/plans/reverb-quality.md, "BLOOM and SHIMMER as built"):
+// the study's measures as bounds, as testReverbQuality holds ROOM's and HALL's, and what makes each itself. Each
+// bound fails the old 8-line tank it is about (its figure in brackets, measured the same way).
+static const double kOldBloomChord = -1.64, kOldShimmerChord = 1.28; // (the old tank's, measured by this test on the commit before)
+static void testBloomShimmerQuality() {
+    const EffectKind bloom = EffectKind::Bloom, shimmer = EffectKind::Shimmer;
+    // THE TAIL: a click, MIX full, the left side. BLOOM's measured from its swell's loudest 50 ms on (before it the
+    // swell is rising, not falling).
+    struct Row { const char* name; EffectKind kind; float first, decay; };
+    for (const Row& row : {Row{"bloom usual", bloom, 0.6f, 0.55f}, Row{"bloom 0.29 s", bloom, 0.4f, 0.55f}, Row{"bloom 4 s", bloom, 1.f, 0.55f},
+                           Row{"shimmer usual", shimmer, 0.5f, 0.6f}, Row{"shimmer full", shimmer, 1.f, 0.6f}, Row{"shimmer none", shimmer, 0.f, 0.6f}}) {
+        const bool isBloom = row.kind == bloom;
+        const Stereo io = clickBoth(*fresh(row.kind, row.first, row.decay, 0.6f, 1.f), isBloom ? 12.0 : 8.0);
+        const std::size_t from = isBloom ? static_cast<std::size_t>(loudestFrameMs(io) * 48.0) : 0;
+        const std::vector<float> ir(io.l.begin() + static_cast<std::ptrdiff_t>(from), io.l.end()), right(io.r.begin() + static_cast<std::ptrdiff_t>(from), io.r.end());
+        const double t30 = fallOf(ir, 5.0, 35.0);
+        const double nedA = echoDensity(ir, 0.0, 20.0), nedB = echoDensity(ir, 20.0, 50.0);
+        const TailFine fine = fineOf(ir, t30);
+        const Bumps bumps = bumpsOf(ir);
+        const double r500 = rt60(bandOf(ir, 500.0)), r1k = rt60(bandOf(ir, 1000.0)), r2k = rt60(bandOf(ir, 2000.0)), r4k = rt60(bandOf(ir, 4000.0));
+        const double treble = (r2k + r4k) / (r500 + r1k), sides = alike(ir, right, 0, 4 * 48000);
+        SAY("bloomsh  %-13s from %5.0f ms: density %.2f / %.2f; ringing %.2f / %.2f dB; bumps %.2f dB, flutter %.1f; T30 %.2f s; treble %.2f; sides alike %.3f\n", row.name,
+            static_cast<double>(from) / 48.0, nedA, nedB, fine.sd, fine.top, bumps.sd, bumps.flutter, t30, treble, sides);
+        CHECK(nedA > 0.85 && nedB > 0.88);                                  // dense (the old SHIMMER 0.39 in its first 20 ms)
+        CHECK(fine.sd < (row.first == 1.f && !isBloom ? 6.75 : 6.6) && fine.top < (row.first == 1.f && !isBloom ? 12.5 : 11.5)); // no ringing notes (the old ones 6.6 to 7.4 dB; SHIMMER full 6.84 / 12.6)
+        CHECK(bumps.sd < 1.3 && bumps.flutter < 11.0);                      // no flutter
+        CHECK(std::fabs(sides) < 0.1);                                      // wide
+        if (row.first != 1.f || isBloom) CHECK(treble > 0.72 && treble < 0.95); // (SHIMMER at full: its octaves lengthen the top)
+    }
+    // BLOOM'S SWELL KEPT: its loudest 50 ms within 20% of the old one's at the same settings (the old: 350, 750, 1650,
+    // 4000 ms at BLOOM 0.29, 0.69, 1.67 and 4 s); and the first quarter of the swell well under its last.
+    {
+        const double old[4] = {350.0, 750.0, 1650.0, 4000.0};
+        const float settings[4] = {0.4f, 0.6f, 0.8f, 1.f};
+        for (int i = 0; i < 4; ++i) {
+            const double swell = 0.05 * std::pow(80.0, settings[i]);
+            const double loudest = loudestFrameMs(clickBoth(*fresh(bloom, settings[i], 0.55f, 0.6f, 1.f), swell + 4.0));
+            SAY("bloomsh  BLOOM %.2f s: loudest 50 ms at %.0f ms (the old tank %.0f)\n", swell, loudest, old[i]);
+            CHECK(std::fabs(loudest / old[i] - 1.0) < 0.2);
+        }
+    }
+    // SHIMMER'S OCTAVE: clearer, and it flutters less at the splices. A held note's octave over four notes (the old
+    // tank: 39.4 dB on average, 33 to 49; the sixteen bent lines smooth what the splices dip). How loud the octave is
+    // in the tail of half a second of 440 Hz is testShimmer's (50% -5.7 dB, full -2.8; the old -12.7 and -8.1).
+    {
+        double sum = 0.0;
+        for (double hz : {330.0, 440.0, 554.37, 659.25}) {
+            const double f = octaveFlutter(shimmer, 1.f, hz);
+            SAY("bloomsh  SHIMMER full, a held %.0f Hz: its octave flutters %.1f dB over the rest of its envelope's spectrum\n", hz, f);
+            sum += f;
+        }
+        SAY("bloomsh  ...on average %.1f dB\n", sum / 4.0);
+        CHECK(sum / 4.0 < 30.0); // (23.6 today)
+    }
+    // LEVEL, MIX full: the study's chord (C3 E3 G3 C4 saws, 2 s) as loud as through the old ones, on average over
+    // BLOOM 0.05, 0.29, 0.69 and 4 s, and SHIMMER 0, 50% and full (the old: -1.64 and +1.28 dB; today -1.02 and +1.35);
+    // held white noise is then 1.6 to 1.9 dB under the old (the new tails are darker at the very top, where white
+    // noise has most of its power).
+    {
+        const std::vector<float> chord = studyChord();
+        const auto chordLevel = [&](EffectKind kind, float first) {
+            Stereo io(chord.size());
+            io.l = io.r = chord;
+            through(*fresh(kind, first, -1.f, -1.f, 1.f), io);
+            return dB(std::sqrt((rmsOf(io.l) * rmsOf(io.l) + rmsOf(io.r) * rmsOf(io.r)) / 2.0) / rmsOf(chord));
+        };
+        double b = 0.0, sh = 0.0;
+        for (float first : {0.f, 0.4f, 0.6f, 1.f}) b += chordLevel(bloom, first) / 4.0;
+        for (float first : {0.f, 0.5f, 1.f}) sh += chordLevel(shimmer, first) / 3.0;
+        const double heldB = tankHeld(bloom, 0.6f, 0.55f), heldSh = tankHeld(shimmer, 0.5f, 0.6f);
+        SAY("bloomsh  the chord on average: BLOOM %+.2f dB, SHIMMER %+.2f dB; held noise at the usual settings %.2f, %.2f dB\n", b, sh, heldB, heldSh);
+        CHECK(std::fabs(b - kOldBloomChord) < 0.75 && std::fabs(sh - kOldShimmerChord) < 0.75);
+    }
+    // A HELD NOTE IS NOT SMEARED: a 1 kHz sine's width, MIX full (the old ones 2.67 Hz, in reverb_metrics.py).
+    for (EffectKind kind : {bloom, shimmer}) {
+        std::unique_ptr<Effect> e = fresh(kind, kind == bloom ? 0.6f : 0.f, 0.55f, 0.6f, 1.f);
+        Stereo io(4 * 48000);
+        io.l = io.r = sineOf(1000.0, 0.5, io.frames());
+        through(*e, io);
+        const std::size_t n = 131072;
+        const std::vector<double> size1 = spectrumOf(io.l.data() + 48000, n);
+        const double bin = 48000.0 / static_cast<double>(n);
+        const std::size_t mid = static_cast<std::size_t>(std::lround(1000.0 / bin));
+        double total = 0.0;
+        for (std::size_t i = mid - 300; i <= mid + 300; ++i) total += size1[i] * size1[i];
+        double got = size1[mid] * size1[mid];
+        std::size_t r = 0;
+        while (got < 0.9 * total && r < 300) ++r, got += size1[mid + r] * size1[mid + r] + size1[mid - r] * size1[mid - r];
+        SAY("bloomsh  %-7s a held 1 kHz sine comes back %.2f Hz wide\n", effectInfo(kind).name, 2.0 * static_cast<double>(r) * bin);
+        CHECK(2.0 * static_cast<double>(r) * bin < 3.5);
+    }
+    // NO STEADY OFFSET: an offset held 8 s, MIX full; what comes out at 6 to 8 s (BLOOM's swell is 0.69 s: long over).
+    // Without the cut on the way in, the sixteen lines add it up 13 to 17 dB over itself (an FM-6 pad with an offset in
+    // it came out of BLOOM 10 dB louder than the pad; the old tank +6 dB).
+    for (EffectKind kind : {bloom, shimmer}) {
+        Stereo io(8 * 48000);
+        io.l.assign(io.frames(), 0.25f), io.r.assign(io.frames(), 0.25f);
+        through(*fresh(kind, -1.f, -1.f, -1.f, 1.f), io);
+        SAY("bloomsh  %-7s a steady offset of 0.25: %.2e at 6 to 8 s\n", effectInfo(kind).name, rmsOf(io.l, 6 * 48000, 8 * 48000));
+        CHECK(rmsOf(io.l, 6 * 48000, 8 * 48000) < 1e-3);
+    }
+    // ...and ROOM and HALL the same (owner, 2026-12-01; they came out 12.3 and 14.1 dB over the offset before).
+    for (int which = 0; which < 2; ++which) {
+        Stereo io(8 * 48000);
+        io.l.assign(io.frames(), 0.25f), io.r.assign(io.frames(), 0.25f);
+        through(*(which == 0 ? fresh(EffectKind::Reverb, -1.f, -1.f, 1.f) : fresh(EffectKind::Hall, -1.f, -1.f, -1.f, 1.f)), io);
+        SAY("bloomsh  %-7s a steady offset of 0.25: %.2e at 6 to 8 s\n", which == 0 ? "REVERB" : "HALL", rmsOf(io.l, 6 * 48000, 8 * 48000));
+        CHECK(rmsOf(io.l, 6 * 48000, 8 * 48000) < 1e-3);
+    }
+    // MIX 0 IS THE SOUND UNTOUCHED, TO THE BIT, AWAKE: a burst of noise, then a run of -0 while the tail goes round (an
+    // output of -0 x 1 + 0 x the tail would be +0 where the tail is above zero).
+    for (EffectKind kind : {bloom, shimmer}) {
+        std::unique_ptr<Effect> e = fresh(kind, -1.f, -1.f, -1.f, 0.f);
+        Stereo io(48000);
+        Noise noise(9u);
+        for (std::size_t i = 0; i < 4800; ++i) io.l[i] = io.r[i] = 0.25f * noise.next();
+        for (std::size_t i = 4800; i < io.frames(); ++i) io.l[i] = io.r[i] = -0.f;
+        const Stereo in = io;
+        through(*e, io);
+        CHECK(std::memcmp(io.l.data(), in.l.data(), io.frames() * sizeof(float)) == 0 && std::memcmp(io.r.data(), in.r.data(), io.frames() * sizeof(float)) == 0);
+    }
+    // EVERY SETTING GLIDES: the click test, each jumped end to end (the old ones: BLOOM's MIX +4.7 dB).
+    for (EffectKind kind : {bloom, shimmer})
+        for (int p = 0; p < 4; ++p) {
+            const double over = clickOver(kind, p, p == 3 ? 0.f : 0.1f, p == 3 ? 1.f : 0.9f);
+            SAY("bloomsh  %-7s %-8s jumped at once: above 5 kHz %+.1f dB over held still\n", effectInfo(kind).name, effectInfo(kind).paramNames[p], over);
+            CHECK(over < 3.0);
+        }
 }
 
 // ROOM (REVERB), REBUILT 2026-12-01 on HALL's engine with short lines. Its table, what its settings do, and the house
@@ -13437,6 +13664,7 @@ int main(int argc, char** argv) {
         {"testReverbQuality", testReverbQuality},
         {"testDriveQuality", testDriveQuality},
         {"testOldOnesGlide", testOldOnesGlide},
+        {"testBloomShimmerQuality", testBloomShimmerQuality},
     };
     // `effects_test --part 1` and `--part 2`: ctest runs it as two tests, each about half the time,
     // so neither comes near its two minutes on a busy machine. Part 2 is everything from
