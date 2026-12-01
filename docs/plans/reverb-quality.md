@@ -481,9 +481,11 @@ the sixteen lines add a held offset up in step trip after trip, **+15.7 dB over 
 (the old tank +5.6, +6.3). So what goes into their lines is cut under 20 Hz (a one-pole high-pass a side): an offset
 now comes out -67 and -73 dB, 5 Hz -15.5 and -18.9 dB, 15 Hz -5.9 and +0.1, 40 Hz -5.2 and -1.6. Bloom Strings then
 plays -18.5 dB (the other FM-6 presets with BLOOM or SHIMMER: within 0.5 dB of the old ones). Every figure above was taken again with it in (the same within a few hundredths but the two flutter
-takes and the cost: +1.3 M and +1.5 M instructions a second). **ROOM and HALL have the same offset gain (+12.3 and
-+14.1 dB) and were left as they are**: this branch does not change their sound; the same cut there is a small
-change for the owner to approve.
+takes and the cost: +1.3 M and +1.5 M instructions a second). **ROOM and HALL had the same offset gain (+12.3 and
++14.1 dB) and now have the same cut (owner, 2026-12-01)**: on what goes into the room only, the dry sound untouched. A
+0.25 offset now leaves 1.2e-5 and 1.4e-5 (it was 1.03 and 1.27). It moved ROOM at SIZE 0 a little shorter (RT60 0.28 to
+0.25 s) and the held-still sweep levels a few hundredths; the pinned renders of ROOM's five and HALL's three and the
+song sum were remade on purpose.
 
 **Settings that glide a tick at a time.** ROOM and HALL glide a call at a time (the same however cut, settings at
 rest). BLOOM and SHIMMER kept the tank's stronger rule: the same to the bit however the blocks are cut, settings
@@ -535,7 +537,6 @@ the cut were run after it: all ten killed.)
   second (not built).
 - SHIMMER full climbs out sooner (a 20 s tail 0.44 as long as at none; the tank 0.58).
 - Woken, they are fresh within 1e-9, not to the bit (as ROOM and HALL); BLOOM sleeps 4.25 s after its tail.
-- ROOM and HALL add a held offset up 12 to 14 dB (above): the same 20 Hz cut would fix it, and change their sound.
 
 ## Listening files
 

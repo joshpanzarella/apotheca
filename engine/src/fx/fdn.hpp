@@ -84,7 +84,7 @@ constexpr bool kFdnCrossed[8] = {false, false, true, false, false, true, false, 
 constexpr int kFdnStretch = 64; // samples: the way in (gap, smearing, early echoes) is worked this many at a time
 constexpr int kFdnTick = 64;                           // samples: BLOOM's and SHIMMER's settings glide a tick at a time, counted from waking
 constexpr float kFdnTickSettle = 0.015f;
-constexpr float kFdnDcHz = 20.f;                       // BLOOM, SHIMMER: what goes into the lines is cut under this (no steady offset)               // seconds: each of their settings' two glides
+constexpr float kFdnDcHz = 20.f;                       // every voicing: what goes into the lines is cut under this (no steady offset)               // seconds: each of their settings' two glides
 constexpr int kFdnBendEvery = 8;                       // samples: the bends are worked out this often, counted from waking
 constexpr int kFdnBendRound = 4096 / kFdnBendEvery;    // each turning pair is put back on its circle this often
 constexpr float kFdnSettle = 0.03f, kFdnSizeSettle = 0.05f; // seconds for a turned setting to arrive (SIZE: each of its two glides)
@@ -576,8 +576,8 @@ private:
                     for (int i = 0; i < m; ++i) s[c][i] = in[c][i] + kFdnFloor; // (no gap: straight to the smearing)
             if constexpr (kKind != kFdnPlain) {
                 // NO STEADY OFFSET GOES IN (a high-pass at kFdnDcHz, a side): the sixteen lines add a held offset up
-                // in step, trip after trip, to 13 to 17 dB over itself (ROOM and HALL still do: docs/plans/
-                // reverb-quality.md), where a sound's partials add up unrelated. An FM-6 pad's offset came out of
+                // in step, trip after trip, to 13 to 17 dB over itself (ROOM and HALL have the same cut, below:
+                // docs/plans/reverb-quality.md), where a sound's partials add up unrelated. An FM-6 pad's offset came out of
                 // BLOOM 10 dB louder than the pad. (The floor rides through the high-pass with the sound, so its
                 // memory never fades into numbers too small to hold; it is added again after.)
                 for (int c = 0; c < 2; ++c) {
@@ -596,9 +596,22 @@ private:
                 }
             }
             if constexpr (kKind == kFdnPlain) {
+            // NO STEADY OFFSET GOES IN (owner, 2026-12-01: ROOM and HALL too, as BLOOM and SHIMMER): a high-pass at
+            // kFdnDcHz on what goes into the room only (the dry sound passes untouched). The sixteen lines add a held
+            // offset up in step to 12 to 14 dB over itself. The floor rides through it as in BLOOM's and SHIMMER's.
+            float into[2][kFdnStretch];
+            for (int c = 0; c < 2; ++c) {
+                float dc = dc_[c];
+                for (int i = 0; i < m; ++i) {
+                    const float x = in[c][i] + kFdnFloor;
+                    dc += dcCut * (x - dc);
+                    into[c][i] = x - dc;
+                }
+                dc_[c] = dc;
+            }
             for (int c = 0; c < 2; ++c) {
                 // The gap before the room answers.
-                ringWrite(gap[c], gapMask, at, in[c], m);
+                ringWrite(gap[c], gapMask, at, into[c], m);
                 if (kMoving) {
                     for (int i = 0; i < m; ++i) {
                         const int ago = static_cast<int>(gapAt[i]);
@@ -792,7 +805,7 @@ private:
 
     // SHIMMER's grains start from their start, and its filters empty (a fresh one, or one woken).
     void startShifter() {
-        dc_[0] = dc_[1] = 0.f; // (BLOOM's and SHIMMER's high-pass on the way in, too)
+        dc_[0] = dc_[1] = 0.f; // (the high-pass on the way in, too: every voicing)
         phase_ = 0;
         low_ = qa0_ = qa1_ = qb0_ = qb1_ = F4{0.f, 0.f, 0.f, 0.f};
     }
@@ -913,7 +926,7 @@ private:
     int swellWhole_[kBloomTaps] = {};
     std::vector<F4> grainRing_;
     int grain_ = 2, grainMask_ = 0, phase_ = 0;
-    float dc_[2] = {}, dcCut_ = 0.f; // BLOOM's and SHIMMER's high-pass on the way in
+    float dc_[2] = {}, dcCut_ = 0.f; // the high-pass on the way in (every voicing)
     F4 low_ = {}, qa0_ = {}, qa1_ = {}, qb0_ = {}, qb1_ = {};
     SvfShape cutA_, cutB_;
     float lowC_ = 0.f, keep_ = 1.f, fall_ = 0.f, keepTo_ = 1.f, fallTo_ = 0.f;

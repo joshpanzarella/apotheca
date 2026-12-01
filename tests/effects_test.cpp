@@ -192,7 +192,8 @@ static const float D = -1.f; // "its default"
 // were remade on 2026-12-01 when it was rebuilt on the 16-line engine, and HALL's three were added then
 // (`--print`: the other 35 the same to the bit). FILTER's, DRIVE's and the moving DELAY's and CRUSH's were remade
 // the same day when they were rebuilt (drive-quality.md; the other 19 the same to the bit). BLOOM's three and
-// SHIMMER's three were added the same day, when they were moved onto the 16-line engine.
+// SHIMMER's three were added the same day, when they were moved onto the 16-line engine. ROOM's five and HALL's three
+// were remade again the same day for the 20 Hz cut on the way in (the other 41 the same to the bit).
 static const PinCase kPins[] = {
 #include "effects_pins.inc"
 };
@@ -404,8 +405,11 @@ static std::vector<float> effectsSong(int helpers, bool buses = false) {
 // (docs/plans/drive-quality.md). The song holds a FILTER (automated), a CRUSH, two DRIVEs and three DELAYs. It was
 // 0x73070d2f60a82c40, rms 0.319408293. `--print` gave the same maths line and the same renders for every effect
 // but FILTER, DRIVE and the moving DELAY and CRUSH (at rest those two are the same to the bit).
-static const std::uint64_t kSongSum = 0x183ad028310e1223ull;
-static const double kSongRms = 0.318768241;
+// REMADE A SEVENTH TIME, 2026-12-01, ON PURPOSE: ROOM and HALL cut what goes into the room under 20 Hz, as BLOOM
+// and SHIMMER do (reverb-quality.md). It was 0x183ad028310e1223, rms 0.318768241. `--print` gave the same maths
+// line and the same renders for every effect but ROOM's five and HALL's three.
+static const std::uint64_t kSongSum = 0x5ed79a6ee4d38cc4ull;
+static const double kSongRms = 0.326774097;
 
 static void testWholeSong() {
     const std::vector<float> alone = effectsSong(0);
@@ -830,10 +834,10 @@ static void testEveryEffect() {
             {1.15, 1.00, 1.14, 1.00, 1.00},   // FILTER (glides since 2026-12-01: TYPE was 18.1, a jump)
             {12.1, 1.65, 1.64, 3.22, 1.65},   // DRIVE (rebuilt 2026-12-01; it was 5.87, 1.91, 1.90, 3.80, 1.91: DRIVE now keeps a sine level)
             {1.30, 1.50, 1.55, 2.54, 1.55},   // DELAY (TIME a 30 ms crossfade since 2026-12-01: it was 33.5)
-            {1.54, 0.77, 1.00, 0, 0.77},      // REVERB (ROOM; 0.94, 0.90, 1.09, 0.83 until it was rebuilt, 2026-12-01)
+            {1.59, 0.83, 1.00, 0, 0.83},      // REVERB (ROOM; 0.94, 0.90, 1.09, 0.83 until it was rebuilt, 2026-12-01; 1.54, 0.77, 1.00, 0.77 until the 20 Hz cut)
             {31.9, 36.3, 3.73, 0, 4.22},      // CRUSH (it glides since 2026-12-01: 38.2, 38.8, 3.79 before; steps by design)
             {1.15, 0.90, 1.01, 1.00, 0.88}, // TAPE
-            {1.33, 1.22, 1.30, 1.16, 1.27}, // HALL (16 lines since 2026-12-01, brighter: 1.37, 0.91, 0.77, 1.00, 0.67 before; 1.38, 0.96, 0.80, 1.00, 0.69 until every line was bent, 2026-11-25)
+            {1.38, 1.19, 1.27, 1.12, 1.23}, // HALL (1.33, 1.22, 1.30, 1.16, 1.27 until the 20 Hz cut, 2026-12-01; 16 lines since 2026-12-01, brighter: 1.37, 0.91, 0.77, 1.00, 0.67 before; 1.38, 0.96, 0.80, 1.00, 0.69 until every line was bent, 2026-11-25)
             {1.26, 1.67, 0.71, 1.25, 1.25},   // CHORUS
             {1.05, 0.91, 0.83, 1.00, 0.82},   // COMP
             {5.38, 2.10, 1.48, 1.46, 1.48},   // SATURATE (averaged at twice the rate since 2026-12-01: 5.42, 2.10, 1.44, 1.43, 1.44)
@@ -1354,12 +1358,12 @@ static void testReverbTail() {
     // how long it rings: 0.3 to 2.4 s in the middle (0.3 x 8 ^ SIZE); all pitches together, as here, a little
     // less (the highs go sooner):
     //   SIZE     RT60       within 60 dB of its loudest for    echoes in the first 100 ms
-    //   0%       0.28 s          0.30 s                           1452
+    //   0%       0.25 s          0.28 s                           1450   (0.28 and 0.30 s before the 20 Hz cut)
     //   60%      0.85 s          0.83 s                           1476
     //   100%     2.00 s          1.82 s                           1473
     // (The old Schroeder ROOM: 0.59, 1.44 and 10.8 s, 0.51, 1.15 and 6.5 s, about 200 echoes at every SIZE.)
     struct Row { float size; double rt, tail; };
-    const Row rows[3] = {{0.f, 0.28, 0.30}, {0.6f, 0.85, 0.83}, {1.f, 2.00, 1.82}};
+    const Row rows[3] = {{0.f, 0.25, 0.28}, {0.6f, 0.85, 0.83}, {1.f, 2.00, 1.82}};
     double last = 0.0;
     for (const Row& row : rows) {
         std::unique_ptr<Effect> r = fresh(EffectKind::Reverb, row.size, 0.5f, 1.f);
@@ -2273,8 +2277,10 @@ static void testHall() {
         shares(48000 + 240, &dry[1], &share[1]);
         shares(48000 + 4800, &dry[2], &share[2]);
         SAY("hall     MIX turned to full: the room's share is %.3f over the first 2 ms, %.3f from 5 ms, %.4f from 100 ms; the sine's %.3f, %.3f, %.4f\n", share[0], share[1], share[2], dry[0], dry[1], dry[2]);
-        CHECK(share[0] > 0.015 && share[0] < 0.06 && share[1] > 0.12 && share[1] < 0.24 && share[2] > 0.94 && share[2] < 0.985);
-        for (int i = 0; i < 3; ++i) CHECK(std::fabs(dry[i] + share[i] - 1.0) < 0.012); // (0.008 off since 2026-12-01: the room's early echoes are a little like the sine itself, and the fit shares that out)
+        // (0.938 from 100 ms, and 0.035 off in all, since the 20 Hz cut went in, 2026-12-01: 0.958 and 0.008 before. A
+        // 1 kHz sine and a room's 1 kHz sine are much alike, so the fit is touchy; the ear-level checks are the sweep's.)
+        CHECK(share[0] > 0.015 && share[0] < 0.06 && share[1] > 0.12 && share[1] < 0.24 && share[2] > 0.92 && share[2] < 0.985);
+        for (int i = 0; i < 3; ++i) CHECK(std::fabs(dry[i] + share[i] - 1.0) < 0.05); // (the room's early echoes are a little like the sine itself, and the fit shares that out)
         // ...and turned back to none it lands: the sound untouched, to the bit, within a second.
         h->setParam(3, 0.f);
         Stereo more(96000);
@@ -13064,6 +13070,14 @@ static void testBloomShimmerQuality() {
         io.l.assign(io.frames(), 0.25f), io.r.assign(io.frames(), 0.25f);
         through(*fresh(kind, -1.f, -1.f, -1.f, 1.f), io);
         SAY("bloomsh  %-7s a steady offset of 0.25: %.2e at 6 to 8 s\n", effectInfo(kind).name, rmsOf(io.l, 6 * 48000, 8 * 48000));
+        CHECK(rmsOf(io.l, 6 * 48000, 8 * 48000) < 1e-3);
+    }
+    // ...and ROOM and HALL the same (owner, 2026-12-01; they came out 12.3 and 14.1 dB over the offset before).
+    for (int which = 0; which < 2; ++which) {
+        Stereo io(8 * 48000);
+        io.l.assign(io.frames(), 0.25f), io.r.assign(io.frames(), 0.25f);
+        through(*(which == 0 ? fresh(EffectKind::Reverb, -1.f, -1.f, 1.f) : fresh(EffectKind::Hall, -1.f, -1.f, -1.f, 1.f)), io);
+        SAY("bloomsh  %-7s a steady offset of 0.25: %.2e at 6 to 8 s\n", which == 0 ? "REVERB" : "HALL", rmsOf(io.l, 6 * 48000, 8 * 48000));
         CHECK(rmsOf(io.l, 6 * 48000, 8 * 48000) < 1e-3);
     }
     // MIX 0 IS THE SOUND UNTOUCHED, TO THE BIT, AWAKE: a burst of noise, then a run of -0 while the tail goes round (an

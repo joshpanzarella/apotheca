@@ -572,8 +572,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     that smooth it) and cost gathers (36.0 M instructions a second against 33.2 M, before the 20 Hz cut below).
   - **No steady offset goes into their lines** (a one-pole high-pass at `kFdnDcHz`, 20 Hz, a side, on the way in): the
     sixteen lines add a held offset up in step, +15.7 dB (BLOOM) and +17.4 (SHIMMER) over itself without it, and an
-    FM-6 pad's offset (Bloom Strings) came out 9.6 dB louder than on the old BLOOM. **ROOM and HALL add one up too
-    (+12.3, +14.1 dB) and were not changed** (their sound is not this branch's); the same cut is the fix to offer.
+    FM-6 pad's offset (Bloom Strings) came out 9.6 dB louder than on the old BLOOM. **ROOM and HALL have the same cut**
+    (owner, 2026-12-01: they added it up +12.3 and +14.1 dB), on what goes into the room only; the dry sound passes
+    untouched. `testBloomShimmerQuality` holds all four to no offset out.
   - **Cost**: BLOOM 88.7 M to 40.6 M instructions a second, SHIMMER 64.1 M to 34.7 M (callgrind, a second of noise,
     `reverb_study --one`); the swell at rest is two weights a tap worked over a stretch four at a time (9.7 M of
     BLOOM's), moving it is worked tap by tap a sample, as before. Memory a copy: BLOOM 1,177 KB to 928 KB (the swell's
