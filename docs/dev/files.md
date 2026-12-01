@@ -266,7 +266,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`HELD`); any other stops it. `fm6_pins.inc` pins all 160.
 - **The FILTER type order is fixed** (`int(v * 5)`: low 12, low 24, band, DJ,
   high). It was chosen so old songs' three types still land right.
-- **The five old effects are pinned to the bit** (FILTER, DRIVE, DELAY,
+- **The pin is lifted (owner, 2026-12-01)**: nothing is shipped, so no old song is owed its sound. The old five
+  may be rebuilt for quality; the checksums below are remade on purpose when they are, and still catch an
+  accidental change. What follows is how it stood before.
+- **The five old effects were pinned to the bit** (FILTER, DRIVE, DELAY,
   REVERB, CRUSH): `effects_test` holds 40 renders and one whole song to
   checksums taken before they were moved. Old songs depend on them. Do not
   touch their arithmetic, not even to fix it; make a new effect instead. The

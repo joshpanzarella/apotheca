@@ -5,6 +5,17 @@ heard, and nothing has run on the handheld. Every number comes from renders of t
 (`tools/reverb_study.cpp`) measured by `tools/reverb_metrics.py`. Handheld costs are worked out from instruction
 counts (speed-plan.md's rule) and are estimates.
 
+## The owner's decision (2026-12-01)
+
+"When you are considering the effects plan, do not consider previous songs. Nothing is shipped so we do not need to
+worry about backwards compatibility. Please go with the best version that's acceptable for this application."
+
+So: **no pin, no "OLD" types, no new kinds where a rebuild will do.** ROOM and HALL are rebuilt in place (their
+kinds, words and places stay; their sound changes), on the best engine that fits the handheld: the **16-line**
+candidate. The old five's clicks on a jumping setting are fixed (they glide like every other effect), and DRIVE's
+aliasing is fixed with the drive family's. Where this document says "pinned", "cannot be fixed" or "a new type",
+read it as written before this decision.
+
 ## The answer
 
 - **ROOM is a 1960s design and measures like one.** It rings metallic, its echoes come in a grainy trickle, and it
