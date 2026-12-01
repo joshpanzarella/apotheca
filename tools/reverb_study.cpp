@@ -2,7 +2,8 @@
 // and a candidate (`Candidate`, below, in this file only: nothing in the program uses it), so their impulse
 // responses and test sounds can be measured (tools/reverb_metrics.py) and heard on a computer.
 //
-//   reverb_study --render DIR   the renders, 32-bit float stereo WAVs at 48 kHz, into DIR
+//   reverb_study --render DIR [NAME...]   the renders, 32-bit float stereo WAVs at 48 kHz, into DIR (only the
+//                               subjects whose names start with a NAME given, and then none of section 4's)
 //   reverb_study --time         what each costs on the desk, as bench times an effect (% of one core)
 //   reverb_study --try DIR NAME key=value...   one candidate with its settings given as words (see tryCandidate)
 //   reverb_study --one NAME     one second of noise through one of them (for callgrind: --toggle-collect='*process*')
@@ -287,15 +288,21 @@ CandidateSettings candHall8() {
 std::vector<Subject> subjects() {
     using K = EffectKind;
     std::vector<Subject> out;
-    // ROOM (the pinned old REVERB): SIZE, DAMPING, MIX. SIZE is how long it rings (its lines never change length).
+    // ROOM (REVERB): SIZE, DAMPING, MIX. (Until 2026-12-01 the old Schroeder REVERB, whose SIZE was only how long it rang.)
     out.push_back({"room_default", [] { return engineReverb(K::Reverb, {}); }});
+    out.push_back({"room_size0", [] { return engineReverb(K::Reverb, {{0, 0.f}}); }});
     out.push_back({"room_size30", [] { return engineReverb(K::Reverb, {{0, 0.3f}}); }});
     out.push_back({"room_size100", [] { return engineReverb(K::Reverb, {{0, 1.f}}); }});
+    out.push_back({"room_damp0", [] { return engineReverb(K::Reverb, {{1, 0.f}}); }});
+    out.push_back({"room_damp100", [] { return engineReverb(K::Reverb, {{1, 1.f}}); }});
     // HALL: SIZE, DECAY, TONE, MIX. Its default DECAY reads 2.0 S.
     out.push_back({"hall_default", [] { return engineReverb(K::Hall, {}); }});
+    out.push_back({"hall_size0", [] { return engineReverb(K::Hall, {{0, 0.f}}); }});
     out.push_back({"hall_size20", [] { return engineReverb(K::Hall, {{0, 0.2f}}); }});
     out.push_back({"hall_size100", [] { return engineReverb(K::Hall, {{0, 1.f}}); }});
+    out.push_back({"hall_tone0", [] { return engineReverb(K::Hall, {{2, 0.f}}); }});
     out.push_back({"hall_tone80", [] { return engineReverb(K::Hall, {{2, 0.8f}}); }});
+    out.push_back({"hall_tone100", [] { return engineReverb(K::Hall, {{2, 1.f}}); }});
     out.push_back({"hall_decay6s", [] { return engineReverb(K::Hall, {{1, 0.7088f}}); }}); // 0.3 * 66.7^0.7088 = 5.9 s
     // The rest of the family, at their usual settings.
     out.push_back({"plate_default", [] { return engineReverb(K::Plate, {}); }});
@@ -415,6 +422,11 @@ std::vector<Other> others() {
     out.push_back({"zip_drive_drive", K::Drive, {}, "zip", 0, 0.1f, 0.8f});
     out.push_back({"zip_delay_mix", K::Delay, {}, "zip", 3, 0.f, 1.f});
     out.push_back({"zip_reverb_mix", K::Reverb, {}, "zip", 2, 0.f, 1.f});
+    out.push_back({"zip_reverb_size", K::Reverb, {}, "zip", 0, 0.1f, 0.9f});
+    out.push_back({"zip_reverb_damping", K::Reverb, {}, "zip", 1, 0.1f, 0.9f});
+    out.push_back({"zip_hall_size", K::Hall, {}, "zip", 0, 0.1f, 0.9f});
+    out.push_back({"zip_hall_decay", K::Hall, {}, "zip", 1, 0.1f, 0.9f});
+    out.push_back({"zip_hall_mix", K::Hall, {}, "zip", 3, 0.f, 1.f});
     out.push_back({"zip_crush_bits", K::Crush, {}, "zip", 0, 0.2f, 0.9f});
     out.push_back({"zip_hall_tone", K::Hall, {}, "zip", 2, 0.2f, 0.9f});
     out.push_back({"zip_eq_low", K::Eq, {}, "zip", 0, 0.2f, 0.9f});
@@ -446,10 +458,18 @@ Stereo renderOther(const Other& o) {
 
 // ---- the modes ------------------------------------------------------------------------------------------
 
-int render(const std::string& dir) {
+// Only the subjects whose names start with one of `only` (all when it is empty): for trying a change quickly.
+bool wanted(const std::string& name, const std::vector<std::string>& only) {
+    for (const std::string& o : only)
+        if (name.compare(0, o.size(), o) == 0) return true;
+    return only.empty();
+}
+
+int render(const std::string& dir, const std::vector<std::string>& only = {}) {
     FlushDenormals ftz; // as the program runs
     int written = 0;
     for (const Subject& s : subjects()) {
+        if (!wanted(s.name, only)) continue;
         const struct { const char* what; Stereo in; } sounds[] = {
             {"ir", impulse(8.0)}, {"snare", snare(4.0)}, {"chord", chord(6.0)}, {"sine1k", sine(7.0, 1000.0, 4.0, 0.5f)}, {"noise", whiteNoise(6.0, 4.0, 0.25f)}};
         for (const auto& sound : sounds) {
@@ -486,6 +506,7 @@ int render(const std::string& dir) {
         return -1;
     written += 4;
     for (const Other& o : others()) {
+        if (!only.empty()) break;
         if (!writeWav(dir + "/other_" + o.name + ".wav", renderOther(o))) return -1;
         ++written;
     }
@@ -493,6 +514,7 @@ int render(const std::string& dir) {
         flushDenormals(false);
         std::FILE* f = std::fopen((dir + "/subnormals.txt").c_str(), "w");
         for (const Subject& s : subjects()) {
+            if (!wanted(s.name, only)) continue;
             std::unique_ptr<Effect> fx = s.make();
             const Stereo out = run(*fx, impulse(30.0));
             long tiny = 0, zero = 0;
@@ -626,10 +648,17 @@ int check() {
 
 int main(int argc, char** argv) {
     const std::string mode = argc > 1 ? argv[1] : "--check";
-    if (mode == "--render" && argc > 2) return render(argv[2]) < 0 ? 1 : 0;
+    if (mode == "--render" && argc > 2) return render(argv[2], std::vector<std::string>(argv + 3, argv + argc)) < 0 ? 1 : 0;
     if (mode == "--time") return timeAll();
     if (mode == "--try" && argc > 3) return tryCandidate(argv[2], argv[3], argc, argv, 4);
     if (mode == "--check") return check();
+    if (mode == "--others" && argc > 2) { // section 4's renders whose names start with argv[3] (all without), into argv[2]
+        FlushDenormals ftz;
+        for (const Other& o : others())
+            if (argc < 4 || o.name.compare(0, std::strlen(argv[3]), argv[3]) == 0)
+                if (!writeWav(std::string(argv[2]) + "/other_" + o.name + ".wav", renderOther(o))) return 1;
+        return 0;
+    }
     if (mode == "--one" && argc > 2) { // one subject, one second of noise: for callgrind (--toggle-collect='*process*')
         FlushDenormals ftz;
         for (const Subject& s : subjects())
