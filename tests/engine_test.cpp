@@ -2964,13 +2964,16 @@ static void testEffectsOneByOne() {
         CHECK(djFilter(0.479f, hz) == -1 && hz > 18000.f && hz < 20000.f);
         CHECK(djFilter(0.521f, hz) == 1 && hz > 20.f && hz < 22.f);
         CHECK(djFilter(1.f, hz) == 1 && std::fabs(hz - 8000.f) < 1.f);
-        // Back from the middle after a loud sound: no burst of what it held.
+        // Back from the middle after a loud sound: no burst of what it held. (Since 2026-12-01 CUTOFF glides, so a
+        // turn to the middle and back within 64 samples never gets there: what comes out is the filter's own tail of
+        // the sound cut off, under 1% of it, and then nothing: it sleeps. Until then the middle forgot at once.)
         f->setParam(0, 0.2f);
         through(*f, sine(200.f, 4800, 1.f));
         f->setParam(0, 0.5f);
         through(*f, std::vector<float>(64, 0.f));
         f->setParam(0, 0.2f);
-        CHECK(peakOf(through(*f, std::vector<float>(480, 0.f))) == 0.f);
+        const std::vector<float> after = through(*f, std::vector<float>(960, 0.f));
+        CHECK(peakOf(after) < 0.01f && peakOf(std::vector<float>(after.begin() + 480, after.end())) == 0.f);
     }
     // DRIVE: never louder than its ceiling however hard it is hit, and it bends the wave.
     {
@@ -2979,7 +2982,7 @@ static void testEffectsOneByOne() {
         d->setParam(1, 1.f);
         d->setParam(3, 0.5f);
         const std::vector<float> out = through(*d, sine(200.f, 9600, 1.f));
-        CHECK(peakOf(out) < 0.2f && peakOf(out) > 0.1f); // tanh, made up by 1/sqrt(40)
+        CHECK(peakOf(out) < 0.45f && peakOf(out) > 0.3f); // nearly a square, made as loud as a sine at half scale (since 2026-12-01; tanh made up by 1/sqrt(40) before, 0.16)
         // Flat on top: most of the time it sits near its peak.
         int nearPeak = 0;
         for (int i = 4800; i < 9600; ++i) nearPeak += std::fabs(out[static_cast<std::size_t>(i)]) > 0.9f * peakOf(out);
@@ -2993,6 +2996,7 @@ static void testEffectsOneByOne() {
         d->reset();
         CHECK(std::fabs(rmsOf(through(*d, in), 4800, 9600) - 2.f * rmsOf(in, 4800, 9600)) < 0.02f);
         d->setParam(3, 0.f);
+        d->reset(); // (turned while it sounds it glides there, about 20 ms; reset, it starts there)
         CHECK(peakOf(through(*d, in)) == 0.f);
     }
     // DELAY: a click comes back when the tempo says, quieter each time.

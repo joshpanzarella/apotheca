@@ -31,6 +31,12 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   songs-and-undo.md "The FILL"). Its bar is the cell's eighth, written as a hidden bar is (`bar 8`). Never
   made: no line, so a song without one is written as it always was. A program from before skips the line
   and plays the cell's own bars (it never plays a short cell's eighth). Dropped on a cell of eight bars.
+- **PADS' mode is a `padplay MODE OCTAVE CHORD SEVENTH` line on a synth track** (2026-12-01; screens.md "PADS'
+  PLAY modes"): MODE 0 NOTES, 1 CHORDS, 2 CHORDS 7, 3 CHORD NOTES (appended, never reordered; one a later program
+  knows reads as NOTES), OCTAVE 0..8 (4 as built), CHORD the degree last played in CHORDS (-1 none, 0..6),
+  SEVENTH 0 or 1. Left out when all four are a new track's, so an old song is written as before and opens in
+  NOTES at OCT 4; a missing number is a new track's; a drum track's line is not read. **`scale KEY 0` is now
+  written when the KEY is not C with SCALE off** (PADS builds its chords in that key); left out in C, as before.
 - **A song file is read with Windows line ends too**: `parseSong` takes a
   trailing `\r` off each line (a name ending in one was refused, and every
   recording dropped); `renameRecordings` reads lines the same way and writes
@@ -271,7 +277,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   accidental change. What follows is how it stood before. **ROOM (REVERB) and HALL were rebuilt in place on
   2026-12-01** (one 16-line engine, `fx/fdn.hpp`): kinds 4 and 7, words `reverb` and `hall`, places, setting names
   and scales unchanged, so a TYPE change and a saved song's settings land as before. `effects_test`'s five ROOM renders
-  and the whole song were remade, and three HALL renders were added to the pins (`effects_pins.inc`).
+  and the whole song were remade, and three HALL renders were added to the pins (`effects_pins.inc`). **FILTER, DRIVE,
+  DELAY and CRUSH were rebuilt to glide later that day** (`docs/plans/drive-quality.md`): FILTER's 16 and DRIVE's 6
+  renders, "delay, moving", "crush, moving" and the whole song remade; DELAY and CRUSH at rest are the same to the bit.
+  Their kinds, words, places, setting names and scales are unchanged, and so are SATURATE's, FOLD's and FUZZ's (rebuilt
+  with them), so TYPE carries as before.
 - **The five old effects were pinned to the bit** (FILTER, DRIVE, DELAY,
   REVERB, CRUSH): `effects_test` holds 40 renders and one whole song to
   checksums taken before they were moved. Old songs depend on them. Do not

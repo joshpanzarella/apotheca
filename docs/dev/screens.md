@@ -1007,3 +1007,38 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   memory with the program's lettering. `ui_test` looks at the hints bar's
   pixels and `app_test` at the help card's boxes; a check of the text alone
   passed with the bar drawing the key as written.
+- **PADS' PLAY modes on a synth track** (owner, 2026-12-01: "I think we also need a selection for melodic
+  instruments. Chords or single notes. and maybe even notes within the chord or the key"; `app/pad_play.hpp`,
+  `PadsScreen::stick`). NOTES (as PADS always was: the scale's keys up from the octave's C), CHORDS (I ii iii IV V
+  vi vii and I up: triads, closed, root position, the tonic in the octave), CHORDS 7 (the same with the seventh: a
+  step of its own, as cheap as a flag) and CHORD NOTES (the last chord played in CHORDS or CHORDS 7 up the pads:
+  root, 3rd, 5th, 7th, then the next octave; I of the key before any; its root in the octave chosen).
+  - **The stick: LEFT / RIGHT the mode, UP / DOWN the octave, one click a push** (a choice: "choices click once
+    per push"), stopping at the ends; the larger axis wins (`ui::stickAxes`). It was the only free control:
+    A B X Y and the D-pad are the pads, L1 / R1 the track, L2 / R2 the tabs, START plays, SEL is whole-song,
+    L3 is the App's (MASTER). `watchStick` runs every frame from the App, so a push made on another tab and
+    still held when PADS comes up is no click. Nothing on drums.
+  - **The octave**: OCT 0 to the highest where every pad's every key is on the roll (C0..C8); one kept past it
+    plays at the highest (`padOctave`), and a mode change keeps the octave heard. OCT 4 always fits.
+  - **Chords are built in a scale of seven**: the song's own where it has seven notes; MAJOR PENT in MAJOR, MINOR
+    PENT and BLUES in MINOR (stacking every other note of a pentatonic gives no usable chords); SCALE off takes
+    the KEY as major and the head line says `(SCALE OFF)`. So the KEY is now kept with SCALE off (`scale 3 0`,
+    files.md). Names spell keys as SET does (C C# D Eb E F F# G Ab A Bb B: so harmonic minor's vii is `Abdim7`
+    in A, not G#dim7); a NOTES pad keeps the sharps it always had (`D#4`).
+  - **Velocity: every key at the pad's one level** (`kPlacedLevel`), as a roll chord plays every key at its own
+    one velocity.
+  - **Recording writes loose notes** through `Session::padNoteOn`, each key as long as its pad is held, as a USB
+    keyboard's chord and the roll's own X on a chord in hand (`NoteScreen::pickButton`) already do. A
+    `ChordEvent` was not chosen: the record path would need a second writer, the chord's keys could not each
+    end on their own let-go, and two pads held together would make two overlapping chord events. Two held pads
+    that share a key strike it once, and its NoteOff (and its recorded length) waits for the last of them
+    (`PadsScreen::sounding`).
+  - **Not an edit**: mode, octave and last chord are a playing aid, kept with the song (`TrackFields::padPlay`,
+    `padOctave`, `padChord`, `padSeventh`; `padplay` in files.md) and never a step of undo (undo puts back
+    patterns and sounds, not these), as mutes are.
+  - **The screen**: the head line under the top bar (`padHeadLine`: `CHORDS - C MAJOR - OCT 4`; the font has no
+    middle dot, so a hyphen); a chord pad its name medium and its keys small under it; a CHORD NOTES pad its key
+    and its role (ROOT, 3RD, 5TH, 7TH). The hints say `pads 1-4`, `5-8`, `track`, `STICK mode / octave`: "chords
+    1-4" put the bar 4 pixels over. `pad_test` (pitches in every mode for several keys and scales, the octave
+    ends, the stick, recording, shared keys, drums, the fit at LARGE and XL, the file, undo); stills `pads`,
+    `pads-chords`, `pads-chords7`, `pads-scaleoff`, `pads-chordnotes`, `pads-drums`.

@@ -270,7 +270,7 @@ SPRING's wobble, TAPE's flutter) still stand; this study found nothing to move t
 | **R1. The new HALL** (**done 2026-12-01, in place**: kind 7 rebuilt, not a new kind; see "As built") | A new kind (36), one FDN engine shared with R2 (as `tank.hpp` is), 16 lines. SIZE, DECAY, TONE, MIX named and scaled as HALL's. Early echoes from SIZE, pre-delay from SIZE. All the house rules: glides, `soundOnly()`, sleeps, same however cut into blocks, HALL's small-number floor | NED **≥ 0.9** in 0-20 and 20-50 ms after the first sound (HALL 0.20, 0.58). Ringing **≤ 6.5 dB** and its 99.9th percentile ≤ 10.5 (HALL 6.2, 10.4). Flutter **≤ 9** (13.4). Bumpy ≤ 1.0 dB. **EDT/RT ≥ 0.75** (0.60), **C80 -2 to +2 dB** (+4.1). TR 0.75-0.9 at TONE 50% (0.62), BR 1.0-1.25. ICC ≤ 0.1. RT60 at 500 Hz-1 kHz within 10% of DECAY at 15 settings (as testHall). 1 kHz width ≤ 4 Hz (5.3). Held chord within 1 dB of HALL's level. **No denormals** with flush-to-zero off. Cost **≤ 0.40% desk, ≤ 75 M instructions a second**, then SPEED TEST on the device |
 | **R2. The new ROOM** (**done 2026-12-01, in place**: kind 4 rebuilt; see "As built") | A new kind (37) on R1's engine with short lines (11-47 ms) and a closer, denser set of early echoes. ROOM's settings: SIZE (now a real size), DAMPING, MIX, so a TYPE change from the old ROOM carries | First sound ≤ 5 ms. NED ≥ 0.9 from 0 ms. Ringing ≤ 7 dB (ROOM 19.1). Flutter ≤ 9 (18.9). Under 250 Hz within +2 dB of 1 kHz with white noise, and **no clipping** with the test chord at SIZE 100%. Same house rules and cost line as R1 |
 | **R3. The defaults** (**done by the rebuild**: `kNewSongBus` names `Hall`, which is the new one; no old HALL is kept, by the owner's decision) | Point `kNewSongBus` at the new HALL, with a separate constant so a song with no `busfx` line keeps the old HALL. Factory presets that name HALL or ROOM left alone unless the owner says | `effects_test --print` unchanged for every old render. An old song (with and without `busfx`) the same to the bit |
-| R4. Drive aliasing | FOLD's ADAA, then SATURATE HARD's | Aliases ≤ -45 dB at the 4987 Hz test; cost ≤ +3% handheld each (estimate) |
+| R4. Drive aliasing (**done 2026-12-01** with the whole drive family: see "The drive family" below) | FOLD's ADAA, then SATURATE HARD's | Aliases ≤ -45 dB at the 4987 Hz test; cost ≤ +3% handheld each (estimate) |
 
 PLATE, SPRING, BLOOM and SHIMMER measured well enough to leave alone (PLATE is the best of today's on every measure
 but ringing, 7.6 dB).
@@ -412,6 +412,24 @@ valgrind --tool=callgrind --toggle-collect='*process*' ./build/reverb_study --on
 ```
 
 `ctest -R reverb_study` runs `--check`: every render finite, sounding and falling away.
+
+## The drive family (2026-12-01)
+
+Done next, in `docs/plans/drive-quality.md` (the whole of it: the target and its reasons, the tables, the method for
+each, the tests, the listening files). In short, measured under 18 kHz (this study's section 4 counted what folds
+back above it too, where the half-band stage is only part way shut and nobody hears):
+
+| Type | Fold-back, 1009 Hz at 0.8, worst DRIVE | 3011 Hz at 0.25 | 4987 Hz at 0.8, usual | Cost, M instructions a second |
+| --- | --- | --- | --- | --- |
+| DRIVE | -27 → -65 dB | -23 → -62 | -34 → -94 | 13.1 → 19.8 |
+| SATURATE TAPE / HARD | -92 → -91 / -55 → -78 | -90 → -94 / -50 → -70 | -91 → -98 / -49 → -70 | 20.8 → 20.8 / 19.8 → 19.5 |
+| FOLD | -70 → -70 | -71 → -80 | -56 → -59 | 68.9 → 23.0 |
+| FUZZ | -44 → -57 | -41 → -55 | -42 → -53 | 41.6 → 38.6 |
+
+The line was 55, 50 and 45 dB; every type meets it now. The method: twice the rate and each point the curve's
+average since the last (first-order antiderivative anti-aliasing), FUZZ at four times. The clicks of section 4 are
+gone: FILTER's CUTOFF +44 dB here (+93 by drive-quality's reading) and DELAY's MIX +28 (+74) now glide, DELAY's TIME is
+a 30 ms crossfade, and CRUSH glides too. The busiest song costs the same (1,421.8 → 1,421.2 M).
 
 ## Sources
 
