@@ -61,13 +61,16 @@ inline GlideSpan glideSpan(double at, double steps, int shift, int rows) {
 // end). A note's line is answered for the first time its bar plays (glideLines), so that is
 // the playing measured to. Gives how many there are, no two the same; kGlideShifts is the most.
 constexpr int kGlideShifts = 16;
-inline int glideShifts(int noteBar, int shownBar, int cellBars, int sceneSteps, int rows, int shifts[kGlideShifts]) {
+// `starts` are the song's bars' first steps, `bars` of them (`starts[bars]` the scene's length):
+// bars need not be sixteen steps, and the playing is measured in them, not a sixteen grid.
+inline int glideShifts(int noteBar, int shownBar, int cellBars, int rows, int shifts[kGlideShifts], const int* starts, int bars) {
     int count = 0;
     if (cellBars < 1) cellBars = 1;
-    for (int played = shownBar; played * 16 < sceneSteps && count + 2 <= kGlideShifts; played += cellBars) {
-        const int left = sceneSteps - played * 16;
-        if ((left < 16 ? left : 16) != rows) continue; // cut short that time: not the bar as it is shown
-        for (int round = 0; round < 2; ++round) shifts[count++] = (noteBar - played) * 16 + round * sceneSteps;
+    if (bars < 1 || !starts) return 0;
+    const int sceneSteps = starts[bars];
+    for (int played = shownBar; played < bars && count + 2 <= kGlideShifts; played += cellBars) {
+        if (starts[played + 1] - starts[played] != rows) continue; // short that time: not the bar as it is shown
+        for (int round = 0; round < 2; ++round) shifts[count++] = (noteBar * 16 - starts[played]) + round * sceneSteps;
     }
     return count;
 }
@@ -151,7 +154,7 @@ inline int stripThrowFont(const float widths[3], float least, float* x) {
 // the screen at its fullest (--view chordfx-worst): "WIDE STRUM" ends at 135 at the left and
 // at 322 in the list, "100%" at 488, "SPACE" at 588.
 constexpr float kChordFxListX = 160.f, kChordFxColumn = 184.f, kChordFxThrowX = 522.f;
-constexpr float kChordFxValueIn[3] = {76.f, 108.f, 50.f}; // by effect, not position: past LENGTHS the list scrolls
+constexpr float kChordFxValueIn[3] = {76.f, 108.f, 76.f}; // by effect, not position: past LEVEL the list scrolls to LENGTHS
 constexpr int kChordFxRowTop = 5, kChordFxRowH = 15;
 // The one picked, in full, starts here. The bar under the strip (ui::hintsUnder) draws LEFT / RIGHT
 // (it sets the one picked) at kChordFxSetX, under the large value (owner, 2026-11-13: it was under

@@ -92,10 +92,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     hold to the next), left / right set it. A plain note's are as they were.
     The list, a click, the words and the dice's odds are
     `app/chord_effects.hpp`; the strip's places are in `note_marks.hpp`
-    (`kChordFx...`; six shown, scrolled past LENGTHS). A chord broken into
+    (`kChordFx...`; six shown, scrolled past LEVEL to LENGTHS). A chord broken into
     notes keeps the glide; none of the other five.
-  - **A chord's GLIDE is a note's, per key** (`ChordEvent::glide`, the seventh
-    effect): every key slides for the length set, each from the track's GLIDE
+  - **A chord's GLIDE is a note's, per key** (`ChordEvent::glide`, second in
+    the list past RATCHET): every key slides for the length set, each from the track's GLIDE
     FROM pick at its own moment (TOP all from the top key, the others each
     from its own). `NotePattern::render` carries it onto the keys, so the
     engine's trail path, an arpeggio's notes and the roll's lines all follow
@@ -105,11 +105,12 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     2026-11-13): on its lowest key that shows, the one under its name; on
     the next key clear of the name where the name sits on that one (step 1,
     nudged early), and the name is drawn again on top. THROW's foot is on
-    every key. `chordfxapp_test` reads it off the drawn screen.
+    every key, and GLIDE's purple corner too, in place of the light one.
+    `chordfxapp_test` reads it off the drawn screen.
   - X hears a chord plain. The effects are the step clock's.
   - **X held + B empties what X shows** (gesture audit G11, 2026-11-24; `NoteScreen::fxEmpty`): a
-    note's RATCHET, GLIDE and THROW; a chord's six (STRUM OFF, ORDER UP, the three amounts 0,
-    RATCHET OFF) and its THROW. The note or chord stays, its level, length and nudge as they were;
+    note's RATCHET, GLIDE and THROW; a chord's seven (STRUM OFF, ORDER UP, the three amounts 0,
+    RATCHET and GLIDE OFF) and its THROW. The note or chord stays, its level, length and nudge as they were;
     GLIDE FROM is the track's and stays. **A step of undo of its own** (`beginOwnUndoStep` /
     `endOwnUndoStep`, as a paste): a turn just before it is a step by itself. Nothing to empty
     (ORDER alone counts, the strip shows it): nothing happens, no step. Plain B deletes once X is let

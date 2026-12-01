@@ -562,20 +562,28 @@ void testDeletingAHitLeavesNothingBehind() {
     CHECK(rig.screen.level(0, 0) > 0.f);
 }
 
-void testYDoesNothingOnTheTempo() {
+void testYOnTheTempo() {
     Rig rig;
     rig.tap(SDLK_UP); // the tempo
     CHECK(rig.screen.cursorOnTempo());
+    // A tap rolls the whole kit (an empty lane gets its first four); quietly, and the tempo stands.
     rig.tap(Y);
+    for (int lane = 0; lane < kDrumLanes; ++lane) {
+        int hits = 0;
+        for (int step = 0; step < kSteps; ++step) hits += rig.screen.level(lane, step) > 0.f ? 1 : 0;
+        CHECK(hits == 4);
+    }
+    CHECK(rig.listen() == 0.f);
+    CHECK(rig.screen.tempo() == 120.f);
+    // Held, the stick is nothing; up and down on the D-pad swing the song instead.
     rig.key(Y, true);
     rig.key(STICK_UP, true);
     rig.frames(20);
     rig.key(STICK_UP, false);
+    CHECK(rig.project->songSwing == 0);
     rig.tap(SDLK_UP);
+    CHECK(rig.project->songSwing == 10);
     rig.key(Y, false);
-    for (int lane = 0; lane < kDrumLanes; ++lane)
-        for (int step = 0; step < kSteps; ++step) CHECK(rig.screen.level(lane, step) == 0.f);
-    CHECK(rig.listen() == 0.f);
     CHECK(rig.screen.tempo() == 120.f);
 }
 
@@ -1526,36 +1534,61 @@ static bool hasShift(const int* shifts, int count, int shift) {
 }
 static void testGlideShifts() {
     int s[kGlideShifts];
+    const auto even = [](int bars) { // sixteen steps a bar, `bars` of them
+        static int starts[9];
+        for (int b = 0; b <= bars && b <= 8; ++b) starts[b] = b * 16;
+        return starts;
+    };
     // One bar going round: its own lines where they are, and once more a bar lower (the next time round).
-    int n = glideShifts(0, 0, 1, 16, 16, s);
+    int n = glideShifts(0, 0, 1, 16, s, even(1), 1);
     CHECK(n == 2 && hasShift(s, n, 0) && hasShift(s, n, 16));
     // Four bars, the first shown. The third bar's notes begin 32 steps down: a line 38 long from there starts in this bar.
-    n = glideShifts(2, 0, 4, 64, 16, s);
+    n = glideShifts(2, 0, 4, 16, s, even(4), 4);
     CHECK(n == 2 && hasShift(s, n, 32) && hasShift(s, n, 96));
     CHECK(glideSpan(9.0, 38.0, 32, 16).seen && glideSpan(9.0, 38.0, 32, 16).from == 3.0 && !glideSpan(9.0, 38.0, 96, 16).seen);
     // ...and seen from the second bar, the third is 16 down, the first 16 up or 48 down (round the end).
-    n = glideShifts(2, 1, 4, 64, 16, s);
+    n = glideShifts(2, 1, 4, 16, s, even(4), 4);
     CHECK(n == 2 && hasShift(s, n, 16));
-    n = glideShifts(0, 1, 4, 64, 16, s);
+    n = glideShifts(0, 1, 4, 16, s, even(4), 4);
     CHECK(n == 2 && hasShift(s, n, -16) && hasShift(s, n, 48));
     // The last bar shown: the first bar's lines come in at its foot.
-    n = glideShifts(0, 3, 4, 64, 16, s);
+    n = glideShifts(0, 3, 4, 16, s, even(4), 4);
     CHECK(n == 2 && hasShift(s, n, 16) && hasShift(s, n, -48));
     // A scene cut to 40 steps, its third bar (eight steps) shown: the first bar begins at that bar's eighth step.
-    n = glideShifts(0, 2, 4, 40, 8, s);
-    CHECK(n == 2 && hasShift(s, n, 8) && hasShift(s, n, -32));
+    {
+        const int cut[] = {0, 16, 32, 40};
+        n = glideShifts(0, 2, 4, 8, s, cut, 3);
+        CHECK(n == 2 && hasShift(s, n, 8) && hasShift(s, n, -32));
+    }
     // A cell of two bars in a scene of four: the second bar plays twice, and the first comes after it both times.
-    n = glideShifts(0, 1, 2, 64, 16, s);
+    n = glideShifts(0, 1, 2, 16, s, even(4), 4);
     CHECK(n == 4 && hasShift(s, n, -16) && hasShift(s, n, 48) && hasShift(s, n, -48) && hasShift(s, n, 16));
     // A cell of one bar in a scene of 28 steps: its second playing is cut to twelve, and the roll shows sixteen. Only the first counts.
-    n = glideShifts(0, 0, 1, 28, 16, s);
-    CHECK(n == 2 && hasShift(s, n, 0) && hasShift(s, n, 28));
+    {
+        const int cut[] = {0, 16, 28};
+        n = glideShifts(0, 0, 1, 16, s, cut, 2);
+        CHECK(n == 2 && hasShift(s, n, 0) && hasShift(s, n, 28));
+    }
     // A bar past the scene's end never plays: nothing. No bars at all is one bar.
-    CHECK(glideShifts(0, 2, 4, 32, 16, s) == 0 && glideShifts(0, 2, 4, 32, 0, s) == 0);
-    n = glideShifts(0, 0, 0, 16, 16, s);
+    CHECK(glideShifts(0, 2, 4, 16, s, even(2), 2) == 0 && glideShifts(0, 2, 4, 0, s, even(2), 2) == 0);
+    n = glideShifts(0, 0, 0, 16, s, even(1), 1);
     CHECK(n == 2 && hasShift(s, n, 0) && hasShift(s, n, 16));
     // The most there can be: a cell of one bar in a scene of eight.
-    CHECK(glideShifts(0, 0, 1, 128, 16, s) == kGlideShifts);
+    CHECK(glideShifts(0, 0, 1, 16, s, even(8), 8) == kGlideShifts);
+    // Bars need not be sixteen: two bars of twelve (3/4), the first shown. The second bar's
+    // notes begin 12 steps down (before: nothing at all was drawn).
+    {
+        const int three[] = {0, 12, 24};
+        n = glideShifts(1, 0, 2, 12, s, three, 2);
+        CHECK(n == 2 && hasShift(s, n, 16) && hasShift(s, n, 40));
+        CHECK(glideSpan(9.0, 14.0, 16, 12).seen && glideSpan(9.0, 14.0, 16, 12).from == 11.0);
+    }
+    // Sixteen and eight: the short bar's notes slide in from sixteen up, and round the end.
+    {
+        const int mixed[] = {0, 16, 24};
+        n = glideShifts(0, 1, 2, 8, s, mixed, 2);
+        CHECK(n == 2 && hasShift(s, n, -16) && hasShift(s, n, 8));
+    }
 }
 
 // A line's rectangles cover just the pixels its little squares do, one square a step along it,
@@ -1656,9 +1689,9 @@ void testFxDrawingIsPixelForPixel(bool print) {
     CHECK(c.r != nullptr);
     if (!c.r) return;
     // As drawn by app 0.981, theme by theme (BROWN first; LATTE and ONE as re-coloured, 2026-11-28): `ui_test --print-fx-hashes` prints them afresh.
-    const std::uint64_t asItWas[kThemes] = {0x1938aea8d818522cull, 0x530ebd4e9e705c84ull, 0x53e6ef1f5d2cb7cfull, 0xd0fcaf5e316104ecull,
-                                             0xa0c688e61ed10a38ull, 0x6a9f1275d065e274ull, 0x50c702634a228ec3ull, 0x680dc80723e348f7ull,
-                                             0x9988b206a1418aa8ull, 0xbe7e5d4f90d77ce7ull}; // (LATTE and ONE: 2026-11-28, re-coloured)
+    const std::uint64_t asItWas[kThemes] = {0x1938aea8d818522cull, 0x2ed120dee10f7c52ull, 0x69e87da4a2b628d4ull, 0xd0fcaf5e316104ecull,
+                                             0x0a39771872ac79abull, 0x6a9f1275d065e274ull, 0x50c702634a228ec3ull, 0x680dc80723e348f7ull,
+                                             0x9988b206a1418aa8ull, 0xbe7e5d4f90d77ce7ull}; // (LATTE and ONE: 2026-11-28, re-coloured; DRACULA, NORD, TOKYO: 2026-11-29, grounds retinted)
     for (int t = 0; t < kThemes; ++t) {
         ui::useTheme(t);
         const unsigned long workedOut = dialsWorkedOut();
@@ -1763,7 +1796,7 @@ int main(int argc, char** argv) {
     testYSetsTheChance();
     testTheEngineRollsTheChance();
     testDeletingAHitLeavesNothingBehind();
-    testYDoesNothingOnTheTempo();
+    testYOnTheTempo();
     testTapYOnALaneNameRollsTheDice();
     testHoldYOnALaneNameFillsAndDrains();
     testSteppingTheDiceIsNotATap();

@@ -175,7 +175,7 @@ void PatternScreen::drawSliceSteps(SDL_Renderer* r, const Fonts& fonts, bool onN
     for (int s = 0; s < kSteps; ++s) {
         const int x = kGridLeft + s * kStepW;
         box(r, x, kStepsY, kCellW, kStepsH, s % 4 == 0 ? kPanel2 : kPanel, kLine);
-        if (s < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", sceneBar() * project_.meterOf(project_.scene) + s + 1);
+        if (s < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", project_.barStartsAt(project_.scene, sceneBar()) + s + 1);
         else std::snprintf(text, sizeof text, "-");
         fonts.small.drawCentered(r, x + kCellW / 2.f, kStepsY + kStepsH + 5.f, text, s % 4 == 0 ? kText : kDim);
     }

@@ -36,6 +36,7 @@ namespace apotheca {
 
 void Session::setSynthSetting(int track, int id, int value) {
     if (track < 0 || track >= kNumTracks) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     TrackData& t = project.tracks[track];
     const SynthSpec* spec = specFor(t.kind);
     if (!spec || id < 0 || id >= shownSettingCount(t.kind)) return;
@@ -58,6 +59,7 @@ void Session::setSynthSetting(int track, int id, int value) {
 
 void Session::setSynthMacro(int track, int macro, float value) {
     if (track < 0 || track >= kNumTracks || macro < 0 || macro >= kSynthMacros || value != value) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     TrackData& t = project.tracks[track];
     if (!specFor(t.kind)) return;
     value = value < 0.f ? 0.f : (value > 1.f ? 1.f : value);
@@ -74,6 +76,7 @@ void Session::setSynthMacro(int track, int macro, float value) {
 
 void Session::chooseSynthPreset(int track, int index) {
     if (track < 0 || track >= kNumTracks) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     TrackData& t = project.tracks[track];
     const SynthSpec* spec = specFor(t.kind);
     if (!spec || index < 0 || index >= spec->presetCount()) return;
@@ -552,8 +555,8 @@ std::string Session::kitSpec(int track) const {
         }
         out += (row ? "," : "") + kitField(laneEditName(row), row, rest.c_str());
     }
-    const int meter = project.meterOf(project.scene); // (FIT reads bars of the scene's meter, as the KIT page's box)
-    out += "," + kitField("FIT TO", kKitFit, (stops(kLaneFits, kLaneFitCount, [meter](int v, char* into) { laneFitText(v, meter, into, 64); }) + "}").c_str());
+    const int s1 = project.barStartsAt(project.scene, 1), s2 = project.barStartsAt(project.scene, 2), s4 = project.barStartsAt(project.scene, 4);
+    out += "," + kitField("FIT TO", kKitFit, (stops(kLaneFits, kLaneFitCount, [s1, s2, s4](int v, char* into) { laneFitTextBars(v, s1, s2, s4, into, 64); }) + "}").c_str());
     out += "," + kitField("CHOKE", kKitChoke, (",\"min\":0,\"max\":2" + texts(kChokeNone, kChokeGroups, [](int v, char* into) { std::snprintf(into, 64, "%s", laneChokeText(v)); }) + "}").c_str());
     out += "," + kitField("VOLUME", kKitVolume, (",\"min\":0,\"max\":100" + texts(0, 100, [](int v, char* into) { std::snprintf(into, 64, "%d%%", v); }) + "}").c_str());
     const auto feel = [](int v, char* into) { feelAmountText(v, into, 64); };
@@ -924,9 +927,12 @@ void Session::serveDesigner() {
     for (int s = 0; s < kTrackSlots; ++s) fx = fx * 31u + static_cast<unsigned>(project.tracks[project.track].effects[s].kind);
     for (int b = 0; b < kBuses; ++b) fx = fx * 31u + static_cast<unsigned>(project.busEffects[b].kind);
     for (int s = 0; s < kMasterSlots; ++s) fx = fx * 31u + static_cast<unsigned>(project.masterEffects[s].kind);
-    const int meter = project.meterOf(project.scene); // (a kit's FIT TO reads bars of it: batch S1)
-    if (kind != designSpecKind_ || presets != designSpecPresets_ || project.track != designSpecTrack_ || sound != designSpecSound_ || fx != designSpecFx_ || meter != designSpecMeter_ || listed) {
-        designSpecMeter_ = meter;
+    const int barsNow[3] = {project.barStartsAt(project.scene, 1), project.barStartsAt(project.scene, 2), project.barStartsAt(project.scene, 4)};
+    if (kind != designSpecKind_ || presets != designSpecPresets_ || project.track != designSpecTrack_ || sound != designSpecSound_ || fx != designSpecFx_ ||
+        barsNow[0] != designSpecBars_[0] || barsNow[1] != designSpecBars_[1] || barsNow[2] != designSpecBars_[2] || listed) {
+        designSpecBars_[0] = barsNow[0];
+        designSpecBars_[1] = barsNow[1];
+        designSpecBars_[2] = barsNow[2];
         designSpecKind_ = kind;
         designSpecPresets_ = presets;
         designSpecTrack_ = project.track;
@@ -1053,6 +1059,7 @@ void Session::setCountIn(bool on) {
 void Session::padNoteOn(int pitch, float velocity) {
     if (pitch < 0 || pitch > 127 || !isSynth(project.current().kind)) return;
     if (!midiRecord_ || !project.playing) return;
+    if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
     const int scene = project.playScene, step = project.playStep;
     if (scene < 0 || step < 0) return;
     TrackData& track = project.current();
@@ -1083,6 +1090,7 @@ void Session::padNoteOff(int pitch) {
     // Ungated (as MIDI's was): letting go finishes a note started while armed, however it is now.
     Recording& rec = recordingNote_[pitch];
     if (!rec.on) return;
+    if (frozenLocked(rec.track)) unfreeze(rec.track); // frozen while held: the lengthening is heard live
     rec.on = false;
     TrackData& track = project.tracks[rec.track];
     NoteEvent& note = track.notes[rec.scene][rec.bar].notes[rec.slot];
@@ -1101,6 +1109,7 @@ void Session::padNoteOff(int pitch) {
 void Session::padDrumHit(int lane, float velocity) {
     if (lane < 0 || lane >= kDrumLanes || project.current().kind != TrackKind::Drums) return;
     if (!midiRecord_ || !project.playing) return;
+    if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
     const int scene = project.playScene, step = project.playStep;
     if (scene < 0 || step < 0) return;
     TrackData& track = project.current();
@@ -1115,6 +1124,7 @@ void Session::padDrumHit(int lane, float velocity) {
 // been made (the keyboard's own thread saw to that); this is for the cursor
 // and for recording.
 void Session::hearMidi() {
+    midiKeyboards_ = midi_.devices();
     const TrackKind kind = project.current().kind;
     midi_.setTarget(project.track, kind == TrackKind::Drums ? MidiInput::Drums : isSynth(kind) ? MidiInput::Synth : MidiInput::Nothing);
     MidiEvent event;

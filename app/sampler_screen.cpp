@@ -584,6 +584,14 @@ void SamplerScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         fonts.small.draw(r, sx + 7.f, wordsY, sound.noMemory ? kNotLoadedWords : "NOT IN THE SAMPLES FOLDER. THIS TRACK IS SILENT UNTIL IT IS.", kBrass);
     } else if (!t.sample[0]) {
         fonts.small.draw(r, sx + 7.f, wordsY, "Hold A and push up to pick a recording, or press Y to catch the last bar played.", kDim);
+    } else if (session_.trackLoading(project_.track)) {
+        // Its set being read off the thread: LOADING and how far, not the old sound's picture (a
+        // multisample folder is seconds on a card: without it the controls read as frozen).
+        int done = 0, total = 0;
+        session_.trackLoadCount(project_.track, done, total);
+        if (total > 1) std::snprintf(text, sizeof text, "LOADING %d/%d", done, total);
+        else std::snprintf(text, sizeof text, "LOADING");
+        fonts.within(&Fonts::small, text, sw - 14.f).drawCentered(r, sx + sw / 2.f, wordsY, text, kDim);
     } else if (!sound.peaks.empty()) {
         const int wx = sx + 7, wy = kWaveY, ww = sw - 14, wh = kWaveH;
         wavePicture(r, sound.peaks, wx, wy, ww, wh, static_cast<float>(t.sampler[sampler::Start]) / 100.f, endPart(t)); // what a note plays, lit

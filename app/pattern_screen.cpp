@@ -45,6 +45,7 @@ PatternScreen::PatternScreen(Session& session)
 
 void PatternScreen::setStep(int lane, int step, float level) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     pat().fromDice[lane][step] = false; // any write makes the hit the player's; the dice re-mark their own
     pat().level[lane][step] = level;
     Command c;
@@ -60,6 +61,7 @@ void PatternScreen::setStep(int lane, int step, float level) {
     if (level <= 0.f) {
         setNudge(lane, step, 0.f);
         setChance(lane, step, 1.f);
+        setCond(lane, step, kCondOff);
         setStart(lane, step, 0.f);
         setFx(lane, step, StepFx());
     }
@@ -68,6 +70,7 @@ void PatternScreen::setStep(int lane, int step, float level) {
 // A hit's step effects, held to what there is.
 void PatternScreen::setFx(int lane, int step, StepFx fx) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     fx.pitch = static_cast<std::int8_t>(fx.pitch < -kMaxStepPitch ? -kMaxStepPitch : (fx.pitch > kMaxStepPitch ? kMaxStepPitch : fx.pitch));
     fx.ratchet = static_cast<std::uint8_t>(fx.ratchet < 2 ? 0 : (fx.ratchet > kMaxRatchet ? kMaxRatchet : fx.ratchet)); // "one hit" is written one way: 0
     fx.reverse = fx.reverse ? 1 : 0;
@@ -107,9 +110,7 @@ void PatternScreen::fxThrow() {
 // With X held on a hit, Y rolls the dice for what it does: each roll is something, and
 // something else than it was. Mostly one effect, sometimes two; small pitches more often than big.
 // The dice do not throw: a hit's THROW is left as the player set it.
-void PatternScreen::fxRoll() {
-    if (!hitHere()) return;
-    const StepFx before = pat().fx[lane_][step_];
+StepFx PatternScreen::rollStepFx(const StepFx& before) {
     const auto roll = [&](std::uint32_t outOf) {
         dice_ = dice_ * 1664525u + 1013904223u;
         return (dice_ >> 12) % outOf;
@@ -127,8 +128,197 @@ void PatternScreen::fxRoll() {
         if (fx.any() && !same) break;
     }
     fx.throwTo = before.throwTo;
-    setFx(lane_, step_, fx);
+    return fx;
+}
+
+void PatternScreen::fxRoll() {
+    if (!hitHere()) return;
+    setFx(lane_, step_, rollStepFx(pat().fx[lane_][step_]));
     if (!project_.playing) hearHit();
+}
+
+// Y tapped on the BARS stop: the dice for every hit's step effects, as X + Y rolls one hit's.
+// One step of undo; a bar with no hits is left alone.
+// Y tapped on the TEMPO stop: every lane's hits rolled, as a tap on a lane's name rolls
+// that lane's. One step of undo; the new lanes come quietly.
+void PatternScreen::rollKit() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
+    const bool wasPlaying = project_.playing;
+    project_.playing = true; // the dice hear only stopped (diceAdd): nothing sounds until it is over
+    session_.beginOwnUndoStep();
+    const int laneWas = lane_;
+    for (lane_ = 0; lane_ < kDrumLanes; ++lane_) diceReshuffle();
+    lane_ = laneWas;
+    session_.endOwnUndoStep();
+    project_.playing = wasPlaying;
+}
+
+void PatternScreen::rollBar() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
+    bool any = false;
+    for (int lane = 0; lane < kDrumLanes && !any; ++lane)
+        for (int step = 0; step < kSteps && !any; ++step) any = pat().level[lane][step] > 0.f;
+    if (!any) return;
+    session_.beginOwnUndoStep();
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step)
+            if (pat().level[lane][step] > 0.f) setFx(lane, step, rollStepFx(pat().fx[lane][step]));
+    session_.endOwnUndoStep();
+}
+
+// Y tapped on the BARS stop while the FILL shows: a new fill from the dice. A kick and backbeat
+// that always land, hats that always tick, then sixteenths across the snares and toms, loudest
+// last, in a new order every roll, every hit with fresh step effects. Re-rollable, one step of
+// undo; the bar the FILL was made from is untouched.
+void PatternScreen::rollFill() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
+    static const int kick = 0, snare = 1, hat = 2, clap = 4, tom = 5;
+    const auto roll = [&](std::uint32_t outOf) {
+        dice_ = dice_ * 1664525u + 1013904223u;
+        return (dice_ >> 12) % outOf;
+    };
+    struct Hit {
+        int lane, step;
+        float level;
+    };
+    const Hit fixed[] = {{kick, 0, 0.9f},  {hat, 0, 0.45f}, {hat, 2, 0.45f}, {snare, 4, 0.85f}, {hat, 4, 0.45f}, {hat, 6, 0.45f},
+                         {kick, 8, 0.85f}, {hat, 8, 0.4f},  {snare, 10, 0.8f}, {hat, 10, 0.4f}, {kick, 12, 0.85f}};
+    int run[4] = {snare, snare, clap, tom};
+    for (int i = 3; i > 0; --i) {
+        const int j = static_cast<int>(roll(i + 1)), t = run[i];
+        run[i] = run[j];
+        run[j] = t;
+    }
+    const auto place = [&](int lane, int step, float level) {
+        setStep(lane, step, level);
+        pat().fromDice[lane][step] = true;
+        setFx(lane, step, rollStepFx(StepFx()));
+    };
+    session_.beginOwnUndoStep();
+    for (int lane = 0; lane < kDrumLanes; ++lane)
+        for (int step = 0; step < kSteps; ++step)
+            if (pat().level[lane][step] > 0.f) setStep(lane, step, 0.f); // cleared first (a removal leaves nothing behind)
+    for (const Hit& h : fixed) place(h.lane, h.step, h.level);
+    for (int i = 0; i < 4; ++i) {
+        const float loud = 0.7f + i * 0.1f + (static_cast<float>(roll(5)) - 2.f) / 100.f;
+        place(run[i], 12 + i, loud > 1.f ? 1.f : loud);
+    }
+    session_.endOwnUndoStep();
+}
+
+// LOCK mode (X on the BARS stop): automation lanes dialed a step at a time. True when the press was locks'.
+bool PatternScreen::lockButton(const ButtonEvent& event, const Input& input) {
+    const Button b = event.button;
+    // X on the BARS stop toggles the mode, in or out (as Y there rolls the bar). The list goes with it.
+    (void)input;
+    if (event.down && b == Button::X && onBars_) {
+        toggleLock();
+        return true;
+    }
+    if (!session_.locking()) return false;
+    if (lockPick_.open) {
+        if (!event.down) return false;
+        if (b == Button::A || b == Button::B || b == Button::Y || isDirection(b)) {
+            const int picked = lockPick_.press(b, trk());
+            if (picked >= 0) {
+                lockLane_ = picked;
+                sayLock(-1.f);
+            }
+            return true;
+        }
+        lockPick_.open = false; // called off, as MOD's list
+        return false;
+    }
+    if (!event.down) return false;
+    if (b == Button::Y) {
+        lockPick_.toggle(trk(), lockLane_);
+        yDidSomething_ = true; // let go: no dice, no chance (it opened the list)
+        return true;
+    }
+    if (b == Button::B) {
+        lockClear();
+        return true;
+    }
+    if (b == Button::X) {
+        lockRoll();
+        return true;
+    }
+    if (b == Button::L2 || b == Button::R2) {
+        lockDial(b == Button::R2 ? 1 : -1);
+        return true;
+    }
+    return false;
+}
+
+void PatternScreen::toggleLock() {
+    l1Used_ = true; // L1 held underneath is no tap on the way out (no slices)
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
+    lockPick_.open = false;
+    session_.setLocking(!session_.locking());
+    if (!session_.locking()) return;
+    if (ensureLockLane() < 0) session_.setLocking(false); // nothing fits: back out (a send always fits, so never)
+    else sayLock(-1.f);
+}
+
+int PatternScreen::ensureLockLane() {
+    if (lockLane_ >= 0 && modTargetFits(trk(), lockLane_)) return lockLane_;
+    return lockLane_ = lockFirstLane(trk());
+}
+
+void PatternScreen::sayLock(float value) const {
+    char name[32], text[64];
+    if (lockLane_ >= 0) lockName(trk(), lockLane_, name, sizeof name);
+    else std::snprintf(name, sizeof name, "-");
+    if (value >= 0.f) std::snprintf(text, sizeof text, "LOCK %s %d%%", name, static_cast<int>(std::round(value * 100.f)));
+    else std::snprintf(text, sizeof text, "LOCK %s", name);
+    session_.say(text);
+}
+
+void PatternScreen::lockDial(int by) {
+    if (!onStep()) {
+        session_.say("ON THE GRID FIRST");
+        return;
+    }
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const int index = project_.bar * kSteps + step_;
+    const TrackData& t = trk();
+    const float now = t.automation.has(project_.scene) ? t.automation[project_.scene][lane][index] : kAutoNone;
+    const float from = now >= 0.f ? now : lockKnob(t, lane);
+    float to = std::round((from + by * 0.1f) * 10.f) / 10.f;
+    to = to < 0.f ? 0.f : (to > 1.f ? 1.f : to);
+    session_.setAutomation(project_.track, project_.scene, lane, index, to);
+    sayLock(to);
+}
+
+void PatternScreen::lockClear() {
+    if (!onStep()) {
+        session_.say("ON THE GRID FIRST");
+        return;
+    }
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const int index = project_.bar * kSteps + step_;
+    const TrackData& t = trk();
+    if (!t.automation.has(project_.scene) || t.automation[project_.scene][lane][index] < 0.f) return; // nothing there
+    session_.setAutomation(project_.track, project_.scene, lane, index, kAutoNone);
+    session_.say("LOCK OFF");
+}
+
+void PatternScreen::lockRoll() {
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const auto roll = [&](std::uint32_t outOf) {
+        dice_ = dice_ * 1664525u + 1013904223u;
+        return (dice_ >> 12) % outOf;
+    };
+    session_.beginOwnUndoStep();
+    for (int step = 0; step < kSteps; ++step) session_.setAutomation(project_.track, project_.scene, lane, project_.bar * kSteps + step, roll(101) / 100.f);
+    session_.endOwnUndoStep();
+    char name[32], text[64];
+    lockName(trk(), lane, name, sizeof name);
+    std::snprintf(text, sizeof text, "ROLLED %s", name);
+    session_.say(text);
 }
 
 // With X held on a lane's name, one click of its FEEL. Left and right: HUMAN TIME. Up and down:
@@ -209,6 +399,7 @@ float PatternScreen::slicePart(float start) const { return session_.lanePartAt(p
 
 void PatternScreen::setNudge(int lane, int step, float nudge) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     nudge = clampTo(nudge, -0.5f, 0.5f);
     if (nudge == pat().nudge[lane][step]) return;
     pat().fromDice[lane][step] = false;
@@ -226,6 +417,7 @@ void PatternScreen::setNudge(int lane, int step, float nudge) {
 
 void PatternScreen::setChance(int lane, int step, float chance) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     chance = clampTo(chance, kMinChance, 1.f);
     if (chance == pat().chance[lane][step]) return;
     pat().fromDice[lane][step] = false;
@@ -241,6 +433,37 @@ void PatternScreen::setChance(int lane, int step, float chance) {
     engine_.send(c);
 }
 
+void PatternScreen::setCond(int lane, int step, std::uint8_t cond) {
+    if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
+    if (cond >= kCondChoices) cond = kCondOff;
+    if (cond == pat().cond[lane][step]) return;
+    pat().fromDice[lane][step] = false;
+    pat().cond[lane][step] = cond;
+    Command c;
+    c.type = Command::SetStepCond;
+    c.track = project_.track;
+    c.scene = project_.scene;
+    c.bar = project_.bar;
+    c.a = lane;
+    c.b = step;
+    c.value = static_cast<float>(cond);
+    engine_.send(c);
+}
+
+// Y held on a hit, R1 / L1: its trig condition one on or back, round the ends (as EVEN's hits
+// are on a lane's name, and a tap of Y steps the chance). Said, since the bar has no room to hint it.
+void PatternScreen::stepCond(int dir) {
+    if (!hitHere()) return;
+    const std::uint8_t now = pat().cond[lane_][step_];
+    const std::uint8_t to = static_cast<std::uint8_t>((now + kCondChoices + (dir > 0 ? 1 : -1)) % kCondChoices);
+    if (to == now) return;
+    setCond(lane_, step_, to);
+    char text[32];
+    std::snprintf(text, sizeof text, "COND %s", condName(to));
+    session_.say(text);
+}
+
 void PatternScreen::setLaneLevel(float level) { session_.setLaneLevel(project_.track, lane_, clampTo(level, 0.f, 1.f)); }
 
 void PatternScreen::setTempo(float bpm) {
@@ -252,6 +475,27 @@ void PatternScreen::setTempo(float bpm) {
     c.type = Command::SetTempo;
     c.value = project_.tempo;
     engine_.send(c);
+}
+
+// Y held on TEMPO, up / down: the song's swing a click through the six amounts (as a lane's
+// SWING is with X held on its name), said each time. No step of undo, as the tempo.
+void PatternScreen::songSwing(int by) {
+    if (!onTempo_) return;
+    session_.setSongSwing(feelAmountStep(project_.songSwing, by));
+    char amount[8], text[32];
+    feelAmountText(project_.songSwing, amount, sizeof amount);
+    std::snprintf(text, sizeof text, "SWING %s", amount);
+    session_.say(text);
+}
+
+// Y held on TEMPO, left / right: this track's divide a click (/4, /2, x1, x2), said each time.
+// Undone, as a track's setting is.
+void PatternScreen::stepDivide(int by) {
+    if (!onTempo_) return;
+    session_.setTrackDivide(project_.track, divStep(trk().divide, by));
+    char text[32];
+    std::snprintf(text, sizeof text, "DIVIDE %s", divName(trk().divide));
+    session_.say(text);
 }
 
 void PatternScreen::audition(int lane, float level, float start, float part, const StepFx& fx) {
@@ -272,6 +516,7 @@ void PatternScreen::audition(int lane, float level, float start, float part, con
 // Where in the lane's sound a hit begins. Never so late that nothing is left.
 void PatternScreen::setStart(int lane, int step, float start) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     // The last slice is always left to hear: a sixteenth, or less of a recording cut finer (or the last of its own cuts).
     start = clampTo(start, 0.f, session_.laneCutAt(project_.track, lane, session_.laneSlices(project_.track, lane) - 1));
     if (start == pat().start[lane][step]) return;
@@ -325,6 +570,7 @@ bool PatternScreen::canSlice(int lane) const {
 }
 
 void PatternScreen::setSlicing(bool on) {
+    if (on && session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     if (!on) {
         slicing_ = false;
         return;
@@ -341,7 +587,7 @@ void PatternScreen::setSlicing(bool on) {
 
 float PatternScreen::ownStart(int step) const {
     const int bar = project_.ownBarOf(project_.track, project_.scene, project_.bar); // (the FILL: the bar it plays instead of)
-    return cutAt(bar * project_.meterOf(project_.scene) + step); // (bars of the scene's meter; round again past the last)
+    return cutAt(project_.barStartsAt(project_.scene, bar) + step); // (each bar lasts its own meter; round again past the last)
 }
 
 float PatternScreen::cutAt(int k) const { return session_.laneCutAt(project_.track, lane_, k); }
@@ -350,6 +596,7 @@ float PatternScreen::cutAt(int k) const { return session_.laneCutAt(project_.tra
 // that cut with it (Session::moveLaneCut), heard as it goes. The first is the top, and stays there.
 void PatternScreen::moveCut(float by) {
     if (!hitHere() || by == 0.f) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int k = sliceOf(step_);
     const Session::Cut done = session_.moveLaneCut(project_.track, lane_, k, cutAt(k) + by);
     turning_ = Turning::Start;
@@ -719,7 +966,13 @@ void PatternScreen::nudgeExact(Button direction, bool withY) {
     const float sign = direction == Button::Up || direction == Button::Right ? 1.f : -1.f;
     const bool vertical = direction == Button::Up || direction == Button::Down;
     if (withY) {
-        if (vertical && !onTempo_ && !onBars_ && step_ == kLaneName) {
+        if (vertical && onTempo_) {
+            songSwing(sign > 0.f ? 1 : -1); // Y held on TEMPO, up / down: the song's swing, a click
+            yDidSomething_ = true;
+        } else if (!vertical && onTempo_) {
+            stepDivide(sign > 0.f ? 1 : -1); // ...left / right: this track's divide, a click
+            yDidSomething_ = true;
+        } else if (vertical && !onTempo_ && !onBars_ && step_ == kLaneName) {
             if (sign > 0.f) diceAdd(); // exactly one hit more, or one fewer
             else diceRemove();
             yDidSomething_ = true;
@@ -773,6 +1026,7 @@ void PatternScreen::nudgeExact(Button direction, bool withY) {
 void PatternScreen::onButton(const ButtonEvent& event, const Input& input) {
     const Button b = event.button;
 
+    if (lockButton(event, input)) return;
     if (b == Button::L2 || b == Button::R2) {
         triggerButton(event);
         return;
@@ -888,6 +1142,17 @@ bool PatternScreen::sliceDiceButton(const ButtonEvent& event, const Input& input
             if (!evening_) evenTurn_ = 0;
             evening_ = true;
             evenLane(now + (b == Button::R1 ? 1 : -1), evenTurn_);
+        }
+        return true;
+    }
+    if (dicing_ && !ySpent_ && !onTempo_ && !onBars_ && !slicing_ && !feelHeld_ && hitHere() && (b == Button::L1 || b == Button::R1)) {
+        // CONDITIONAL TRIGS: with Y held on a hit (where the chance is Y's), R1 steps its condition
+        // on and L1 back, round the ends. Y's let go is then no tap: the hit's chance stays. (In the
+        // slice view R1 saves the slice instead, so neither steps there.)
+        if (event.down) {
+            stepCond(b == Button::R1 ? 1 : -1);
+            yDidSomething_ = true;
+            l1Used_ = true; // (L1 held first: its let go toggles no slices)
         }
         return true;
     }
@@ -1043,6 +1308,11 @@ void PatternScreen::yButton(const ButtonEvent& event) {
         }
     } else if (!yDidSomething_ && !onTempo_ && !onBars_ && step_ == kLaneName) {
         diceReshuffle(); // a plain tap on a lane's name rolls the dice
+    } else if (!yDidSomething_ && onBars_) {
+        if (project_.bar == kFillSlot && trk().fillMade(project_.scene)) rollFill(); // ...on the FILL, a new fill
+        else rollBar(); // ...and on a bar, every hit's step effects
+    } else if (!yDidSomething_ && onTempo_) {
+        rollKit(); // ...and on TEMPO, every lane's hits
     } else if (!yDidSomething_ && hitHere()) {
         // A plain tap on a hit steps its chance down a quarter, and round again.
         const float now = pat().chance[lane_][step_];
@@ -1296,6 +1566,7 @@ void PatternScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         fill(r, kGridLeft + steps * kStepW - 1, kGridTop - 14, (kSteps - steps) * kStepW, kDrumLanes * kLaneH + 12, faded(kBg, 185));
     drawStrip(r, tight, onName, cursorColor);
     drawHints(r, fonts, onName, held);
+    lockPick_.draw(r, tight, trk());
 }
 
 // The drum grid: the step numbers, the lanes' names and cells, the hits, the cursor and the play line.
@@ -1305,7 +1576,7 @@ void PatternScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts, bool onName, b
     for (int s = 0; s < kSteps; ++s) {
         // Counted through the cell, as the piano roll counts: bar 2 reads 17 to 32; past the scene's end, "-".
         // The FILL counts as the scene's last bar, where it plays (sceneBar).
-        if (s < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", sceneBar() * project_.meterOf(project_.scene) + s + 1);
+        if (s < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", project_.barStartsAt(project_.scene, sceneBar()) + s + 1);
         else std::snprintf(text, sizeof text, "-");
         fonts.small.drawCentered(r, kGridLeft + s * kStepW + kCellW / 2.f, 36.f, text, s % 4 == 0 ? kText : kDim);
     }
@@ -1381,6 +1652,8 @@ void PatternScreen::drawHits(SDL_Renderer* r, bool onName, bool held) const {
             // On a lane's name, the dice's own hits wear a brass cap: those are
             // the ones the stick will take away again.
             if (onName && lane == lane_ && pat().fromDice[lane][s]) fill(r, bx, y + 4 + kBlockFull - h, kBlockW, 3, kBrass);
+            // A conditioned hit wears a purple corner, so the sometimes-hits are findable (the strip spells it).
+            if (pat().cond[lane][s]) fill(r, bx, y + 4 + kBlockFull - h, 3, 3, kPurple);
             // A hit that starts part-way into its sound: a line under the
             // block for the whole sound, and a mark where this hit comes in.
             const float start = pat().start[lane][s];
@@ -1406,7 +1679,23 @@ void PatternScreen::drawStrip(SDL_Renderer* r, const Fonts& tight, bool onName, 
         fill(r, bx, stripY + 20, 150, 6, kLine);
         if (part > 0.f) fill(r, bx, stripY + 20, static_cast<int>(std::round(150 * part)), 6, color);
     };
-    if (onBars_) {
+    if (session_.locking()) {
+        // LOCK mode: the knob and this step's value (or none yet).
+        char name[32];
+        const int lane = lockLane_ >= 0 && modTargetFits(trk(), lockLane_) ? lockLane_ : lockFirstLane(trk());
+        if (lane >= 0) lockName(trk(), lane, name, sizeof name);
+        else std::snprintf(name, sizeof name, "-");
+        tight.fit(name, 110.f).draw(r, 8.f, stripY + 16.f, name, kPurple);
+        tight.small.draw(r, 8.f, stripY, "LOCK", kDim);
+        float at = kAutoNone;
+        if (lane >= 0 && onStep() && trk().automation.has(project_.scene)) at = trk().automation[project_.scene][lane][project_.bar * kSteps + step_];
+        if (at >= 0.f) {
+            std::snprintf(text, sizeof text, "%d%%", static_cast<int>(std::round(at * 100.f)));
+            field(134.f, "VALUE", text, kBrass);
+        } else {
+            field(134.f, "VALUE", "-", kDim);
+        }
+    } else if (onBars_) {
         field(8.f, "CELL", "BARS", kText);
         if (trk().onFill(project_.scene, project_.bar)) std::snprintf(text, sizeof text, "%s", trk().fillOn(project_.scene) ? "FILL" : "FILL OFF");
         else std::snprintf(text, sizeof text, "%d OF %d", project_.bar + 1, trk().bars[project_.scene]);
@@ -1416,6 +1705,10 @@ void PatternScreen::drawStrip(SDL_Renderer* r, const Fonts& tight, bool onName, 
         std::snprintf(text, sizeof text, "%d", static_cast<int>(project_.tempo));
         field(134.f, "BPM", text, cursorColor);
         bar(244, (tempoExact_ - kMinTempo) / (kMaxTempo - kMinTempo), cursorColor);
+        char amount[8];
+        feelAmountText(project_.songSwing, amount, sizeof amount);
+        field(420.f, "SWING", amount, dicing_ ? kBrass : cursorColor); // Y held: the one being turned
+        field(520.f, "DIV", divName(trk().divide), trk().divide != 1.f ? kBrass : kText); // this track's divide
     } else if (onName && feelHeld_) {
         // X is held: the strip is the lane's feel, and nothing else.
         const LaneFeel feel = trk().laneFeel[lane_];
@@ -1480,7 +1773,7 @@ void PatternScreen::drawHitStrip(SDL_Renderer* r, const Fonts& tight) const {
     };
     tight.small.draw(r, 8.f, stripY, "LANE", kDim);
     tight.fit(laneLabel(lane_), 104.f).draw(r, 8.f, stripY + 16.f, laneLabel(lane_), kText);
-    std::snprintf(text, sizeof text, "%d", sceneBar() * project_.meterOf(project_.scene) + step_ + 1);
+    std::snprintf(text, sizeof text, "%d", project_.barStartsAt(project_.scene, sceneBar()) + step_ + 1);
     field(120.f, "STEP", text, kText);
     if (!hitHere()) {
         field(190.f, "LEVEL", "-", kDim);
@@ -1522,9 +1815,11 @@ void PatternScreen::drawHitStrip(SDL_Renderer* r, const Fonts& tight) const {
         field(520.f, slicing_ ? "SLICE" : "START", text, shade(Turning::Start));
         // Its step effects, in a line: what X held would show in full.
         const StepFx& fx = pat().fx[lane_][step_];
-        if (fx.any() && !said()[0]) { // (the said line has the row while it shows: SAVED, as the feel's summary)
+        const std::uint8_t cond = pat().cond[lane_][step_];
+        if ((fx.any() || cond) && !said()[0]) { // (the said line has the row while it shows: SAVED, as the feel's summary)
             std::string summary;
             const auto add = [&](const char* word) { summary += (summary.empty() ? "" : "   ") + std::string(word); };
+            if (cond) add(condName(cond)); // the trig condition first: whether it plays, before what it does
             if (fx.pitch) std::snprintf(text, sizeof text, "PITCH %+d", fx.pitch), add(text);
             if (fx.hits() > 1) std::snprintf(text, sizeof text, "RATCHET x%d", fx.hits()), add(text);
             if (fx.reverse) add("REVERSE");
@@ -1553,7 +1848,19 @@ void PatternScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, bool onName, 
     int count = 0;
     const auto hint = [&](const char* key, const char* does) { hints[count].key = key; hints[count].does = does; ++count; };
     char brushText[40];
-    if (feelHeld_ && onName) {
+    if (lockPick_.open) {
+        hint("UP / DOWN", "move");
+        hint("A", "pick");
+        hint("B", "back");
+    } else if (session_.locking() && onBars_) {
+        hint("Y", "knob");
+        hint("TAP X", "done");
+    } else if (session_.locking()) {
+        hint("Y", "knob");
+        hint("L2 / R2", "value");
+        hint("X", "roll");
+        hint("B", "clear");
+    } else if (feelHeld_ && onName) {
         // As on a hit: each button under the field it sets, the dice alone at the left.
         const HintUnder under[] = {{kFeelSwingX, "L1 / R1"}, {kFeelTimeX, "LEFT / RIGHT"}, {kFeelLevelX, "UP / DOWN"}, {kFeelAllX, "A"}};
         ui::hintsUnder(r, fonts, "Y", under, 4);
@@ -1625,7 +1932,7 @@ void PatternScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, bool onName, 
         hint("LEFT", "to the top");
         hint("R1 / L1", "even");
         hint("TAP Y", "reshuffle");
-    } else if (shaping_) {
+    } else if (shaping_ && !dicing_) { // (with Y held too, Y has the directions: its bar shows)
         hint("UP / DOWN", onTempo_ ? "tempo" : onBars_ ? "more / fewer" : "drum volume");
         if (onBars_) hint("LEFT / RIGHT", "bar");
         if (slicing_ && onName) hint("LEFT / RIGHT", "cut at the hits"); // (SLICES AT THE HITS: EVEN, AT HITS 1..10)
@@ -1633,11 +1940,20 @@ void PatternScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, bool onName, 
         hint("HOLD A", "more / fewer");
         hint("START", project_.playing ? "stop" : "play");
         hint("RIGHT", "tempo"); // TEMPO is right of BARS (owner, 2026-11-28; LEFT / RIGHT showed the bar: hold A now)
+        hint("TAP Y", project_.bar == kFillSlot && trk().fillMade(project_.scene) ? "roll fill" : "roll bar");
+        hint("TAP X", "locks");
+    } else if (dicing_ && onTempo_) {
+        // Y held on TEMPO: what it turns. The bar unheld has no room for both: holding Y for the
+        // swing shows the divide too.
+        hint("UP / DOWN", "swing");
+        hint("LEFT / RIGHT", "divide");
     } else if (onTempo_) {
         hint("A", "tap");
         hint("HOLD A", "tempo");
         hint("START", project_.playing ? "stop" : "play");
         hint("LEFT", "bars"); // BARS is left of the tempo (owner, 2026-11-28: it was UP)
+        hint("TAP Y", "roll kit");
+        hint("HOLD Y", "swing");
     } else if (onName) {
         hint("HOLD A", "volume");
         hint("HOLD Y", "dice");

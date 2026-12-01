@@ -89,6 +89,14 @@ if(APOTHECA_BUILD_TESTS)
   add_executable(fill_test tests/fill_test.cpp)
   target_link_libraries(fill_test PRIVATE apotheca_engine)
   add_test(NAME fill COMMAND fill_test)
+  # CONDITIONAL TRIGS (cond_rule.hpp): a hit, note or chord that plays only on some passes.
+  add_executable(cond_test tests/cond_test.cpp)
+  target_link_libraries(cond_test PRIVATE apotheca_engine)
+  add_test(NAME cond COMMAND cond_test)
+  # TRACK CLOCK DIVIDE (div_rule.hpp): a track at its own speed under the song's clock.
+  add_executable(div_test tests/div_test.cpp)
+  target_link_libraries(div_test PRIVATE apotheca_engine)
+  add_test(NAME div COMMAND div_test)
   # SWING (feel_rule.hpp): every second sixteenth of a drum lane late, up to a triplet.
   add_executable(swing_test tests/swing_test.cpp)
   target_link_libraries(swing_test PRIVATE apotheca_engine)
@@ -184,7 +192,7 @@ if(APOTHECA_BUILD_APP)
   # Everything of the app but main(): compiled ONCE, and linked by the program and by every test
   # of it. (It used to be compiled again for each of the nine tests: ten times in all.)
   add_library(apotheca_app STATIC app/app.cpp app/crash_report.cpp app/lane_edit.cpp app/edit_view.cpp app/bench_run.cpp app/chords.cpp app/controls.cpp app/sampler_screen.cpp app/settings_screen.cpp app/samples.cpp app/stretch.cpp app/stretch_smooth.cpp app/fx_screen.cpp app/fx_picture.cpp app/icons.cpp app/stills.cpp app/clip_record.cpp app/input.cpp app/kit_screen.cpp app/catch_key.cpp app/note_screen.cpp app/pattern_screen.cpp app/pattern_slices.cpp
-      app/instruments.cpp app/synth_screen.cpp app/mod_knob.cpp app/mod_screen.cpp app/recorder.cpp app/session.cpp app/session_songs.cpp app/session_synth.cpp app/session_samples.cpp app/kits.cpp app/sampler_presets.cpp app/song_file.cpp app/song_screen.cpp app/synth_spec.cpp app/presets.cpp app/drum_voices.cpp app/transfer.cpp app/wifi.cpp app/midi.cpp app/bounce.cpp app/sample_picker.cpp app/name_keys.cpp app/designer.cpp app/design_page.cpp app/web_look.cpp
+      app/instruments.cpp app/synth_screen.cpp app/mod_knob.cpp app/mod_screen.cpp app/recorder.cpp app/session.cpp app/session_songs.cpp app/session_synth.cpp app/session_samples.cpp app/kits.cpp app/sampler_presets.cpp app/song_file.cpp app/song_screen.cpp app/synth_spec.cpp app/presets.cpp app/drum_voices.cpp app/transfer.cpp app/wifi.cpp app/midi.cpp app/bounce.cpp app/freeze.cpp app/pad_screen.cpp app/sample_picker.cpp app/name_keys.cpp app/designer.cpp app/design_page.cpp app/web_look.cpp
       app/text.cpp app/ui.cpp app/realtime.cpp app/memory.cpp app/redraw.cpp app/lights.cpp
       app/version.cpp)
   target_include_directories(apotheca_app PUBLIC app third_party)
@@ -209,18 +217,20 @@ if(APOTHECA_BUILD_APP)
 
   if(APOTHECA_BUILD_TESTS)
     # The app driven without a window or a sound card: one test program for each part of it.
-    foreach(name ui app save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory carry stress heartbeat pad)
+    foreach(name ui app save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory carry stress heartbeat pad lock)
       add_executable(${name}_test tests/${name}_test.cpp)
       target_link_libraries(${name}_test PRIVATE apotheca_app)
       add_test(NAME ${name} COMMAND ${name}_test)
     endforeach()
     # A test that hangs is a failed test in two minutes, not a run that never ends.
-    set_tests_properties(ui app save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad PROPERTIES TIMEOUT 120)
+    set_tests_properties(ui app save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock PROPERTIES TIMEOUT 120)
     # The WiFi page's folder planner (planFolders in app/transfer.cpp), run where node exists.
     find_program(NODE_EXECUTABLE node)
     if(NODE_EXECUTABLE)
       add_test(NAME wifiplan COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/wifi_plan.js ${CMAKE_SOURCE_DIR}/app/transfer.cpp)
       set_tests_properties(wifiplan PROPERTIES TIMEOUT 60)
+      add_test(NAME wifiqueue COMMAND ${NODE_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/wifi_queue.js ${CMAKE_SOURCE_DIR}/app/transfer.cpp)
+      set_tests_properties(wifiqueue PROPERTIES TIMEOUT 60)
     endif()
     # PHYSIC's added presets played through their whole sound (slots, sends, MODs), each held to a
     # loudness window, no clip, a tail that ends and MODs that move (docs/plans/physic-plan.md, section 17).

@@ -25,7 +25,7 @@ constexpr long kBatteryLogTrimOver = 256 * 1024; // bytes over: cut back to the 
 }
 
 App::App(Engine& engine)
-    : project_(new Project), session_(engine, *project_), song_(session_), drums_(session_), notes_(session_), kit_(session_), fx_(session_), mods_(session_), sampler_(session_), settings_(session_),
+    : project_(new Project), session_(engine, *project_), song_(session_), drums_(session_), notes_(session_), pads_(session_), kit_(session_), fx_(session_), mods_(session_), sampler_(session_), settings_(session_),
       phazed_(session_, phazedSpec()), jaxep_(session_, jx3pSpec()), fm6_(session_, fm6Spec()), physic_(session_, physicSpec()), acid_(session_, acidSpec()), cloud_(session_, cloudSpec()), morph_(session_, morphSpec()) {}
 
 // The one screen that is up: by the tab, and for PATTERN and DEVICE by the
@@ -49,6 +49,7 @@ Screen& App::screenNow() {
         return kit_;
     case View::Effects: return fx_;
     case View::Mods: return mods_;
+    case View::Pads: return pads_;
     case View::Settings: break;
     }
     return settings_;
@@ -305,7 +306,7 @@ bool App::selectAdjustButton(const ButtonEvent& event, const Input& input) {
         if (event.down) {
             const int scene = sceneOfSelect();
             session_.setSceneSteps(scene, project_->sceneSteps(scene) + (b == Button::R2 ? 1 : -1));
-            const int steps = project_->sceneSteps(scene), whole = project_->sceneBars(scene) * project_->meterOf(scene);
+            const int steps = project_->sceneSteps(scene), whole = project_->barStartsAt(scene, project_->sceneBars(scene));
             if (steps == whole) std::snprintf(undoSaid_, sizeof undoSaid_, "SCENE %d: ALL %d STEPS", scene + 1, steps);
             else std::snprintf(undoSaid_, sizeof undoSaid_, "SCENE %d: %d STEPS OF %d", scene + 1, steps, whole);
             undoSaidUntil_ = now_ + 1500;
@@ -317,8 +318,13 @@ bool App::selectAdjustButton(const ButtonEvent& event, const Input& input) {
     return false;
 }
 
-// L2 / R2: the tabs, or (A or Y held on a grid, R1 painting) the screen's own.
+// L2 / R2: the tabs, or (A or Y held on a grid, R1 painting, LOCK mode) the screen's own.
 void App::triggerButton(const ButtonEvent& event, const Input& input) {
+    // LOCK mode on a grid: they dial the locked knob, not the tabs.
+    if (session_.locking() && session_.view == View::Pattern && !panicking_) {
+        screenNow().onButton(event, input);
+        return;
+    }
     // With A held on a grid they nudge what A has hold of, early or late.
     if (input.held(Button::A) && session_.view == View::Pattern && !panicking_) {
         screenNow().onButton(event, input);
@@ -529,6 +535,7 @@ void App::update(const Input& input, Uint32 nowMs) {
     // is held (the screen that asked would never hear of the let go): it stops.
     session_.keepHearing(input.held(Button::X), &screenNow());
     session_.keepModsHeard(input.held(Button::X), &screenNow()); // (X held on a knob's MOD while stopped: it ran)
+    pads_.pollReleases(input, nowMs); // pads let go, on their tab or another: nothing stuck
     if (session_.resyncs() != resyncsSeen_) { // the engine fell behind and was sent the song again; that stops it
         resyncsSeen_ = session_.resyncs();
         std::snprintf(undoSaid_, sizeof undoSaid_, "SOUND FELL BEHIND AND WAS RESET: PRESS START");

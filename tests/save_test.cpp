@@ -244,6 +244,146 @@ void testTextRoundTrip() {
     CHECK(two.notes[1][0].at(60, 0) >= 0 && two.notes[1][0].at(64, 0) >= 0 && two.notes[0][0].empty());
 }
 
+// Conditional trigs in the song file: a hit's and a note's eighth number, a chord's "cond"
+// word; and back. Songs from before them read as always (ALWAYS).
+void testCondRoundTrip() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\n"
+                    "track drums\nscene 1\n"
+                    "hit 1 1 0.8 0 1 0 0 2\n"   // cond 2:2, the start written for it
+                    "hit 2 2 0.8\n"              // short: ALWAYS
+                    "track fm6\nscene 1\n"
+                    "note 1 60 1 0.9 0 0 1 3\n" // cond 1:4
+                    "note 2 62 1 0.9\n"         // short: ALWAYS
+                    "chord 5 2 0.9 0 60 Cmaj 0 4 7 cond 7\n"
+                    "chord 9 2 0.9 0 60 Cmaj 0 4 7\n",
+                    *p));
+    CHECK(p->trackCount() == 2);
+    const DrumPattern& d = p->tracks[0].drums[0][0];
+    CHECK(d.cond[0][0] == kCond2of2 && d.cond[1][1] == kCondOff);
+    const NotePattern& n = p->tracks[1].notes[0][0];
+    const NoteEvent* first = nullptr;
+    const NoteEvent* second = nullptr;
+    for (const NoteEvent& e : n.notes) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 0 && e.pitch == 60) first = &e;
+        if (e.step == 1 && e.pitch == 62) second = &e;
+    }
+    CHECK(first && first->cond == kCond1of4 && second && second->cond == kCondOff);
+    const ChordEvent* fifth = nullptr;
+    const ChordEvent* ninth = nullptr;
+    for (const ChordEvent& e : n.chords) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 4) fifth = &e;
+        if (e.step == 8) ninth = &e;
+    }
+    CHECK(fifth && fifth->cond == kCondFill && ninth && ninth->cond == kCondOff);
+    // And back: what is written reads again as it was.
+    std::unique_ptr<Project> q(new Project);
+    CHECK(parseSong(songText(*p), *q));
+    CHECK(q->tracks[0].drums[0][0].cond[0][0] == kCond2of2 && q->tracks[0].drums[0][0].cond[1][1] == kCondOff);
+    const NotePattern& m = q->tracks[1].notes[0][0];
+    const NoteEvent* r1 = nullptr;
+    const NoteEvent* r2 = nullptr;
+    for (const NoteEvent& e : m.notes) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 0 && e.pitch == 60) r1 = &e;
+        if (e.step == 1 && e.pitch == 62) r2 = &e;
+    }
+    CHECK(r1 && r1->cond == kCond1of4 && r2 && r2->cond == kCondOff);
+    const ChordEvent* r5 = nullptr;
+    const ChordEvent* r9 = nullptr;
+    for (const ChordEvent& e : m.chords) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 4) r5 = &e;
+        if (e.step == 8) r9 = &e;
+    }
+    CHECK(r5 && r5->cond == kCondFill && r9 && r9->cond == kCondOff);
+}
+
+// A ratchet of eight travels in the song file, on a hit, a note and a chord; nine is held to eight.
+void testRatchet8File() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\n"
+                    "track drums\nscene 1\n"
+                    "hit 1 1 0.8\nstepfx 1 1 0 8 0 0\n"
+                    "hit 2 2 0.8\nstepfx 2 2 0 9 0 0\n"
+                    "track fm6\nscene 1\n"
+                    "note 1 60 1 0.9\nnotefx 1 60 8 0\n"
+                    "note 2 62 1 0.9\nnotefx 2 62 9 0\n"
+                    "chord 5 2 0.9 0 60 Cmaj 0 4 7\nchordfx 5 8\n"
+                    "chord 9 2 0.9 0 60 Cmaj 0 4 7\nchordfx 9 9\n",
+                    *p));
+    CHECK(p->tracks[0].drums[0][0].fx[0][0].ratchet == 8 && p->tracks[0].drums[0][0].fx[1][1].ratchet == 8);
+    const NotePattern& n = p->tracks[1].notes[0][0];
+    const NoteEvent* first = nullptr;
+    const NoteEvent* second = nullptr;
+    for (const NoteEvent& e : n.notes) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 0) first = &e;
+        if (e.step == 1) second = &e;
+    }
+    CHECK(first && first->ratchet == 8 && second && second->ratchet == 8);
+    const ChordEvent* fifth = nullptr;
+    const ChordEvent* ninth = nullptr;
+    for (const ChordEvent& e : n.chords) {
+        if (e.velocity <= 0.f) continue;
+        if (e.step == 4) fifth = &e;
+        if (e.step == 8) ninth = &e;
+    }
+    CHECK(fifth && fifth->ratchet == 8 && ninth && ninth->ratchet == 8);
+}
+
+// The song's swing in the head: a "songswing" line, and back. Songs from before it read as 0.
+void testSongSwingFile() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\ntempo 120\nsongswing 50\ntrack drums\nscene 1\nhit 1 1 0.8\n", *p));
+    CHECK(p->songSwing == 50);
+    std::unique_ptr<Project> q(new Project);
+    CHECK(parseSong("apotheca-song 1\ntempo 120\ntrack drums\nscene 1\nhit 1 1 0.8\n", *q));
+    CHECK(q->songSwing == 0);
+    p->songSwing = 75;
+    const std::string text = songText(*p);
+    CHECK(text.find("songswing 75\n") != std::string::npos);
+    std::unique_ptr<Project> r(new Project);
+    CHECK(parseSong(text, *r));
+    CHECK(r->songSwing == 75);
+}
+
+// A track's divide in its lines, and back. Songs from before it read as x1; nonsense holds.
+void testDivideFile() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\ntrack drums\ndivide 0.5\nscene 1\nhit 1 1 0.8\ntrack fm6\ndivide 9\nscene 1\nnote 1 60 1 0.9\n", *p));
+    CHECK(p->tracks[0].divide == 0.5f && p->tracks[1].divide == 2.f);
+    std::unique_ptr<Project> q(new Project);
+    CHECK(parseSong("apotheca-song 1\ntrack drums\nscene 1\nhit 1 1 0.8\n", *q));
+    CHECK(q->tracks[0].divide == 1.f);
+    p->tracks[0].divide = 0.25f;
+    const std::string text = songText(*p);
+    CHECK(text.find("divide 0.25\n") != std::string::npos);
+    std::unique_ptr<Project> r(new Project);
+    CHECK(parseSong(text, *r));
+    CHECK(r->tracks[0].divide == 0.25f && r->tracks[1].divide == 2.f);
+}
+
+void testFrozenFile() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\ntrack drums\nfrozen frozen/drums 1\nscene 1\nhit 1 1 0.8\ntrack fm6\nscene 1\nnote 1 60 1 0.9\n", *p));
+    CHECK(p->tracks[0].frozen && p->tracks[0].frozenFile == "frozen/drums 1");
+    CHECK(!p->tracks[1].frozen && p->tracks[1].frozenFile.empty());
+    const std::string text = songText(*p); // written where it plays, left out where it does not
+    CHECK(text.find("frozen frozen/drums 1\n") != std::string::npos);
+    std::unique_ptr<Project> q(new Project);
+    CHECK(parseSong(text, *q));
+    CHECK(q->tracks[0].frozen && q->tracks[0].frozenFile == "frozen/drums 1" && !q->tracks[1].frozen);
+    // Nonsense: no file named, or never frozen (older songs have no line at all).
+    std::unique_ptr<Project> bad(new Project), old(new Project);
+    CHECK(parseSong("apotheca-song 1\ntrack drums\nfrozen\nscene 1\nhit 1 1 0.8\n", *bad));
+    CHECK(!bad->tracks[0].frozen && bad->tracks[0].frozenFile.empty());
+    CHECK(parseSong("apotheca-song 1\ntrack drums\nscene 1\nhit 1 1 0.8\n", *old));
+    CHECK(!old->tracks[0].frozen && old->tracks[0].frozenFile.empty());
+}
+
 void testBadFiles() {
     std::unique_ptr<Project> p(new Project);
     p->tempo = 133.f;
@@ -1472,19 +1612,52 @@ static void testALineReadsAsAStreamReadsIt() {
         for (int op = 0; op < 8; ++op) {
             const int what = static_cast<int>(next() % 10);
             bool same = true;
+            double da = 0, db = 0;
+            bool ina = false, mineb = false;
+            std::string sa = "?", sb = "?";
             if (what < 5) {
                 double a = 12345.25, b = 12345.25;
+#ifdef __APPLE__
+                const char* pre = mine.position();
+#endif
                 in >> a;
                 mine >> b;
+                da = a, db = b, ina = (bool)in, mineb = (bool)mine;
                 same = (a == b || (a != a && b != b)) && std::signbit(a) == std::signbit(b);
                 // The one way they part on purpose (audit #9, testPastDoubleEndNumbersAreHeld): past the
                 // doubles' end the stream fails with the largest double, and LineIn gives the same number
                 // without failing, so the line goes on. From there the stream reads nothing more.
                 if (same && !in && mine && std::fabs(a) == std::numeric_limits<double>::max()) break;
+#ifdef __APPLE__
+                // ...where Apple's streams part from GNU's, which LineIn follows: past the end Apple
+                // fails with infinity, not the largest double; underflow fails; hex doubles are
+                // parsed, not stopped at; garbage after a number fails the whole read; a failed
+                // read's value is unreliable (a second failure yields garbage, not zero); and a
+                // failed read may still have eaten ("0x0" reads 0 and stops, Apple reads it whole).
+                // Where they part, LineIn is checked against strtod instead (correctly rounded on
+                // both): what it ate must denote, to the bit, what it gave, infinity held at the
+                // largest as LineIn holds it. Then the line is skipped. Anything else falls
+                // through: LineIn failing where Apple's stream reads, or a value strtod or the
+                // stream disagrees with over the same span, is a bug either way.
+                {
+                    const bool agreed = same && (bool)in == (bool)mine;
+                    const bool spanned = in && in.tellg() == std::streampos(mine.position() - line.data());
+                    if (!agreed || !spanned) {
+                        std::string token(pre, static_cast<std::size_t>(mine.position() - pre));
+                        double ref = token.empty() ? 0.0 : std::strtod(token.c_str(), nullptr);
+                        if (ref == std::numeric_limits<double>::infinity()) ref = std::numeric_limits<double>::max();
+                        if (ref == -std::numeric_limits<double>::infinity()) ref = -std::numeric_limits<double>::max();
+                        const bool valueOk = std::memcmp(&b, &ref, sizeof b) == 0 || (b != b && ref != ref);
+                        if (mine && valueOk && (!in || !spanned)) break;
+                        if (!mine && !in && b == 0.0) break; // both failed; LineIn fails clean
+                    }
+                }
+#endif
             } else if (what < 8) {
                 std::string a = "was", b = "was";
                 in >> a;
                 mine >> b;
+                sa = a, sb = b, ina = (bool)in, mineb = (bool)mine;
                 same = a == b;
             } else if (what == 8) {
                 std::string a = "was", b = "was";
@@ -1497,8 +1670,14 @@ static void testALineReadsAsAStreamReadsIt() {
                 mine.clear();
             }
             same = same && static_cast<bool>(in) == static_cast<bool>(mine);
+#ifdef __APPLE__
+            // Both failed a number the same way: Apple's stream may still have eaten what GNU's
+            // and LineIn's leave (".f", "+.e3"), so later ops would compare different rests.
+            if (same && !in && what < 5) break;
+#endif
+            if (round == 17835 || round == 355 || round == 1342) std::printf("  [r%d op%d w%d] dbl a=%a/%d b=%a/%d str [%s]/[%s]\n", round, op, what, da, (int)ina, db, (int)mineb, sa.c_str(), sb.c_str());
             if (!same) {
-                if (++wrong <= 5) std::printf("  \"%s\": read %d, op %d (%d) not as a stream\n", line.c_str(), round, op, what);
+                if (++wrong <= 8) std::printf("  \"%s\": read %d, op %d (%d) not as a stream [a=%a in=%d b=%a mine=%d]\n", line.c_str(), round, op, what, da, (int)ina, db, (int)mineb);
                 break;
             }
         }
@@ -1520,8 +1699,16 @@ static void testALineReadsAsAStreamReadsIt() {
         double a = 7, b = 7;
         in >> a;
         mine >> b;
-        const bool heldPastTheEnd = !in && mine && std::fabs(a) == std::numeric_limits<double>::max() && a == b; // (audit #9, as above)
-        if (!heldPastTheEnd && (std::memcmp(&a, &b, sizeof a) != 0 || static_cast<bool>(in) != static_cast<bool>(mine))) {
+        const bool heldPastTheEnd = !in && mine && std::fabs(b) == std::numeric_limits<double>::max() &&
+                                      (a == b || (std::isinf(a) && std::signbit(a) == std::signbit(b))); // (audit #9, as above; Apple fails with infinity)
+        const bool sameBits = std::memcmp(&a, &b, sizeof a) == 0;
+#ifdef __APPLE__
+        // Underflow fails Apple's stream (GNU's reads on); the value is still exact.
+        const bool states = static_cast<bool>(in) == static_cast<bool>(mine) || (mine && !in && sameBits);
+#else
+        const bool states = static_cast<bool>(in) == static_cast<bool>(mine);
+#endif
+        if (!heldPastTheEnd && (!sameBits || !states)) {
             if (++wrong <= 10) std::printf("  \"%s\": %a, the stream %a\n", text, b, a);
         }
     }
@@ -1545,7 +1732,19 @@ static void testNumbersAsSnprintfWritesThem() {
             std::string got = "x";
             appendNumber(got, v, conversions[f], precisions[f]);
             ++tried;
-            if (got != std::string("x") + want) {
+            if (got == std::string("x") + want) continue;
+            // Apple's snprintf keeps trailing zeros in %g ("2.74810e+06") where the standard
+            // strips them ("2.7481e+06", as here and on glibc): the value is the same. Accept
+            // the stripped form too; anything else is still wrong.
+            std::string stripped = want;
+            const std::size_t dot = stripped.find('.');
+            if (dot != std::string::npos) {
+                const std::size_t e = stripped.find('e');
+                std::size_t last = (e == std::string::npos ? stripped.size() : e) - 1;
+                while (last > dot && stripped[last] == '0') stripped.erase(last--, 1);
+                if (stripped[last] == '.') stripped.erase(last, 1);
+            }
+            if (got != std::string("x") + stripped) {
                 if (++wrong <= 10) std::printf("  appendNumber(%a, %s): \"%s\", snprintf \"%s\"\n", v, formats[f], got.c_str() + 1, want);
             }
         }
@@ -1814,6 +2013,11 @@ int main(int, char**) {
     testTheSongListOnScreen();
     testFreeNoteLengthsAreKept();
     testChordsEndToEndLoadBack();
+    testCondRoundTrip();
+    testRatchet8File();
+    testSongSwingFile();
+    testDivideFile();
+    testFrozenFile();
     testHiddenBarsAreKept();
     testSavedToTheCardBeforeItIsMoved();
     testADeletedSongIsNeverWrittenOver();

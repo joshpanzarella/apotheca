@@ -1342,6 +1342,136 @@ static void testGlideBeforeAnAskedChord() {
 
 // ---- what a command may ask ----------------------------------------------------------------------------
 
+static void testNoteChance() {
+    // Count the bars in which the note plays.
+    const auto barsPlayed = [](float chance, int bars) {
+        Rig rig;
+        rig.note(0, 0, 60, 1.f);
+        Command c = make(Command::SetNoteChance, 1, 0, 0, chance);
+        CHECK(rig.engine->send(c));
+        rig.play();
+        int played = 0;
+        for (int bar = 0; bar < bars; ++bar) {
+            rig.log.clear();
+            rig.run(kBar);
+            for (const Told& t : rig.log) played += t.on ? 1 : 0;
+        }
+        return played;
+    };
+    CHECK(barsPlayed(1.f, 40) == 40);
+    CHECK(barsPlayed(0.f, 40) == 0);
+    const int half = barsPlayed(0.5f, 200);
+    CHECK(half > 70 && half < 130);
+    CHECK(barsPlayed(std::nanf(""), 20) == 20); // ignored, so still "always"
+    // Past the ends it is held: over 1 always plays, under 0 never.
+    CHECK(barsPlayed(7.f, 10) == 10);
+    CHECK(barsPlayed(-1.f, 10) == 0);
+    // One roll for the note: a ratchet's pieces all play, or none do.
+    {
+        Rig rig;
+        Command c = make(Command::SetNote, 1, 0, 0, 0.8f);
+        c.c = 60;
+        c.d = 1;
+        c.e = 2; // x2
+        rig.send(c);
+        c = make(Command::SetNoteChance, 1, 0, 0, 0.5f);
+        rig.send(c);
+        rig.play();
+        int ones = 0, twos = 0;
+        for (int bar = 0; bar < 60; ++bar) {
+            rig.log.clear();
+            rig.run(kBar);
+            int on = 0;
+            for (const Told& t : rig.log) on += t.on ? 1 : 0;
+            CHECK(on == 0 || on == 2);
+            ones += on == 0;
+            twos += on == 2;
+        }
+        CHECK(ones > 15 && twos > 15);
+    }
+    // A bounce's TAKE: the same take the same bars, another take other bars.
+    const auto barsOf = [](std::uint32_t take) {
+        Rig rig;
+        rig.engine->setTake(take);
+        rig.note(0, 0, 60, 1.f);
+        Command c = make(Command::SetNoteChance, 1, 0, 0, 0.5f);
+        CHECK(rig.engine->send(c));
+        rig.play();
+        std::string bars;
+        for (int bar = 0; bar < 60; ++bar) {
+            rig.log.clear();
+            rig.run(kBar);
+            int on = 0;
+            for (const Told& t : rig.log) on += t.on ? 1 : 0;
+            bars += on ? 'x' : '.';
+        }
+        return bars;
+    };
+    CHECK(barsOf(1) == barsOf(1) && barsOf(1) != barsOf(2));
+    // A whole track handed over (a song loading) carries the chance too.
+    {
+        Rig rig;
+        std::unique_ptr<TrackImage> image(new TrackImage);
+        TrackImage::Note& note = image->notes[0][0];
+        note.step = 0;
+        note.pitch = 60;
+        note.length = 1.f;
+        note.velocity = 0.8f;
+        note.chance = 0.f;
+        CHECK(rig.engine->setTrackImage(1, std::move(image)));
+        rig.play();
+        rig.run(4L * kBar);
+        int on = 0;
+        for (const Told& t : rig.log) on += t.on ? 1 : 0;
+        CHECK(on == 0);
+    }
+    // SetNote writes the slot whole: the chance goes back to 1 until told again.
+    {
+        Rig rig;
+        rig.note(0, 0, 60, 1.f);
+        Command c = make(Command::SetNoteChance, 1, 0, 0, 0.f);
+        CHECK(rig.engine->send(c));
+        rig.note(0, 0, 60, 1.f); // the same note again, no chance with it
+        rig.play();
+        rig.run(4L * kBar);
+        int on = 0;
+        for (const Told& t : rig.log) on += t.on ? 1 : 0;
+        CHECK(on == 4);
+    }
+}
+
+// Two notes can share a step and play apart: the second nudged half a step late sounds
+// exactly halfway to the next step (two 32nd notes of different pitches, which no ratchet
+// plays). Early works the same way, half a step before the beat.
+static void testOffGridPair() {
+    Rig rig;
+    rig.note(0, 4, 60, 1.f);
+    rig.note(1, 4, 64, 1.f, 0, 0.5f);
+    rig.play();
+    rig.run(2L * kBar);
+    const std::vector<Sounded> n = rig.notes();
+    CHECK(n.size() == 4);
+    long c = -1, e = -1;
+    for (const Sounded& s : n) {
+        if (s.pitch == 60 && c < 0) c = s.on;
+        if (s.pitch == 64 && e < 0) e = s.on;
+    }
+    CHECK(c == 4 * kStep && e - c == kStep / 2);
+    Rig early;
+    early.note(0, 4, 60, 1.f);
+    early.note(1, 4, 64, 1.f, 0, -0.5f);
+    early.play();
+    early.run(2L * kBar);
+    const std::vector<Sounded> m = early.notes();
+    CHECK(m.size() == 4);
+    c = e = -1;
+    for (const Sounded& s : m) {
+        if (s.pitch == 60 && c < 0) c = s.on;
+        if (s.pitch == 64 && e < 0) e = s.on;
+    }
+    CHECK(c == 4 * kStep && c - e == kStep / 2);
+}
+
 static void testCommands() {
     // Nonsense in a command's play values is off, not a crash; a key that is not one of the chord's is a plain note.
     Rig rig;
@@ -1764,7 +1894,7 @@ int main(int argc, char** argv) {
         {"testArpeggio", testArpeggio}, {"testHumanTime", testHumanTime}, {"testTheRollsOfEveryBar", testTheRollsOfEveryBar}, {"testHumanLevel", testHumanLevel}, {"testLengths", testLengths},
         {"testTheSameEveryTime", testTheSameEveryTime}, {"testTheRealInstruments", testTheRealInstruments}, {"testOnAnyTrack", testOnAnyTrack},
         {"testStopAndPlay", testStopAndPlay}, {"testTempoMidChord", testTempoMidChord}, {"testTheScenesLength", testTheScenesLength},
-        {"testThrow", testThrow}, {"testGlideAfterAChord", testGlideAfterAChord}, {"testGlide", testGlide}, {"testCommands", testCommands},
+        {"testThrow", testThrow}, {"testGlideAfterAChord", testGlideAfterAChord}, {"testGlide", testGlide}, {"testCommands", testCommands}, {"testNoteChance", testNoteChance}, {"testOffGridPair", testOffGridPair},
         {"testGlideBeforeAnAskedChord", testGlideBeforeAnAskedChord}, {"testOnceThrough", testOnceThrough}, {"testRatchetKeepsItsHits", testRatchetKeepsItsHits}, {"testThreeArpeggios", testThreeArpeggios},
         {"testTurnedWhilePlaying", testTurnedWhilePlaying}, {"testTurnedWhileStopped", testTurnedWhileStopped}, {"testAnArpeggioEndsWithItsChord", testAnArpeggioEndsWithItsChord},
     };

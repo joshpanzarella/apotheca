@@ -88,6 +88,7 @@
 #include <SDL.h>
 
 #include "input.hpp"
+#include "lock_pick.hpp"
 #include "session.hpp"
 #include "ui.hpp"
 
@@ -110,6 +111,7 @@ public:
     void moveCursorTo(int pitch, int step);
     int cursorPitch() const { return pitch_; }
     int cursorStep() const { return step_; }
+    int selectedCount() const { return static_cast<int>(selected_.size()); } // R1-tapped notes and chords (tests: how many)
     bool cursorOnBars() const { return onBars_; }
     bool cursorOnTempo() const { return onTempo_; }
     bool carrying() const { return carrying_ != Carry::Nothing; }
@@ -175,6 +177,17 @@ private:
     void setLength(float length);
     void stepLength(int by);
     void nudgeBy(float steps);
+    void stepChance(); // hold A, tap Y: the chance a step down (100, 75, 50, 25, round again)
+    void stepCond(int dir); // hold A, R1 / L1: the trig condition on or back, round the ends
+    // LOCK mode (X on the BARS stop): automation lanes dialed a step at a time. True when the press was locks'.
+    bool lockButton(const ButtonEvent& event, const Input& input);
+    void toggleLock();      // ...in and out again
+    int ensureLockLane();   // the picked knob, or the first that fits; -1: none fits
+    void lockDial(int by);  // ...L2 / R2: the step's value down / up a tenth
+    void lockClear();       // ...B: the step's value gone (back to the knob)
+    void lockRoll();        // ...X: the dice for the knob's values across the bar
+    void sayLock(float value) const; // "LOCK TONE 72%", or "LOCK TONE" below zero
+    void drawLockStrip(SDL_Renderer* r, const Fonts& tight, int stripY) const;
     void paintHere();
 
     // onButton(), in its parts (note_screen.cpp).
@@ -188,9 +201,11 @@ private:
     int keyX(int pitch) const;   // a key's column on the roll
     int stepY(int step) const;   // a step's row
     bool keyShows(int pitch) const;
+    // A chopped sampler with no multisample: C1-D#2 play its sixteen slices, anything else is silent.
+    bool choppedOnly() const;
     void drawKeyboard(SDL_Renderer* r, const Fonts& fonts, SDL_Color cursorColor) const;
     void drawGrid(SDL_Renderer* r, const Fonts& fonts) const;
-    void drawBlock(SDL_Renderer* r, int pitch, int step, float length, float level, SDL_Color edge, SDL_Color inside, float nudge = 0.f) const;
+    void drawBlock(SDL_Renderer* r, int pitch, int step, float length, float level, SDL_Color edge, SDL_Color inside, float nudge = 0.f, float chance = 1.f) const;
     bool chordNameBox(const Fonts& fonts, const ChordEvent& c, SDL_Rect* box) const;
     void drawChord(SDL_Renderer* r, const Fonts& fonts, const ChordEvent& c, bool live, bool ghost, bool nameOnly = false) const;
     void drawEarlierNotes(SDL_Renderer* r) const;
@@ -223,12 +238,17 @@ private:
     float tempoExact_ = 120.f; // the stick moves this; the project's tempo is it, rounded (as the drum grid's)
     bool offGrid() const { return onBars_ || onTempo_; } // the cursor is on BARS or TEMPO: nothing of the grid's
     void setTempo(float bpm);
+    void songSwing(int by); // Y held on TEMPO, up / down: the song's swing a click through the six amounts
+    void stepDivide(int by); // ...left / right: this track's divide a click (/4, /2, x1, x2)
+    bool yHeld_ = false; // Y is held (for the TEMPO bar: what it turns)
     bool zooming_ = false, zoomUsed_ = false; // L1 is held; it did something (copied, pasted, moved)
     bool l1First_ = false; // L1 is held and went down with nothing else held: R1 let go unmoved copies the bar, A pastes it
     bool copyBarArmed_ = false; // ...R1 went down after it: let go where it went down, the bar copies
     int copyBarPitch_ = 0, copyBarStep_ = 0, copyBarBar_ = 0;
     int shownKeys_ = 24;
     int low_ = 48;   // the lowest key shown: C3, so middle C sits in the middle
+    int chopTrack_ = -1; // the track (and chop) the cursor was last placed for, below
+    bool chopWas_ = false;
 
     bool shaping_ = false; // A is held
     Axis axis_ = Axis::None;
@@ -246,18 +266,37 @@ private:
     bool painting_ = false; // R1 is held
     // R1 is held on a note or a chord: the D-pad and the stick carry it, anywhere in the cell, in pitch and
     // in time, its shape and length kept (owner, 2026-11-28: "hold R1 and move it to wherever I want").
-    enum class Carry { Nothing, Note, Chord };
+    // R1 tapped (let go unmoved) on one selects it instead, one tap at a time; R1 held on one of
+    // them carries the whole set, rigid (All).
+    enum class Carry { Nothing, Note, Chord, All };
     Carry carrying_ = Carry::Nothing;
     int carried_ = 0;       // its slot, in the bar carriedBar_ (not always the bar shown: see carryCursor)
     int carriedBar_ = 0;
     bool carryOnFill_ = false; // taken on the FILL: it stays on the FILL (a bar by itself)
     int carryGrab_ = 0;     // how many steps into it the cursor took hold of it
+    struct Selected {       // an R1-tapped note or chord, by place (resolved on use: edits prune)
+        bool chord = false;
+        int bar = 0, pitch = 0, step = 0;
+    };
+    std::vector<Selected> selected_;
+    enum class R1Down { None, Single, Member, Empty }; // what R1 went down on (a tap toggles it)
+    R1Down r1DownKind_ = R1Down::None;
+    int r1DownPitch_ = -1, r1DownStep_ = -1, r1DownBar_ = -1; // the cursor then (a tap let go unmoved)
     struct CarryWas {       // what R1 found when it went down (B puts it back)
         NoteEvent note;
         ChordEvent chord;
         int slot = 0, bar = 0, pitch = 0, step = 0;
     } carryWas_;
+    struct CarryMember {    // All carried, each: what R1 found (B puts it back)
+        bool chord = false;
+        CarryWas was;
+    };
+    std::vector<CarryMember> carryAllWas_;
+    int anchorIdx_ = -1;    // the grabbed member's place in selected_ (the cursor follows it)
+    Selected anchorKey_;    // ...by place (an undo re-seats it: the guard finds it again)
     void fxRoll();                      // with X held, Y: the dice set the ratchet and the glide
+    void rollNoteFx(NoteEvent& n);      // one roll of those dice (the bar's: rollBar)
+    void rollBar();                     // Y tapped on the BARS stop: the dice for every note's and chord's effects
     void fxThrow();                     // with X held, A: the note's or the chord's THROW a step round
     void fxFrom(int by);                // with X held on a note, L1 (-1) / R1 (+1): the track's GLIDE FROM, a click
     void fxEmpty();                     // with X held, B: what X shows emptied, the note or chord kept
@@ -278,6 +317,17 @@ private:
     enum class CarryTry { Moved, Taken, Edge };
     void carry(Button direction);           // the D-pad and the stick: a whole step, or a key (over what is in the way)
     CarryTry carryBy(int keys, int steps);  // exactly that far, or why not (Taken: try further; Edge: stop)
+    void toggleSelect();                    // R1 tapped: the note or chord under the cursor in or out of the set
+    bool isNoteSelected(int bar, int pitch, int step) const; // ...by place (edits prune: resolved on use)
+    bool isChordSelected(int bar, int step) const;
+    void saySelected() const;               // "N SELECTED" (none: cleared)
+    bool resolveSelected();                 // ...to slots, pruning the gone (true: all resolve)
+    void pruneSelected();                   // ...the gone dropped
+    bool isMember(int slot, int chord) const; // under the cursor: one of the set
+    void grabAll(int slot, int chord);      // R1 down on one: the whole set, snapshotted for B
+    void dropAll();                         // let go moved: it stays, the set goes
+    CarryTry carryAllBy(int keys, int steps); // the set rigidly that far, or why not (nothing moved unless all can)
+    bool carryAllSpanFree(int pitch, int from, float length, int barFirst, int barLast) const; // ...clear of non-members
     int carryCellSteps() const;             // the steps it may be carried over: the cell's bars, or the FILL's one
     int carryAt(int bar, int step) const { return carryOnFill_ ? step : bar * kSteps + step; } // a place in them
     bool carrySpanFree(int pitch, int from, float length) const; // nothing else of its kind there (-1 pitch: a chord)
@@ -289,6 +339,8 @@ private:
 
     Button repeating_ = Button::None;
     ui::Repeat repeat_; // the held direction's repeats (ui.hpp)
+    LockPick lockPick_; // LOCK mode's list of knobs (open from Y)
+    int lockLane_ = -1; // ...the picked one (an automation lane; -1: none yet)
     Uint32 lastMs_ = 0;
     BarFollow follow_; // the view follows the bar playing (follow_bar.hpp)
     float stickX_ = 0.f, stickY_ = 0.f;

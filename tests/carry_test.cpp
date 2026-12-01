@@ -183,9 +183,12 @@ void testAChordGoesBothWaysInOneHold() {
     rig.key(R1, false);
     rig.frames(1);
     // On the chord's step but on no key of it, R1 is the brush (it paints a note), not a carry.
+    // (The first move paints: let go unmoved it is a tap instead, clearing the set.)
     rig.roll().moveCursorTo(is[0] + 1, 3);
     rig.key(R1, true);
     rig.frames(1);
+    CHECK(!rig.roll().carrying() && notesIn(rig.bar(0)) == 0);
+    rig.tap(DOWN);
     CHECK(!rig.roll().carrying() && notesIn(rig.bar(0)) == 1);
     rig.key(R1, false);
     rig.frames(1);

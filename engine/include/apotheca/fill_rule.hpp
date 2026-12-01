@@ -23,6 +23,12 @@ inline bool fillTime(int bar, int meter, int steps, int round, int repeats) {
     return (bar + 1) * meter >= steps && round + 1 >= repeats;
 }
 
+// ...where bars differ in length: the bar starting at step `at`, `len` steps long, is the last
+// where it reaches the end.
+inline bool fillTimeSpan(int at, int len, int steps, int round, int repeats) {
+    return at + len >= steps && round + 1 >= repeats;
+}
+
 // Which bar of a cell of `bars` bars plays at bar `bar` of its scene: its own, round and round
 // (bar % bars), or its FILL where it has one on and it is `atFillTime`.
 inline int cellBarOf(int bars, bool fillOn, int bar, bool atFillTime) {

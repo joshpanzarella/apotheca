@@ -1,5 +1,7 @@
 #include "note_screen.hpp"
 
+#include "apotheca/sampler.hpp"
+#include "lane_feel.hpp"
 #include "note_marks.hpp"
 #include "scales.hpp"
 
@@ -107,6 +109,7 @@ void NoteScreen::moveCursorTo(int pitch, int step) {
 
 // B: the note under the cursor goes, or the whole chord it is part of.
 void NoteScreen::eraseHere() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot >= 0) pat().notes[slot] = NoteEvent();
     else if (chord >= 0) pat().chords[chord] = ChordEvent();
@@ -114,6 +117,10 @@ void NoteScreen::eraseHere() {
 }
 
 int NoteScreen::visibleKeys() const { return session_.octavesShown() * 12; }
+
+bool NoteScreen::choppedOnly() const {
+    return project_.current().kind == TrackKind::Sampler && project_.current().samplerChop && session_.trackSound(project_.track).zones == 0;
+}
 // Wider keys are taller keys, so a keyboard zoomed in still looks like one.
 // The grid starts just under them, lower when they are taller.
 int NoteScreen::keysH() const { return session_.octavesShown() == 1 ? 24 : session_.octavesShown() == 2 ? 22 : 16; }
@@ -281,6 +288,168 @@ NoteScreen::CarryTry NoteScreen::carryBy(int dp, int ds) {
     }
     session_.sendNoteBar(project_.track, project_.scene, carriedBar_);
     carryCursor(pitch_ + dp);
+    if (!selected_.empty()) dropAll(); // moved one grabbed fresh: the set it left goes with the grab
+    return CarryTry::Moved;
+}
+
+// Is [from, from + length) clear of every non-member note on `pitch` (or, pitch -1, every
+// non-member chord), in bars barFirst..barLast? As carrySpanFree, but the set's own spans (resolved
+// live) are skipped: a member may move into where one stood (they move as one snapshot).
+bool NoteScreen::carryAllSpanFree(int pitch, int from, float length, int barFirst, int barLast) const {
+    const TrackData& cell = static_cast<const Project&>(project_).current();
+    const auto steps = [](float len) { const int n = static_cast<int>(std::ceil(len)); return n < 1 ? 1 : n; };
+    const int to = from + steps(length);
+    for (int bar = barFirst; bar <= barLast; ++bar) {
+        const NotePattern& p = cell.notes[project_.scene][bar];
+        for (int i = 0; pitch >= 0 && i < kMaxNotes; ++i) {
+            const NoteEvent& n = p.notes[i];
+            if (n.velocity <= 0.f || n.pitch != pitch || isNoteSelected(bar, n.pitch, n.step)) continue;
+            const int at = bar * kSteps + n.step;
+            if (at < to && from < at + steps(n.length)) return false;
+        }
+        for (int i = 0; pitch < 0 && i < kMaxChords; ++i) {
+            const ChordEvent& c = p.chords[i];
+            if (c.velocity <= 0.f || isChordSelected(bar, c.step)) continue;
+            const int at = bar * kSteps + c.step;
+            if (at < to && from < at + steps(c.length)) return false;
+        }
+    }
+    return true;
+}
+
+// The set rigidly `dp` keys and `ds` steps, or why not (Taken: try further; Edge: stop). Nothing
+// moves unless all can: validated whole, then written whole (read all, clear all, write all, so a
+// member may take another's place). Members on the FILL stay on it; the rest roam the cell.
+NoteScreen::CarryTry NoteScreen::carryAllBy(int dp, int ds) {
+    if (carrying_ != Carry::All || anchorIdx_ < 0 || anchorIdx_ >= static_cast<int>(selected_.size())) return CarryTry::Edge;
+    TrackData& cell = project_.current();
+    struct Target {
+        int idx, bar, slot, pitch, step, toBar, toStep;
+        float length;
+        bool chord, fill;
+    };
+    std::vector<Target> targets;
+    bool taken = false;
+    for (int i = 0; i < static_cast<int>(selected_.size()); ++i) {
+        const Selected& m = selected_[i];
+        NotePattern& p = cell.notes[project_.scene][m.bar];
+        const int slot = m.chord ? p.chordAt(m.step) : p.at(m.pitch, m.step);
+        if (slot < 0) return CarryTry::Edge; // (pruned at the grab: never so mid-carry)
+        Target t;
+        t.idx = i;
+        t.bar = m.bar;
+        t.slot = slot;
+        t.chord = m.chord;
+        t.fill = cell.onFill(project_.scene, m.bar);
+        t.length = m.chord ? p.chords[slot].length : p.notes[slot].length;
+        const int pos = m.bar * kSteps + (m.chord ? p.chords[slot].step : p.notes[slot].step) + ds;
+        const int first = t.fill ? m.bar * kSteps : 0, last = t.fill ? m.bar * kSteps + kSteps : cellBars() * kSteps;
+        if (pos < first || static_cast<float>(pos) + t.length > static_cast<float>(last) + 0.0001f) return CarryTry::Edge;
+        t.toBar = t.fill ? m.bar : pos / kSteps;
+        t.toStep = t.fill ? pos - m.bar * kSteps : pos % kSteps;
+        if (m.chord) {
+            ChordEvent moved = p.chords[slot];
+            moved.root += dp;
+            int was[kChordNotes], now[kChordNotes];
+            const int keys = p.chords[slot].pitches(was);
+            if (moved.pitches(now) != keys) return CarryTry::Edge; // a key would fall off the keyboard
+            for (int k = 0; k < keys; ++k)
+                if (now[k] < kLowest || now[k] > kHighest) return CarryTry::Edge;
+            t.pitch = -1;
+        } else {
+            t.pitch = p.notes[slot].pitch + dp;
+            if (t.pitch < kLowest || t.pitch > kHighest) return CarryTry::Edge;
+        }
+        const int from = t.toBar * kSteps + t.toStep;
+        if (!carryAllSpanFree(t.chord ? -1 : t.pitch, from, t.length, t.fill ? t.toBar : 0, t.fill ? t.toBar : cellBars() - 1)) taken = true;
+        targets.push_back(t);
+    }
+    if (taken) return CarryTry::Taken;
+    // Room in the bars moved to (counted whole: two members may hop to the same bar; those leaving
+    // free their room first).
+    for (int bar = 0; bar < cellBars(); ++bar) {
+        int notes = 0, chordKeys = 0, chords = 0, leaving = 0;
+        for (const Target& t : targets) {
+            if (t.toBar == bar && t.toBar != t.bar) {
+                if (t.chord) {
+                    int keys[kChordNotes];
+                    chordKeys += cell.notes[project_.scene][t.bar].chords[t.slot].pitches(keys);
+                    ++chords;
+                } else {
+                    ++notes;
+                }
+            }
+            if (t.bar == bar && t.toBar != t.bar) {
+                if (t.chord) {
+                    int keys[kChordNotes];
+                    leaving += cell.notes[project_.scene][t.bar].chords[t.slot].pitches(keys);
+                } else {
+                    ++leaving;
+                }
+            }
+        }
+        if (notes == 0 && chords == 0) continue;
+        NotePattern& to = cell.notes[project_.scene][bar];
+        int freeNotes = 0, freeChords = 0;
+        for (const NoteEvent& n : to.notes) freeNotes += n.velocity <= 0.f ? 1 : 0;
+        for (const ChordEvent& c : to.chords) freeChords += c.velocity <= 0.f ? 1 : 0;
+        if (freeNotes < notes || freeChords < chords || to.used() - leaving + notes + chordKeys > kMaxNotes) return CarryTry::Edge;
+    }
+    // Whole: read all, clear all, write all.
+    bool touched[kMaxBars] = {};
+    std::vector<NoteEvent> readNotes(targets.size());
+    std::vector<ChordEvent> readChords(targets.size());
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        const Target& t = targets[i];
+        NotePattern& from = cell.notes[project_.scene][t.bar];
+        if (t.chord) readChords[i] = from.chords[t.slot];
+        else readNotes[i] = from.notes[t.slot];
+    }
+    for (const Target& t : targets) {
+        NotePattern& from = cell.notes[project_.scene][t.bar];
+        if (t.chord) from.chords[t.slot] = ChordEvent();
+        else from.notes[t.slot] = NoteEvent();
+        touched[t.bar] = true;
+    }
+    for (std::size_t i = 0; i < targets.size(); ++i) {
+        const Target& t = targets[i];
+        NotePattern& to = cell.notes[project_.scene][t.toBar];
+        int slot = t.slot;
+        if (t.toBar != t.bar) slot = t.chord ? to.freeChord() : to.freeSlot();
+        if (t.chord) {
+            to.chords[slot] = readChords[i];
+            to.chords[slot].root += dp;
+            to.chords[slot].step = t.toStep;
+        } else {
+            to.notes[slot] = readNotes[i];
+            to.notes[slot].pitch = t.pitch;
+            to.notes[slot].step = t.toStep;
+        }
+        Selected& m = selected_[static_cast<std::size_t>(t.idx)];
+        m.bar = t.toBar;
+        if (!m.chord) m.pitch = t.pitch;
+        m.step = t.toStep;
+        if (t.idx == anchorIdx_) {
+            carried_ = slot;
+            carriedBar_ = t.toBar;
+            anchorKey_ = selected_[static_cast<std::size_t>(t.idx)];
+        }
+        touched[t.toBar] = true;
+    }
+    for (int bar = 0; bar < kMaxBars; ++bar)
+        if (touched[bar]) session_.sendNoteBar(project_.track, project_.scene, bar);
+    if (dp != 0) { // the anchor, heard (as one carried alone: a chord over the song too)
+        const Selected& anchor = selected_[static_cast<std::size_t>(anchorIdx_)];
+        NotePattern& p = cell.notes[project_.scene][anchor.bar];
+        if (anchor.chord) {
+            const int slot = p.chordAt(anchor.step);
+            if (slot >= 0) hearChord(p.chords[slot]);
+        } else if (!project_.playing) {
+            const int slot = p.at(anchor.pitch, anchor.step);
+            if (slot >= 0) session_.audition(project_.track, anchor.pitch, p.notes[slot].velocity);
+        }
+    }
+    carryCursor(pitch_ + dp);
     return CarryTry::Moved;
 }
 
@@ -288,8 +457,36 @@ NoteScreen::CarryTry NoteScreen::carryBy(int dp, int ds) {
 // goes to the scale's next key; a chord a semitone), over whatever is in the way to the next place that is free. With
 // L1 held, sideways is an octave.
 void NoteScreen::carry(Button direction) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int dp = direction == Button::Right ? 1 : direction == Button::Left ? -1 : 0;
     const int ds = direction == Button::Down ? 1 : direction == Button::Up ? -1 : 0;
+    if (carrying_ == Carry::All) { // the set, rigid: the anchor leads (scale-aware for a note, as one)
+        if (zooming_ && dp != 0) {
+            zoomUsed_ = true;
+            carryAllBy(dp * 12, 0);
+            return;
+        }
+        if (ds != 0) {
+            for (int by = ds; carryAllBy(0, by) == CarryTry::Taken; by += ds) {
+            }
+            return;
+        }
+        const Selected& anchor = selected_[static_cast<std::size_t>(anchorIdx_)];
+        if (!anchor.chord && project_.scaleKind != kScaleOff) {
+            NotePattern& p = project_.current().notes[project_.scene][anchor.bar];
+            const int slot = p.at(anchor.pitch, anchor.step);
+            if (slot < 0) return; // (under the hand: never so)
+            const int from = p.notes[slot].pitch;
+            for (int by = dp;; by += dp) {
+                if (from + by < kLowest || from + by > kHighest) return;
+                if (!inScale(project_.scaleKey, project_.scaleKind, from + by)) continue;
+                if (carryAllBy(by, 0) != CarryTry::Taken) return;
+            }
+        }
+        for (int by = dp;; by += dp) {
+            if (carryAllBy(by, 0) != CarryTry::Taken) return;
+        }
+    }
     if (zooming_ && dp != 0) { // L1 held: an octave at a time, a note or a chord
         zoomUsed_ = true;      // (letting go of L1 is no zoom: it was a carry)
         carryBy(dp * 12, 0);
@@ -313,8 +510,38 @@ void NoteScreen::carry(Button direction) {
 
 // B with R1 held: the note or chord goes back as R1 found it (its bar, step and key), and the cursor where it was.
 // R1 stays down but carries nothing more: the D-pad moves the cursor again. (A held pick's B, CLAUDE.md.)
+// The set: every member back, the set gone.
 void NoteScreen::putCarryBack() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     TrackData& cell = project_.current();
+    if (carrying_ == Carry::All) {
+        bool touched[kMaxBars] = {};
+        for (const Selected& m : selected_) {
+            NotePattern& p = cell.notes[project_.scene][m.bar];
+            const int slot = m.chord ? p.chordAt(m.step) : p.at(m.pitch, m.step);
+            if (slot < 0) continue; // (under the hand: never so)
+            if (m.chord) p.chords[slot] = ChordEvent();
+            else p.notes[slot] = NoteEvent();
+            touched[m.bar] = true;
+        }
+        for (const CarryMember& member : carryAllWas_) {
+            NotePattern& was = cell.notes[project_.scene][member.was.bar];
+            int slot = member.was.slot;
+            if ((member.chord ? was.chords[slot].velocity : was.notes[slot].velocity) > 0.f) slot = member.chord ? was.freeChord() : was.freeSlot();
+            if (slot >= 0 && member.chord) was.chords[slot] = member.was.chord;
+            if (slot >= 0 && !member.chord) was.notes[slot] = member.was.note;
+            touched[member.was.bar] = true;
+        }
+        for (int bar = 0; bar < kMaxBars; ++bar)
+            if (touched[bar]) session_.sendNoteBar(project_.track, project_.scene, bar);
+        selected_.clear();
+        carryAllWas_.clear();
+        anchorIdx_ = -1;
+        carrying_ = Carry::Nothing;
+        project_.bar = carryWas_.bar;
+        moveCursorTo(carryWas_.pitch, carryWas_.step);
+        return;
+    }
     NotePattern& now = cell.notes[project_.scene][carriedBar_];
     const bool note = carrying_ == Carry::Note;
     if ((note ? now.notes[carried_].velocity : now.chords[carried_].velocity) > 0.f) {
@@ -412,6 +639,7 @@ bool NoteScreen::placeNote(float velocity) {
 }
 
 void NoteScreen::setLevel(float level) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     float& now = slot >= 0 ? pat().notes[slot].velocity : pat().chords[chord].velocity;
@@ -424,6 +652,7 @@ void NoteScreen::setLevel(float level) {
 // Any length, not only whole steps: the stick slides a note's end freely,
 // and the D-pad puts it on a step.
 void NoteScreen::setLength(float length) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     const int start = slot >= 0 ? pat().notes[slot].step : pat().chords[chord].step;
@@ -456,6 +685,7 @@ void NoteScreen::setLength(float length) {
 // Early or late, for the note or chord under the cursor: the outer
 // shoulder buttons with A held, a tenth of a step a press.
 void NoteScreen::nudgeBy(float steps) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     float& now = slot >= 0 ? pat().notes[slot].nudge : pat().chords[chord].nudge;
@@ -464,6 +694,265 @@ void NoteScreen::nudgeBy(float steps) {
     if (to == now) return;
     now = to;
     resend();
+}
+
+// Hold A, R1 / L1: the note's (or chord's) trig condition one on or back, round the ends
+// (ALWAYS, 1:2, 2:2, 1:4 ... 4:4, FILL, -FILL), as a drum hit's. Said, since the bar has no
+// room to hint it (no room for the chance either: the manual says it).
+void NoteScreen::stepCond(int dir) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
+    const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
+    if (slot < 0 && chord < 0) return;
+    std::uint8_t& now = slot >= 0 ? pat().notes[slot].cond : pat().chords[chord].cond;
+    const std::uint8_t to = static_cast<std::uint8_t>((now + kCondChoices + (dir > 0 ? 1 : -1)) % kCondChoices);
+    if (to == now) return;
+    now = to;
+    resend();
+    char text[32];
+    std::snprintf(text, sizeof text, "COND %s", condName(to));
+    session_.say(text);
+}
+
+// Hold A, tap Y: the note's (or chord's) chance a step down, 100, 75, 50, 25 and round
+// again, as a drum hit's. A is held first so Y does not pick a chord instead.
+// R1 tapped (let go unmoved): the note or chord under the cursor joins the set, or leaves it
+// (left where it is); on empty, the set clears. Said each time.
+void NoteScreen::toggleSelect() {
+    pruneSelected();
+    const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
+    if (slot < 0 && chord < 0) {
+        selected_.clear();
+        saySelected();
+        return;
+    }
+    Selected key;
+    key.chord = slot < 0;
+    key.bar = project_.bar;
+    if (slot >= 0) {
+        key.pitch = pat().notes[slot].pitch;
+        key.step = pat().notes[slot].step;
+    } else {
+        key.step = pat().chords[chord].step;
+    }
+    for (auto it = selected_.begin(); it != selected_.end(); ++it) {
+        if (it->chord == key.chord && it->bar == key.bar && it->pitch == key.pitch && it->step == key.step) {
+            selected_.erase(it);
+            saySelected();
+            return;
+        }
+    }
+    selected_.push_back(key);
+    saySelected();
+}
+
+void NoteScreen::saySelected() const {
+    char text[32];
+    if (selected_.empty()) std::snprintf(text, sizeof text, "SELECTION CLEARED");
+    else std::snprintf(text, sizeof text, "%d SELECTED", static_cast<int>(selected_.size()));
+    session_.say(text);
+}
+
+bool NoteScreen::isNoteSelected(int bar, int pitch, int step) const {
+    for (const Selected& m : selected_)
+        if (!m.chord && m.bar == bar && m.pitch == pitch && m.step == step) return true;
+    return false;
+}
+
+bool NoteScreen::isChordSelected(int bar, int step) const {
+    for (const Selected& m : selected_)
+        if (m.chord && m.bar == bar && m.step == step) return true;
+    return false;
+}
+
+// The set resolved to slots (edits since the taps prune: a member gone is dropped). True when all resolve.
+bool NoteScreen::resolveSelected() {
+    bool all = true;
+    for (auto it = selected_.begin(); it != selected_.end();) {
+        const NotePattern& p = project_.current().notes[project_.scene][it->bar];
+        const int slot = it->chord ? p.chordAt(it->step) : p.at(it->pitch, it->step);
+        if (slot < 0) {
+            it = selected_.erase(it);
+            all = false;
+        } else {
+            ++it;
+        }
+    }
+    return all;
+}
+
+void NoteScreen::pruneSelected() { resolveSelected(); }
+
+// Under the cursor: one of the set (note first, as the grab).
+bool NoteScreen::isMember(int slot, int chord) const {
+    if (slot >= 0) {
+        const NoteEvent& n = pat().notes[slot];
+        return isNoteSelected(project_.bar, n.pitch, n.step);
+    }
+    if (chord >= 0) return isChordSelected(project_.bar, pat().chords[chord].step);
+    return false;
+}
+
+// R1 went down on one of the set: the whole set, the grabbed one its anchor. Snapshotted for B.
+void NoteScreen::grabAll(int slot, int chord) {
+    pruneSelected();
+    carryAllWas_.clear();
+    anchorIdx_ = -1;
+    for (int i = 0; i < static_cast<int>(selected_.size()); ++i) {
+        const Selected& m = selected_[i];
+        NotePattern& p = project_.current().notes[project_.scene][m.bar];
+        const int at = m.chord ? p.chordAt(m.step) : p.at(m.pitch, m.step);
+        if (at < 0) continue; // (pruned above: never so)
+        CarryMember member;
+        member.chord = m.chord;
+        member.was.slot = at;
+        member.was.bar = m.bar;
+        if (m.chord) member.was.chord = p.chords[at];
+        else member.was.note = p.notes[at];
+        carryAllWas_.push_back(member);
+        const bool anchor = m.bar == project_.bar && ((slot >= 0 && !m.chord && m.pitch == pat().notes[slot].pitch && m.step == pat().notes[slot].step) ||
+                                                      (slot < 0 && chord >= 0 && m.chord && m.step == pat().chords[chord].step));
+        if (anchor) anchorIdx_ = i;
+    }
+    if (anchorIdx_ < 0) return; // (the grabbed one pruned: single carry stands)
+    carrying_ = Carry::All;
+    carried_ = slot >= 0 ? slot : chord;
+    carriedBar_ = project_.bar;
+    anchorKey_ = selected_[static_cast<std::size_t>(anchorIdx_)];
+    r1DownKind_ = R1Down::Member;
+}
+
+// Let go moved: the set stays where it is, the set goes.
+void NoteScreen::dropAll() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
+    selected_.clear();
+    carryAllWas_.clear();
+    anchorIdx_ = -1;
+}
+
+void NoteScreen::stepChance() {
+    const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
+    if (slot < 0 && chord < 0) return;
+    float& now = slot >= 0 ? pat().notes[slot].chance : pat().chords[chord].chance;
+    const float to = now > 0.76f ? 0.75f : now > 0.51f ? 0.5f : now > 0.26f ? 0.25f : 1.f;
+    if (to == now) return;
+    now = to;
+    resend();
+    char text[32];
+    std::snprintf(text, sizeof text, "CHANCE %d%%", static_cast<int>(std::round(to * 100.f)));
+    session_.say(text);
+}
+
+// LOCK mode (X on the BARS stop): automation lanes dialed a step at a time. True when the press was locks'.
+bool NoteScreen::lockButton(const ButtonEvent& event, const Input& input) {
+    const Button b = event.button;
+    // X on the BARS stop toggles the mode, in or out (as Y there rolls the bar). The list goes with it.
+    (void)input;
+    if (event.down && b == Button::X && onBars_) {
+        toggleLock();
+        return true;
+    }
+    if (!session_.locking()) return false;
+    if (lockPick_.open) {
+        if (!event.down) return false;
+        if (b == Button::A || b == Button::B || b == Button::Y || isDirection(b)) {
+            const int picked = lockPick_.press(b, project_.current());
+            if (picked >= 0) {
+                lockLane_ = picked;
+                sayLock(-1.f);
+            }
+            return true;
+        }
+        lockPick_.open = false; // called off, as MOD's list
+        return false;
+    }
+    if (!event.down) return false;
+    if (b == Button::Y) {
+        lockPick_.toggle(project_.current(), lockLane_);
+        return true; // let go: endPick with nothing picked (beginPick never ran)
+    }
+    if (b == Button::B) {
+        lockClear();
+        return true;
+    }
+    if (b == Button::X) {
+        lockRoll();
+        return true;
+    }
+    if (b == Button::L2 || b == Button::R2) {
+        lockDial(b == Button::R2 ? 1 : -1);
+        return true;
+    }
+    return false;
+}
+
+void NoteScreen::toggleLock() {
+    zoomUsed_ = true; // L1 held underneath zooms nothing on the way out
+    lockPick_.open = false;
+    session_.setLocking(!session_.locking());
+    if (!session_.locking()) return;
+    if (ensureLockLane() < 0) session_.setLocking(false); // nothing fits: back out (a send always fits, so never)
+    else sayLock(-1.f);
+}
+
+int NoteScreen::ensureLockLane() {
+    if (lockLane_ >= 0 && modTargetFits(project_.current(), lockLane_)) return lockLane_;
+    return lockLane_ = lockFirstLane(project_.current());
+}
+
+void NoteScreen::sayLock(float value) const {
+    char name[32], text[64];
+    if (lockLane_ >= 0) lockName(project_.current(), lockLane_, name, sizeof name);
+    else std::snprintf(name, sizeof name, "-");
+    if (value >= 0.f) std::snprintf(text, sizeof text, "LOCK %s %d%%", name, static_cast<int>(std::round(value * 100.f)));
+    else std::snprintf(text, sizeof text, "LOCK %s", name);
+    session_.say(text);
+}
+
+void NoteScreen::lockDial(int by) {
+    if (offGrid()) {
+        session_.say("ON THE GRID FIRST");
+        return;
+    }
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const int index = project_.bar * kSteps + step_;
+    const TrackData& t = project_.current();
+    const float now = t.automation.has(project_.scene) ? t.automation[project_.scene][lane][index] : kAutoNone;
+    const float from = now >= 0.f ? now : lockKnob(t, lane);
+    float to = std::round((from + by * 0.1f) * 10.f) / 10.f;
+    to = to < 0.f ? 0.f : (to > 1.f ? 1.f : to);
+    session_.setAutomation(project_.track, project_.scene, lane, index, to);
+    sayLock(to);
+}
+
+void NoteScreen::lockClear() {
+    if (offGrid()) {
+        session_.say("ON THE GRID FIRST");
+        return;
+    }
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const int index = project_.bar * kSteps + step_;
+    const TrackData& t = project_.current();
+    if (!t.automation.has(project_.scene) || t.automation[project_.scene][lane][index] < 0.f) return; // nothing there
+    session_.setAutomation(project_.track, project_.scene, lane, index, kAutoNone);
+    session_.say("LOCK OFF");
+}
+
+void NoteScreen::lockRoll() {
+    const int lane = ensureLockLane();
+    if (lane < 0) return;
+    const auto roll = [&](std::uint32_t outOf) {
+        dice_ = dice_ * 1664525u + 1013904223u;
+        return (dice_ >> 12) % outOf;
+    };
+    session_.beginOwnUndoStep();
+    for (int step = 0; step < kSteps; ++step) session_.setAutomation(project_.track, project_.scene, lane, project_.bar * kSteps + step, roll(101) / 100.f);
+    session_.endOwnUndoStep();
+    char name[32], text[64];
+    lockName(project_.current(), lane, name, sizeof name);
+    std::snprintf(text, sizeof text, "ROLLED %s", name);
+    session_.say(text);
 }
 
 // The D-pad: the end goes to the next step line, or the one before.
@@ -622,6 +1111,7 @@ void NoteScreen::doubleHand(int way) {
 // in hand for the next tap of Y.)
 void NoteScreen::putPickBack() {
     if (editing_ < 0) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     if (session_.packIndex() != pickWas_.packIndex) session_.choosePack(pickWas_.packIndex);
     hand_ = pickWas_.hand, inversion_ = pickWas_.inversion;
     handLength_ = pickWas_.handLength;
@@ -632,6 +1122,7 @@ void NoteScreen::putPickBack() {
 }
 
 void NoteScreen::breakUp(int chord) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const ChordEvent c = pat().chords[chord];
     pat().chords[chord] = ChordEvent();
     int keys[kChordNotes];
@@ -657,13 +1148,14 @@ void NoteScreen::breakUp(int chord) {
 
 // A direction from the D-pad: the cursor, or the thing a held button has hold of.
 // With X held on a note or a chord, one click of what it does besides play. Left and right: a
-// ratchet, the note 2, 3 or 4 times inside its first step. Up and down: a glide, one length
+// ratchet, the note 2 to 8 times inside its first step. Up and down: a glide, one length
 // longer or shorter, down to OFF.
 //
 // On a chord there are seven things it can do (chord_effects.hpp), so the directions are
 // shared out the other way: up and down pick which, left and right set it, a click a push.
 // Its GLIDE is a note's: every key slides, each from the track's GLIDE FROM pick.
 void NoteScreen::fxTurn(Button direction) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     if (slot < 0) {
@@ -695,6 +1187,7 @@ void NoteScreen::fxTurn(Button direction) {
 // note sounds, the track's send to that bus is full, whatever its knob says. (A chord is thrown
 // as a note is: every key of it.)
 void NoteScreen::fxThrow() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     std::uint8_t& throwTo = slot >= 0 ? pat().notes[slot].throwTo : pat().chords[chord].throwTo;
@@ -748,20 +1241,12 @@ void NoteScreen::fxEmpty() {
 // or both. Each roll is something, and something else than it was. The dice do not throw: a
 // THROW is left as the player set it.
 // A chord's dice roll among its seven (chordEffectRoll, chord_effects.hpp: the odds are there).
-void NoteScreen::fxRoll() {
-    const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
-    if (slot < 0 && chord < 0) return;
+void NoteScreen::rollNoteFx(NoteEvent& n) {
     const auto roll = [&](std::uint32_t outOf) {
         dice_ = dice_ * 1664525u + 1013904223u;
         return (dice_ >> 12) % outOf;
     };
-    if (slot < 0) {
-        chordEffectRoll(pat().chords[chord], roll);
-        session_.sendNoteBar(project_.track, project_.scene, project_.bar);
-        return;
-    }
-    std::uint8_t& ratchet = pat().notes[slot].ratchet;
-    const int ratchetWas = ratchet < 2 ? 0 : ratchet, glideWas = pat().notes[slot].glide;
+    const int ratchetWas = n.ratchet < 2 ? 0 : n.ratchet, glideWas = n.glide;
     static const std::uint8_t ratchets[] = {2, 2, 3, 4};
     int to = 0, glide = 0;
     for (;;) { // (there is always another roll to be had, so this ends)
@@ -769,15 +1254,72 @@ void NoteScreen::fxRoll() {
         glide = roll(100) < 40 ? glideAt(1 + static_cast<int>(roll(kGlideKinds - 1))) : kGlideOff;
         if ((to || glide) && (to != ratchetWas || glide != glideWas)) break;
     }
-    ratchet = static_cast<std::uint8_t>(to);
-    pat().notes[slot].glide = static_cast<std::uint8_t>(glide);
+    n.ratchet = static_cast<std::uint8_t>(to);
+    n.glide = static_cast<std::uint8_t>(glide);
+}
+
+void NoteScreen::fxRoll() {
+    const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
+    if (slot < 0 && chord < 0) return;
+    if (slot < 0) {
+        chordEffectRoll(pat().chords[chord], [&](std::uint32_t outOf) {
+            dice_ = dice_ * 1664525u + 1013904223u;
+            return (dice_ >> 12) % outOf;
+        });
+        session_.sendNoteBar(project_.track, project_.scene, project_.bar);
+        return;
+    }
+    rollNoteFx(pat().notes[slot]);
     session_.sendNoteBar(project_.track, project_.scene, project_.bar);
+}
+
+// Y tapped on the BARS stop: the dice for every note's and chord's effects, as X + Y rolls one's.
+// One step of undo; a bar with nothing in it is left alone.
+void NoteScreen::rollBar() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
+    const NotePattern& p = pat();
+    bool any = false;
+    for (const NoteEvent& n : p.notes) any = any || n.velocity > 0.f;
+    for (const ChordEvent& c : p.chords) any = any || c.velocity > 0.f;
+    if (!any) return;
+    session_.beginOwnUndoStep();
+    for (NoteEvent& n : pat().notes)
+        if (n.velocity > 0.f) rollNoteFx(n);
+    for (ChordEvent& c : pat().chords)
+        if (c.velocity > 0.f)
+            chordEffectRoll(c, [&](std::uint32_t outOf) {
+                dice_ = dice_ * 1664525u + 1013904223u;
+                return (dice_ >> 12) % outOf;
+            });
+    session_.sendNoteBar(project_.track, project_.scene, project_.bar);
+    session_.endOwnUndoStep();
 }
 
 // The tempo, as the drum grid's (PatternScreen::setTempo): `bpm` exactly for the stick, the project's rounded.
 void NoteScreen::setTempo(float bpm) {
     tempoExact_ = bpm < kMinTempo ? kMinTempo : (bpm > kMaxTempo ? kMaxTempo : bpm);
     session_.setTempo(tempoExact_); // (rounds it; no step of undo, as on the drum grid)
+}
+
+// Y held on TEMPO, up / down: the song's swing a click through the six amounts (as the drum
+// grid's), said each time. No step of undo, as the tempo.
+void NoteScreen::songSwing(int by) {
+    if (!onTempo_) return;
+    session_.setSongSwing(feelAmountStep(project_.songSwing, by));
+    char amount[8], text[32];
+    feelAmountText(project_.songSwing, amount, sizeof amount);
+    std::snprintf(text, sizeof text, "SWING %s", amount);
+    session_.say(text);
+}
+
+// Y held on TEMPO, left / right: this track's divide a click (/4, /2, x1, x2), said each time.
+// Undone, as a track's setting is.
+void NoteScreen::stepDivide(int by) {
+    if (!onTempo_) return;
+    session_.setTrackDivide(project_.track, divStep(project_.current().divide, by));
+    char text[32];
+    std::snprintf(text, sizeof text, "DIVIDE %s", divName(project_.current().divide));
+    session_.say(text);
 }
 
 void NoteScreen::press(Button b) {
@@ -818,6 +1360,7 @@ void NoteScreen::press(Button b) {
 }
 
 void NoteScreen::paintHere() {
+    if (!selected_.empty()) dropAll(); // fresh marks: the set it left goes with the brush
     if (placeNote(brush_)) return;
     setLevel(brush_); // a note already here takes the brush's level
 }
@@ -831,6 +1374,7 @@ void NoteScreen::onButton(const ButtonEvent& event, const Input& input) {
     // button, as the drum grid's slices (review 2026-11-23: B, X, Y or START with L1 held still zoomed).
     if (event.down && zooming_ && b != Button::L1) zoomUsed_ = true;
 
+    if (lockButton(event, input)) return;
     if (effectsButton(event)) return;
     // L1 held (pressed first) + Y: the FILL (Session::fillKeyHere), caught before Y's own block. Y was pressed for
     // that: no chord in hand while it stays down, so none is placed when it is let go (endPick: nothing picked).
@@ -839,8 +1383,11 @@ void NoteScreen::onButton(const ButtonEvent& event, const Input& input) {
         return;
     }
     if (b == Button::Y) {
-        if (event.down && !shaping_ && !painting_ && !offGrid()) beginPick();
+        if (event.down && shaping_ && !offGrid()) stepChance(); // A held first: the chance a step down, no chord picked
+        else if (event.down && !shaping_ && !painting_ && !offGrid()) beginPick();
+        else if (!event.down && !picking_ && !shaping_ && onBars_) rollBar(); // tapped on the BARS stop: the dice for every note's and chord's effects
         else if (!event.down) endPick();
+        yHeld_ = event.down;
         return;
     }
     if (picking_) {
@@ -890,6 +1437,14 @@ void NoteScreen::onButton(const ButtonEvent& event, const Input& input) {
     if (isDirection(b)) {
         // A direction with L1 held first is a use of it, as moving bars was: letting go zooms nothing.
         if (zooming_ && l1First_ && !shaping_ && !painting_ && !erasing_ && !picking_ && !fxHeld_ && carrying_ == Carry::Nothing && !input.held(Button::R1)) zoomUsed_ = true;
+        if (onTempo_ && input.held(Button::Y) && !picking_ && (b == Button::Up || b == Button::Down)) {
+            songSwing(b == Button::Up ? 1 : -1); // Y held on TEMPO, up / down: the song's swing, a click (as the drum grid's)
+            return; // (one click a press: held repeats move the cursor, as ever)
+        }
+        if (onTempo_ && input.held(Button::Y) && !picking_ && (b == Button::Left || b == Button::Right)) {
+            stepDivide(b == Button::Right ? 1 : -1); // ...left / right: this track's divide, a click
+            return;
+        }
         press(b);
         repeating_ = b;
         repeat_.restart();
@@ -897,6 +1452,7 @@ void NoteScreen::onButton(const ButtonEvent& event, const Input& input) {
     }
     if (b == Button::B && carrying_ != Carry::Nothing) {
         putCarryBack(); // B in a held pick: as the press found it (it deleted what R1 was carrying)
+        r1DownKind_ = R1Down::None; // (its let go toggles nothing: B cancelled the grab)
     } else if (b == Button::B && !input.held(Button::A) && !offGrid()) {
         // Deletes what is under the cursor, and, held, whatever the cursor is dragged over.
         erasing_ = true;
@@ -969,6 +1525,11 @@ void NoteScreen::pickButton(const ButtonEvent& event) {
 void NoteScreen::l1Button(const ButtonEvent& event) {
     // Zoom: a tap steps closer (2 octaves, 1, then round to 3). Held, R1 copies the bar
     // and A pastes over it; a direction only moves the cursor, and none of it zooms too.
+    if (event.down && shaping_ && !offGrid() && (pat().at(pitch_, step_) >= 0 || chordSlotHere() >= 0)) {
+        stepCond(-1); // Hold A, L1: the condition back (R1, in r1Button, on)
+        zoomUsed_ = true; // (its let go zooms nothing)
+        return;
+    }
     if (event.down) {
         zooming_ = true, zoomUsed_ = false;
         l1First_ = !shaping_ && !painting_ && !erasing_ && carrying_ == Carry::Nothing;
@@ -1007,8 +1568,15 @@ void NoteScreen::r1Button(const ButtonEvent& event, const Input& input) {
     // On a note or a chord, R1 takes hold of it: moving now carries it. On an empty step it is the
     // brush: every step crossed gets a note. (Hold X used to carry; X is kept for what a note does.)
     // With L1 held first, letting go unmoved copies the bar instead: nothing paints under L1.
+    // Let go unmoved, it is a tap instead: the note or chord under it joins or leaves the set
+    // (selected_), and holding R1 on one of those carries the whole set, rigid.
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     const bool barTap = l1First_ && input.held(Button::L1) && !input.held(Button::X);
+    if (event.down && shaping_ && !barTap && !offGrid() && (slot >= 0 || chord >= 0)) {
+        stepCond(1); // Hold A, R1: the condition on (L1, in l1Button, back)
+        r1DownKind_ = R1Down::None; // (its let go toggles nothing: it stepped a condition)
+        return;
+    }
     carrying_ = Carry::Nothing;
     painting_ = false;
     if (event.down && !shaping_ && !erasing_ && !offGrid() && (slot >= 0 || chord >= 0)) {
@@ -1020,24 +1588,41 @@ void NoteScreen::r1Button(const ButtonEvent& event, const Input& input) {
         if (slot >= 0) carryWas_.note = pat().notes[slot];
         else carryWas_.chord = pat().chords[chord];
         carryGrab_ = step_ - (slot >= 0 ? pat().notes[slot].step : pat().chords[chord].step);
+        r1DownKind_ = R1Down::Single;
+        if (!barTap && isMember(slot, chord)) grabAll(slot, chord); // on one of the set: the whole set
         if (barTap) {
             copyBarArmed_ = true;
             copyBarPitch_ = pitch_;
             copyBarStep_ = step_;
             copyBarBar_ = project_.bar;
         }
+        r1DownPitch_ = pitch_;
+        r1DownStep_ = step_;
+        r1DownBar_ = project_.bar;
     } else if (event.down && !shaping_ && !barTap && !offGrid()) {
         painting_ = true;
         brush_ = kNewLevel;
-        paintHere();
+        r1DownKind_ = R1Down::Empty; // (no paintHere: a tap clears the set instead; the first move paints)
+        r1DownPitch_ = pitch_;
+        r1DownStep_ = step_;
+        r1DownBar_ = project_.bar;
     } else if (event.down && barTap) {
         copyBarArmed_ = true;
         copyBarPitch_ = pitch_;
         copyBarStep_ = step_;
         copyBarBar_ = project_.bar;
+        r1DownKind_ = R1Down::None;
     } else if (!event.down && copyBarArmed_) {
         copyBarArmed_ = false;
+        r1DownKind_ = R1Down::None;
         if (pitch_ == copyBarPitch_ && step_ == copyBarStep_ && project_.bar == copyBarBar_) session_.copyBarHere();
+    } else if (!event.down && r1DownKind_ != R1Down::None && !picking_ && !offGrid() && pitch_ == r1DownPitch_ && step_ == r1DownStep_ &&
+               project_.bar == r1DownBar_) {
+        toggleSelect(); // let go unmoved: a tap (a move drops instead, below)
+        r1DownKind_ = R1Down::None;
+    } else if (!event.down) {
+        if (r1DownKind_ == R1Down::Member) dropAll(); // moved the set: it stays, the set goes
+        r1DownKind_ = R1Down::None;
     }
 }
 
@@ -1073,6 +1658,7 @@ void NoteScreen::update(const Input& input, Uint32 nowMs) {
     // A button let go while another screen was showing (a song opened, a tab turned) never told this
     // screen so. What is held is asked afresh each frame, so nothing can stay "held" by mistake.
     if (!input.held(Button::A)) shaping_ = false;
+    if (!input.held(Button::Y)) yHeld_ = false;
     if (!input.held(Button::R1)) painting_ = false;
     if (!input.held(Button::B)) erasing_ = false;
     if (!input.held(Button::R1)) carrying_ = Carry::Nothing;
@@ -1086,8 +1672,32 @@ void NoteScreen::update(const Input& input, Uint32 nowMs) {
         }
     }
     if (carrying_ != Carry::Nothing) { // what R1 carries went from under it (an undo): it carries nothing
-        const NotePattern& p = static_cast<const Project&>(project_).current().notes[project_.scene][carriedBar_];
-        if ((carrying_ == Carry::Note ? p.notes[carried_].velocity : p.chords[carried_].velocity) <= 0.f) carrying_ = Carry::Nothing;
+        if (carrying_ == Carry::All) {
+            pruneSelected();
+            anchorIdx_ = -1;
+            for (int i = 0; i < static_cast<int>(selected_.size()); ++i) {
+                const Selected& m = selected_[static_cast<std::size_t>(i)];
+                if (m.chord == anchorKey_.chord && m.bar == anchorKey_.bar && m.pitch == anchorKey_.pitch && m.step == anchorKey_.step) anchorIdx_ = i;
+            }
+            if (anchorIdx_ < 0) {
+                dropAll();
+                carrying_ = Carry::Nothing;
+            } else { // ...and its slot again (an undo re-seats it)
+                const Selected& anchor = selected_[static_cast<std::size_t>(anchorIdx_)];
+                const NotePattern& p = project_.current().notes[project_.scene][anchor.bar];
+                const int slot = anchor.chord ? p.chordAt(anchor.step) : p.at(anchor.pitch, anchor.step);
+                if (slot < 0) {
+                    dropAll();
+                    carrying_ = Carry::Nothing;
+                } else {
+                    carried_ = slot;
+                    carriedBar_ = anchor.bar;
+                }
+            }
+        } else {
+            const NotePattern& p = static_cast<const Project&>(project_).current().notes[project_.scene][carriedBar_];
+            if ((carrying_ == Carry::Note ? p.notes[carried_].velocity : p.chords[carried_].velocity) <= 0.f) carrying_ = Carry::Nothing;
+        }
     }
     if (!input.held(Button::X) || (!noteHere() && !chordHere())) fxHeld_ = false;
     if (!input.held(Button::L1)) zooming_ = false, l1First_ = false;
@@ -1099,6 +1709,15 @@ void NoteScreen::update(const Input& input, Uint32 nowMs) {
     lastMs_ = nowMs;
     if (std::round(tempoExact_) != project_.tempo) tempoExact_ = project_.tempo; // the tempo set from elsewhere (SEL + D-pad, a song opened, the drum grid)
     if (!project_.current().barThere(project_.scene, project_.bar)) project_.bar = 0; // the cell was shortened, or it is another cell (its FILL is a bar to stand on)
+    // Onto a chopped sampler (or chopped just turned on): the cursor starts at the first slice, where
+    // the notes sound. Only then: placed there, it is left where the player puts it.
+    {
+        const bool chopped = choppedOnly();
+        if ((project_.track != chopTrack_ || chopped != chopWas_) && chopped && (pitch_ < sampler::kChopBase || pitch_ >= sampler::kChopBase + sampler::kChopSlices))
+            moveCursorTo(sampler::kChopBase, step_);
+        chopTrack_ = project_.track;
+        chopWas_ = chopped;
+    }
     float x = input.stickX(), y = input.stickY();
     {
         // The view follows the bar playing, unless the player is at the controls (follow_bar.hpp); the FILL
@@ -1286,6 +1905,7 @@ void NoteScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
 
     drawStrip(r, fonts, under, chordUnder, cursorColor);
     drawHints(r, fonts, under, chordUnder, held);
+    lockPick_.draw(r, fonts.fixed(), project_.current());
 }
 
 // Where a key's column and a step's row are on the roll, and whether a key is in view.
@@ -1317,6 +1937,7 @@ void NoteScreen::drawKeyboard(SDL_Renderer* r, const Fonts& fonts, SDL_Color cur
         }
     }
     // ---- which octave: a band over each, from its C ------------------------------------
+    const bool chopped = choppedOnly();
     for (int pitch = low_; pitch < low_ + visibleKeys(); ++pitch) {
         if (pitch != low_ && pitch % 12 != 0) continue;
         const int c = pitch - ((pitch % 12) + 12) % 12; // this octave's C, perhaps off to the left
@@ -1326,10 +1947,19 @@ void NoteScreen::drawKeyboard(SDL_Renderer* r, const Fonts& fonts, SDL_Color cur
         const SDL_Color color = mine ? cursorColor : kDim;
         fill(r, x0, kOctaveTop + kOctaveH - 2, x1 - x0, 1, color);
         if (pitch % 12 == 0) fill(r, x0, kOctaveTop + 2, 1, kOctaveH - 3, color); // the C end
+        // Chopped: the slice numbers stand where an octave's would, over C1-D#2 (below).
+        if (chopped && c < sampler::kChopBase + sampler::kChopSlices && c + 12 > sampler::kChopBase) continue;
         std::snprintf(text, sizeof text, x1 - x0 > 70 ? "OCTAVE %d" : "%d", c / 12 - 1);
         // (The words stand on the band's line, whatever their size: at LARGE that is kOctaveTop - 3.)
         if (x1 - x0 > 14) fonts.small.draw(r, x0 + 5.f, kOctaveTop + kOctaveH - 2.f - fonts.small.capHeight(), text, mine ? cursorColor : kText);
     }
+    if (chopped) // each slice under its number: 1 to 16 over C1 to D#2
+        for (int pitch = sampler::kChopBase; pitch < sampler::kChopBase + sampler::kChopSlices; ++pitch) {
+            if (!keyShows(pitch)) continue;
+            std::snprintf(text, sizeof text, "%d", pitch - sampler::kChopBase + 1);
+            fonts.small.drawCentered(r, keyX(pitch) + cellW() / 2.f, kOctaveTop + kOctaveH - 2.f - fonts.small.capHeight(), text,
+                                     !offGrid() && pitch == pitch_ ? cursorColor : kText);
+        }
 }
 
 void NoteScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts) const {
@@ -1338,9 +1968,9 @@ void NoteScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts) const {
     // The numbers at the left have the 25 pixels before the grid. Three figures at XL do not fit
     // them (bars 7 and 8 of a cell): such a bar's numbers are at LARGE, all sixteen of them.
     bool numbersFit = true;
-    const int meter = project_.meterOf(project_.scene);
+    const int atBar = project_.barStartsAt(project_.scene, sceneBar());
     for (int step = 0; step < kSteps; ++step) {
-        const int number = sceneBar() * meter + step + 1;
+        const int number = atBar + step + 1;
         std::snprintf(text, sizeof text, "%d", number);
         numbersFit = numbersFit && fonts.small.width(text) <= kGridLeft - (number >= 100 ? 3.f : 7.f);
     }
@@ -1349,10 +1979,10 @@ void NoteScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts) const {
     for (int step = 0; step < kSteps; ++step) {
         // Counted through the cell: bar 2 reads 17 to 32. A step past the scene's end (a scene of
         // 25 steps: 26 to 32) is never played and reads "-".
-        if (step < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", sceneBar() * meter + step + 1); // (the FILL: the scene's last bar's)
+        if (step < project_.barSteps(project_.scene, sceneBar())) std::snprintf(text, sizeof text, "%d", atBar + step + 1); // (the FILL: the scene's last bar's)
         else std::snprintf(text, sizeof text, "-");
         // Three figures (bars 7 and 8) need the room: they stand four pixels nearer the grid.
-        numberFont.drawRight(r, kGridLeft - (sceneBar() * meter + step + 1 >= 100 ? 3.f : 7.f), stepY(step) + (kCellH - numberFont.capHeight()) / 2.f, text,
+        numberFont.drawRight(r, kGridLeft - (atBar + step + 1 >= 100 ? 3.f : 7.f), stepY(step) + (kCellH - numberFont.capHeight()) / 2.f, text,
                               step == step_ ? kTeal : (step % 4 == 0 ? kText : kDim));
         for (int pitch = low_; pitch < low_ + visibleKeys(); ++pitch) {
             const SDL_Color inside = isBlackKey(pitch) ? kBg : (step % 4 == 0 ? kPanel2 : kPanel);
@@ -1368,7 +1998,7 @@ void NoteScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts) const {
 
 // A block as long (down the screen) as the note lasts, filled across as
 // far as it is loud.
-void NoteScreen::drawBlock(SDL_Renderer* r, int pitch, int step, float length, float level, SDL_Color edge, SDL_Color inside, float nudge) const {
+void NoteScreen::drawBlock(SDL_Renderer* r, int pitch, int step, float length, float level, SDL_Color edge, SDL_Color inside, float nudge, float chance) const {
     // A nudged note sits a little up or down from its step line: early is up.
     const int x = keyX(pitch) + 1, y = stepY(step) + 1 + static_cast<int>(std::round(nudge * kRowH));
     const int full = cellW() - 2, bottom = gridTop() + kSteps * kRowH - 3;
@@ -1378,7 +2008,12 @@ void NoteScreen::drawBlock(SDL_Renderer* r, int pitch, int step, float length, f
     int w = static_cast<int>(std::round(level * full));
     if (w < 2) w = 2;
     outline(r, x, y, full, h, edge);
-    if (level > 0.f) fill(r, x, y, w, h, inside);
+    // CHANCE, as a drum hit's: the body fades, the edge stays, so a ghost is still findable.
+    if (level > 0.f) {
+        SDL_Color body = inside;
+        body.a = static_cast<Uint8>(std::round(255.f * (0.12f + 0.88f * chance * chance)));
+        fill(r, x, y, w, h, body);
+    }
 }
 
 // Where a chord's name is: above its lowest key that shows; on the first step there is no
@@ -1402,9 +2037,9 @@ void NoteScreen::drawChord(SDL_Renderer* r, const Fonts& fonts, const ChordEvent
     int keys[kChordNotes];
     const int n = c.pitches(keys);
     if (n == 0) return;
-    const SDL_Color color = ghost ? kBrass : (live ? kTeal : kPurple);
+    const SDL_Color color = live ? kTeal : (ghost || isChordSelected(project_.bar, c.step) ? kBrass : kPurple);
     for (int i = 0; i < n && !nameOnly; ++i)
-        if (keyShows(keys[i])) drawBlock(r, keys[i], c.step, c.length, ghost ? 0.f : c.velocity, color, color, c.nudge);
+        if (keyShows(keys[i])) drawBlock(r, keys[i], c.step, c.length, ghost ? 0.f : c.velocity, color, color, c.nudge, c.chance);
     const int low = keys[0] < low_ ? low_ : keys[0];
     const int high = keys[n - 1] > low_ + (visibleKeys() - 1) ? low_ + (visibleKeys() - 1) : keys[n - 1];
     if (high < low) return; // all of it is off the screen
@@ -1437,10 +2072,15 @@ void NoteScreen::drawEarlierNotes(SDL_Renderer* r) const {
 }
 
 void NoteScreen::drawNotesAndChords(SDL_Renderer* r, const Fonts& fonts, bool held, const NoteEvent* under, const ChordEvent* chordUnder) const {
+    const bool chopped = choppedOnly();
     for (const NoteEvent& n : pat().notes) {
         if (n.velocity <= 0.f || !keyShows(n.pitch)) continue;
         const bool live = held && &n == under;
-        drawBlock(r, n.pitch, n.step, n.length, n.velocity, live ? kTeal : kDim, live ? kTeal : kText, n.nudge);
+        // Chopped: off the slices a note is silent, and drawn dim (a held one stays teal: it is under the hand).
+        const bool silent = chopped && (n.pitch < sampler::kChopBase || n.pitch >= sampler::kChopBase + sampler::kChopSlices);
+        const bool picked = isNoteSelected(project_.bar, n.pitch, n.step);
+        drawBlock(r, n.pitch, n.step, n.length, n.velocity, live ? kTeal : picked ? kBrass : (silent ? kLine : kDim),
+                  live ? kTeal : (silent ? kDim : kText), n.nudge, n.chance);
     }
     for (int i = 0; i < kMaxChords; ++i) {
         const ChordEvent& c = pat().chords[i];
@@ -1469,7 +2109,8 @@ void NoteScreen::drawNotesAndChords(SDL_Renderer* r, const Fonts& fonts, bool he
 // on the side of the key it comes from... (the side it slides in from is not known here; the corner is on the left).
 // A note drawn inside another (below) is narrower by `inset` each side, and its marks with it.
 // A chord with a chord effect set (STRUM, HUMAN TIME and the rest): a light corner at the top
-// of each of its keys, where a note has its glide's purple one (a chord does not glide).
+// of each of its keys, where a note has its glide's purple one; a chord with GLIDE set wears
+// the purple one instead, on every key (drawChordMarks).
 void NoteScreen::drawMarks(SDL_Renderer* r, int pitch, int step, float nudge, float length, int ratchet, bool glide, int throwTo, int inset, bool chord, bool plays) const {
     if (!keyShows(pitch)) return;
     const int pad = inset ? 1 : 0; // the dark edge it has above and below
@@ -1511,27 +2152,35 @@ void NoteScreen::drawChordMarks(SDL_Renderer* r, const Fonts& fonts, const Chord
     // the name: where the name sits on that key (a chord on the first step, or one nudged early)
     // they go on the next key clear of it, and the name is drawn again on top of whatever is
     // left. THROW's foot stays on every key: it is at each key's end, where nothing else is.
-    // A ratchet that is not played (the chord is an arpeggio) is not drawn.
+    // GLIDE's purple corner is on every key the name leaves alone, as a note's (the light one only
+    // with no glide: the corner is one). A ratchet that is not played (the chord is an arpeggio) is not drawn.
     for (int slot = 0; slot < kMaxChords; ++slot) {
         const ChordEvent& c = pat().chords[slot];
-        if (c.velocity <= 0.f || (c.ratchet < 2 && !c.throwTo && !chordPlays(c))) continue;
+        if (c.velocity <= 0.f || (c.ratchet < 2 && !c.throwTo && !chordPlays(c) && c.glide == kGlideOff)) continue;
         int keys[kChordNotes];
         const int count = c.pitches(keys);
         SDL_Rect name;
         const bool named = chordNameBox(fonts, c, &name);
         const int top = stepY(c.step) + 1 + static_cast<int>(std::round(c.nudge * kRowH));
+        // A key the name covers shows no glide corner: it would paint through the name (a nudged
+        // chord's marks move up into it). The ratchet and the light corner go on the first key the
+        // name leaves alone, or the lowest when it covers every key (its purple edge and the name,
+        // repainted over the marks, still show); THROW's feet stay on every key.
+        bool covered[kChordNotes] = {};
         int once = -1;
         for (int i = 0; i < count; ++i) {
             if (!keyShows(keys[i])) continue;
             if (once < 0) once = i; // (if the name is over every key, the lowest all the same)
-            const bool under = named && keyX(keys[i]) + cellW() > name.x && keyX(keys[i]) < name.x + name.w && top < name.y + name.h && top + kRowH > name.y;
-            if (!under) {
+            covered[i] = named && keyX(keys[i]) + cellW() > name.x && keyX(keys[i]) < name.x + name.w && top < name.y + name.h && top + kRowH > name.y;
+            if (!covered[i]) {
                 once = i;
                 break;
             }
         }
         const int ratchet = chordEffectWaits(c, kFxRatchet) ? 0 : c.ratchet;
-        for (int i = 0; i < count; ++i) drawMarks(r, keys[i], c.step, c.nudge, c.length, i == once ? ratchet : 0, false, c.throwTo, 0, true, i == once && chordPlays(c));
+        const bool glide = c.glide != kGlideOff;
+        for (int i = 0; i < count; ++i)
+            drawMarks(r, keys[i], c.step, c.nudge, c.length, i == once ? ratchet : 0, !covered[i] && glide, c.throwTo, 0, true, i == once && chordPlays(c) && !glide);
         if (named) drawChord(r, fonts, c, (shaping_ && &c == chordUnder) || (picking_ && slot == editing_), false, true);
     }
 }
@@ -1560,11 +2209,16 @@ void NoteScreen::drawGlideLines(SDL_Renderer* r) const {
     // slide. (Which key and how long: the engine's own rule, Project::glideLines.) A line may
     // start bars before its note, or before the top of the first bar, which is the end of the
     // scene: so every bar's lines are drawn here, wherever they cross the bar shown
-    // (glideShifts). A key off the side of the roll is where the line runs off it.
+    // (glideShifts). A key off the side of the roll is where the line runs off it. A chord's
+    // keys glide too (each from its own, GLIDE FROM): the bars' notes rendered, as the engine
+    // has them, so their lines are drawn with the loose notes'.
     {
         bool any = false;
-        for (int b = 0; b < cellBars() && !any; ++b)
-            for (const NoteEvent& n : project_.current().notes[project_.scene][b].notes) any = any || (n.velocity > 0.f && n.glide);
+        for (int b = 0; b < cellBars() && !any; ++b) {
+            const NotePattern& in = project_.current().notes[project_.scene][b];
+            for (const NoteEvent& n : in.notes) any = any || (n.velocity > 0.f && n.glide);
+            for (const ChordEvent& c : in.chords) any = any || (c.velocity > 0.f && c.glide != kGlideOff);
+        }
         if (any && !onFill()) { // (the FILL's are not drawn: it is not one of the cell's bars in order, Project::glideLines)
             GlideLine lines[kMaxBars * kMaxNotes];
             project_.glideLines(project_.track, project_.scene, lines);
@@ -1582,12 +2236,21 @@ void NoteScreen::drawGlideLines(SDL_Renderer* r) const {
                     held[layer] = 0;
                 }
             };
+            const int songBars = project_.sceneBars(project_.scene);
+            const int sceneSteps = project_.sceneSteps(project_.scene);
+            int starts[kMaxBars + 1]; // each song-bar's first step (bars need not be sixteen)
+            for (int b = 0; b <= songBars && b <= kMaxBars; ++b) {
+                const int at = project_.barStartsAt(project_.scene, b);
+                starts[b] = at < sceneSteps ? at : sceneSteps;
+            }
             for (int bar = 0; bar < cellBars(); ++bar) {
                 int shifts[kGlideShifts];
-                const int count = glideShifts(bar, project_.bar, cellBars(), project_.sceneSteps(project_.scene), rows, shifts);
+                const int count = glideShifts(bar, project_.bar, cellBars(), rows, shifts, starts, songBars);
                 const NotePattern& in = project_.current().notes[project_.scene][bar];
+                NoteEvent rendered[kMaxNotes]; // as the engine has them: a chord's keys glide each from its own
+                in.render(rendered);
                 for (int slot = 0; slot < kMaxNotes; ++slot) {
-                    const NoteEvent& n = in.notes[slot];
+                    const NoteEvent& n = rendered[slot];
                     const GlideLine& line = lines[bar * kMaxNotes + slot];
                     if (n.velocity <= 0.f || line.from < 0) continue;
                     for (int k = 0; k < count; ++k) {
@@ -1667,7 +2330,7 @@ void NoteScreen::drawNoteStrip(SDL_Renderer* r, const Fonts& tight, int stripY, 
         const ChordEvent& c = *chordUnder;
         chordEffectValue(c, fxPick_, text, sizeof text);
         field(kChordFxPickedX, chordEffectName(fxPick_), text, chordEffectWaits(c, fxPick_) ? kDim : chordEffectSet(c, fxPick_) ? kBrass : kText);
-        // Six at a time, the picked one marked; past LENGTHS the list scrolls to GLIDE. One that
+        // Six at a time, the picked one marked; past LEVEL the list scrolls to LENGTHS. One that
         // waits on another (ORDER with no STRUM) is dimmer still.
         const int first = fxPick_ <= 5 ? 0 : fxPick_ - 5;
         for (int pos = 0; pos < 6 && first + pos < kChordEffects; ++pos) {
@@ -1694,15 +2357,40 @@ void NoteScreen::drawNoteStrip(SDL_Renderer* r, const Fonts& tight, int stripY, 
         const int bx = kStripTempoBarX, by = stripY + 30, part = static_cast<int>(std::round(kStripTempoBarW * (tempoExact_ - kMinTempo) / (kMaxTempo - kMinTempo)));
         fill(r, bx, by, kStripTempoBarW, 6, kLine);
         if (part > 0) fill(r, bx, by, part, 6, cursorColor);
+        char amount[8];
+        feelAmountText(project_.songSwing, amount, sizeof amount);
+        field(420.f, "SWING", amount, cursorColor);
+        field(520.f, "DIV", divName(project_.current().divide), project_.current().divide != 1.f ? kBrass : kText);
     } else {
         noteName(pitch_, text, sizeof text);
         field(8.f, "KEY", text, kText);
     }
     if (onBars_ && onFill()) std::snprintf(text, sizeof text, "%s", project_.current().fillOn(project_.scene) ? "FILL" : "FILL OFF");
     else if (onBars_) std::snprintf(text, sizeof text, "%d OF %d", project_.bar + 1, cellBars());
-    else std::snprintf(text, sizeof text, "%d", sceneBar() * project_.meterOf(project_.scene) + step_ + 1); // as the numbers at the left read
+    else std::snprintf(text, sizeof text, "%d", project_.barStartsAt(project_.scene, sceneBar()) + step_ + 1); // as the numbers at the left read
     if (!chordFx && !onTempo_) field(100.f, onBars_ ? "BAR" : "STEP", text, onBars_ ? cursorColor : kText);
-    if (!onTempo_) drawStripValues(r, tight, stripY, under, chordUnder, chordFx); // (TEMPO: the tempo alone, as the drum grid's strip)
+    if (session_.locking() && !onTempo_) drawLockStrip(r, tight, stripY);
+    else if (!onTempo_) drawStripValues(r, tight, stripY, under, chordUnder, chordFx); // (TEMPO: the tempo alone, as the drum grid's strip)
+}
+
+// LOCK mode: the knob and this step's value (or none yet).
+void NoteScreen::drawLockStrip(SDL_Renderer* r, const Fonts& tight, int stripY) const {
+    char text[96], name[32];
+    const int lane = lockLane_ >= 0 && modTargetFits(project_.current(), lockLane_) ? lockLane_ : lockFirstLane(project_.current());
+    if (lane >= 0) lockName(project_.current(), lane, name, sizeof name);
+    else std::snprintf(name, sizeof name, "-");
+    tight.small.draw(r, 160.f, stripY + 8.f, "LOCK", kDim);
+    tight.fit(name, 110.f).draw(r, 160.f, stripY + 26.f, name, kPurple);
+    float at = kAutoNone;
+    if (lane >= 0 && !offGrid() && project_.current().automation.has(project_.scene)) at = project_.current().automation[project_.scene][lane][project_.bar * kSteps + step_];
+    if (at >= 0.f) {
+        std::snprintf(text, sizeof text, "%d%%", static_cast<int>(std::round(at * 100.f)));
+        tight.small.draw(r, 290.f, stripY + 8.f, "VALUE", kDim);
+        tight.large.draw(r, 290.f, stripY + 26.f, text, kBrass);
+    } else {
+        tight.small.draw(r, 290.f, stripY + 8.f, "VALUE", kDim);
+        tight.large.draw(r, 290.f, stripY + 26.f, "-", kDim);
+    }
 }
 
 // The rest of the strip: LEVEL and LENGTH (or, X held, what the note does), its effects, THROW and NUDGE.
@@ -1716,6 +2404,7 @@ void NoteScreen::drawStripValues(SDL_Renderer* r, const Fonts& tight, int stripY
     const int glideKindHere = under ? glideKind(under->glide) : kGlideOff;
     const bool glideHere = glideKindHere != kGlideOff;
     const int throwHere = under ? under->throwTo : (chordUnder ? chordUnder->throwTo : 0);
+    const int condHere = under ? under->cond : (chordUnder ? chordUnder->cond : 0);
     const bool chordPlaysHere = !under && chordUnder && chordPlays(*chordUnder);
     if (chordFx) {
         // (drawn above)
@@ -1762,15 +2451,20 @@ void NoteScreen::drawStripValues(SDL_Renderer* r, const Fonts& tight, int stripY
         tight.small.draw(r, x, stripY + 8.f, "EFFECTS", kDim);
         sizes[size]->draw(r, x, stripY + 26.f + tight.large.capHeight() - sizes[size]->capHeight(), text, kPurple);
         effectEnd = x + widths[size] + kStripSpace;
-    } else if (!fxHeld_ && (ratchetHere >= 2 || glideHere)) {
+    } else if (!fxHeld_ && (ratchetHere >= 2 || glideHere || condHere)) {
         // In a line, what X held would show in full.
         // A glide alone says how long it is; beside a ratchet there is only room to say it is there.
-        std::snprintf(text, sizeof text, "%s%s%s", ratchetHere >= 2 ? (ratchetHere == 2 ? "x2" : ratchetHere == 3 ? "x3" : "x4") : "", ratchetHere >= 2 && glideHere ? " " : "", !glideHere ? "" : ratchetHere >= 2 ? "GLIDE" : glideName(glideKindHere));
+        // The trig condition first, when there is one: whether it plays, before what it does.
+        const char* cond = condHere ? condName(static_cast<std::uint8_t>(condHere)) : "";
+        char ratchets[8] = ""; // ("x2" .. "x8": a ratchet past four is spelled, not capped)
+        if (ratchetHere >= 2) std::snprintf(ratchets, sizeof ratchets, "x%d", ratchetHere);
+        std::snprintf(text, sizeof text, "%s%s%s%s%s", cond, condHere && (ratchetHere >= 2 || glideHere) ? " " : "", ratchets,
+                      ratchetHere >= 2 && glideHere ? " " : "", !glideHere ? "" : ratchetHere >= 2 ? "GLIDE" : glideName(glideKindHere));
         const Font* sizes[3] = {&tight.large, &tight.medium, &tight.small};
         const float widths[3] = {tight.large.width(text), tight.medium.width(text), tight.small.width(text)};
-        const int size = ratchetHere >= 2 ? 0 : stripFont(widths, stripGlideRoom(throwHere != 0)); // (a ratchet's line is as it always was)
+        const int size = ratchetHere >= 2 && !condHere ? 0 : stripFont(widths, stripGlideRoom(throwHere != 0)); // (a ratchet's line is as it always was)
         const float x = stripEffectX(throwHere != 0);
-        tight.small.draw(r, x, stripY + 8.f, ratchetHere >= 2 ? "RATCHET" : "GLIDE", kDim);
+        tight.small.draw(r, x, stripY + 8.f, ratchetHere >= 2 ? "RATCHET" : glideHere ? "GLIDE" : "COND", kDim);
         sizes[size]->draw(r, x, stripY + 26.f + tight.large.capHeight() - sizes[size]->capHeight(), text, kPurple);
         effectEnd = x + widths[size] + kStripSpace;
     }
@@ -1808,7 +2502,19 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
     int count = 0;
     const auto hint = [&](const char* key, const char* does) { list[count].key = key; list[count].does = does; ++count; };
     char brushText[40];
-    if (picking_) {
+    if (lockPick_.open) {
+        hint("UP / DOWN", "move");
+        hint("A", "pick");
+        hint("B", "back");
+    } else if (session_.locking() && onBars_) {
+        hint("Y", "knob");
+        hint("TAP X", "done");
+    } else if (session_.locking()) {
+        hint("Y", "knob");
+        hint("L2 / R2", "value");
+        hint("X", "roll");
+        hint("B", "clear");
+    } else if (picking_) {
         hint("LEFT / RIGHT", "chord");
         hint("UP / DOWN", "invert"); // (G26: "inversion" with A's chip added ran 13 pixels over at XL)
         hint("L1 R1", "pack");
@@ -1838,20 +2544,26 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
         hint("A", "paste bar");
         if (const char* fill = Session::fillKeyHint(project_.current(), project_.scene, project_.bar)) hint("Y", fill); // the FILL
     } else if (carrying_ != Carry::Nothing) {
-        hint("D-PAD / STICK", "move");
+        if (carrying_ == Carry::All) std::snprintf(brushText, sizeof brushText, "move %d", static_cast<int>(selected_.size()));
+        hint("D-PAD / STICK", carrying_ == Carry::All ? brushText : "move");
         hint("L1", "octave");
         hint("B", "as it was");
     } else if (painting_) {
         std::snprintf(brushText, sizeof brushText, "paint notes at %d%%", static_cast<int>(std::round(brush_ * 100.f)));
         hint("DRAG", brushText);
+    } else if (yHeld_ && onTempo_) {
+        // Y held on TEMPO: what it turns (as the drum grid's: the bar unheld has no room for both).
+        hint("UP / DOWN", "swing");
+        hint("LEFT / RIGHT", "divide");
     } else if (onTempo_) {
-        // As the drum grid's TEMPO, word for word.
+        // As the drum grid's TEMPO, but no TAP Y (nothing to roll here: notes have no dice).
         if (shaping_) hint("UP / DOWN", "tempo");
         else {
             hint("A", "tap");
             hint("HOLD A", "tempo");
             hint("START", project_.playing ? "stop" : "play");
             hint("LEFT", "bars"); // BARS is left of the tempo (owner, 2026-11-28: it was UP)
+            hint("HOLD Y", "swing");
         }
     } else if (onBars_) {
         if (shaping_) {
@@ -1860,25 +2572,32 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
         } else {
             hint("HOLD A", "more / fewer");
             hint("RIGHT", "tempo"); // (LEFT / RIGHT showed the bar: hold A now)
+            hint("TAP Y", "roll bar");
+            hint("TAP X", "locks");
         }
     } else if (shaping_) {
         hint("LEFT / RIGHT", "level");
         hint("STICK UP / DOWN", "length");
         hint("D-PAD UP / DOWN", "by whole steps");
-        hint("L2 / R2", "nudge early / late");
+        hint("L2 / R2", "nudge early / late"); // (no room for Y's chance: the manual says it)
     } else {
         // On a note or a chord A turns only held: a tap does nothing there (hint audit, 2026-11-28).
+        // Chopped, off the slices and editing nothing: where they are (on a note, or on them, the
+        // bar is full already and the numbers take over: never dropped for it).
+        if (choppedOnly() && !under && !chordUnder && (pitch_ < sampler::kChopBase || pitch_ >= sampler::kChopBase + sampler::kChopSlices))
+            hint("C1-D#2", "slices");
         hint(under || chordUnder ? "HOLD A" : "A", under || chordUnder ? "level / length" : "place");
         if (under || chordUnder) hint("B", "delete");
         hint("HOLD Y", pat().chordAt(step_) >= 0 ? "swap" : "chord");
-        hint("HOLD R1", under || chordUnder ? "move" : "paint");
+        hint(!selected_.empty() && (under || chordUnder) ? "R1" : "HOLD R1", !selected_.empty() && (under || chordUnder) ? "all" : under || chordUnder ? "move" : "paint");
         if (under || chordUnder) hint("HOLD X", "fx"); // (as the drum grid's: "effects" left no room for the help with HLD-A)
         if (!under && !chordUnder) hint("HOLD B", "delete"); // (on a note, B's own hint says it)
         // Up and down past a bar's ends move across the cell's bars (up from the very top is the TEMPO stop, then BARS).
         // Said instead of the zoom there: the bar has no room for both.
+        // The hold, not the tap: a tap visibly zooms, but nothing says L1 held works the bars (owner, 2026-11-29).
         if (step_ == 0) hint("UP", project_.bar == 0 ? "tempo" : "prev bar");
         else if (step_ == kSteps - 1 && project_.current().barAfter(project_.scene, project_.bar, 1) != 0) hint("DOWN", "next bar"); // (the FILL after the last)
-        else hint("L1", "zoom");
+        else hint("HOLD L1", "bars");
     }
     hints(r, fonts, list, count);
 }

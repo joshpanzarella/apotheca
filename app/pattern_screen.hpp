@@ -146,6 +146,7 @@
 
 #include "apotheca/engine.hpp"
 #include "input.hpp"
+#include "lock_pick.hpp"
 #include "session.hpp"
 #include "ui.hpp"
 
@@ -176,6 +177,8 @@ public:
     void setStep(int lane, int step, float level);
     void setNudge(int lane, int step, float nudge);   // -0.5..0.5 of a step
     void setChance(int lane, int step, float chance); // 0.05..1
+    void setCond(int lane, int step, std::uint8_t cond); // the trig condition (cond_rule.hpp)
+    void stepCond(int dir); // Y held on a hit, R1 / L1: its condition on or back, round the ends
     void setStart(int lane, int step, float start);   // 0..15/16 of the lane's sound
     float start(int lane, int step) const { return pat().start[lane][step]; }
     void moveCursorTo(int lane, int step); // step -1 is the lane's name
@@ -260,6 +263,8 @@ private:
     void nudgeExact(Button direction, bool withY);
     void setLaneLevel(float level);
     void setTempo(float bpm);
+    void songSwing(int by); // Y held on TEMPO, up / down: the song's swing a click through the six amounts
+    void stepDivide(int by); // ...left / right: this track's divide a click (/4, /2, x1, x2)
     void audition(int lane, float level, float start = 0.f, float part = 0.f, const StepFx& fx = StepFx()); // part: this much of the sound (0: as the lane is set)
     void sliceUpDown(int by);        // the slice view's up / down
     void saveSlice();                // ...Y held on a hit, R1: its slice saved as a new recording (batch S1)
@@ -272,6 +277,10 @@ private:
     const char* cutsWord(char* text, int size) const; // EVEN, AT HITS 5, BY HAND, FINDING...
     void fxTurn(Button direction);   // with X held: one click of pitch (up / down) or ratchet (left / right)
     void fxRoll();                   // with X held, Y: the dice set the hit's step effects
+    StepFx rollStepFx(const StepFx& before); // one roll of those dice (the bar's: rollBar)
+    void rollBar();                    // Y tapped on the BARS stop: the dice for every hit's step effects
+    void rollFill();                   // ...on the FILL: a new fill from the dice (placement, levels, effects)
+    void rollKit();                    // ...on TEMPO: every lane's hits, as one lane's name rolls that lane's
     void fxThrow();                  // with X held, A: its THROW a step round (off, ECHO, SPACE, both)
     void fxEmpty();                  // with X held, B: what X shows emptied (a hit's effects; a lane's FEEL and SWING), the hit kept
     void hearHit();                  // the hit under the cursor, as the pattern would play it
@@ -286,6 +295,14 @@ private:
     void drawSliceSteps(SDL_Renderer* r, const Fonts& fonts, bool onName, bool held, SDL_Color cursorColor, int playStep) const;
     // onButton(), in its parts (pattern_screen.cpp). Those that return a bool: true when the press was theirs.
     void triggerButton(const ButtonEvent& event);
+    // LOCK mode (X on the BARS stop): automation lanes dialed a step at a time. True when the press was locks'.
+    bool lockButton(const ButtonEvent& event, const Input& input);
+    void toggleLock();      // ...in and out again
+    int ensureLockLane();   // the picked knob, or the first that fits; -1: none fits
+    void lockDial(int by);  // ...L2 / R2: the step's value down / up a tenth
+    void lockClear();       // ...B: the step's value gone (back to the knob)
+    void lockRoll();        // ...X: the dice for the knob's values across the bar
+    void sayLock(float value) const; // "LOCK TONE 72%", or "LOCK TONE" below zero
     bool sliceDiceButton(const ButtonEvent& event, const Input& input);
     bool effectsButton(const ButtonEvent& event);
     bool barKeyButton(const ButtonEvent& event, const Input& input);
@@ -360,6 +377,8 @@ private:
 
     Button repeating_ = Button::None; // D-pad direction being held
     ui::Repeat repeat_; // the held direction's repeats (ui.hpp)
+    LockPick lockPick_; // LOCK mode's list of knobs (open from Y)
+    int lockLane_ = -1; // ...the picked one (an automation lane; -1: none yet)
     Uint32 lastMs_ = 0;
     BarFollow follow_; // the view follows the bar playing (follow_bar.hpp)
     float stickX_ = 0.f, stickY_ = 0.f; // cursor part-moves saved up

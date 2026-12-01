@@ -2057,8 +2057,8 @@ static void testStepEffectRatchet() {
     // Heard by hand, with the song stopped: the whole ratchet, at the tempo.
     engine->send(hitWith(0, 3, false, 0));
     CHECK((clicksIn(renderFrames(*engine, 2 * kStep)) == std::vector<int>{0, 2000, 4000}));
-    engine->send(hitWith(0, 9, false, 0)); // more than four is four
-    CHECK(clicksIn(renderFrames(*engine, 2 * kStep)).size() == 4);
+    engine->send(hitWith(0, 9, false, 0)); // more than eight is eight
+    CHECK(clicksIn(renderFrames(*engine, 2 * kStep)).size() == 8);
     engine->send(hitWith(0, 1, false, 0));
     CHECK(clicksIn(renderFrames(*engine, 2 * kStep)).size() == 1);
 
@@ -2073,6 +2073,16 @@ static void testStepEffectRatchet() {
     CHECK(out[2 * 1400] != 0.f && out[2 * 2900] != 0.f && out[2 * 5900] != 0.f && out[2 * (kStep + 60)] == 0.f);
     // Each hit of a ratchet starts the sound again from where the hit starts.
     CHECK(about(out[2 * 1700], slopeAt(200)) && about(out[2 * 4700], slopeAt(200)));
+
+    // Eight: every 750 samples, each on its exact sample; round again the same.
+    std::unique_ptr<Engine> eight(new Engine);
+    CHECK(eight->setLaneSample(0, 0, click()));
+    eight->send(step(0, 0, 1.f));
+    eight->send(fxOf(0, 0, 8, false, 0));
+    eight->send(make(Command::Play));
+    const std::vector<int> eights = {0, 750, 1500, 2250, 3000, 3750, 4500, 5250};
+    CHECK(clicksIn(renderFrames(*eight, 16 * kStep)) == eights);
+    CHECK(clicksIn(renderFrames(*eight, 16 * kStep)) == eights);
 }
 
 static void testStepEffectsTravel() {
@@ -2080,16 +2090,24 @@ static void testStepEffectsTravel() {
     CHECK(engine->setLaneSample(0, 0, slope()));
     // Nonsense is held to what there is, or ignored.
     engine->send(step(0, 2, 1.f));
-    engine->send(fxOf(2, 99, 99, false, 99));
+    engine->send(fxOf(2, 99, 4, false, 99));
     engine->send(fxOf(99, 12, 2, true, 1)); // no such step
     engine->send(fxOf(2, 12, 2, true, 1, kDrumLanes)); // no such lane
     engine->send(make(Command::Play));
     std::vector<float> out = renderFrames(*engine, 8 * kStep);
     CHECK(about(out[2 * (2 * kStep + 1000)], slopeAt(2000))); // an octave up at most
-    CHECK(about(out[2 * (2 * kStep + 1500 + 1000)], slopeAt(2000))); // four hits at most: the second, a quarter of a step on
+    CHECK(about(out[2 * (2 * kStep + 1500 + 1000)], slopeAt(2000))); // the second, a quarter of a step on
     CHECK(out[2 * (6 * kStep)] != 0.f); // a cut that is not one of the three: not cut
     engine->send(make(Command::Stop));
     renderFrames(*engine, 40 * kStep);
+
+    // A ratchet past eight is eight, in the pattern too.
+    std::unique_ptr<Engine> clamped(new Engine);
+    CHECK(clamped->setLaneSample(0, 0, click()));
+    clamped->send(step(0, 0, 1.f));
+    clamped->send(fxOf(0, 0, 99, false, 0));
+    clamped->send(make(Command::Play));
+    CHECK((clicksIn(renderFrames(*clamped, kStep)) == std::vector<int>{0, 750, 1500, 2250, 3000, 3750, 4500, 5250}));
 
     // Emptying the cell takes the effects with the hits: a new hit on the same step is plain.
     engine->send(make(Command::ClearCell));
@@ -2181,7 +2199,8 @@ static void testANoteRatchets() {
     CHECK((play(2, 1.f) == std::vector<int>{kStep, kStep + 3000}));
     CHECK(near(play(3, 1.f), {kStep, kStep + 2000, kStep + 4000}));
     CHECK((play(4, 2.f) == std::vector<int>{kStep, kStep + 1500, kStep + 3000, kStep + 4500})); // inside its first step, however long it is
-    CHECK(play(9, 1.f).size() == 4 && play(1, 1.f).size() == 1);                                    // four at most; "one" is one
+    CHECK((play(8, 1.f) == std::vector<int>{kStep, kStep + 750, kStep + 1500, kStep + 2250, kStep + 3000, kStep + 3750, kStep + 4500, kStep + 5250})); // eight: every 750 samples
+    CHECK(play(9, 1.f).size() == 8 && play(1, 1.f).size() == 1);                                    // eight at most; "one" is one
     CHECK(play(4, 0.5f).size() == 2 && play(4, 0.52f).size() == 2);                                                              // a note shorter than its ratchet: as many as fit
     CHECK(near(play(3 + 256, 1.f), {kStep, kStep + 2000, kStep + 4000}));                         // with a glide as well: still three
 
@@ -3641,6 +3660,65 @@ static void testCellsOfSeveralBars() {
     CHECK(heard(3) == std::vector<int>({0, 16, 32}));
 }
 
+// ---- a bar's own tempo and meter ------------------------------------------------------
+
+// Bar 1 at half tempo and 8 steps long: its steps are twice as far apart, its back half never
+// plays, and the scene comes round after 24 steps, not 32.
+static void testBarTempoAndMeter() {
+    std::unique_ptr<Engine> engine(new Engine);
+    CHECK(engine->setLaneSample(0, 0, twoHalves(1000, 0.2f, 0.2f)));
+    const auto at = [&](int bar, int stepIndex, float velocity) {
+        Command c = step(0, stepIndex, velocity);
+        c.scene = 0;
+        c.bar = bar;
+        engine->send(c);
+    };
+    Command bars = make(Command::SetCellBars, 0, 2);
+    bars.scene = 0;
+    engine->send(bars);
+    Command tempo = make(Command::SetBarTempo, 0, 1, 0, 60.f);
+    tempo.scene = 0;
+    engine->send(tempo);
+    Command meter = make(Command::SetBarMeter, 0, 1, 8);
+    meter.scene = 0;
+    engine->send(meter);
+    at(0, 0, 1.f);
+    at(0, 15, 1.f);
+    at(1, 0, 1.f);
+    at(1, 7, 1.f);
+    at(1, 15, 1.f); // past the bar's 8 steps: never heard
+    engine->send(make(Command::Play, 0, 0, 1));
+    const int slow = 2 * kStep; // a step at 60 BPM
+    const int bar1 = 16 * kStep, wrap = bar1 + 8 * slow;
+    std::vector<float> out = renderFrames(*engine, wrap + 14 * kStep + 2000);
+    const auto struck = [&](int frame) {
+        for (int f = frame; f <= frame + 2; ++f)
+            if (out[2 * static_cast<std::size_t>(f)] != 0.f) return true;
+        return false;
+    };
+    CHECK(struck(0) && struck(15 * kStep) && struck(bar1) && struck(bar1 + 7 * slow));
+    CHECK(!struck(bar1 + 7 * kStep) && !struck(bar1 + 8 * kStep)); // not where plain steps would be
+    CHECK(struck(wrap));                                          // round again after 16 + 8 steps
+    CHECK(!struck(wrap + 14 * kStep));                            // ...and bar 1's step 16 unplayed
+    CHECK(engine->playBar() == 0 && engine->playStep() == 14);
+    // Back to the scene's: the bar plays whole again, at the song's tempo.
+    Command plainTempo = make(Command::SetBarTempo, 0, 1, 0, 0.f);
+    plainTempo.scene = 0;
+    engine->send(plainTempo);
+    Command plainMeter = make(Command::SetBarMeter, 0, 1, 0);
+    plainMeter.scene = 0;
+    engine->send(plainMeter);
+    engine->send(make(Command::Stop));
+    engine->send(make(Command::Play, 0, 0, 1));
+    out = renderFrames(*engine, 32 * kStep + 2000);
+    const auto struck2 = [&](int frame) {
+        for (int f = frame; f <= frame + 2; ++f)
+            if (out[2 * static_cast<std::size_t>(f)] != 0.f) return true;
+        return false;
+    };
+    CHECK(struck2(bar1 + 7 * kStep) && struck2(bar1 + 15 * kStep) && struck2(32 * kStep));
+}
+
 // Nine keys held on the sampler's eight voices: the ninth takes the OLDEST. Letting go of the first
 // key then fades nothing (it was taken), and letting go of the eighth fades one voice.
 // END stops a note on its sample, whatever blocks the sound is cut into (the sampler reads its
@@ -4012,7 +4090,13 @@ static void testTheSamplerIsAsItWasBeforeItsEnd() {
             }
         }
     }
+#if defined(__aarch64__) || defined(__ARM_ARCH)
+    // ARM builds contract multiply-adds into one rounding (x86 does not), so the same render
+    // ends a few ULPs away: the same anchor, taken on ARM.
+    CHECK(h == 0x50d68418946c6acfull);
+#else
     CHECK(h == 0x311c90e3fc5a7c37ull);
+#endif
 }
 
 static void testTheSamplersLoopStart() {
@@ -4134,6 +4218,292 @@ static void measureCatchingOneTrack() {
                 best[0] / 600.0, best[1] / 600.0, made, last);
 }
 
+// FROZEN: a track's song worked out once, played as a file instead of its instrument.
+static std::unique_ptr<FrozenTake> frozenTakeOf(const std::vector<float>& interleaved, const std::vector<FrozenLine>& lines) {
+    std::unique_ptr<FrozenTake> take(new FrozenTake);
+    take->audio.data.resize(interleaved.size() / 2);
+    take->audio.right.resize(interleaved.size() / 2);
+    for (std::size_t i = 0; i < interleaved.size() / 2; ++i) {
+        take->audio.data[i] = interleaved[2 * i];
+        take->audio.right[i] = interleaved[2 * i + 1];
+    }
+    take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    for (const FrozenLine& line : lines) take->table[Engine::frozenAt(line.scene, line.pass, line.bar)] = static_cast<long>(line.at);
+    return take;
+}
+
+static void testFrozenLines() {
+    // One scene, once through: one line, at the run's first frame.
+    {
+        Engine engine;
+        engine.send(step(KICK, 0, 1.f));
+        engine.logFrozenLines(true);
+        Command play;
+        play.type = Command::Play;
+        play.c = 1; // once through
+        engine.send(play);
+        renderFrames(engine, 16 * kStep);
+        const std::vector<FrozenLine>& lines = engine.frozenLines();
+        CHECK(lines.size() == 1);
+        CHECK(lines[0].scene == 0 && lines[0].pass == 0 && lines[0].bar == 0 && lines[0].at == 0);
+    }
+    // Two bars: each bar's first frame.
+    {
+        Engine engine;
+        Command bars;
+        bars.type = Command::SetCellBars;
+        bars.track = 0;
+        bars.scene = 0;
+        bars.a = 2;
+        engine.send(bars); // (SetSceneSteps only cuts a scene short: a cell of two bars makes it two bars)
+        engine.send(step(KICK, 0, 1.f));
+        engine.logFrozenLines(true);
+        Command play;
+        play.type = Command::Play;
+        play.c = 1;
+        engine.send(play);
+        renderFrames(engine, 32 * kStep);
+        const std::vector<FrozenLine>& lines = engine.frozenLines();
+        CHECK(lines.size() == 2);
+        CHECK(lines[0].scene == 0 && lines[0].pass == 0 && lines[0].bar == 0 && lines[0].at == 0);
+        CHECK(lines[1].scene == 0 && lines[1].pass == 0 && lines[1].bar == 1 && lines[1].at == 16 * kStep);
+    }
+    // Twice round: each pass stamped with its pass.
+    {
+        Engine engine;
+        Command repeats;
+        repeats.type = Command::SetSceneRepeats;
+        repeats.scene = 0;
+        repeats.a = 2;
+        engine.send(repeats);
+        engine.send(step(KICK, 0, 1.f));
+        engine.logFrozenLines(true);
+        Command play;
+        play.type = Command::Play;
+        play.c = 1;
+        engine.send(play);
+        renderFrames(engine, 32 * kStep);
+        const std::vector<FrozenLine>& lines = engine.frozenLines();
+        CHECK(lines.size() == 2);
+        CHECK(lines[0].scene == 0 && lines[0].pass == 0 && lines[0].bar == 0 && lines[0].at == 0);
+        CHECK(lines[1].scene == 0 && lines[1].pass == 1 && lines[1].bar == 0 && lines[1].at == 16 * kStep);
+    }
+    // Off: nothing kept (and never while playing for real).
+    {
+        Engine engine;
+        engine.send(step(KICK, 0, 1.f));
+        engine.send(make(Command::Play, 0, 0, 1));
+        renderFrames(engine, 16 * kStep);
+        CHECK(engine.frozenLines().empty());
+    }
+}
+
+static void testFrozenPlaysItsFile() {
+    // The take, worked out with no ceiling (as a freeze render is); the live song, with.
+    Engine plain, live;
+    for (Engine* e : {&plain, &live}) {
+        e->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+        renderFrames(*e, 1024); // settled first, as a freeze render is: a glide would be in the file twice
+        e->send(step(KICK, 0, 1.f));
+        e->send(step(SNARE, 4, 0.8f));
+    }
+    plain.setCeiling(false);
+    Command play;
+    play.type = Command::Play;
+    play.c = 1;
+    plain.send(play);
+    live.send(play);
+    const std::vector<float> take = renderFrames(plain, 16 * kStep);
+    const std::vector<float> song = renderFrames(live, 16 * kStep);
+    CHECK(peakOf(song) > 0.3f);
+    // The frozen twin: its file at the song position, limited once live with the rest, to the bit.
+    Engine froze;
+    froze.send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+    renderFrames(froze, 1024);
+    froze.send(step(KICK, 0, 1.f)); // its instrument stands ready, unplayed
+    froze.send(step(SNARE, 4, 0.8f));
+    FrozenLine bar0;
+    bar0.scene = 0;
+    bar0.pass = 0;
+    bar0.bar = 0;
+    bar0.at = 0;
+    CHECK(froze.setTrackFrozen(0, frozenTakeOf(take, {bar0})));
+    froze.send(play);
+    CHECK(renderFrames(froze, 16 * kStep) == song);
+    // A looped scene wraps through the table by itself (its passes round its REPEATS).
+    {
+        Engine looped, liveLoop;
+        for (Engine* e : {&looped, &liveLoop}) {
+            e->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+            renderFrames(*e, 1024);
+            Command repeats;
+            repeats.type = Command::SetSceneRepeats;
+            repeats.scene = 0;
+            repeats.a = 2;
+            e->send(repeats);
+            e->send(step(KICK, 0, 1.f));
+        }
+        Command once;
+        once.type = Command::Play;
+        once.c = 1;
+        liveLoop.setCeiling(false); // the take's two passes, with no ceiling
+        liveLoop.send(once);
+        const std::vector<float> twice = renderFrames(liveLoop, 32 * kStep);
+        liveLoop.setCeiling(true);
+        FrozenLine pass0, pass1;
+        pass0.scene = 0;
+        pass0.pass = 0;
+        pass0.bar = 0;
+        pass0.at = 0;
+        pass1.scene = 0;
+        pass1.pass = 1;
+        pass1.bar = 0;
+        pass1.at = 16 * kStep;
+        CHECK(looped.setTrackFrozen(0, frozenTakeOf(twice, {pass0, pass1})));
+        Command round;
+        round.type = Command::Play;
+        round.a = 0;
+        round.b = 1; // the scene goes round
+        looped.send(round);
+        liveLoop.send(make(Command::Stop));
+        liveLoop.send(round);
+        CHECK(renderFrames(looped, 48 * kStep) == renderFrames(liveLoop, 48 * kStep)); // three passes, wrapped
+        CHECK(peakOf(renderFrames(looped, 16 * kStep)) > 0.3f);                       // ...and round again, no silence
+    }
+    // No table for here: silence, never a crash (a scene the run never played).
+    {
+        Engine froze;
+        renderFrames(froze, 1024);
+        std::unique_ptr<FrozenTake> take(new FrozenTake);
+        take->audio.data.assign(16 * kStep, 1.f); // loud garbage, never heard
+        take->audio.right.assign(16 * kStep, 1.f);
+        take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+        CHECK(froze.setTrackFrozen(0, std::move(take)));
+        Command round;
+        round.type = Command::Play;
+        round.a = 0;
+        round.b = 1;
+        froze.send(round);
+        CHECK(peakOf(renderFrames(froze, 16 * kStep)) == 0.f);
+    }
+    // Stopped: live, for auditions (a hand plays the instrument, not the file).
+    {
+        Engine froze, live;
+        renderFrames(froze, 1024);
+        renderFrames(live, 1024);
+        std::unique_ptr<FrozenTake> take(new FrozenTake);
+        take->audio.data.assign(16 * kStep, 1.f); // loud garbage, never heard stopped
+        take->audio.right.assign(16 * kStep, 1.f);
+        take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+        take->table[Engine::frozenAt(0, 0, 0)] = 0;
+        CHECK(froze.setTrackFrozen(0, std::move(take)));
+        froze.send(trigger(KICK));
+        live.send(trigger(KICK));
+        const std::vector<float> out = renderFrames(froze, 2000);
+        CHECK(out == renderFrames(live, 2000) && peakOf(out) > 0.3f); // the kick, as live
+    }
+}
+
+static void testFrozenHearsNoSoundingChange() {
+    // A hit written while frozen is unheard (the session locks those writes; this is the backstop).
+    Engine froze;
+    renderFrames(froze, 1024);
+    std::unique_ptr<FrozenTake> take(new FrozenTake);
+    take->audio.data.assign(16 * kStep, 0.f);
+    take->audio.right.assign(16 * kStep, 0.f);
+    take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    take->table[Engine::frozenAt(0, 0, 0)] = 0;
+    CHECK(froze.setTrackFrozen(0, std::move(take)));
+    froze.send(make(Command::Play, 0, 0, 1));
+    renderFrames(froze, kStep); // playing
+    froze.send(step(SNARE, 1, 1.f));
+    CHECK(peakOf(renderFrames(froze, 16 * kStep)) == 0.f); // ...and unfreezing finds nothing was written
+    CHECK(froze.setTrackFrozen(0, nullptr));
+    froze.send(make(Command::Stop));
+    froze.send(make(Command::Play, 0, 0, 1));
+    CHECK(peakOf(renderFrames(froze, 16 * kStep)) == 0.f);
+    // ...while the same hit unfrozen sounds (the command itself is well).
+    Engine live;
+    renderFrames(live, 1024);
+    live.send(make(Command::Play, 0, 0, 1));
+    renderFrames(live, kStep);
+    live.send(step(SNARE, 1, 1.f));
+    CHECK(peakOf(renderFrames(live, 16 * kStep)) > 0.3f);
+    // What stays live passes: level, pan, mutes.
+    {
+        Engine froze;
+        renderFrames(froze, 1024);
+        std::unique_ptr<FrozenTake> take(new FrozenTake);
+        take->audio.data.assign(16 * kStep, 0.5f);
+        take->audio.right.assign(16 * kStep, 0.5f);
+        take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+        take->table[Engine::frozenAt(0, 0, 0)] = 0;
+        CHECK(froze.setTrackFrozen(0, std::move(take)));
+        froze.send(make(Command::Play, 0, 0, 1));
+        renderFrames(froze, 1024);
+        const float playing = peakOf(renderFrames(froze, 1024));
+        CHECK(playing > 0.1f);
+        froze.send(make(Command::SetTrackHeard, 0, 0)); // mute it (0: not heard)
+        renderFrames(froze, 1024);
+        CHECK(peakOf(renderFrames(froze, 1024)) < playing * 0.01f);
+    }
+}
+
+static void testFrozenSendsAreSilent() {
+    // Its echoes are in its file already: a frozen track feeds the buses nothing.
+    Engine froze;
+    froze.send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+    froze.send(make(Command::SetSend, 0, 1, 0, 1.f)); // all of it to SPACE
+    CHECK(froze.setEffect(kSpaceBus, 0, EffectKind::Hall));
+    renderFrames(froze, 2048); // the glides finished
+    std::unique_ptr<FrozenTake> take(new FrozenTake);
+    take->audio.data.assign(48000, 0.f);
+    take->audio.right.assign(48000, 0.f);
+    take->audio.data[0] = 0.5f; // an impulse, under the ceiling's knee: any wash of it would ring for a second
+    take->audio.right[0] = 0.5f;
+    take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    take->table[Engine::frozenAt(0, 0, 0)] = 0;
+    CHECK(froze.setTrackFrozen(0, std::move(take)));
+    froze.send(make(Command::Play, 0, 0, 1));
+    const std::vector<float> out = renderFrames(froze, 48000);
+    CHECK(out[0] == 0.5f && out[1] == 0.5f); // the impulse itself, whole
+    float tail = 0.f;
+    for (std::size_t i = 4000; i < out.size(); ++i) tail = std::fmax(tail, std::fabs(out[i]));
+    CHECK(tail == 0.f);
+    // ...while the same bus live washes audibly (the send and the HALL are well).
+    CHECK(froze.setTrackFrozen(0, nullptr));
+    froze.send(make(Command::Stop));
+    froze.send(step(KICK, 0, 1.f));
+    froze.send(make(Command::Play, 0, 0, 1));
+    const std::vector<float> wet = renderFrames(froze, 48000);
+    float rung = 0.f;
+    for (std::size_t i = 30000; i < wet.size(); ++i) rung = std::fmax(rung, std::fabs(wet[i]));
+    CHECK(rung > 0.02f);
+}
+
+static void testFrozenTakeGoesWithItsTrack() {
+    Engine engine;
+    renderFrames(engine, 1024);
+    std::unique_ptr<FrozenTake> take(new FrozenTake);
+    take->audio.data.assign(1024, 0.5f);
+    take->audio.right.assign(1024, 0.5f);
+    take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    CHECK(engine.setTrackFrozen(0, std::move(take)));
+    CHECK(engine.setTrackFrozen(0, nullptr)); // twice unheard is heard twice: no crash, no leak
+    CHECK(engine.setTrackFrozen(0, nullptr));
+    CHECK(!engine.setTrackFrozen(-1, nullptr) && !engine.setTrackFrozen(kNumTracks, nullptr));
+    std::unique_ptr<FrozenTake> again(new FrozenTake);
+    again->audio.data.assign(1024, 0.5f);
+    again->audio.right.assign(1024, 0.5f);
+    again->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    CHECK(engine.setTrackFrozen(0, std::move(again)));
+    CHECK(engine.removeTrack(0)); // taken away: its file with it (a new instrument plays no stranger's take)
+    engine.collectGarbage();
+    CHECK(engine.addDrumTrack(0));
+    engine.send(trigger(KICK));
+    CHECK(peakOf(renderFrames(engine, 2000)) > 0.3f);
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--measure") {
         measureCatchingOneTrack();
@@ -4142,6 +4512,7 @@ int main(int argc, char** argv) {
     testScenesHaveStoresWhenWritten();
     testAPresetPutsTheMacrosRestBack();
     testCellsOfSeveralBars();
+    testBarTempoAndMeter();
     testANoteNudgedOffItsStep();
     testTheSampler();
     testTheSamplersEndInAnyBlocks();
@@ -4218,6 +4589,11 @@ int main(int argc, char** argv) {
     testLiveWaitsForAFade();
     testHitsLostCountsFullLanes();
     testBadPrepareFallsBack();
+    testFrozenLines();
+    testFrozenPlaysItsFile();
+    testFrozenHearsNoSoundingChange();
+    testFrozenSendsAreSilent();
+    testFrozenTakeGoesWithItsTrack();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
         return 1;

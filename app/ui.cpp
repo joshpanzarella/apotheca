@@ -90,6 +90,7 @@ const SDL_Color& tabAccent(View view) {
     case View::Device: return kBrass;
     case View::Effects: return kTeal;
     case View::Mods: return kPurple;
+    case View::Pads: return kTeal;
     case View::Settings: return kText;
     }
     return kTeal;
@@ -140,9 +141,9 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     x += 8.f;
     x += chip(x, "L2") + 4.f;
     const char* const* tabs = kTabNames;
-    for (int i = 0; i < 6; ++i) {
-        // (5 pixels either side of a tab's word again: it was 3 while the tabs read PATTERN and DEVICE. The four
-        // letters saved pay for it and leave the screen's own words a little more room than they had.)
+    for (int i = 0; i < static_cast<int>(View::Settings) + 1; ++i) {
+        // (4 pixels either side of a tab's word: 5 while six tabs, 3 while the tabs read PATTERN and DEVICE.
+        // The four letters saved paid for 5; the seventh tab pays a pixel a side back.)
         const float w = fonts.small.width(tabs[i]) + 2.f * kTabPad;
         const bool here = static_cast<int>(view) == i;
         if (here) fill(r, static_cast<int>(x), 2, static_cast<int>(w), kTopBarH - 4, tabAccent(view)); // (every tab was teal)
@@ -181,14 +182,22 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
         fonts.small.draw(r, room - w + 4.f, textY, "WRITE", kBg);
         room -= w + 8.f;
     }
+    if (project.locking) {
+        // LOCK mode is on: a purple chip, automation's colour (automation's marks are purple too).
+        const float w = fonts.small.width("LOCK") + 8.f;
+        fill(r, static_cast<int>(room - w), 5, static_cast<int>(w), kTopBarH - 10, kPurple);
+        fonts.small.draw(r, room - w + 4.f, textY, "LOCK", kBg);
+        room -= w + 8.f;
+    }
     if (project.silenced) {
         fonts.small.drawRight(r, room - 6.f, textY, "SILENCED", kBrass);
         room -= fonts.small.width("SILENCED") + 16.f;
     } else if (project.playing && project.playScene >= 0 && project.playScene < kMaxScenes) {
         const int right = static_cast<int>(room) - 6, w = 46;
         const int plays = project.repeats[project.playScene]; // a looped scene's too: where its FILL comes
-        const int bars = project.sceneBars(project.playScene), meter = project.meterOf(project.playScene);
-        sceneProgress(r, right - w, 9, w, 8, plays, project.roundPlaying(), project.playBar * meter + project.playStep, bars * meter);
+        const int bars = project.sceneBars(project.playScene);
+        sceneProgress(r, right - w, 9, w, 8, plays, project.roundPlaying(), project.barStartsAt(project.playScene, project.playBar) + project.playStep,
+                      project.sceneSteps(project.playScene));
         char scene[48];
         // The scene's number, then (in a cell of several bars) which bar of it. Short, to leave the title its room.
         if (bars > 1) std::snprintf(scene, sizeof scene, "%d  %d/%d", project.playScene + 1, project.playBar + 1, bars);

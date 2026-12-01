@@ -868,7 +868,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 - **Each tab has an ACCENT, worn by the top bar only** (owner, 2026-11-28: "can we get some slight visual
   differentiation using some of the theme colors on all of the screens?"; `ui::tabAccent`, `topBar`). Slight,
   because the look is settled: no shape, size or place changed, only two things that were already drawn take
-  the tab's colour, on every screen of the tab: **the lit tab's fill** (it was teal on all six; its word stays
+  the tab's colour, on every screen of the tab: **the lit tab's fill** (it was teal on all seven; its word stays
   in kBg, as on any chip) and **the 1-pixel line along the top bar's foot** (it was kLine). Which colour is
   picked by the colour's JOB (ui.hpp), so it reads as the same kind of thing it means elsewhere:
 
@@ -879,6 +879,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   | INST | brass | the knobs, meters and a value changed (the tab read DVICE until 2026-11-28) |
   | FX | teal | as it was; teal and not brass so INST and FX, side by side, differ |
   | MOD | purple | automation, what moves by itself |
+  | PADS | teal | playing in: the input family, as PTRN's |
   | SET | text | the handheld's own: no musical job, the neutral lettering |
 
   No two neighbours share one (L2 / R2 go round: SET's text and SONG's purple meet there too). Stop (red) is

@@ -588,7 +588,7 @@ void testTheTopBarAndTheHints() {
     rig.withL1(UP);
     CHECK(held("go to fill"));
     // On the last bar's last step (not on a note), DOWN is said to lead on: into the FILL; on the FILL's last, it
-    // comes round, and the bar says the zoom instead.
+    // comes round, and the bar says the hold instead.
     rig.app.notes().moveCursorTo(40, 15);
     rig.project().bar = 0;
     rig.frames(1);
@@ -598,7 +598,7 @@ void testTheTopBarAndTheHints() {
     rig.project().bar = kFillSlot;
     rig.frames(1);
     drawn();
-    const ui::Hint round[] = {{"A", "place"}, {"HOLD Y", "chord"}, {"HOLD R1", "paint"}, {"HOLD B", "delete"}, {"L1", "zoom"}};
+    const ui::Hint round[] = {{"A", "place"}, {"HOLD Y", "chord"}, {"HOLD R1", "paint"}, {"HOLD B", "delete"}, {"HOLD L1", "bars"}};
     CHECK(barIs(round, 5));
     // The words said for a copy or a paste on the FILL fit the App's box (260 wide, 6 either side) at LARGE, what
     // it holds them to at XL (fillapp_test testTheWords holds the FILL's own).

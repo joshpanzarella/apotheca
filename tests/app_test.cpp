@@ -137,6 +137,8 @@ void testTabs() {
     rig.tap(R2);
     CHECK(rig.view() == View::Mods); // the MOD tab, after FX
     rig.tap(R2);
+    CHECK(rig.view() == View::Pads); // the PADS tab, after MOD
+    rig.tap(R2);
     CHECK(rig.view() == View::Settings);
     rig.tap(R2);
     CHECK(rig.view() == View::Song);
@@ -144,11 +146,13 @@ void testTabs() {
     CHECK(rig.view() == View::Settings);
     // Not while shaping something: a slip of the finger must not change screens.
     rig.tap(L2, 4);
-    CHECK(rig.view() == View::Pattern);
+    CHECK(rig.view() == View::Device);
     rig.key(A, true);
     rig.tap(L2);
-    CHECK(rig.view() == View::Pattern);
+    CHECK(rig.view() == View::Device);
     rig.key(A, false);
+    rig.tap(L2);
+    CHECK(rig.view() == View::Pattern);
     // On the drum grid R2 is the next screen AT ONCE, on the press: no waiting
     // to see whether it is being held.
     rig.app.drums().moveCursorTo(3, 5);
@@ -669,11 +673,12 @@ void testPaintingNotes() {
     rig->tap(RIGHT); // and up a key: an arpeggio
     rig->tap(DOWN);
     rig->key(R1, false);
-    CHECK(notes.noteCount() == 6);
-    for (int step = 0; step <= 3; ++step) CHECK(rig->project().tracks[1].notes[0][0].at(60, step) >= 0);
+    CHECK(notes.noteCount() == 5); // (the first move paints: going down paints nothing)
+    for (int step = 1; step <= 3; ++step) CHECK(rig->project().tracks[1].notes[0][0].at(60, step) >= 0);
+    CHECK(rig->project().tracks[1].notes[0][0].at(60, 0) < 0);
     CHECK(rig->project().tracks[1].notes[0][0].at(61, 3) >= 0 && rig->project().tracks[1].notes[0][0].at(61, 4) >= 0);
     rig->tap(DOWN);
-    CHECK(notes.noteCount() == 6); // the brush is up
+    CHECK(notes.noteCount() == 5); // the brush is up
     // Started on a note, R1 is not the brush: it takes hold of the note, and the note goes with the cursor.
     rig->app.notes().moveCursorTo(72, 0);
     rig->tap(A);
@@ -1568,29 +1573,29 @@ void testHoldBAndDragErases() {
     const NotePattern& bar = rig.project().tracks[1].notes[0][0];
     rig.project().playing = true;
     notes.moveCursorTo(60, 0);
-    rig.key(R1, true); // paint a row of eight
+    rig.key(R1, true); // paint a row of seven (the first move paints: going down paints nothing)
     rig.tap(DOWN, 7);
     rig.key(R1, false);
     notes.moveCursorTo(62, 3);
     rig.tap(A); // one off to the side
     const auto count = [&] { int n = 0; for (const NoteEvent& e : bar.notes) n += e.velocity > 0.f ? 1 : 0; return n; };
-    CHECK(count() == 9);
+    CHECK(count() == 8);
     // A tap of B: the one under the cursor, as before.
     rig.tap(B);
-    CHECK(count() == 8 && bar.at(62, 3) < 0);
+    CHECK(count() == 7 && bar.at(62, 3) < 0);
     // B held and dragged down the row: each one crossed goes; ones not crossed stay.
     notes.moveCursorTo(60, 1);
     rig.key(B, true);
-    CHECK(bar.at(60, 1) < 0 && count() == 7);
+    CHECK(bar.at(60, 1) < 0 && count() == 6);
     rig.tap(DOWN, 3);
-    CHECK(count() == 4 && bar.at(60, 0) >= 0 && bar.at(60, 4) < 0 && bar.at(60, 5) >= 0);
+    CHECK(count() == 3 && bar.at(60, 0) < 0 && bar.at(60, 4) < 0 && bar.at(60, 5) >= 0);
     rig.tap(RIGHT); // over empty steps: nothing to do, nothing goes wrong
     rig.tap(LEFT);
-    CHECK(count() == 4);
+    CHECK(count() == 3);
     rig.key(B, false);
     // Let go: moving deletes nothing more.
     rig.tap(DOWN);
-    CHECK(count() == 4 && bar.at(60, 5) >= 0);
+    CHECK(count() == 3 && bar.at(60, 5) >= 0);
     // The stick drags it too.
     rig.key(B, true);
     rig.key(STICK_DOWN, true);
@@ -2159,14 +2164,31 @@ static std::vector<std::string> filesEnding(const std::string& folder, const std
 static Wav readWav(const std::string& path) {
     Wav w;
     std::string bytes;
-    if (!readTextFile(path, bytes) || bytes.size() < 44 || bytes.compare(0, 4, "RIFF") != 0 || bytes.compare(8, 8, "WAVEfmt ") != 0) return w;
-    const auto u = [&](std::size_t at, int n) { unsigned v = 0; for (int i = 0; i < n; ++i) v |= static_cast<unsigned>(static_cast<unsigned char>(bytes[at + i])) << (8 * i); return v; };
-    w.channels = static_cast<int>(u(22, 2));
-    w.rate = static_cast<int>(u(24, 4));
-    w.bits = static_cast<int>(u(34, 2));
-    const std::size_t data = u(40, 4);
-    if (bytes.compare(36, 4, "data") != 0 || data + 44 != bytes.size() || u(4, 4) != data + 36) return w;
-    for (std::size_t at = 44; at + 3 < bytes.size(); at += 4) {
+    if (!readTextFile(path, bytes) || bytes.size() < 12 || bytes.compare(0, 4, "RIFF") != 0 || bytes.compare(8, 4, "WAVE") != 0) return w;
+    const auto u = [&](std::size_t at, int n) {
+        unsigned v = 0;
+        for (int i = 0; i < n && at + static_cast<std::size_t>(i) < bytes.size(); ++i) v |= static_cast<unsigned>(static_cast<unsigned char>(bytes[at + i])) << (8 * i);
+        return v;
+    };
+    // Chunks walked, as the program's own reader walks them: a frozen file's `frzt` sits between
+    // the format and the sound (a bounce's plain files read exactly as before).
+    std::size_t sound = 0, soundSize = 0;
+    for (std::size_t at = 12; at + 8 <= bytes.size();) {
+        const std::size_t size = u(at + 4, 4), body = at + 8;
+        if (bytes.compare(at, 4, "fmt ") == 0 && size >= 16 && body + 16 <= bytes.size()) {
+            if (u(body, 2) != 1) return w; // plain numbers only, as the files read here are
+            w.channels = static_cast<int>(u(body + 2, 2));
+            w.rate = static_cast<int>(u(body + 4, 4));
+            w.bits = static_cast<int>(u(body + 14, 2));
+        } else if (bytes.compare(at, 4, "data") == 0) {
+            sound = body;
+            soundSize = size;
+            break;
+        }
+        at = body + size + (size & 1);
+    }
+    if (!sound || w.channels != 2 || w.bits != 16 || sound + soundSize > bytes.size()) return w;
+    for (std::size_t at = sound; at + 3 < sound + soundSize; at += 4) {
         w.left.push_back(static_cast<float>(static_cast<std::int16_t>(u(at, 2))) / 32767.f);
         w.right.push_back(static_cast<float>(static_cast<std::int16_t>(u(at + 2, 2))) / 32767.f);
     }
@@ -2755,6 +2777,156 @@ void testABounceRunsUntilTheTailEnds() {
     CHECK(session.bouncing() && session.bounceProgress() == 1.f && session.bounceTail() == 12.4f);
     session.cancelBounce();
     for (const std::string& n : filesEnding(folder, ".wav")) std::remove((folder + "/" + n).c_str()); // (minutes of sound: not left lying about)
+    rmdir(folder.c_str());
+}
+
+// FROZEN: a track's song worked out once, played as a file instead of its instrument.
+void testFreezing() {
+    const std::string folder = tempFolder("freeze");
+    const std::string samples = folder + "/samples";
+    Canvas canvas, scratch;
+    CHECK(canvas.ok && scratch.ok);
+    if (!canvas.ok || !scratch.ok) return;
+    const Fonts& fonts = *canvas.fonts;
+
+    Rig rig;
+    Session& session = rig.app.session();
+    session.useSampleFolder(samples);
+    // A song: kicks on each beat, a HALL of its own, off its usual level and pan, master as usual.
+    for (int step = 0; step < kSteps; step += 4) rig.app.drums().setStep(0, step, 1.f);
+    session.setEffect(0, 0, EffectKind::Hall);
+    session.setMix(0, -6, -20);
+    rig.frames(2);
+    const long long body = songFrames(rig.project(), 48000.f);
+    CHECK(body == kBar);
+    const auto playOnce = [&] {
+        Command stop;
+        stop.type = Command::Stop;
+        rig.engine->send(stop);
+        Command play;
+        play.type = Command::Play;
+        play.c = 1; // once through
+        rig.engine->send(play);
+    };
+    // SONG, on its head: L1 freezes (and the bar still fits).
+    session.view = View::Song;
+    rig.app.song().moveCursorTo(0, 0);
+    rig.tap(UP);
+    const auto draw = [&] {
+        rig.frames(1);
+        canvas.clear();
+        rig.app.draw(canvas.r, fonts);
+        return ui::gHintsOver <= 6.f + fonts.small.width(ui::gHelpHint); // seven hints: every one drawn, the help alone left out
+    };
+    CHECK(rig.app.song().cursorOnHead());
+    CHECK(draw());
+    CHECK(hintKeyed(canvas, scratch, "L1", "freeze"));
+
+    // A MOD on its level, and one going nowhere: both taken unfrozen.
+    ModSettings levelMod;
+    levelMod.kind = kModLfo;
+    levelMod.target = kModTargetLevel;
+    levelMod.depth = 0.5f; // heard wobbling the level (stripped from the file: it stays live)
+    ModSettings cutMod;
+    cutMod.kind = kModLfo;
+    cutMod.target = kModFirstSend; // ECHO's send: taken on a drums track, and not the mix
+    CHECK(session.setMod(0, 0, levelMod) && session.setMod(0, 1, cutMod));
+    rig.render(2048); // the knobs' glides settled, as the freeze's settle is: the song from rest
+
+    // The live song first.
+    playOnce();
+    const std::vector<float> live = rig.render(static_cast<int>(body));
+    CHECK(Rig::peak(live) > 0.2f);
+
+    // Freeze it: FREEZING, then FROZEN, its file on the card.
+    CHECK(session.toggleFreeze(0) && std::string(session.saidText()) == "FREEZING");
+    CHECK(session.freezing() && session.freezeTrack() == 0);
+    CHECK(!session.toggleFreeze(0) && std::string(session.saidText()) == "BUSY"); // one at a time
+    session.finishFreeze();
+    rig.frames(3);
+    CHECK(!session.freezing() && std::string(session.saidText()) == "FROZEN");
+    CHECK(rig.project().tracks[0].frozen);
+    const std::string file = rig.project().tracks[0].frozenFile;
+    CHECK(file.compare(0, 7, "frozen/") == 0);
+    struct stat info;
+    CHECK(stat((samples + "/" + file + ".wav").c_str(), &info) == 0 && info.st_size > 44);
+
+    // The frozen song is the live song, to the bit (its effects in the file, the live level, pan
+    // and master on top: any of them baked in twice would show).
+    playOnce();
+    const std::vector<float> froze = rig.render(static_cast<int>(body));
+    CHECK(froze == live);
+    // ...and the head says thaw now.
+    CHECK(draw());
+    CHECK(hintKeyed(canvas, scratch, "L1", "thaw"));
+
+    // Locked: its sound is in its file (level and pan stay live).
+    CHECK(session.project.tracks[0].laneLevel[0] == 1.f);
+    session.setLaneLevel(0, 0, 0.5f);
+    CHECK(session.project.tracks[0].laneLevel[0] == 1.f && std::string(session.saidText()) == "UNFREEZE FIRST");
+    rig.app.drums().setStep(0, 0, 0.f);
+    CHECK(rig.project().tracks[0].drums[0][0].level[0][0] == 1.f && std::string(session.saidText()) == "UNFREEZE FIRST");
+    session.setEffect(0, 0, EffectKind::None);
+    CHECK(session.project.tracks[0].effects[0].kind == static_cast<int>(EffectKind::Hall) && std::string(session.saidText()) == "UNFREEZE FIRST");
+    session.setSend(0, 0, 0.5f);
+    CHECK(session.project.tracks[0].send[0] == 0.f && std::string(session.saidText()) == "UNFREEZE FIRST");
+    rig.frames(100); // still past the stillness: the mix is its own step of undo, after the freeze's
+    session.setMix(0, -3, 10);
+    CHECK(session.project.tracks[0].mixDb == -3 && session.project.tracks[0].mixPan == 10); // heard: live
+    session.undo(); // the mix's own step, taken back (the freeze is the step under it)
+    CHECK(session.project.tracks[0].frozen); // ...and only the mix went: a live control's undo stays frozen
+    levelMod.depth = 0.7f;
+    CHECK(session.setMod(0, 0, levelMod)); // its level's MOD turned: live, taken
+    CHECK(session.project.tracks[0].mods[0].depth == 0.7f);
+    cutMod.depth = 0.5f;
+    CHECK(!session.setMod(0, 1, cutMod) && std::string(session.saidText()) == "UNFREEZE FIRST");
+    levelMod.target = kModFirstSend;
+    CHECK(!session.setMod(0, 0, levelMod) && std::string(session.saidText()) == "UNFREEZE FIRST"); // off its level: locked
+
+    // Undo takes the freeze back; redo freezes it again, its file read from the card.
+    for (int i = 0; i < 3 && rig.project().tracks[0].frozen; ++i) CHECK(session.undo());
+    CHECK(!rig.project().tracks[0].frozen);
+    CHECK(session.redo());
+    CHECK(rig.project().tracks[0].frozen && rig.project().tracks[0].frozenFile == file);
+
+    // A change of the song's shape unfreezes (said once); the file of the old shape is stale now.
+    session.setTempo(140.f);
+    rig.frames(2);
+    CHECK(!rig.project().tracks[0].frozen && std::string(session.saidText()) == "UNFROZEN");
+    session.setFrozen(0, true, file);
+    CHECK(!rig.project().tracks[0].frozen && std::string(session.saidText()) == "FROZEN FILE STALE");
+
+    // Minus the master: its own HALL off, the send wobble off, then a TAPE ringing on the master.
+    session.setEffect(0, 0, EffectKind::None);
+    ModSettings offMod;
+    offMod.kind = kModOff;
+    CHECK(session.setMod(0, 1, offMod));
+    session.setEffect(kMasterTrack, 0, EffectKind::Tape);
+    session.setEffectParam(kMasterTrack, 0, 1, 0.9f); // FEEDBACK up
+    session.setEffectParam(kMasterTrack, 0, 3, 1.f);  // MIX full
+    rig.frames(2);
+    playOnce();
+    const long long body140 = songFrames(rig.project(), 48000.f);
+    const std::vector<float> washed = rig.render(static_cast<int>(body140));
+    CHECK(Rig::peak(washed, static_cast<int>(body140) - 8000, static_cast<int>(body140)) > 0.02f); // echoes past the last kick
+    CHECK(session.toggleFreeze(0));
+    session.finishFreeze();
+    rig.frames(3);
+    CHECK(rig.project().tracks[0].frozen);
+    const Wav fileWav = readWav(samples + "/" + rig.project().tracks[0].frozenFile + ".wav");
+    CHECK(fileWav.channels == 2 && fileWav.rate == 48000 && fileWav.bits == 16);
+    float tail = 0.f;
+    for (std::size_t i = fileWav.left.size() > 8000 ? fileWav.left.size() - 8000 : 0; i < fileWav.left.size(); ++i)
+        tail = std::fmax(tail, std::fabs(fileWav.left[i]));
+    // The live song rings on there with the TAPE's echoes; the file holds the kick's own ring only.
+    CHECK(Rig::peak(washed, static_cast<int>(body140) - 8000, static_cast<int>(body140)) > 1.3f * tail && tail > 0.01f);
+    // L1 on its head unfreezes it.
+    CHECK(session.toggleFreeze(0) && !rig.project().tracks[0].frozen && std::string(session.saidText()) == "UNFROZEN");
+
+    std::remove((samples + "/" + file + ".wav").c_str());
+    std::remove((samples + "/" + rig.project().tracks[0].frozenFile + ".wav").c_str());
+    rmdir((samples + "/frozen").c_str());
+    rmdir(samples.c_str());
     rmdir(folder.c_str());
 }
 
@@ -4168,12 +4340,13 @@ void testHoldXCarriesANote() {
     rig.key(X, false);
     CHECK(notes.cursorStep() == 4 && bar.notes[slot].step == 4 && bar.notes[slot].pitch == 61);
     // R1 on an empty step is the brush, not a carry: it paints where it goes.
+    // (The first move paints: going down paints nothing.)
     notes.moveCursorTo(70, 0);
     rig.key(R1, true);
     CHECK(!notes.carrying());
     rig.tap(DOWN);
     rig.key(R1, false);
-    CHECK(notes.cursorStep() == 1 && bar.at(70, 0) >= 0 && bar.at(70, 1) >= 0);
+    CHECK(notes.cursorStep() == 1 && bar.at(70, 0) < 0 && bar.at(70, 1) >= 0);
     rig.tap(B);
     rig.tap(UP);
     rig.tap(B);
@@ -4357,13 +4530,19 @@ void testTheSetupScreen() {
         session.useProgramFolder(folder);
         session.loadSettings(); // nothing kept yet: as built
         CHECK(session.octavesShown() == 2 && near(session.stickSpeed(), stickBefore));
-        // The last tab, one past MOD; R2 there goes round to SONG (G35), L2 back.
+        // PADS past MOD, SET past PADS; R2 on SET goes round to SONG (G35), L2 back.
         session.view = View::Mods;
+        rig.tap(R2);
+        CHECK(rig.view() == View::Pads);
         rig.tap(R2);
         CHECK(rig.view() == View::Settings);
         rig.tap(R2);
         CHECK(rig.view() == View::Song);
         rig.tap(L2);
+        CHECK(rig.view() == View::Settings);
+        rig.tap(L2);
+        CHECK(rig.view() == View::Pads);
+        rig.tap(R2);
         CHECK(rig.view() == View::Settings);
         SettingsScreen& setup = rig.app.settings();
         CHECK(setup.cursorRow() == SettingsScreen::kTempo);
@@ -9484,8 +9663,10 @@ void testStepEffects() {
     rig.tap(RIGHT);
     CHECK(drums.fx(0, 4).hits() == 2 && drums.cursorStep() == 4);
     rig.tap(RIGHT, 5);
-    CHECK(drums.fx(0, 4).hits() == 4 && drums.fx(0, 4).ratchet == 4);
-    rig.tap(LEFT, 9);
+    CHECK(drums.fx(0, 4).hits() == 7 && drums.fx(0, 4).ratchet == 7);
+    rig.tap(RIGHT, 3);
+    CHECK(drums.fx(0, 4).hits() == 8 && drums.fx(0, 4).ratchet == 8);
+    rig.tap(LEFT, 13);
     CHECK(drums.fx(0, 4).hits() == 1 && drums.fx(0, 4).ratchet == 0 && !drums.fx(0, 4).any()); // "one" is kept one way
     // L1: backwards, and back. It does not open the slices, and R1 does not paint.
     rig.tap(L1);
@@ -9619,7 +9800,7 @@ void testStepEffects() {
     std::unique_ptr<Project> odd(new Project);
     CHECK(parseSong(text, *odd));
     const StepFx& held = odd->tracks[0].drums[0][0].fx[0][4];
-    CHECK(held.pitch == -12 && held.ratchet == 4 && held.reverse == 1 && held.cut == 0);
+    CHECK(held.pitch == -12 && held.ratchet == 8 && held.reverse == 1 && held.cut == 0); // (9 held to eight)
     // A lane just past the last did not land on what the pattern keeps after its effects (the dice's seeds), nor a step past the last on the next lane.
     for (int lane = 0; lane < kDrumLanes; ++lane) CHECK(odd->tracks[0].drums[0][0].diceSeed[lane] == back->tracks[0].drums[0][0].diceSeed[lane]);
     CHECK(!odd->tracks[0].drums[0][0].fx[1][0].any() && !odd->tracks[0].drums[0][0].fx[0][0].any());
@@ -9762,7 +9943,7 @@ void testStepEffects() {
     wild.reverse = 9;
     wild.cut = 40;
     drums.setFx(0, 4, wild);
-    CHECK(drums.fx(0, 4).pitch == 12 && drums.fx(0, 4).ratchet == 4 && drums.fx(0, 4).reverse == 1 && drums.fx(0, 4).cut == 0);
+    CHECK(drums.fx(0, 4).pitch == 12 && drums.fx(0, 4).ratchet == 8 && drums.fx(0, 4).reverse == 1 && drums.fx(0, 4).cut == 0); // (77 held to eight)
     wild.pitch = -90;
     wild.ratchet = 1;
     drums.setFx(0, 4, wild);
@@ -10290,8 +10471,10 @@ void testNoteEffects() {
     rig.tap(RIGHT);
     CHECK(p.notes[slot].ratchet == 2 && roll.cursorPitch() == 60 && roll.cursorStep() == 4);
     rig.tap(RIGHT, 5);
-    CHECK(p.notes[slot].ratchet == 4);
-    rig.tap(LEFT, 9);
+    CHECK(p.notes[slot].ratchet == 7);
+    rig.tap(RIGHT, 3);
+    CHECK(p.notes[slot].ratchet == 8);
+    rig.tap(LEFT, 13);
     CHECK(p.notes[slot].ratchet == 0);
     // Up: its glide one length longer, to FULL and no further. Down: one shorter, to OFF and no further.
     {
@@ -10397,7 +10580,7 @@ void testNoteEffects() {
     std::unique_ptr<Project> odd(new Project);
     CHECK(parseSong(text, *odd));
     const NotePattern& o = odd->tracks[1].notes[0][0];
-    CHECK(o.notes[o.at(60, 4)].ratchet == 4 && o.notes[o.at(60, 4)].glide == 1);
+    CHECK(o.notes[o.at(60, 4)].ratchet == 8 && o.notes[o.at(60, 4)].glide == 1); // (99 held to eight)
     int withEffects = 0;
     for (const NoteEvent& n : o.notes) withEffects += n.velocity > 0.f && (n.ratchet || n.glide);
     CHECK(withEffects == 1); // only the one note: "step 6" is inside it but is not where it starts
@@ -11262,7 +11445,10 @@ void testTheHintsFitAndSayWhatTheyDo() {
         session.setSolo(0, false);
         // ...on a head (mute and solo are said there), on + TRACK, on a repeat count.
         rig.tap(UP);
-        CHECK(rig.app.song().cursorOnHead() && draw() && hintedOn(canvas, scratch, "mute") && hintedOn(canvas, scratch, "solo"));
+        CHECK(rig.app.song().cursorOnHead());
+        draw(); // (seven hints: every one drawn, the help alone left out, as a note's bar below)
+        CHECK(ui::gHintsOver <= 6.f + fonts.small.width(ui::gHelpHint));
+        CHECK(hintedOn(canvas, scratch, "mute") && hintedOn(canvas, scratch, "solo") && hintKeyed(canvas, scratch, "L1", "freeze"));
         CHECK(hintKeyed(canvas, scratch, "X", "solo") && hintKeyed(canvas, scratch, "R1", "name") && hintKeyed(canvas, scratch, "A", "instrument"));
         // ...typing its name (R1 on the head): Y deletes, B keeps, with something typed; with nothing, B leaves
         // and START gives the track its instrument's own name (owner, 2026-11-15).
@@ -11326,6 +11512,7 @@ void testTheHintsFitAndSayWhatTheyDo() {
         CHECK(draw());
         CHECK(hintKeyed(canvas, scratch, "HOLD B", "delete") && !hintKeyed(canvas, scratch, "B", "delete"));
         CHECK(hintKeyed(canvas, scratch, "A", "place") && !hintKeyed(canvas, scratch, "HOLD A", "place"));
+        CHECK(hintKeyed(canvas, scratch, "HOLD L1", "bars")); // the hold, not the tap: a tap visibly zooms
         // The sampler's SOUND: a tap of A opens the list of recordings, as the KIT's SOUND says (hint audit, 2026-11-28);
         // PRESET's hold of A steps the presets.
         CHECK(session.addTrack(TrackKind::Sampler));
@@ -11341,6 +11528,81 @@ void testTheHintsFitAndSayWhatTheyDo() {
         CHECK(draw() && hintKeyed(canvas, scratch, "HOLD A", "pick one"));
     }
     ui::gHelpHint = "MENU: HELP";
+}
+
+// A chopped sampler on the piano roll: the cursor starts at the first slice, the slices are
+// numbered over C1-D#2, notes off them draw dim (they are silent), and the bar says so and fits.
+void testChoppedRollShowsSlices() {
+    Rig rig;
+    Session& session = rig.app.session();
+    CHECK(session.addTrack(TrackKind::Sampler));
+    const int track = rig.project().trackCount() - 1;
+    rig.project().track = track;
+    session.view = View::Pattern;
+    NoteScreen& roll = rig.app.notes();
+    Canvas canvas, scratch;
+    CHECK(canvas.ok && scratch.ok);
+    if (!canvas.ok || !scratch.ok) return;
+    const auto draw = [&] {
+        rig.frames(1);
+        canvas.clear();
+        rig.app.draw(canvas.r, *canvas.fonts);
+        return ui::gHintsOver == 0.f;
+    };
+    roll.moveCursorTo(60, 8);
+    session.setSamplerChop(track, true);
+    rig.frames(1);
+    CHECK(roll.cursorPitch() == 24); // starts at the first slice, where the notes sound
+    roll.moveCursorTo(60, 8);
+    rig.frames(1);
+    CHECK(roll.cursorPitch() == 60); // ...then left where put
+    draw();
+    CHECK(ui::gHintsOver > 0.f && ui::gHintsOver <= 70.f); // the bar gives the help for it, as on a note
+    CHECK(hintKeyed(canvas, scratch, "C1-D#2", "slices") && hintKeyed(canvas, scratch, "A", "place") && hintKeyed(canvas, scratch, "HOLD L1", "bars"));
+    roll.moveCursorTo(24, 8); // on the slices: the numbers take over, the hint stands down
+    CHECK(draw() && !hintKeyed(canvas, scratch, "C1-D#2", "slices"));
+    roll.moveCursorTo(60, 8);
+    // The numbers over C1-D#2: new lettering in the octave band's rows.
+    roll.moveCursorTo(24, 8);
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const std::vector<Uint32> chopped = canvas.all();
+    session.setSamplerChop(track, false);
+    roll.moveCursorTo(24, 8);
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const std::vector<Uint32> plain = canvas.all();
+    int numbered = 0;
+    for (int y = 33; y < 44; ++y) // (the octave band's rows, note_screen.cpp)
+        for (int x = 0; x < 640; ++x) {
+            const std::size_t i = static_cast<std::size_t>(y * 640 + x);
+            numbered += chopped[i] == Canvas::colour(ui::kText) && plain[i] != Canvas::colour(ui::kText);
+        }
+    CHECK(numbered > 100);
+    session.setSamplerChop(track, true);
+    rig.frames(1); // (the cursor's placing done: it stays where put below)
+    // Off the slices a placed note draws dim; on them, as ever.
+    roll.moveCursorTo(60, 8);
+    rig.tap(A);
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const std::vector<Uint32> dim = canvas.all();
+    roll.moveCursorTo(60, 8);
+    session.setSamplerChop(track, false);
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const std::vector<Uint32> bright = canvas.all();
+    int dimmed = 0;
+    for (int y = 70; y < 400; ++y) // (the grid's rows)
+        for (int x = 0; x < 640; ++x) {
+            const std::size_t i = static_cast<std::size_t>(y * 640 + x);
+            dimmed += bright[i] == Canvas::colour(ui::kText) && dim[i] == Canvas::colour(ui::kDim);
+        }
+    CHECK(dimmed > 100);
 }
 
 // L1 / R1 on the FX screen: the track before / after, stopping at the first and the last (as the SONG screen's
@@ -12581,16 +12843,22 @@ void testDeletingATrackSaysItCannotBeUndone() {
             rig.app.draw(canvas.r, fonts);
             return ui::gHintsOver == 0.f;
         };
+        const auto fits = [&] { // on a head, seven hints: every one drawn, the help alone left out
+            return head == 0 ? ui::gHintsOver == 0.f : ui::gHintsOver <= 6.f + fonts.small.width(ui::gHelpHint);
+        };
         rig.frames(1);
-        CHECK(draw() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
+        draw();
+        CHECK(fits() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
         rig.key(B, true);
         rig.frames(20); // the wait: the head is as it was, and so is the bar
-        CHECK(draw() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
+        draw();
+        CHECK(fits() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
         rig.frames(40);
         CHECK(rig.app.song().trackDeletePart() > 0.f && draw() && hintKeyed(canvas, scratch, "HOLD B", SongScreen::kTrackDeletingWords));
         rig.key(B, false);
         rig.frames(1);
-        CHECK(rig.project().trackCount() == 2 && draw() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
+        draw();
+        CHECK(rig.project().trackCount() == 2 && fits() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
         if (head) rig.tap(DOWN);
     }
 }
@@ -14872,6 +15140,11 @@ int main(int argc, char** argv) {
         if (failures == 0) std::printf("app tests passed (bouncing only)\n");
         return failures == 0 ? 0 : 1;
     }
+    if (argc > 1 && std::string(argv[1]) == "--freeze") { // just the freezing
+        testFreezing();
+        if (failures == 0) std::printf("app tests passed (freezing only)\n");
+        return failures == 0 ? 0 : 1;
+    }
     if (argc > 1 && std::string(argv[1]) == "--jaxep") { // just JAX-EP's own (for trying a change; ctest runs everything)
         testHowJaxepReads();
         testAPresetKeepsTheTracksOwnValues();
@@ -15065,6 +15338,7 @@ int main(int argc, char** argv) {
     testTheHoldLengths();
     testHoldYMovesAnEffect();
     testTheHintsFitAndSayWhatTheyDo();
+    testChoppedRollShowsSlices();
     testDeletingATrackSaysItCannotBeUndone();
     testChangingAnInstrumentSaysWhatGoes();
     testDeletingASongSaysItCannotBeUndone();
@@ -15116,6 +15390,7 @@ int main(int argc, char** argv) {
     testBounceTakes();
     testWhereABounceEnds();
     testABounceRunsUntilTheTailEnds();
+    testFreezing();
     testRecordingAutomation();
     testChoicesClick();
     testTheHelpCard();

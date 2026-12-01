@@ -30,6 +30,7 @@ public:
     explicit operator bool() const { return !fail_; }
     bool operator!() const { return fail_; }
     void clear() { fail_ = false; }
+    const char* position() const { return at_; } // how far it has read (for tests)
 
     static bool space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r'; }
 

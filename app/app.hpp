@@ -26,6 +26,7 @@
 #include "input.hpp"
 #include "kit_screen.hpp"
 #include "note_screen.hpp"
+#include "pad_screen.hpp"
 #include "pattern_screen.hpp"
 #include "sampler_screen.hpp"
 #include "synth_screen.hpp"
@@ -77,6 +78,7 @@ public:
     SongScreen& song() { return song_; }
     PatternScreen& drums() { return drums_; }
     NoteScreen& notes() { return notes_; }
+    PadsScreen& pads() { return pads_; }
     SynthScreen& phazed() { return phazed_; }
     SynthScreen& jaxep() { return jaxep_; }
     SynthScreen& fm6() { return fm6_; }
@@ -178,6 +180,7 @@ private:
     void showTab(View to);
     void logBattery(Uint32 nowMs); // a line of it, when one is due (useBatteryLog)
     NoteScreen notes_;
+    PadsScreen pads_;
     KitScreen kit_;
     FxScreen fx_;
     ModScreen mods_;

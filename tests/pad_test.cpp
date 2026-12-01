@@ -1,7 +1,7 @@
-// Tests for the pads: X on the piano roll and the drum grid as live input. While
-// recording (USB KEYBOARD at PLAY + RECORD) and playing, X on empty writes what
-// it plays, as a MIDI key does; anywhere else (unarmed, stopped, on a note or a
-// hit, a let-go missed while hidden) it only listens.
+// Tests for the pads: X on the piano roll and the drum grid as live input, and the
+// PADS tab's eight. While recording (USB KEYBOARD at PLAY + RECORD) and playing,
+// X on empty writes what it plays, as a MIDI key does; anywhere else (unarmed,
+// stopped, on a note or a hit, a let-go missed while hidden) it only listens.
 
 #include <SDL.h>
 
@@ -13,6 +13,8 @@
 
 #include "apotheca/engine.hpp"
 #include "app.hpp"
+#include "canvas.hpp"
+#include "scales.hpp"
 
 using namespace apotheca;
 
@@ -29,6 +31,8 @@ namespace {
 
 const SDL_Keycode A = SDLK_x, B = SDLK_z, X = SDLK_s, Y = SDLK_a;
 const SDL_Keycode SELECT = SDLK_BACKSPACE, START = SDLK_RETURN;
+const SDL_Keycode UP = SDLK_UP, DOWN = SDLK_DOWN, LEFT = SDLK_LEFT, RIGHT = SDLK_RIGHT;
+const SDL_Keycode L1 = SDLK_q, R1 = SDLK_w;
 
 struct Rig {
     std::unique_ptr<Engine> engine{new Engine};
@@ -260,6 +264,146 @@ void testPadDrumSilent() {
 
 } // namespace
 
+// The PADS tab on drums: each button its lane, heard and (armed, playing) written.
+void testControllerPadsDrums() {
+    Rig rig(TrackKind::Drums);
+    rig.app.session().view = View::Pads;
+    rig.arm();
+    rig.play();
+    rig.frames(3);
+    const SDL_Keycode keys[PadsScreen::kPads] = {A, B, X, Y, UP, RIGHT, DOWN, LEFT};
+    for (int i = 0; i < PadsScreen::kPads; ++i) rig.tap(keys[i]);
+    for (int lane = 0; lane < kDrumLanes; ++lane) {
+        bool hit = false;
+        for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[lane][step] > 0.f;
+        CHECK(hit);
+    }
+    // ...and sounded at once (stopped: only the pad plays, nothing written).
+    rig.tap(START);
+    CHECK(!rig.project().playing);
+    rig.key(A, true);
+    std::vector<float> out(2 * 4000);
+    rig.engine->render(out.data(), 4000);
+    float peak = 0.f;
+    for (float s : out) peak = std::fmax(peak, std::fabs(s));
+    CHECK(peak > 0.1f);
+    rig.key(A, false);
+    rig.frames(1);
+    CHECK(rig.app.pads().heldCount() == 0);
+}
+
+// The PADS tab on a synth: eight notes up from C4, held as long as held.
+void testControllerPadsMelodic() {
+    Rig rig(TrackKind::Phazed);
+    rig.app.session().view = View::Pads;
+    rig.arm();
+    rig.play();
+    rig.frames(3);
+    rig.tap(A);
+    int slot = findNote(rig.notes(), 60);
+    CHECK(slot >= 0); // chromatic default: C4
+    if (slot >= 0) CHECK(rig.notes().notes[slot].length == 1.f);
+    rig.tap(B);
+    CHECK(findNote(rig.notes(), 61) >= 0);
+    CHECK(rig.app.pads().heldCount() == 0);
+}
+
+// ...in the song's scale where one is on: degrees, never a wrong note.
+void testControllerPadsScale() {
+    Rig rig(TrackKind::Phazed);
+    rig.session().setScale(0, kScaleMajor); // C major
+    rig.app.session().view = View::Pads;
+    rig.arm();
+    rig.play();
+    rig.frames(3);
+    rig.tap(A);
+    CHECK(findNote(rig.notes(), 60) >= 0); // C
+    rig.tap(B);
+    CHECK(findNote(rig.notes(), 62) >= 0); // D, not C#
+}
+
+// L1 / R1: the track before / after, stopping at the ends.
+void testControllerPadsTrack() {
+    Rig rig(TrackKind::Drums);
+    rig.app.session().view = View::Pads;
+    CHECK(rig.project().track == 1);
+    rig.tap(L1);
+    CHECK(rig.project().track == 0);
+    rig.tap(L1);
+    CHECK(rig.project().track == 0);
+    rig.tap(R1);
+    CHECK(rig.project().track == 1);
+    rig.tap(R1);
+    CHECK(rig.project().track == 1);
+}
+
+// A frozen track's pads write nothing (they say so); unarmed or stopped, silence.
+void testControllerPadsFrozen() {
+    Rig rig(TrackKind::Drums);
+    rig.app.session().view = View::Pads;
+    rig.arm();
+    rig.play();
+    rig.frames(3);
+    rig.project().tracks[1].frozen = true;
+    rig.tap(A);
+    bool hit = false;
+    for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[0][step] > 0.f;
+    CHECK(!hit && std::string(rig.session().saidText()) == "UNFREEZE FIRST");
+}
+
+void testControllerPadsSilent() {
+    {
+        Rig rig(TrackKind::Drums); // unarmed: nothing written
+        rig.app.session().view = View::Pads;
+        rig.play();
+        rig.frames(3);
+        rig.tap(A);
+        bool hit = false;
+        for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[0][step] > 0.f;
+        CHECK(!hit);
+    }
+    {
+        Rig rig(TrackKind::Phazed); // armed but stopped: nothing written
+        rig.app.session().view = View::Pads;
+        rig.arm();
+        rig.frames(3);
+        rig.tap(A);
+        CHECK(findNote(rig.notes(), 60) < 0);
+    }
+}
+
+// A hold let go on another tab still ends (the App polls the releases).
+void testControllerPadsReleaseHidden() {
+    Rig rig(TrackKind::Phazed);
+    rig.app.session().view = View::Pads;
+    rig.arm();
+    rig.play();
+    rig.frames(3);
+    rig.key(A, true);
+    rig.frames(1);
+    CHECK(rig.app.pads().heldCount() == 1);
+    rig.app.session().view = View::Song;
+    rig.key(A, false);
+    rig.frames(2);
+    CHECK(rig.app.pads().heldCount() == 0);
+    CHECK(findNote(rig.notes(), 60) >= 0);
+}
+
+// The tab's hints fit the bar, on drums and on a synth.
+void testControllerPadsHintsFit() {
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    for (TrackKind kind : {TrackKind::Drums, TrackKind::Phazed}) {
+        Rig rig(kind);
+        rig.app.session().view = View::Pads;
+        rig.frames(1);
+        canvas.clear();
+        rig.app.draw(canvas.r, *canvas.fonts);
+        CHECK(ui::gHintsOver == 0.f);
+    }
+}
+
 int main() {
     testPadWritesNote();
     testPadHoldLengthens();
@@ -269,6 +413,14 @@ int main() {
     testPadStaleHold();
     testPadDrums();
     testPadDrumSilent();
+    testControllerPadsDrums();
+    testControllerPadsMelodic();
+    testControllerPadsScale();
+    testControllerPadsTrack();
+    testControllerPadsFrozen();
+    testControllerPadsSilent();
+    testControllerPadsReleaseHidden();
+    testControllerPadsHintsFit();
     if (failures == 0) std::printf("pad: all passed\n");
     return failures == 0 ? 0 : 1;
 }

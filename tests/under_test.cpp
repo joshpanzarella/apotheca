@@ -332,7 +332,7 @@ void testANote() {
     note = NoteEvent{4, 62, 2.f, 0.f, 0.8f};
     rig.app.session().sendNoteBar(1, 0, 0);
     roll.moveCursorTo(62, 4);
-    const ui::Hint onANote[] = {{"HOLD A", "level / length"}, {"B", "delete"}, {"HOLD Y", "chord"}, {"HOLD R1", "move"}, {"HOLD X", "fx"}, {"L1", "zoom"}};
+    const ui::Hint onANote[] = {{"HOLD A", "level / length"}, {"B", "delete"}, {"HOLD Y", "chord"}, {"HOLD R1", "move"}, {"HOLD X", "fx"}, {"HOLD L1", "bars"}};
     rig.draw();
     CHECK(rig.plainBar(onANote, 6));
     CHECK(rig.label(160.f, kRollStrip + 8.f, "LEVEL") && !rig.label(kStripHeldRatchetX, kRollStrip + 8.f, "RATCHET"));
@@ -429,7 +429,7 @@ void testAChord() {
     chord = makeChord(builtInPack().chords[0], 60, 2, 4.f, 0.7f, 0);
     rig.app.session().sendNoteBar(1, 0, 0);
     roll.moveCursorTo(60, 2);
-    const ui::Hint onAChord[] = {{"HOLD A", "level / length"}, {"B", "delete"}, {"HOLD Y", "swap"}, {"HOLD R1", "move"}, {"HOLD X", "fx"}, {"L1", "zoom"}};
+    const ui::Hint onAChord[] = {{"HOLD A", "level / length"}, {"B", "delete"}, {"HOLD Y", "swap"}, {"HOLD R1", "move"}, {"HOLD X", "fx"}, {"HOLD L1", "bars"}};
     rig.draw();
     CHECK(rig.plainBar(onAChord, 6));
     rig.key(X, true);
@@ -486,7 +486,9 @@ void testAChord() {
     CHECK(roll.carrying());
     rig.key(SDLK_w, false);
     rig.draw();
-    CHECK(!roll.effecting() && rig.plainBar(onAChord, 6));
+    // ...let go unmoved it is a tap instead: the chord selected, and the bar says R1 takes all.
+    const ui::Hint onAChordPicked[] = {{"HOLD A", "level / length"}, {"B", "delete"}, {"HOLD Y", "swap"}, {"R1", "all"}, {"HOLD X", "fx"}, {"HOLD L1", "bars"}};
+    CHECK(!roll.effecting() && rig.plainBar(onAChordPicked, 6));
 }
 
 } // namespace

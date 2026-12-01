@@ -124,7 +124,7 @@ public:
     int cursorColumn() const { return column_; }
     bool cursorOnHead() const { return onHead_; }
     bool cursorOnMaster() const { return onMaster_; }
-    void shouldersPressed() { l1OnHead_ = dupArmed_ = nameArmed_ = scenePasteArmed_ = cellPasteArmed_ = false; } // (the App: all four shoulders, a panic: R1 let go copies and pastes nothing)
+    void shouldersPressed() { l1OnHead_ = l1DownHead_ = dupArmed_ = nameArmed_ = scenePasteArmed_ = cellPasteArmed_ = false; } // (the App: all four shoulders, a panic: R1 let go copies and pastes nothing, L1 let go freezes nothing)
     // The copied cell (the App, a panic begun with R1, as the Session's scene and bar): how many times R1 has copied
     // or cleared one, and that R1's copy or clear taken back, the cell as copied just before it.
     unsigned cellCopies() const { return cellCopies_; }
@@ -153,6 +153,8 @@ public:
     SDL_Rect headRect(int track) const; // a track's head (or MASTER's, kMasterTrack) as it is drawn
     bool choosing() const { return choosing_; }
     bool listingSongs() const { return listing_; }
+    bool barTimingOpen() const { return xOnRepeat_; } // X held on a repeat count: the bars' strip (for tests)
+    int barPicked() const { return barPick_; }         // ...the bar picked in it (for tests)
     bool listingRevs() const { return listing_ && revsOpen_; }
     int listCursor() const { return revsOpen_ ? revCursor_ : listCursor_; }
     const std::vector<std::string>& listedSongs() const { return songs_; }
@@ -295,7 +297,15 @@ private:
     // DUPLICATE A TRACK: L1 held on a track's head, then R1 (COPY A BAR's keys). It is done when R1 is LET
     // GO with L1 still held, so all four shoulders (a panic) never copy a track on the way.
     bool l1OnHead_ = false; // L1 went down on a track's head, and is held
+    bool l1DownHead_ = false; // ...on this head (let go there, tapped nothing else: it freezes)
+    int l1DownColumn_ = -1;
     bool l1OnRepeat_ = false; // L1 went down on a repeat count, and is held: up and down its tempo, left and right its meter
+    bool xOnRepeat_ = false;  // X went down on a repeat count, and is held: the scene's bars' own tempo and meter (the strip)
+    int barPick_ = 0;         // ...the bar picked in it (kept from one hold to the next)
+    void stepBarTempo(int scene, int bar, int by);
+    void stepBarMeter(int scene, int bar, int by);
+    void clearBarTiming(int scene, int bar);
+    void drawBarStrip(SDL_Renderer* r, const Fonts& fonts) const;
     bool dupArmed_ = false; // ...and R1 went down after it
     bool nameArmed_ = false; // R1 went down on a track's head: let go, it names the track (unless the cursor left the heads)
     bool scenePasteArmed_ = false; // R1 went down on a repeat count with a scene copied: let go, it pastes there

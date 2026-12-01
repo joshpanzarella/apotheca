@@ -74,19 +74,21 @@ struct Theme {
 // came after (owner, 2026-11-28: two more light ones, for outdoors), first tuned for the most contrast; then
 // re-coloured the same day for a look of their own, not contrast ("I can see the others outside with no
 // issue, so let's make them look more different"); appended, so the light ones are the last four.
+// DRACULA, NORD and TOKYO sat too close (owner, 2026-11-29: three dark blue-greys): each keeps its
+// accents, and the grounds carry the look (Dracula purple, Nord flat grey, Tokyo the darkest blue).
 enum ThemeId { kThemeBrown, kThemeDracula, kThemeNord, kThemeGruvbox, kThemeTokyo, kThemeMonokai, kThemeSolarized, kThemeGithub, kThemeLatte,
                kThemeOne, kThemes };
 constexpr int kDarkThemes = 6; // the first six: dark; the rest light (new ones are appended: a light one stays after them)
 constexpr Theme kThemeTable[kThemes] = {
     {"BROWN", {20, 17, 14, 255}, {31, 26, 22, 255}, {42, 35, 29, 255}, {67, 57, 47, 255}, {224, 213, 191, 255}, {143, 131, 112, 255},
      {111, 191, 163, 255}, {154, 118, 176, 255}, {201, 161, 90, 255}, {196, 84, 70, 255}},
-    {"DRACULA", {30, 31, 41, 255}, {40, 42, 54, 255}, {52, 55, 70, 255}, {98, 114, 164, 255}, {248, 248, 242, 255}, {167, 176, 212, 255},
+    {"DRACULA", {37, 28, 53, 255}, {48, 38, 67, 255}, {60, 50, 84, 255}, {112, 100, 160, 255}, {248, 248, 242, 255}, {178, 170, 215, 255},
      {139, 233, 253, 255}, {189, 147, 249, 255}, {255, 184, 108, 255}, {253, 122, 120, 255}},
-    {"NORD", {31, 35, 43, 255}, {46, 52, 64, 255}, {59, 66, 82, 255}, {102, 114, 140, 255}, {236, 239, 244, 255}, {174, 184, 201, 255},
+    {"NORD", {32, 33, 37, 255}, {45, 47, 53, 255}, {60, 63, 72, 255}, {104, 108, 124, 255}, {236, 239, 244, 255}, {174, 184, 201, 255},
      {204, 232, 180, 255}, {202, 163, 195, 255}, {226, 195, 131, 255}, {247, 147, 155, 255}},
     {"GRUVBOX", {29, 32, 33, 255}, {40, 40, 40, 255}, {60, 56, 54, 255}, {124, 111, 100, 255}, {235, 219, 178, 255}, {181, 166, 139, 255},
      {161, 212, 142, 255}, {217, 139, 160, 255}, {250, 189, 47, 255}, {247, 129, 103, 255}},
-    {"TOKYO", {22, 22, 30, 255}, {26, 27, 38, 255}, {36, 40, 59, 255}, {86, 95, 137, 255}, {192, 202, 245, 255}, {135, 147, 187, 255},
+    {"TOKYO", {17, 19, 34, 255}, {23, 25, 43, 255}, {31, 35, 64, 255}, {82, 92, 140, 255}, {192, 202, 245, 255}, {135, 147, 187, 255},
      {127, 229, 213, 255}, {194, 164, 248, 255}, {224, 175, 104, 255}, {247, 118, 142, 255}},
     {"MONOKAI", {26, 27, 23, 255}, {39, 40, 34, 255}, {62, 61, 50, 255}, {117, 113, 94, 255}, {248, 248, 242, 255}, {176, 173, 150, 255},
      {175, 235, 56, 255}, {79, 197, 219, 255}, {230, 219, 116, 255}, {249, 132, 157, 255}},
@@ -157,10 +159,10 @@ SDL_Color faded(SDL_Color c, int alpha);
 // tabs (L2 and R2 move along them), what is being worked on, the tempo and
 // whether it is playing. Returns the x where the tempo's number ends and the
 // x of the play mark, for a screen that puts a cursor on the tempo.
-constexpr float kTabPad = 5.f; // either side of a tab's word in the top bar
-// The six tabs' words, in View's order. PTRN: owner, 2026-11-18, to give the tabs their room. INST, the instrument
+constexpr float kTabPad = 4.f; // either side of a tab's word in the top bar (5 while six tabs; seven pay a pixel a side so the words keep their room)
+// The seven tabs' words, in View's order. PTRN: owner, 2026-11-18, to give the tabs their room. INST, the instrument
 // (owner, 2026-11-28: it read DVICE, shortened from DEVICE, and a player did not see a kit is picked there).
-constexpr const char* kTabNames[6] = {"SONG", "PTRN", "INST", "FX", "MOD", "SET"};
+constexpr const char* kTabNames[7] = {"SONG", "PTRN", "INST", "FX", "MOD", "PADS", "SET"};
 struct TopBar { float tempoNumberRight, tempoRight, wordsX = 0.f, wordsRoom = 0.f, wordsWidth = 0.f; }; // wordsX / wordsRoom: where the screen's own words start, and the room they had; wordsWidth: how wide they drew
 TopBar topBar(SDL_Renderer* r, const Fonts& fonts, View view, const char* context, const Project& project);
 // The cursor on the top bar's tempo (the drum grid's and the roll's TEMPO stop, up from the top of the grid): its box

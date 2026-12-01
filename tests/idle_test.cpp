@@ -148,6 +148,7 @@ const char* viewName(View v) {
     case View::Device: return "DEVICE";
     case View::Effects: return "FX";
     case View::Mods: return "MOD";
+    case View::Pads: return "PADS";
     case View::Settings: return "SETUP";
     }
     return "?";
@@ -641,7 +642,7 @@ void theSession(Rig& rig, const std::string& samples) {
 
     rig.part = "SETUP: text size, theme, the button test";
     rig.byHand([&] { rig.project().track = 0; });
-    rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2); // SETUP (FX, MOD, SETUP)
+    rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2); // SETUP (FX, MOD, PADS, SETUP)
     rig.run(300);
     rig.byHand([&] { rig.app->settings().goTo(SettingsScreen::kTextSize); });
     rig.press(RIGHT);
@@ -735,7 +736,7 @@ bool runSession(const std::string& samples, unsigned ignored, unsigned* alone = 
 // and the drawing that is now left out, in this program's software renderer.
 void measure(const std::string& samples) {
     struct Place { const char* name; View view; };
-    const Place places[] = {{"SONG", View::Song}, {"PATTERN (drum grid)", View::Pattern}, {"DEVICE (kit)", View::Device}, {"FX", View::Effects}, {"SETUP", View::Settings}};
+    const Place places[] = {{"SONG", View::Song}, {"PATTERN (drum grid)", View::Pattern}, {"DEVICE (kit)", View::Device}, {"FX", View::Effects}, {"PADS", View::Pads}, {"SETUP", View::Settings}};
     for (const Place& place : places) {
         Rig rig(samples, 0);
         rig.session().view = place.view;

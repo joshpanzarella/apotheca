@@ -477,7 +477,8 @@ void putDrumScenes(std::string& out, const TrackData& track) {
                     put(out, " %.6g", p.nudge[lane][step]);
                     put(out, " %.6g", p.chance[lane][step]);
                     out += p.fromDice[lane][step] ? " 1" : " 0";
-                    if (p.start[lane][step] > 0.f) put(out, " %.6g", p.start[lane][step]); // where in the sound it begins
+                    if (p.start[lane][step] > 0.f || p.cond[lane][step]) put(out, " %.6g", p.start[lane][step]); // where in the sound it begins
+                    if (p.cond[lane][step]) put(out, " %.0f", p.cond[lane][step]); // the trig condition, eighth (cond_rule.hpp)
                     out += "\n";
                     // stepfx LANE STEP PITCH RATCHET BACKWARDS CUT [THROW]: the hit's step effects, if it has any.
                     // THROW (1 ECHO, 2 SPACE, 3 both) is left off when it is 0, as every older song has it.
@@ -516,9 +517,12 @@ void putNoteScenes(std::string& out, const TrackData& track) {
                 put(out, " %.6g", n.length);
                 put(out, " %.6g", n.velocity);
                 // early or late, in steps; and then its THROW (1 ECHO, 2 SPACE, 3 both), which
-                // has the nudge written before it even at 0, so that it is the sixth number
-                if (n.nudge != 0.f || n.throwTo) put(out, " %.6g", n.nudge);
-                if (n.throwTo) put(out, " %.0f", n.throwTo);
+                // has the nudge written before it even at 0, so that it is the sixth number;
+                // and its CHANCE seventh, with the THROW (even 0) before it
+                if (n.nudge != 0.f || n.throwTo || n.chance < 1.f || n.cond) put(out, " %.6g", n.nudge);
+                if (n.throwTo || n.chance < 1.f || n.cond) put(out, " %.0f", n.throwTo);
+                if (n.chance < 1.f || n.cond) put(out, " %.6g", n.chance);
+                if (n.cond) put(out, " %.0f", n.cond); // the trig condition, eighth (cond_rule.hpp)
                 out += "\n";
                 // notefx STEP KEY RATCHET GLIDE: what the note does besides play, if anything
                 if (n.ratchet >= 2 || n.glide) {
@@ -539,6 +543,8 @@ void putNoteScenes(std::string& out, const TrackData& track) {
                 out += c.name[0] ? c.name : "?";
                 for (int i = 0; i < c.count; ++i) put(out, " %.0f", c.intervals[i]);
                 if (c.nudge != 0.f) put(out, " nudge %.6g", c.nudge);
+                if (c.chance < 1.f) put(out, " chance %.6g", c.chance);
+                if (c.cond) put(out, " cond %.0f", c.cond); // the trig condition (cond_rule.hpp)
                 out += "\n";
                 if (c.ratchet >= 2 || c.throwTo || c.glide) { // chordfx STEP RATCHET [THROW] [GLIDE]: left off at 0 (THROW written as 0 where GLIDE follows)
                     put(out, "chordfx %.0f", c.step + 1);
@@ -661,6 +667,8 @@ void putTrack(std::string& out, const TrackData& track) {
     if (track.name[0]) out += std::string("name ") + track.name + "\n";
     putAutomation(out, track);
     if (track.muted) out += "muted\n";
+    if (track.divide != 1.f) put(out, "divide %.6g\n", track.divide); // its clock divide (left out at x1)
+    if (track.frozen && !track.frozenFile.empty()) out += std::string("frozen ") + track.frozenFile + "\n"; // FROZEN: the file it plays (left out unfrozen)
     // mix DB PAN: the track's level on the mixer, in dB from its usual, and its pan (-50 left .. 50 right). Left out at 0 0.
     if (track.mixDb != 0 || track.mixPan != 0) {
         put(out, "mix %.0f", track.mixDb);
@@ -715,6 +723,7 @@ void putTrack(std::string& out, const TrackData& track) {
 void putHead(std::string& out, const ProjectHead& project) {
     out += "apotheca-song 1\n";
     put(out, "tempo %.6g\n", project.tempo);
+    if (project.songSwing > 0) put(out, "songswing %.0f\n", project.songSwing); // the song's swing, 0..100 (left out at 0; "swing" is a lane's)
     // repeats and length: a number a scene, sixteen of them as a song has always had (so a song of
     // sixteen scenes or fewer is written as it always was), and more only up to the last scene past
     // the sixteenth that is not at its usual (scenes-plan.md).
@@ -752,6 +761,24 @@ void putHead(std::string& out, const ProjectHead& project) {
         for (int s = kOldSceneCount; s < kMaxScenes; ++s)
             if (project.sceneMeter[s] != kSteps) count = s + 1;
         for (int s = 0; s < count; ++s) put(out, " %.0f", static_cast<double>(project.meterOf(s)));
+    }
+    // bartempo / barmeter: one scene's bars' own (0: the scene's). A line per scene that has any.
+    for (int s = 0; s < kMaxScenes; ++s) {
+        int tempoBars = 0, meterBars = 0;
+        for (int b = 0; b < kMaxBars; ++b) {
+            if (project.barTempo[s][b] > 0.f) tempoBars = b + 1;
+            if (project.barMeter[s][b] > 0) meterBars = b + 1;
+        }
+        if (tempoBars > 0) {
+            out += "\nbartempo";
+            put(out, " %.0f", s);
+            for (int b = 0; b < tempoBars; ++b) put(out, " %.0f", project.barTempo[s][b]);
+        }
+        if (meterBars > 0) {
+            out += "\nbarmeter";
+            put(out, " %.0f", s);
+            for (int b = 0; b < meterBars; ++b) put(out, " %.0f", project.barMeter[s][b]);
+        }
     }
     out += "\n";
     if (project.chordPack[0]) out += std::string("pack ") + project.chordPack + "\n";
@@ -953,6 +980,9 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
         if (word == "tempo") {
             double tempo = 120;
             if (in >> tempo) head.tempo = fractionIn(tempo, kMinTempo, kMaxTempo);
+        } else if (word == "songswing") {
+            double swing = 0;
+            if (in >> swing) head.songSwing = wholeIn(swing, 0, 100);
         } else if (word == "length") {
             double n;
             for (int i = 0; i < kMaxScenes && (in >> n); ++i) head.steps[i] = wholeIn(n, 0, kMaxBars * kSteps);
@@ -969,6 +999,18 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
         } else if (word == "meter") {
             double m;
             for (int i = 0; i < kMaxScenes && (in >> m); ++i) head.sceneMeter[i] = wholeIn(m, 1, kSteps);
+        } else if (word == "bartempo") {
+            double s, t;
+            if (in >> s) {
+                const int scene = wholeIn(s, 0, kMaxScenes - 1);
+                for (int i = 0; i < kMaxBars && (in >> t); ++i) head.barTempo[scene][i] = t < 1.0 ? 0.f : fractionIn(t, kMinTempo, kMaxTempo);
+            }
+        } else if (word == "barmeter") {
+            double s, m;
+            if (in >> s) {
+                const int scene = wholeIn(s, 0, kMaxScenes - 1);
+                for (int i = 0; i < kMaxBars && (in >> m); ++i) head.barMeter[scene][i] = m < 1.0 ? 0 : wholeIn(m, 1, kSteps);
+            }
         } else if (word == "pack") {
             std::string name;
             skipSpace(in);
@@ -1056,6 +1098,17 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             track->mixPan = wholeIn(pan, -kPanMost, kPanMost);
         } else if (word == "muted") {
             track->muted = true;
+        } else if (word == "divide") {
+            double rate = 1;
+            if (in >> rate) track->divide = divSnap(static_cast<float>(rate));
+        } else if (word == "frozen") {
+            std::string file;
+            skipSpace(in);
+            restOfLine(in, file);
+            if (sampleNameOk(file)) { // (a name, or a folder and a name: not a path out of the samples folder)
+                track->frozen = true;
+                track->frozenFile = file;
+            }
         } else if (word == "lanes") {
             double level;
             for (int i = 0; i < kDrumLanes && (in >> level); ++i) track->laneLevel[i] = fractionIn(level, 0.f, 1.f);
@@ -1217,9 +1270,9 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             double seed;
             for (int i = 0; i < kDrumLanes && (in >> seed); ++i) track->drums[scene][bar].diceSeed[i] = seedIn(seed);
         } else if (word == "hit" && track->kind == TrackKind::Drums) {
-            double lane, step, level, nudge = 0, chance = 1, dice = 0, start = 0;
+            double lane, step, level, nudge = 0, chance = 1, dice = 0, start = 0, cond = 0;
             if (!(in >> lane >> step >> level)) continue;
-            in >> nudge >> chance >> dice >> start;
+            in >> nudge >> chance >> dice >> start >> cond;
             if (!(lane >= 1) || lane > kDrumLanes || !isWhole(lane) || !(step >= 1) || step > kSteps || !isWhole(step) || !(level > 0)) continue;
             DrumPattern& p = track->drums[scene][bar];
             const int l = static_cast<int>(lane) - 1, s = static_cast<int>(step) - 1;
@@ -1228,6 +1281,7 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             p.chance[l][s] = fractionIn(chance, 0.05f, 1.f);
             p.fromDice[l][s] = dice != 0;
             p.start[l][s] = fractionIn(start, 0.f, 1.f);
+            p.cond[l][s] = static_cast<std::uint8_t>(wholeIn(cond, 0, kCondChoices - 1));
         } else if (word == "stepfx" && track->kind == TrackKind::Drums) {
             double lane, step, pitch = 0, ratchet = 1, reverse = 0, cut = 0, thrown = 0;
             if (!(in >> lane >> step)) continue;
@@ -1240,9 +1294,9 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             fx.cut = static_cast<std::uint8_t>(cut >= 1 && cut < kCutChoices ? cut : 0);
             fx.throwTo = static_cast<std::uint8_t>(thrown >= 1 && thrown < kThrowChoices ? thrown : 0);
         } else if (word == "note" && isSynth(track->kind)) {
-            double step, pitch, length, level, nudge = 0, thrown = 0;
+            double step, pitch, length, level, nudge = 0, thrown = 0, chance = 1, cond = 0;
             if (!(in >> step >> pitch >> length >> level)) continue;
-            in >> nudge >> thrown;
+            in >> nudge >> thrown >> chance >> cond;
             if (!(step >= 1) || step > kSteps || !isWhole(step) || pitch < 0 || pitch > 127 || !(level > 0)) continue;
             NotePattern& p = track->notes[scene][bar];
             const int slot = p.freeSlot();
@@ -1254,6 +1308,8 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             p.notes[slot].velocity = fractionIn(level, 0.05f, 1.f);
             p.notes[slot].nudge = fractionIn(nudge, -0.5f, 0.5f);
             p.notes[slot].throwTo = static_cast<std::uint8_t>(thrown >= 1 && thrown < kThrowChoices ? thrown : 0);
+            p.notes[slot].chance = fractionIn(chance, 0.05f, 1.f);
+            p.notes[slot].cond = static_cast<std::uint8_t>(wholeIn(cond, 0, kCondChoices - 1));
         } else if (word == "notefx" && isSynth(track->kind)) {
             // For the note of this bar that starts on that step and key (it comes just before this line).
             double step, pitch, ratchet = 1, glide = 0;
@@ -1306,11 +1362,16 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             while (c.count < kChordNotes && (in >> interval)) {
                 if (interval >= 0 && interval <= 48) c.intervals[c.count++] = static_cast<int>(interval);
             }
-            // After its notes, perhaps "nudge" and how far.
+            // After its notes, perhaps "nudge", "chance" and "cond" with their values, in any order.
             in.clear();
             std::string extra;
-            double nudge = 0;
-            if ((in >> extra) && extra == "nudge" && (in >> nudge)) c.nudge = fractionIn(nudge, -0.5f, 0.5f);
+            double nudge = 0, chance = 1, cond = 0;
+            while ((in >> extra)) {
+                if (extra == "nudge" && (in >> nudge)) c.nudge = fractionIn(nudge, -0.5f, 0.5f);
+                else if (extra == "chance" && (in >> chance)) c.chance = fractionIn(chance, 0.05f, 1.f);
+                else if (extra == "cond" && (in >> cond)) c.cond = static_cast<std::uint8_t>(wholeIn(cond, 0, kCondChoices - 1));
+                else break;
+            }
             // Not one with no notes, not a seventeenth, not two at once, and
             // not past the sixty-four notes.
             int keys[kChordNotes];
@@ -1432,7 +1493,7 @@ bool cutSongAt(const std::string& text, std::vector<std::size_t>& starts) {
     starts.clear();
     if (!hasHead(text, "apotheca-song")) return false;
     bool inTrack = false;
-    static const char* const songsOwn[] = {"tempo", "length", "steps", "repeats", "stempi", "meter", "pack", "busfx", "master", "songend", "scale", "takes"};
+    static const char* const songsOwn[] = {"tempo", "songswing", "length", "steps", "repeats", "stempi", "meter", "pack", "busfx", "master", "songend", "scale", "takes"};
     for (std::size_t at = 0; at < text.size();) {
         std::size_t end = text.find('\n', at);
         end = end == std::string::npos ? text.size() : end + 1;

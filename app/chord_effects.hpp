@@ -12,12 +12,14 @@
 
 namespace apotheca {
 
-// The list, in the order it is shown. (A place in the list, not a number kept anywhere.)
-constexpr int kFxRatchet = 0, kFxStrum = 1, kFxOrder = 2, kFxTime = 3, kFxLevel = 4, kFxLengths = 5, kFxGlide = 6;
+// The list, in the order it is shown. RATCHET and GLIDE first: a note's own two, set as a
+// note's, with no scroll to reach them (owner, 2026-11-29: GLIDE sat seventh, past the scroll).
+// (A place in the list, not a number kept anywhere.)
+constexpr int kFxRatchet = 0, kFxGlide = 1, kFxStrum = 2, kFxOrder = 3, kFxTime = 4, kFxLevel = 5, kFxLengths = 6;
 constexpr int kChordEffects = 7;
 
 inline const char* chordEffectName(int effect) {
-    static const char* const names[kChordEffects] = {"RATCHET", "STRUM", "ORDER", "HUMAN TIME", "HUMAN LEVEL", "LENGTHS", "GLIDE"};
+    static const char* const names[kChordEffects] = {"RATCHET", "GLIDE", "STRUM", "ORDER", "HUMAN TIME", "HUMAN LEVEL", "LENGTHS"};
     return names[effect < 0 || effect >= kChordEffects ? 0 : effect];
 }
 
@@ -139,7 +141,7 @@ inline void chordEffectRoll(ChordEvent& c, Roll roll) {
 // its value ("WIDE STRUM", "x3", "TIME 25%"); more than one: the first, and how many besides.
 // (ORDER is never the first: it only counts beside a STRUM, which comes before it.)
 inline void chordEffectLine(const ChordEvent& c, char* text, std::size_t size) {
-    static const char* const brief[kChordEffects] = {"", "", "", "TIME ", "LEVEL ", "LENGTHS ", "GLIDE "};
+    static const char* const brief[kChordEffects] = {"", "GLIDE ", "", "", "TIME ", "LEVEL ", "LENGTHS "};
     int first = -1, others = 0;
     for (int effect = 0; effect < kChordEffects; ++effect) {
         if (!chordEffectSet(c, effect) || chordEffectWaits(c, effect)) continue;

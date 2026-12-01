@@ -26,6 +26,7 @@ struct DrumPattern {
     float chance[kDrumLanes][kSteps];      // 0.05..1
     float start[kDrumLanes][kSteps] = {};  // where in the lane's sound a hit begins, 0..1 of its length
     bool fromDice[kDrumLanes][kSteps] = {}; // hits the dice placed and nobody has touched since
+    std::uint8_t cond[kDrumLanes][kSteps] = {}; // each hit's trig condition (apotheca/cond_rule.hpp), 0: always
     StepFx fx[kDrumLanes][kSteps];          // each hit's step effects: pitch, ratchet, backwards, cut (drums.hpp)
     std::uint32_t diceSeed[kDrumLanes];
 
@@ -49,11 +50,14 @@ struct NoteEvent {
     float nudge = 0.f;    // early or late: -0.5..0.5 of a step
     float velocity = 0.f; // 0 = empty slot
     // What the note does besides play (hold X on it):
-    std::uint8_t ratchet = 0; // 2..4: that many notes, evenly, inside its first step. 0: the one
+    std::uint8_t ratchet = 0; // 2..8: that many notes, evenly, inside its first step. 0: the one
     std::uint8_t glide = 0;   // it slides to its pitch from the note before it on the track, for this long (kGlideHalf
                               // and the rest, apotheca/glide_rule.hpp; 1, which was "on", is half a step). 0: it does not
     std::uint8_t throwTo = 0; // THROW: 1 ECHO, 2 SPACE, 3 both. The track's send to that bus is full while the note lasts
-    std::uint8_t spare = 0;   // (so the note has no bytes that are not set: it is compared and hashed whole)
+    std::uint8_t cond = 0;    // the trig condition (apotheca/cond_rule.hpp), 0: always. (The spare byte, named: the
+                              // note still has no bytes that are not set, compared and hashed whole.)
+    float chance = 1.f;   // 0.05..1: how likely it is to play each time round, as a drum hit's.
+                          // (last of the plain fields, so the brace-lists that make notes still fit)
     ChordPlay play;           // only on a chord's note as NotePattern::render gives it: which key of the chord it is,
                               // and the chord's effects (apotheca/chord_rule.hpp). A loose note's is all nothing.
 };
@@ -81,10 +85,12 @@ struct ChordEvent {
     int intervals[kChordNotes] = {}; // semitones above the root
     float velocity = 0.f; // 0 = empty slot
     char name[16] = {};
-    std::uint8_t ratchet = 0;   // 2..4: the whole chord that many times, evenly, inside its first step
+    std::uint8_t ratchet = 0;   // 2..8: the whole chord that many times, evenly, inside its first step
     std::uint8_t throwTo = 0;   // THROW, as a note's: every key of the chord is thrown
     std::uint8_t glide = 0;     // GLIDE, as a note's: every key slides, each from the track's GLIDE FROM pick (0: off)
-    std::uint8_t spare = 0;
+    std::uint8_t cond = 0;      // the trig condition, as a note's, the whole chord's (0: always)
+    float chance = 1.f;   // 0.05..1: how likely each of its keys is to play each time round.
+                          // (last of the plain fields, as a note's: after what any brace-list sets)
     // CHORD EFFECTS (hold X on it, apotheca/chord_rule.hpp): STRUM, ORDER, HUMAN TIME, HUMAN LEVEL,
     // LENGTHS. Its `index` and `count` are not used here: render() fills them in for each key.
     ChordPlay play;
@@ -158,6 +164,8 @@ struct NotePattern {
                 out[next].ratchet = c.ratchet;
                 out[next].glide = c.glide;
                 out[next].throwTo = c.throwTo;
+                out[next].chance = c.chance; // each key its own roll: a chord at half chance thins out
+                out[next].cond = c.cond; // ...but the chord's condition, whole or not at all (it is deterministic)
                 out[next].play = c.play;
                 out[next].play.index = static_cast<std::uint8_t>(k);
                 out[next].play.count = static_cast<std::uint8_t>(n);
@@ -327,6 +335,8 @@ struct TrackFields {
     float send[kBuses] = {};         // how much of it goes to the ECHO and the SPACE bus, 0..1
     int mixDb = 0;                   // its level on the mixer, in dB from its usual (kMixLeastDb..kMixMostDb)
     int mixPan = 0;                  // ...and its pan, -kPanMost (left) .. kPanMost (right)
+    float divide = 1.f;              // CLOCK DIVIDE (apotheca/div_rule.hpp): its speed under the song's clock (/4, /2, x1, x2)
+    bool frozen = false;             // FROZEN: it plays its frozen file, not its instrument (frozenFile, below)
     std::uint8_t glideFrom = 0;      // GLIDE FROM, a synth track's: which key of the moment before its glides come from
                                      // (kFromTop, kFromPaired, kFromNearest, kFromRandom: apotheca/glide_rule.hpp)
     ModSettings mods[kModsPerTrack]; // MOD 1 and MOD 2: the track's, not a scene's (apotheca/mod_rule.hpp). One that is OFF is
@@ -381,16 +391,18 @@ struct TrackData : TrackFields {
     SceneCells<DrumBars> drums;
     SceneCells<NoteBars> notes;
     SceneCells<AutoLanes> automation;
+    std::string frozenFile;          // FROZEN: the frozen file's name in the samples folder ("frozen/BASS 1")
 
     TrackData() = default;
     // A copy is the fields byte for byte and the patterns piece for piece.
-    TrackData(const TrackData& other) : TrackFields(), drums(other.drums), notes(other.notes), automation(other.automation) { fieldsFrom(other); }
+    TrackData(const TrackData& other) : TrackFields(), drums(other.drums), notes(other.notes), automation(other.automation), frozenFile(other.frozenFile) { fieldsFrom(other); }
     TrackData& operator=(const TrackData& other) {
         if (this == &other) return *this;
         fieldsFrom(other);
         drums = other.drums;
         notes = other.notes;
         automation = other.automation;
+        frozenFile = other.frozenFile;
         return *this;
     }
     TrackFields& fields() { return *this; }
@@ -471,14 +483,36 @@ struct ProjectHead {
     int steps[kMaxScenes]; // how many steps each scene lasts, if it is cut short: 23 is a bar and seven steps. 0: every step of its longest cell
     float sceneTempo[kMaxScenes]; // each scene's own tempo, or 0: the song's (a scene just plays at the song's tempo until it is given one)
     int sceneMeter[kMaxScenes];   // steps in each scene's bars, 1..16 (a bar of 12 is 3/4: only the first steps of a pattern bar play, the rest are kept, as past a cut)
+    float barTempo[kMaxScenes][kMaxBars] = {}; // a bar's own tempo, or 0: its scene's (X held on the song's repeats)
+    int barMeter[kMaxScenes][kMaxBars] = {};   // ...and steps in it, 1..16, or 0: its scene's
     // Steps in a scene's bars, held to 1..16.
     int meterOf(int s) const {
         const int m = s >= 0 && s < kMaxScenes ? sceneMeter[s] : kSteps;
         return m < 1 ? kSteps : (m > kSteps ? kSteps : m);
     }
+    // Steps in one of its bars: the bar's own, or the scene's where it has none.
+    int barMeterOf(int s, int b) const {
+        const int m = s >= 0 && s < kMaxScenes && b >= 0 && b < kMaxBars ? barMeter[s][b] : 0;
+        if (m >= 1 && m <= kSteps) return m;
+        return meterOf(s);
+    }
+    // The tempo one of its bars plays at: the bar's own, or the scene's, or the song's.
+    float barTempoNow(int s, int b) const {
+        const float t = s >= 0 && s < kMaxScenes && b >= 0 && b < kMaxBars ? barTempo[s][b] : 0.f;
+        if (t >= 1.f) return t;
+        return s >= 0 && s < kMaxScenes && sceneTempo[s] > 0.f ? sceneTempo[s] : tempo;
+    }
+    // Steps before one of its bars: each bar lasts its own meter. Bars past a scene cut short
+    // never play (their starts are past its steps all the same).
+    int barStartsAt(int s, int b) const {
+        int at = 0;
+        for (int k = 0; k < b && k < kMaxBars; ++k) at += barMeterOf(s, k);
+        return at;
+    }
     EffectData masterEffects[kMasterSlots]; // on everything, after the tracks are mixed
     EffectData busEffects[kBuses];          // what the ECHO and the SPACE bus hold: one effect each, its MIX read as LEVEL
     float tempo = 120.f;
+    int songSwing = 0; // the song's swing, 0..100 (the six feel amounts): every second sixteenth late, on every track
     int masterDb = 0, masterPan = 0; // the master's level and pan on the mixer, as a track's are
     int songEnd = 0; // AT END, played as a song: kSongLoop round to the first scene (as it always did), kSongStop stop there
     int scaleKey = 0;  // SCALE LOCK (scales.hpp): the song's key, 0 C .. 11 B
@@ -498,6 +532,7 @@ struct ProjectHead {
     // FILL comes on the last). What the REPEATS blocks and the FILL go by; the ring lights stay on playRepeat.
     int roundPlaying() const { return playLoop ? playPass : playRepeat; }
     bool writing = false;  // automation WRITE is on: a macro or effect setting moved while playing is recorded
+    bool locking = false;  // LOCK mode is on: the grids dial automation lanes a step at a time (X on BARS)
     bool silenced = false; // a panic has shut the output and it has not opened again yet
 
     ProjectHead() {
@@ -544,17 +579,20 @@ struct Project : ProjectHead {
     // How many steps a scene lasts, and how many of them fall in one of its bars (its meter, fewer in the bar it ends in, none after).
     int sceneSteps(int s) const {
         if (s < 0 || s >= kMaxScenes) return 0; // (never asked; it tells GCC so, which warned of steps[] past its end)
-        const int whole = sceneBars(s) * meterOf(s);
+        const int whole = barStartsAt(s, sceneBars(s));
         return steps[s] > 0 && steps[s] < whole ? steps[s] : whole;
     }
     int barSteps(int s, int barIndex) const {
-        const int left = sceneSteps(s) - barIndex * meterOf(s), meter = meterOf(s);
+        const int left = sceneSteps(s) - barStartsAt(s, barIndex), meter = barMeterOf(s, barIndex);
         return left > meter ? meter : (left < 0 ? 0 : left);
     }
     // The scene's last bar, the one its last step is in: where a cell's FILL plays (fill_rule.hpp's fillTime).
     int lastBar(int s) const {
         const int steps = sceneSteps(s);
-        return steps > 0 ? (steps - 1) / meterOf(s) : 0;
+        if (steps <= 0) return 0;
+        int bar = 0;
+        while (bar + 1 < kMaxBars && barStartsAt(s, bar + 1) < steps) ++bar;
+        return bar;
     }
     // Bar `bar` of track `t`'s cell in scene `s`, as the grids count it: the bar of the scene it is in (its own
     // place; its FILL, the scene's last bar), for the step numbers and the shading past a scene's end...
@@ -596,7 +634,7 @@ struct Project : ProjectHead {
         if (playScene < 0 || playScene >= kMaxScenes || t < 0 || t >= kNumTracks) return -1;
         const TrackData& track = tracks[t];
         const int s = playScene, bars = track.bars[s] < 1 ? 1 : track.bars[s];
-        return cellBarOf(bars, track.fillOn(s), playBar, fillTime(playBar, meterOf(s), sceneSteps(s), roundPlaying(), repeats[s]));
+        return cellBarOf(bars, track.fillOn(s), playBar, fillTimeSpan(barStartsAt(s, playBar), barMeterOf(s, playBar), sceneSteps(s), roundPlaying(), repeats[s]));
     }
     TrackData& current() { return tracks[track]; }
     const TrackData& current() const { return tracks[track]; }

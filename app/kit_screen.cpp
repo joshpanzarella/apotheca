@@ -17,29 +17,51 @@ void laneFitText(int fit, int meter, char* text, std::size_t size) {
     else std::snprintf(text, size, "%d STEP%s", fit, fit == 1 ? "" : "S");
 }
 
-int laneFitFor(float seconds, float tempo, int meter) {
-    if (!(seconds > 0.f) || !(tempo > 0.f) || meter <= 0) return 0;
+void laneFitTextBars(int fit, int s1, int s2, int s4, char* text, std::size_t size) {
+    if (s1 < 1) s1 = kSteps; // (as barStartsAt holds them: a scene always has a first bar)
+    if (s2 < 1) s2 = 2 * s1;
+    if (s4 < 1) s4 = 4 * s1;
+    if (fit == 0) std::snprintf(text, size, "OFF");
+    else if (fit == s1) std::snprintf(text, size, "1 BAR");
+    else if (fit == s2) std::snprintf(text, size, "2 BARS");
+    else if (fit == s4) std::snprintf(text, size, "4 BARS");
+    else if (s2 == 2 * s1 && s4 == 4 * s1 && fit % s1 == 0) std::snprintf(text, size, "%d BARS", fit / s1); // regular: multiples too
+    else std::snprintf(text, size, "%d STEP%s", fit, fit == 1 ? "" : "S");
+}
+
+int laneFitStops(float seconds, float tempo, const int* stops, int firstBar) {
     const double steps = static_cast<double>(seconds) * static_cast<double>(tempo) / 15.0;
-    const int stops[] = {1, 2, 3, 4, 6, 8, 12, meter, 2 * meter, 4 * meter}; // (FIT's stops under a bar, then whole bars)
-    const int under = 7;
     int best = 0;
     double bestOff = 0.0;
-    for (int i = 0; i < under + 3; ++i) {
-        if (i < under && stops[i] >= meter) continue;
+    for (int i = 0; i < 10; ++i) {
+        if (i < 7 && stops[i] >= firstBar) continue;
         const double off = std::fabs(std::log(steps / stops[i]));
         if (best == 0 || off < bestOff) best = stops[i], bestOff = off;
     }
     return best;
 }
 
-float loopTempo(float seconds, float tempo, int meter, int by, int* bars) {
-    if (!(seconds > 0.f) || meter <= 0) return 0.f;
-    // A tempo the loop fills b bars at: b bars are b * meter steps of 15 / tempo seconds each. Whole, as the tempo is.
+int laneFitFor(float seconds, float tempo, int meter) {
+    if (!(seconds > 0.f) || !(tempo > 0.f) || meter <= 0) return 0;
+    const int stops[] = {1, 2, 3, 4, 6, 8, 12, meter, 2 * meter, 4 * meter}; // (FIT's stops under a bar, then whole bars)
+    return laneFitStops(seconds, tempo, stops, meter);
+}
+
+int laneFitForBars(float seconds, float tempo, int s1, int s2, int s4) {
+    if (!(seconds > 0.f) || !(tempo > 0.f) || s1 <= 0 || s2 <= 0 || s4 <= 0) return 0;
+    const int stops[] = {1, 2, 3, 4, 6, 8, 12, s1, s2, s4};
+    return laneFitStops(seconds, tempo, stops, s1);
+}
+
+float loopTempoBars(float seconds, float tempo, int s1, int s2, int s4, int by, int* bars) {
+    if (!(seconds > 0.f) || s1 <= 0 || s2 <= 0 || s4 <= 0) return 0.f;
+    // A tempo the loop fills b bars at: 1, 2 and 4 bars are s1, s2 and s4 steps of 15 / tempo seconds each. Whole, as the tempo is.
+    const int steps[] = {s1, s2, s4}, forBars[] = {1, 2, 4};
     float tempos[3];
     int counts[3], n = 0;
-    for (int b : {1, 2, 4}) {
-        const float t = std::round(static_cast<float>(b * meter) * 15.f / seconds);
-        if (t >= kMinTempo && t <= kMaxTempo) tempos[n] = t, counts[n] = b, ++n;
+    for (int k = 0; k < 3; ++k) {
+        const float t = std::round(static_cast<float>(steps[k]) * 15.f / seconds);
+        if (t >= kMinTempo && t <= kMaxTempo) tempos[n] = t, counts[n] = forBars[k], ++n;
     }
     if (n == 0) return 0.f;
     int at = -1, nearest = 0;
@@ -54,6 +76,11 @@ float loopTempo(float seconds, float tempo, int meter, int by, int* bars) {
     }
     if (bars) *bars = counts[to];
     return tempos[to];
+}
+
+float loopTempo(float seconds, float tempo, int meter, int by, int* bars) {
+    if (meter <= 0) return 0.f;
+    return loopTempoBars(seconds, tempo, meter, 2 * meter, 4 * meter, by, bars);
 }
 
 const char* laneChokeText(int group) { return group == kChokeNone ? "NONE" : group == 1 ? "1" : "2"; }
@@ -280,7 +307,8 @@ bool KitScreen::fitsByTap() const {
 void KitScreen::fitToItsBars() {
     if (!fitsByTap()) return;
     const float own = project_.sceneTempo[project_.scene], tempo = own > 0.f ? own : project_.tempo;
-    const int fit = laneFitFor(session_.laneSound(project_.track, lane_).seconds, tempo, project_.meterOf(project_.scene));
+    const int fit = laneFitForBars(session_.laneSound(project_.track, lane_).seconds, tempo, project_.barStartsAt(project_.scene, 1),
+                                   project_.barStartsAt(project_.scene, 2), project_.barStartsAt(project_.scene, 4));
     if (fit > 0) session_.setLaneFit(project_.track, lane_, fit);
 }
 
@@ -291,15 +319,15 @@ void KitScreen::fitToItsBars() {
 void KitScreen::tempoFromLoop(int by) {
     if (!fitsByTap()) return; // (a built-in drum, a voice, a file not found: a hit, not a loop, as A's tap)
     const float seconds = session_.laneSound(project_.track, lane_).seconds;
-    const int meter = project_.meterOf(project_.scene);
+    const int s1 = project_.barStartsAt(project_.scene, 1), s2 = project_.barStartsAt(project_.scene, 2), s4 = project_.barStartsAt(project_.scene, 4);
     // Steps from where the gesture has been only: the song at the nearest tempo but FIT not at its bars (a loop
     // at the song's tempo, loaded with FIT OFF) is not there yet, so the first press gives the nearest.
     int nearBars = 0;
-    const float nearBpm = loopTempo(seconds, project_.tempo, meter, 0, &nearBars);
-    const bool reached = nearBpm > 0.f && nearBpm == project_.tempo && trk().laneFit[lane_] == nearBars * meter;
+    const float nearBpm = loopTempoBars(seconds, project_.tempo, s1, s2, s4, 0, &nearBars);
+    const bool reached = nearBpm > 0.f && nearBpm == project_.tempo && trk().laneFit[lane_] == project_.barStartsAt(project_.scene, nearBars);
     int bars = 0;
-    float bpm = loopTempo(seconds, project_.tempo, meter, reached ? by : 0, &bars);
-    if (bpm <= 0.f) bpm = loopTempo(seconds, project_.tempo, meter, 0, &bars); // at the end already: where it is (FIT to it)
+    float bpm = loopTempoBars(seconds, project_.tempo, s1, s2, s4, reached ? by : 0, &bars);
+    if (bpm <= 0.f) bpm = loopTempoBars(seconds, project_.tempo, s1, s2, s4, 0, &bars); // at the end already: where it is (FIT to it)
     char text[80];
     if (bpm <= 0.f) {
         std::snprintf(text, sizeof text, "NO TEMPO FITS IT IN 1, 2 OR 4 BARS"); // (from kMinTempo to kMaxTempo: the words fit the heads' room)
@@ -912,7 +940,7 @@ void KitScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     std::snprintf(text, sizeof text, "%s / KIT", name);
     topBar(r, fonts, View::Device, text, project_);
     const SDL_Color cursorColor = holding_ ? kBrass : kTeal;
-    const int soundX = 8, soundW = 250, fitX = kFitX, chokeX = kChokeX, waveX = kWaveX, waveW = kWaveW;
+    const int soundX = kSoundX, soundW = kSoundW, fitX = kFitX, chokeX = kChokeX, waveX = kWaveX, waveW = kWaveW;
 
     // The KIT stop, where SOUND's heading stood: a box like a lane's (owner, 2026-11-28: "it's not very apparent
     // that you can select or change a kit"; it was KIT and the name as a heading, a line under it on the stop), with
@@ -988,7 +1016,7 @@ void KitScreen::drawVoicePage(SDL_Renderer* r, const Fonts& fonts, const char* n
 // A lane's row: its sound, FIT TO, CHOKE and the recording's picture.
 void KitScreen::drawLaneRow(SDL_Renderer* r, const Fonts& fonts, int lane, SDL_Color cursorColor) const {
     char text[64];
-    const int rowH = kLaneRowH, top = kLaneTop, soundX = 8, soundW = 250, fitX = kFitX, fitW = kFitW, chokeX = kChokeX, chokeW = kChokeW, waveX = kWaveX, waveW = kWaveW;
+    const int rowH = kLaneRowH, top = kLaneTop, soundX = kSoundX, soundW = kSoundW, fitX = kFitX, fitW = kFitW, chokeX = kChokeX, chokeW = kChokeW, waveX = kWaveX, waveW = kWaveW;
     const int y = top + lane * rowH, h = rowH - kLaneGap;
     const Session::LaneSound& sound = session_.laneSound(project_.track, lane);
     const char* file = trk().laneSample[lane];
@@ -1024,7 +1052,7 @@ void KitScreen::drawLaneRow(SDL_Renderer* r, const Fonts& fonts, int lane, SDL_C
     box(r, fitX, y, fitW, h, kPanel, kLine);
     const bool fits = file[0] || voice.on(); // (a synth voice is fitted as a recording; the built-in drum is not)
     if (!fits) std::snprintf(text, sizeof text, "-");
-    else laneFitText(fit, project_.meterOf(project_.scene), text, sizeof text);
+    else laneFitTextBars(fit, project_.barStartsAt(project_.scene, 1), project_.barStartsAt(project_.scene, 2), project_.barStartsAt(project_.scene, 4), text, sizeof text);
     fonts.medium.draw(r, fitX + 9.f, textY, text, fit > 0 && fits ? kPurple : kDim);
     if (here && !onKit_ && column_ == kFit) outline(r, fitX - 1, y - 1, fitW + 2, h + 2, cursorColor, 2);
 

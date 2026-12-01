@@ -1525,7 +1525,7 @@ void testTheKitStopSideways() {
     kit.goToKit();
     rig.frames(1);
     drawn();
-    const int boxX = 8, boxY = KitScreen::kKitBoxY, boxW = 250, boxH = KitScreen::kKitBoxH;
+    const int boxX = KitScreen::kSoundX, boxY = KitScreen::kKitBoxY, boxW = KitScreen::kSoundW, boxH = KitScreen::kKitBoxH;
     const int arrowRight = boxX + boxW - 8, mid = boxY + boxH / 2;
     CHECK(canvas.is(arrowRight, mid, ui::kTeal) && canvas.is(arrowRight - 26 + 6, mid, ui::kTeal)); // the two arrows' points
     CHECK(canvas.is(boxX - 1, mid, ui::kTeal)); // the cursor's outline round the box
@@ -1861,7 +1861,7 @@ void testQueuedMutesInTheApp() {
             const int w = SongScreen::headMarkWidth(*canvas.fonts, "M"), left = head.x + head.w - 2 - w;
             canvas.clear();
             rig.app.draw(canvas.r, *canvas.fonts);
-            CHECK(ui::gHintsOver == 0.f);
+            CHECK(ui::gHintsOver <= 6.f + canvas.fonts->small.width(ui::gHelpHint)); // seven hints on a head: every one drawn, the help alone left out
             CHECK(canvas.is(left, head.y + 2, ui::kBrass) && canvas.is(left + 1, head.y + 3, ui::kBg)); // hollow: an outline, the box empty
             // The head has not gone dark yet (as the head of a track left alone, track 3's); at the line it has.
             const SDL_Rect other = song.headRect(2);

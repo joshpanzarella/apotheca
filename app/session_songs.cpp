@@ -62,6 +62,7 @@ void Session::useSongFolder(const std::string& folder, std::uint32_t seed) {
             songName_ = last;
             savedText_ = songText(project);
             applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
             findMissing(); // a recording moved since: the new name is saved with the next autosave
             return;
         }
@@ -135,6 +136,7 @@ bool Session::newSong() {
     songName_ = freshName();
     savedText_.clear();
     applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
     return true;
 }
 
@@ -150,6 +152,7 @@ bool Session::openSong(const std::string& name) {
     savedText_ = songText(project);
     rememberLast();
     applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
     findMissing(); // a recording moved while this song was shut: the new name is saved with the next autosave
     return true;
 }
@@ -487,6 +490,35 @@ void Session::setSceneMeter(int scene, int steps) {
     engine.send(c);
 }
 
+void Session::setBarTempo(int scene, int bar, float bpm) {
+    if (scene < 0 || scene >= kMaxScenes || bar < 0 || bar >= kMaxBars) return;
+    bpm = bpm != bpm ? project.barTempo[scene][bar] : std::round(bpm);
+    bpm = bpm < 1.f ? 0.f : (bpm < kMinTempo ? kMinTempo : (bpm > kMaxTempo ? kMaxTempo : bpm));
+    if (bpm == project.barTempo[scene][bar]) return;
+    project.barTempo[scene][bar] = bpm;
+    noteEdit(); // a step of undo: undo restores it, so changing it must mark one
+    Command c;
+    c.type = Command::SetBarTempo;
+    c.scene = scene;
+    c.a = bar;
+    c.value = bpm;
+    engine.send(c);
+}
+
+void Session::setBarMeter(int scene, int bar, int steps) {
+    if (scene < 0 || scene >= kMaxScenes || bar < 0 || bar >= kMaxBars) return;
+    steps = steps < 0 ? 0 : (steps > kSteps ? kSteps : steps);
+    if (steps == project.barMeter[scene][bar]) return;
+    project.barMeter[scene][bar] = steps;
+    noteEdit(); // a step of undo: undo restores it, so changing it must mark one
+    Command c;
+    c.type = Command::SetBarMeter;
+    c.scene = scene;
+    c.a = bar;
+    c.b = steps;
+    engine.send(c);
+}
+
 void Session::tapTempo(Uint32 ms) {
     const float bpm = taps_.tap(ms);
     char text[48];
@@ -525,6 +557,7 @@ bool Session::deleteSong(const std::string& name) {
         songName_ = freshName();
         savedText_.clear();
         applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
     }
     return moved;
 }
@@ -593,6 +626,7 @@ bool Session::openRev(int rev) {
     if (!kept && saveRev() == 0) return false; // could not keep it: do not throw it away
     project = *back;
     applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
     findMissing(); // a rev may ask for a recording that has moved since
     saveNow();
     return true;

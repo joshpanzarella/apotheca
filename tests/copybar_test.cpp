@@ -866,8 +866,8 @@ void testTheWordsFit() {
         rig.app.draw(canvas.r, *canvas.fonts);
     };
     const ui::Hint held[] = {{"UP / DOWN", "change bar"}, {"LEFT / RIGHT", "bar count"}, {"R1", "copy bar"}, {"A", "paste bar"}, {"Y", "make fill"}}; // (Y: the FILL, fillapp_test)
-    const ui::Hint grid[] = {{"HOLD A", "more / fewer"}, {"START", "play"}, {"RIGHT", "tempo"}}; // (owner, 2026-11-28: TEMPO is right of BARS)
-    const ui::Hint roll[] = {{"HOLD A", "more / fewer"}, {"RIGHT", "tempo"}};
+    const ui::Hint grid[] = {{"HOLD A", "more / fewer"}, {"START", "play"}, {"RIGHT", "tempo"}, {"TAP Y", "roll bar"}, {"TAP X", "locks"}}; // (owner, 2026-11-28: TEMPO is right of BARS)
+    const ui::Hint roll[] = {{"HOLD A", "more / fewer"}, {"RIGHT", "tempo"}, {"TAP Y", "roll bar"}, {"TAP X", "locks"}};
     drawn();
     CHECK(!barIs(held, 5));
     rig.key(L1, true);
@@ -881,7 +881,7 @@ void testTheWordsFit() {
     rig.tap(UP);
     rig.tap(LEFT);
     drawn();
-    CHECK(rig.app.drums().cursorOnBars() && barIs(grid, 3) && ui::gHintsOver == 0);
+    CHECK(rig.app.drums().cursorOnBars() && barIs(grid, 5) && ui::gHintsOver == 0);
     // A held on BARS: the count up / down, the bar shown left / right (what a plain LEFT / RIGHT did before).
     const ui::Hint barsHeld[] = {{"UP / DOWN", "more / fewer"}, {"LEFT / RIGHT", "bar"}};
     rig.key(A, true);
@@ -896,7 +896,7 @@ void testTheWordsFit() {
     rig.app.notes().moveCursorTo(60, 0);
     rig.tap(UP), rig.tap(LEFT); // (TEMPO, then BARS left of it)
     drawn();
-    CHECK(rig.app.notes().cursorOnBars() && barIs(roll, 2) && ui::gHintsOver == 0);
+    CHECK(rig.app.notes().cursorOnBars() && barIs(roll, 4) && ui::gHintsOver == 0);
     rig.key(A, true);
     rig.frames(1);
     drawn();
@@ -906,11 +906,11 @@ void testTheWordsFit() {
     rig.key(L1, true);
     rig.frames(1);
     drawn();
-    CHECK(barIs(roll, 2) && ui::gHintsOver == 0); // on BARS the bar's own hints stay, L1 held or not
+    CHECK(barIs(roll, 4) && ui::gHintsOver == 0); // on BARS the bar's own hints stay, L1 held or not
     rig.key(L1, false);
     rig.frames(1);
     drawn();
-    CHECK(barIs(roll, 2));
+    CHECK(barIs(roll, 4));
     // The line said is drawn in the App's box above the bar.
     rig.withL1(R1);
     drawn();
@@ -918,17 +918,17 @@ void testTheWordsFit() {
     rig.frames(100); // (1.5 s: gone)
     CHECK(rig.said().empty());
     // On TEMPO, LEFT advertises BARS exactly where it leads to it (owner, 2026-11-28: it was UP).
-    const ui::Hint tempo[] = {{"A", "tap"}, {"HOLD A", "tempo"}, {"START", "play"}, {"LEFT", "bars"}};
+    const ui::Hint tempo[] = {{"A", "tap"}, {"HOLD A", "tempo"}, {"START", "play"}, {"LEFT", "bars"}, {"TAP Y", "roll kit"}, {"HOLD Y", "swing"}};
     rig.project().track = 0;
     rig.app.drums().moveCursorTo(0, 0);
     rig.tap(UP);
     drawn();
-    CHECK(rig.app.drums().cursorOnTempo() && barIs(tempo, 4) && ui::gHintsOver == 0);
+    CHECK(rig.app.drums().cursorOnTempo() && barIs(tempo, 6) && ui::gHintsOver == 0);
     rig.tap(DOWN);
     drawn();
-    CHECK(!barIs(tempo, 4)); // back on the lanes: no LEFT bars
-    // The roll's TEMPO, up from its top step (owner, 2026-11-28): the drum grid's hints, word for word, and with A
-    // held the same one.
+    CHECK(!barIs(tempo, 6)); // back on the lanes: no LEFT bars
+    // The roll's TEMPO, up from its top step (owner, 2026-11-28): the drum grid's hints but no TAP Y
+    // (nothing to roll: notes have no dice), and with A held the same one.
     const ui::Hint tempoHeld[] = {{"UP / DOWN", "tempo"}};
     rig.app.drums().moveCursorTo(0, 0);
     rig.tap(UP);
@@ -943,7 +943,8 @@ void testTheWordsFit() {
     rig.frames(1);
     rig.tap(UP);
     drawn();
-    CHECK(rig.app.notes().cursorOnTempo() && barIs(tempo, 4) && ui::gHintsOver == 0);
+    const ui::Hint tempoRoll[] = {{"A", "tap"}, {"HOLD A", "tempo"}, {"START", "play"}, {"LEFT", "bars"}, {"HOLD Y", "swing"}};
+    CHECK(rig.app.notes().cursorOnTempo() && barIs(tempoRoll, 5) && ui::gHintsOver == 0);
     rig.key(A, true);
     rig.frames(1);
     drawn();
@@ -953,7 +954,7 @@ void testTheWordsFit() {
     rig.project().track = 0;
     rig.frames(1);
     const ui::Hint cell[] = {{"A", "place"}, {"HOLD Y", "chord"}, {"HOLD R1", "paint"}, {"HOLD B", "delete"}, {"UP", "tempo"}};
-    const ui::Hint cellDown[] = {{"A", "place"}, {"HOLD Y", "chord"}, {"HOLD R1", "paint"}, {"HOLD B", "delete"}, {"L1", "zoom"}};
+    const ui::Hint cellDown[] = {{"A", "place"}, {"HOLD Y", "chord"}, {"HOLD R1", "paint"}, {"HOLD B", "delete"}, {"HOLD L1", "bars"}};
     rig.project().track = 1;
     rig.app.notes().moveCursorTo(60, 0);
     rig.project().bar = 0;
