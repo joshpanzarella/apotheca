@@ -668,6 +668,7 @@ void putTrack(std::string& out, const TrackData& track) {
     putAutomation(out, track);
     if (track.muted) out += "muted\n";
     if (track.divide != 1.f) put(out, "divide %.6g\n", track.divide); // its clock divide (left out at x1)
+    if (track.frozen && !track.frozenFile.empty()) out += std::string("frozen ") + track.frozenFile + "\n"; // FROZEN: the file it plays (left out unfrozen)
     // mix DB PAN: the track's level on the mixer, in dB from its usual, and its pan (-50 left .. 50 right). Left out at 0 0.
     if (track.mixDb != 0 || track.mixPan != 0) {
         put(out, "mix %.0f", track.mixDb);
@@ -1100,6 +1101,14 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
         } else if (word == "divide") {
             double rate = 1;
             if (in >> rate) track->divide = divSnap(static_cast<float>(rate));
+        } else if (word == "frozen") {
+            std::string file;
+            skipSpace(in);
+            restOfLine(in, file);
+            if (sampleNameOk(file)) { // (a name, or a folder and a name: not a path out of the samples folder)
+                track->frozen = true;
+                track->frozenFile = file;
+            }
         } else if (word == "lanes") {
             double level;
             for (int i = 0; i < kDrumLanes && (in >> level); ++i) track->laneLevel[i] = fractionIn(level, 0.f, 1.f);

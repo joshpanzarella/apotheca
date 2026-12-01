@@ -301,7 +301,8 @@ struct Command {
         SetNoteCond,    // a note's (a chord's keys carry their chord's): track, scene, bar, a = slot (0..63),
                         //   value = 0..8
         SetSongSwing,   // the song's swing (appended after SetNoteCond): value = 0..100, held
-        SetTrackDivide  // a track's clock divide (appended after SetSongSwing): track, value = the rate (div_rule.hpp)
+        SetTrackDivide, // a track's clock divide (appended after SetSongSwing): track, value = the rate (div_rule.hpp)
+        SetTrackFrozen  // FROZEN (appended after SetTrackDivide): track, pointer = a FrozenTake* (or null: unfreeze)
     };
     Type type = Trigger;
     int track = 0;
@@ -346,6 +347,18 @@ inline int autoLaneOfSend(int bus) { return kAutoSendLane + bus; }
 struct ImageNote { std::uint8_t step = 0, pitch = 0; float length = 0.f; float velocity = 0.f; float nudge = 0.f; float chance = 1.f; std::uint8_t ratchet = 0, glide = 0, throwTo = 0, cond = 0; ChordPlay play; }; // length in steps, not only whole ones
 
 // One scene of one track: for Engine::moveScenes, and a TrackImage's scenes.
+// FROZEN: a track's render, once through the song, played instead of its instrument. The table
+// maps a song bar to its file offset (loops and plays-from re-anchor through it; within a song
+// run the position is exact by construction). Built app-side from the run's logged bar lines.
+struct FrozenTake {
+    SampleData audio;
+    std::vector<long> table; // [((scene * kMaxRepeats + pass) * kMaxBars + bar)]: -1 where never played
+};
+
+// FROZEN: one bar line of a freeze run (barLine, while logFrozenLines is on): which bar begins
+// here, and on which frame of the run (caughtCount_, less the base taken when logging began).
+struct FrozenLine { int scene = 0, pass = 0, bar = 0; long long at = 0; };
+
 struct SceneImage {
     float level[kMaxBars][kDrumLanes][kSteps] = {};
     float nudge[kMaxBars][kDrumLanes][kSteps] = {};
@@ -452,6 +465,7 @@ public:
     // drum, or nullptr to bring the drum back. False if the track has no drums,
     // or the queue is full (counted in dropped(), as every lost command is).
     bool setLaneSample(int track, int lane, std::unique_ptr<SampleData> sample);
+    bool setTrackFrozen(int track, std::unique_ptr<FrozenTake> froze); // FROZEN (null: unfreeze)
     // Give a synth track's instrument a recording to play (the sampler), or
     // nullptr to take it away. False if the track has no synth, or the queue is full (counted).
     bool setTrackSample(int track, std::unique_ptr<SampleData> sample);
@@ -463,6 +477,10 @@ public:
     long long sampleBytesFreed() const { return sampleBytesFreed_.load(std::memory_order_relaxed); } // ...freed, ever
     static long long bytesOf(const SampleData& sample);
     static long long bytesOf(const sampler::SampleZoneSet& zones);
+    static long long bytesOf(const FrozenTake& froze);
+    static std::size_t frozenAt(int scene, int pass, int bar) { // a FrozenTake table entry
+        return (static_cast<std::size_t>(scene) * kMaxRepeats + static_cast<std::size_t>(pass)) * kMaxBars + static_cast<std::size_t>(bar);
+    }
     // Free what the audio thread has handed back (removed synths, used
     // images). Call now and then from the control thread. A multisample set over
     // kFreeAtOnceBytes is freed a few zones a call (freeBig), so one frame never
@@ -620,6 +638,9 @@ public:
     // TAKE 0, as made, is the song as it has always played (the live engine never has another). Only
     // before the first render, on the thread that renders it: a bounce's own engine.
     void setTake(std::uint32_t take);
+    void logFrozenLines(bool on);                      // FROZEN (offline: the run's own thread, after its settle render)
+    const std::vector<FrozenLine>& frozenLines() const { return frozenLines_; }
+    void setCeiling(bool on) { ceilingOn_ = on; }      // ...its file is worked out with none (offline: the run's own thread). The live output limits it once, with the rest: limited twice it would sit lower than the song.
     std::uint32_t take() const { return take_; }
     bool flushesDenormals() const { return flush_.load(std::memory_order_relaxed); }
     int workers() const { return static_cast<int>(workers_.size()); }
@@ -772,6 +793,7 @@ private:
         DrumMachine drums;
         SampleData* laneSamples[kDrumLanes] = {}; // owned; freed by the control thread
         SampleData* trackSample = nullptr;        // likewise: a sampler's recording
+        FrozenTake* frozen_ = nullptr;            // likewise: FROZEN, it plays this, not its instrument
         sampler::SampleZoneSet* trackZones = nullptr; // ...or its multisample's zones: one or the other
         std::unique_ptr<Instrument> synth; // set on a synth track
         // The patterns are large (every bar of every scene), so they live
@@ -963,6 +985,8 @@ private:
     // `wait`: samples from now until it does.
     void startChordNote(Track& track, int slot, const Note& note, bool top, double stepAt, double wait);
     void fireArps();
+    void renderFrozen(Track& track, float* left, float* right, int frames); // FROZEN: its file at the song position
+    bool frozenDrops(const Command& c) const; // ...a change to the sound in it: unheard while it plays
     // CLOCK DIVIDE (div_rule.hpp): a divided track's asks for this global step. `advancePhase` moves
     // its phase (once a global: the paired loop calls with it only on its first pass); `aheadOnly`
     // (a scene move asked again) asks the ahead one again, only.
@@ -1218,6 +1242,10 @@ private:
     int chunkCatch_ = -1;        // the track followed this chunk (the audio thread's)
     bool chunkTapped_ = false;   // ...and it was worked out this chunk (written by whoever rendered it)
     std::uint64_t chunkAt_ = 0;  // caughtCount_ at this chunk's first frame
+    bool ceilingOn_ = true;                      // FROZEN: the output's soft limit (setCeiling: off for a freeze run only)
+    bool frozenLog_ = false;                     // FROZEN: barLine keeps every line below (offline only: never while playing for real)
+    std::uint64_t frozenBase_ = 0;               // caughtCount_ when it began (the log's frames are the run's)
+    std::vector<FrozenLine> frozenLines_;
 
     static constexpr std::uint32_t kDiceStart = 0x2545F491u; // (take 0's; setTake)
     std::uint32_t dice_ = kDiceStart; // for chance; runs on, so no two bars need match
@@ -1236,7 +1264,7 @@ private:
     // once a frame (collectGarbage). One song opened throws away at most about
     // 150 (12 tracks: a synth and its recording, or eight lane recordings; 12
     // track images; 40 effects fading out), so this holds several of those.
-    struct Trash { bool isImage = false; void* pointer = nullptr; bool isSample = false; bool isZones = false; bool isEffect = false; bool isMove = false; bool isStore = false; }; // isImage: a SceneSet
+    struct Trash { bool isImage = false; void* pointer = nullptr; bool isSample = false; bool isZones = false; bool isEffect = false; bool isMove = false; bool isStore = false; bool isFrozen = false; }; // isImage: a SceneSet
     SpscQueue<Trash, 1024> trash_;
     void destroy(const Trash& trash); // (counts the recordings freed: sampleBytes)
     // A set too big to free in one frame, being freed a few zones a call (collectGarbage): the control thread's alone.

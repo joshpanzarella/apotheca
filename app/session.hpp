@@ -55,6 +55,7 @@ constexpr float kBounceAfterSeconds = 0.5f;
 constexpr float kBounceCapSeconds = 480.f;
 constexpr float kBounceFadeSeconds = 1.f;
 constexpr const char* kBouncesInSamples = "bounces"; // a ToSamples bounce's folder, inside the samples folder
+constexpr const char* kFrozenInSamples = "frozen";   // a freeze's folder, inside the samples folder ("frozen/BASS 1")
 // A ToSamples bounce's length in steps: 4, 2 or 1 whole bars of the scene's meter, the most it has within twenty
 // seconds (kCatchLongest); a scene under a bar, all of it (bounce.cpp).
 int samplesBounceSteps(const Project& song, int scene, float rate);
@@ -466,6 +467,7 @@ public:
     static std::string noMemoryWords(long long need); // "NO MEMORY: NEEDS 180 MB": a pick, an edit or a FIT refused
     static std::string notLoadedWords(int count);     // "NO MEMORY: 3 NOT LOADED": a song, a kit, a multisample
     static const char* const kNoMemoryToBounce;      // "NO MEMORY TO BOUNCE"
+    static const char* const kNoMemoryToFreeze;      // "NO MEMORY TO FREEZE"
     // The HELP card's line: "RECORDINGS 412 MB, 300 MB FREE", FREE being what a load may still take (the margin
     // kept); "RECORDINGS 412 MB" where the system's figure is not known.
     std::string memoryLine() const;
@@ -670,6 +672,23 @@ public:
     void stopBounce();
     bool bounceStopping() const;
     void cancelBounce();
+
+    // ---- freeze -------------------------------------------------------------------------
+    // FROZEN: a track's song worked out once, played as a file instead of its instrument (freeze.cpp).
+    // As heard soloed, minus the master: the track at unity and centred, its own echoes in, the file
+    // played through the live level and pan. The song keeps playing (and can be worked on) while it is
+    // made, by a second engine nobody hears, as a bounce is. One at a time, and none beside a bounce.
+    bool toggleFreeze(int track);  // a frozen track: unfreezes; false if one is under way, or there is nowhere to put it
+    void unfreeze(int track);      // back to its instrument (its file kept, for undo and for the song)
+    bool frozenLocked(int track) const { // its sound must not be changed while it plays its file (say UNFREEZE FIRST)
+        return track >= 0 && track < kNumTracks && project.tracks[track].frozen;
+    }
+    bool freezing() const;
+    float freezeProgress() const;  // 0..1 of the song worked out (a freeze has no tail: the loop wraps at the body's end)
+    int freezeTrack() const;       // the track under way (-1: none)
+    void finishFreeze();           // wait for it (the tests, and closing down)
+    void stopFreeze();             // told to stop, nothing kept, and NOT waited for (as a bounce)
+    void setFrozen(int track, bool on, const std::string& file); // undo and a song opened: the flag back as it was
 
     // ---- automation -------------------------------------------------------------------
     // With WRITE on and the song playing, moving a macro or a track effect's
@@ -946,7 +965,7 @@ public:
     // (every bar of it, hidden ones too) `by` semitones, a chord's name with it (transposeChordName).
     // All or nothing: kTransposed, kNothingToMove (a drum track, an empty cell, no track), or
     // kOutOfRange (a key would pass C0 or C8: nothing moves). A step of undo, as any edit.
-    enum Transposed { kTransposed, kNothingToMove, kOutOfRange };
+    enum Transposed { kTransposed, kNothingToMove, kOutOfRange, kLocked };
     Transposed transposeCell(int track, int scene, int by);
     void sendNoteBar(int track, int scene, int bar); // one bar of it: what the piano roll changes
     // How long a track's cell is in a scene: 1, 2, 4 or 8 bars.
@@ -963,7 +982,7 @@ public:
     // 16 steps of every automation lane go too, but only onto the SAME track: another track's lanes
     // are other knobs. A paste REPLACES the bar and is one step of undo; onto a bar that is already
     // the same, nothing is done and it is no step.
-    enum class BarCopy { Done, Same, NothingCopied, DrumsOnDrums, NotesOnNotes, NoTrack };
+    enum class BarCopy { Done, Same, NothingCopied, DrumsOnDrums, NotesOnNotes, NoTrack, Locked };
     struct BarClip {
         bool has = false;
         bool drums = false;              // a drum bar (else notes)
@@ -1027,7 +1046,7 @@ public:
     // REPEATS of its rounds). Not on a cell of eight bars. Each change is one step of undo; one that
     // changes nothing is none (AlreadyOn, AlreadyOff, AlreadyEmpty). The screens (the next batch) make the gesture; these are what it calls.
     // (Shown: fillKeyHere put the view on a FILL already made, nothing changed.)
-    enum class Fill { Made, On, Off, Emptied, AlreadyOn, AlreadyOff, AlreadyEmpty, NoFill, EightBars, NoTrack, Shown };
+    enum class Fill { Made, On, Off, Emptied, AlreadyOn, AlreadyOff, AlreadyEmpty, NoFill, EightBars, NoTrack, Shown, Locked };
     // On. Never made: made as a copy of bar `from` of the cell (the grids' gesture: the bar on screen) or, with
     // none given, of the bar it plays instead of, so it starts as what would have played (with that bar's
     // automation; Made). Made and off: on again as it was kept, an emptied one empty (On).
@@ -1173,6 +1192,30 @@ private:
     std::shared_ptr<BounceJob> bounce_;
     int bounceTakePicked_ = 0; // 0: the next new take (bounceTake)
     static void bounceToSamples(BounceJob& job); // (on the bounce's thread)
+    struct FreezeJob {
+        std::unique_ptr<Project> song;
+        int track = 0;
+        float rate = 48000.f;
+        long long frames = 0; // the song's shape as the freeze began (its copy's): changed since, it is not installed
+        int scaleKey = 0, scaleKind = 0, swing = 0;
+        std::string sampleFolder, file; // file: its name in frozen/ ("frozen/BASS 1"), picked when it starts
+        std::unique_ptr<FrozenTake> take; // worked out on the freeze's thread, installed by collectFreeze
+        std::atomic<float> progress{0.f};
+        std::atomic<bool> done{false}, cancel{false};
+        std::atomic<bool> noMemory{false}; // stopped: the song's recordings did not all fit (nothing written)
+        bool noMemorySaid = false;         // ...and said (the app thread's)
+        bool installed = false;            // ...and installed, or given up on (the app thread's)
+        std::thread thread;
+    };
+    std::shared_ptr<FreezeJob> freeze_;
+    long long frozenFrames_ = -1;          // the song's shape as frozen (songFrames, scale, swing): changed, it unfreezes
+    int frozenScaleKey_ = 0, frozenScaleKind_ = 0, frozenSwing_ = 0;
+    void collectFreeze();                  // a done freeze installed (every frame, update)
+    void checkFrozenShape();               // ...and unfrozen, if the song's shape is no longer its frozen one's
+    float freezeRate() const { return engine.sampleRate() > 0.f ? engine.sampleRate() : 48000.f; } // a frozen file's rate: the live engine's (48000 everywhere SDL is asked for it)
+    void unfreezeAll(const char* said);    // a change of the song's shape: every frozen track back to its instrument, said once
+    void resendFrozen();                   // the frozen flags heard again (a song opened, a resync: the engine alone is stale)
+    void sendTrack(int track, bool samples = true); // one track whole to the engine (sendSong's per-track part; an unfreeze sends it again, without its sounds)
     std::string bounceFolder_;
     float bounceCap_ = kBounceCapSeconds;
     int catchBars_ = 1, catchFrom_ = -1; // CATCH's choice (catchLastBar)
@@ -1182,6 +1225,7 @@ private:
     // (moved: a "next scene" lies between; see moveScenesHere). Only undo and redo call it, each just
     // after patternsNow(): readStep takes the text of each track now from what that made.
     void restorePatterns(const std::string& text, int movedFrom = 0, int movedBy = 0);
+    bool frozenSameButLive(int track, int tracks, const std::string& text) const; // its step moves only its live controls (the mix, a mute)
     std::unique_ptr<TrackImage> trackImage(int track) const; // ...made, not yet sent
     std::unique_ptr<SceneImage> sceneImage(int track, int scene) const; // one scene of a track
     unsigned imagesSent_ = 0;

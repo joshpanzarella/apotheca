@@ -672,8 +672,9 @@ void testWhatIsDrawn() {
         CHECK(draw() && inkedRight(right, card.y + 6.f, "+2 DB", ui::kBrass) && inkedRight(right, card.y + 34.f, "R 12", ui::kBrass));
         CHECK(canvas.is(middle + 4, card.y + 54, ui::kBrass) && !canvas.is(middle - 4, card.y + 54, ui::kBrass));
         rig.key(A, false);
-        // Let go: no card; the head is marked.
-        CHECK(draw() && !inkedRight(right, card.y + 6.f, "+2 DB", ui::kBrass) && marked(1));
+        // Let go: no card; the head is marked. (Seven hints on a head: every one drawn, the help alone left out.)
+        draw();
+        CHECK(ui::gHintsOver <= 6.f + canvas.fonts->small.width(ui::gHelpHint) && !inkedRight(right, card.y + 6.f, "+2 DB", ui::kBrass) && marked(1));
         // MASTER: a head of its own at the right-hand end, past + TRACK, the same card.
         const SDL_Rect masterHead = song.headRect(kMasterTrack);
         CHECK(masterHead.x > song.headRect(2).x + 2 * song.headRect(2).w && masterHead.x + masterHead.w <= ui::kScreenW - 4);
@@ -725,7 +726,8 @@ void testTheHints() {
         ui::gHelpHint = help;
         rig.song().moveCursorTo(0, 1);
         rig.tap(UP);
-        CHECK(draw() && said("mix") && said("name") && said("mute") && said("solo"));
+        draw(); // (seven hints on a head: every one drawn, the help alone left out)
+        CHECK(ui::gHintsOver <= 6.f + canvas.fonts->small.width(ui::gHelpHint) && said("mix") && said("name") && said("mute") && said("solo") && said("freeze"));
         rig.key(A, true);
         rig.frames(SongScreen::kMixCardMs / 16 + 2);
         CHECK(draw() && said("level") && said("pan") && said("back to 0 DB, middle"));

@@ -109,6 +109,7 @@ void NoteScreen::moveCursorTo(int pitch, int step) {
 
 // B: the note under the cursor goes, or the whole chord it is part of.
 void NoteScreen::eraseHere() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot >= 0) pat().notes[slot] = NoteEvent();
     else if (chord >= 0) pat().chords[chord] = ChordEvent();
@@ -456,6 +457,7 @@ NoteScreen::CarryTry NoteScreen::carryAllBy(int dp, int ds) {
 // goes to the scale's next key; a chord a semitone), over whatever is in the way to the next place that is free. With
 // L1 held, sideways is an octave.
 void NoteScreen::carry(Button direction) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int dp = direction == Button::Right ? 1 : direction == Button::Left ? -1 : 0;
     const int ds = direction == Button::Down ? 1 : direction == Button::Up ? -1 : 0;
     if (carrying_ == Carry::All) { // the set, rigid: the anchor leads (scale-aware for a note, as one)
@@ -510,6 +512,7 @@ void NoteScreen::carry(Button direction) {
 // R1 stays down but carries nothing more: the D-pad moves the cursor again. (A held pick's B, CLAUDE.md.)
 // The set: every member back, the set gone.
 void NoteScreen::putCarryBack() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     TrackData& cell = project_.current();
     if (carrying_ == Carry::All) {
         bool touched[kMaxBars] = {};
@@ -636,6 +639,7 @@ bool NoteScreen::placeNote(float velocity) {
 }
 
 void NoteScreen::setLevel(float level) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     float& now = slot >= 0 ? pat().notes[slot].velocity : pat().chords[chord].velocity;
@@ -648,6 +652,7 @@ void NoteScreen::setLevel(float level) {
 // Any length, not only whole steps: the stick slides a note's end freely,
 // and the D-pad puts it on a step.
 void NoteScreen::setLength(float length) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     const int start = slot >= 0 ? pat().notes[slot].step : pat().chords[chord].step;
@@ -680,6 +685,7 @@ void NoteScreen::setLength(float length) {
 // Early or late, for the note or chord under the cursor: the outer
 // shoulder buttons with A held, a tenth of a step a press.
 void NoteScreen::nudgeBy(float steps) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     float& now = slot >= 0 ? pat().notes[slot].nudge : pat().chords[chord].nudge;
@@ -694,6 +700,7 @@ void NoteScreen::nudgeBy(float steps) {
 // (ALWAYS, 1:2, 2:2, 1:4 ... 4:4, FILL, -FILL), as a drum hit's. Said, since the bar has no
 // room to hint it (no room for the chance either: the manual says it).
 void NoteScreen::stepCond(int dir) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     std::uint8_t& now = slot >= 0 ? pat().notes[slot].cond : pat().chords[chord].cond;
@@ -816,6 +823,7 @@ void NoteScreen::grabAll(int slot, int chord) {
 
 // Let go moved: the set stays where it is, the set goes.
 void NoteScreen::dropAll() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     selected_.clear();
     carryAllWas_.clear();
     anchorIdx_ = -1;
@@ -1103,6 +1111,7 @@ void NoteScreen::doubleHand(int way) {
 // in hand for the next tap of Y.)
 void NoteScreen::putPickBack() {
     if (editing_ < 0) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     if (session_.packIndex() != pickWas_.packIndex) session_.choosePack(pickWas_.packIndex);
     hand_ = pickWas_.hand, inversion_ = pickWas_.inversion;
     handLength_ = pickWas_.handLength;
@@ -1113,6 +1122,7 @@ void NoteScreen::putPickBack() {
 }
 
 void NoteScreen::breakUp(int chord) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const ChordEvent c = pat().chords[chord];
     pat().chords[chord] = ChordEvent();
     int keys[kChordNotes];
@@ -1145,6 +1155,7 @@ void NoteScreen::breakUp(int chord) {
 // shared out the other way: up and down pick which, left and right set it, a click a push.
 // Its GLIDE is a note's: every key slides, each from the track's GLIDE FROM pick.
 void NoteScreen::fxTurn(Button direction) {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     if (slot < 0) {
@@ -1176,6 +1187,7 @@ void NoteScreen::fxTurn(Button direction) {
 // note sounds, the track's send to that bus is full, whatever its knob says. (A chord is thrown
 // as a note is: every key of it.)
 void NoteScreen::fxThrow() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
     std::uint8_t& throwTo = slot >= 0 ? pat().notes[slot].throwTo : pat().chords[chord].throwTo;
@@ -1264,6 +1276,7 @@ void NoteScreen::fxRoll() {
 // Y tapped on the BARS stop: the dice for every note's and chord's effects, as X + Y rolls one's.
 // One step of undo; a bar with nothing in it is left alone.
 void NoteScreen::rollBar() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const NotePattern& p = pat();
     bool any = false;
     for (const NoteEvent& n : p.notes) any = any || n.velocity > 0.f;

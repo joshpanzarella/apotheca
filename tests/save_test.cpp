@@ -366,6 +366,24 @@ void testDivideFile() {
     CHECK(r->tracks[0].divide == 0.25f && r->tracks[1].divide == 2.f);
 }
 
+void testFrozenFile() {
+    std::unique_ptr<Project> p(new Project);
+    CHECK(parseSong("apotheca-song 1\ntrack drums\nfrozen frozen/drums 1\nscene 1\nhit 1 1 0.8\ntrack fm6\nscene 1\nnote 1 60 1 0.9\n", *p));
+    CHECK(p->tracks[0].frozen && p->tracks[0].frozenFile == "frozen/drums 1");
+    CHECK(!p->tracks[1].frozen && p->tracks[1].frozenFile.empty());
+    const std::string text = songText(*p); // written where it plays, left out where it does not
+    CHECK(text.find("frozen frozen/drums 1\n") != std::string::npos);
+    std::unique_ptr<Project> q(new Project);
+    CHECK(parseSong(text, *q));
+    CHECK(q->tracks[0].frozen && q->tracks[0].frozenFile == "frozen/drums 1" && !q->tracks[1].frozen);
+    // Nonsense: no file named, or never frozen (older songs have no line at all).
+    std::unique_ptr<Project> bad(new Project), old(new Project);
+    CHECK(parseSong("apotheca-song 1\ntrack drums\nfrozen\nscene 1\nhit 1 1 0.8\n", *bad));
+    CHECK(!bad->tracks[0].frozen && bad->tracks[0].frozenFile.empty());
+    CHECK(parseSong("apotheca-song 1\ntrack drums\nscene 1\nhit 1 1 0.8\n", *old));
+    CHECK(!old->tracks[0].frozen && old->tracks[0].frozenFile.empty());
+}
+
 void testBadFiles() {
     std::unique_ptr<Project> p(new Project);
     p->tempo = 133.f;
@@ -1999,6 +2017,7 @@ int main(int, char**) {
     testRatchet8File();
     testSongSwingFile();
     testDivideFile();
+    testFrozenFile();
     testHiddenBarsAreKept();
     testSavedToTheCardBeforeItIsMoved();
     testADeletedSongIsNeverWrittenOver();

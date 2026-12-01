@@ -336,6 +336,7 @@ struct TrackFields {
     int mixDb = 0;                   // its level on the mixer, in dB from its usual (kMixLeastDb..kMixMostDb)
     int mixPan = 0;                  // ...and its pan, -kPanMost (left) .. kPanMost (right)
     float divide = 1.f;              // CLOCK DIVIDE (apotheca/div_rule.hpp): its speed under the song's clock (/4, /2, x1, x2)
+    bool frozen = false;             // FROZEN: it plays its frozen file, not its instrument (frozenFile, below)
     std::uint8_t glideFrom = 0;      // GLIDE FROM, a synth track's: which key of the moment before its glides come from
                                      // (kFromTop, kFromPaired, kFromNearest, kFromRandom: apotheca/glide_rule.hpp)
     ModSettings mods[kModsPerTrack]; // MOD 1 and MOD 2: the track's, not a scene's (apotheca/mod_rule.hpp). One that is OFF is
@@ -390,16 +391,18 @@ struct TrackData : TrackFields {
     SceneCells<DrumBars> drums;
     SceneCells<NoteBars> notes;
     SceneCells<AutoLanes> automation;
+    std::string frozenFile;          // FROZEN: the frozen file's name in the samples folder ("frozen/BASS 1")
 
     TrackData() = default;
     // A copy is the fields byte for byte and the patterns piece for piece.
-    TrackData(const TrackData& other) : TrackFields(), drums(other.drums), notes(other.notes), automation(other.automation) { fieldsFrom(other); }
+    TrackData(const TrackData& other) : TrackFields(), drums(other.drums), notes(other.notes), automation(other.automation), frozenFile(other.frozenFile) { fieldsFrom(other); }
     TrackData& operator=(const TrackData& other) {
         if (this == &other) return *this;
         fieldsFrom(other);
         drums = other.drums;
         notes = other.notes;
         automation = other.automation;
+        frozenFile = other.frozenFile;
         return *this;
     }
     TrackFields& fields() { return *this; }

@@ -4218,6 +4218,292 @@ static void measureCatchingOneTrack() {
                 best[0] / 600.0, best[1] / 600.0, made, last);
 }
 
+// FROZEN: a track's song worked out once, played as a file instead of its instrument.
+static std::unique_ptr<FrozenTake> frozenTakeOf(const std::vector<float>& interleaved, const std::vector<FrozenLine>& lines) {
+    std::unique_ptr<FrozenTake> take(new FrozenTake);
+    take->audio.data.resize(interleaved.size() / 2);
+    take->audio.right.resize(interleaved.size() / 2);
+    for (std::size_t i = 0; i < interleaved.size() / 2; ++i) {
+        take->audio.data[i] = interleaved[2 * i];
+        take->audio.right[i] = interleaved[2 * i + 1];
+    }
+    take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    for (const FrozenLine& line : lines) take->table[Engine::frozenAt(line.scene, line.pass, line.bar)] = static_cast<long>(line.at);
+    return take;
+}
+
+static void testFrozenLines() {
+    // One scene, once through: one line, at the run's first frame.
+    {
+        Engine engine;
+        engine.send(step(KICK, 0, 1.f));
+        engine.logFrozenLines(true);
+        Command play;
+        play.type = Command::Play;
+        play.c = 1; // once through
+        engine.send(play);
+        renderFrames(engine, 16 * kStep);
+        const std::vector<FrozenLine>& lines = engine.frozenLines();
+        CHECK(lines.size() == 1);
+        CHECK(lines[0].scene == 0 && lines[0].pass == 0 && lines[0].bar == 0 && lines[0].at == 0);
+    }
+    // Two bars: each bar's first frame.
+    {
+        Engine engine;
+        Command bars;
+        bars.type = Command::SetCellBars;
+        bars.track = 0;
+        bars.scene = 0;
+        bars.a = 2;
+        engine.send(bars); // (SetSceneSteps only cuts a scene short: a cell of two bars makes it two bars)
+        engine.send(step(KICK, 0, 1.f));
+        engine.logFrozenLines(true);
+        Command play;
+        play.type = Command::Play;
+        play.c = 1;
+        engine.send(play);
+        renderFrames(engine, 32 * kStep);
+        const std::vector<FrozenLine>& lines = engine.frozenLines();
+        CHECK(lines.size() == 2);
+        CHECK(lines[0].scene == 0 && lines[0].pass == 0 && lines[0].bar == 0 && lines[0].at == 0);
+        CHECK(lines[1].scene == 0 && lines[1].pass == 0 && lines[1].bar == 1 && lines[1].at == 16 * kStep);
+    }
+    // Twice round: each pass stamped with its pass.
+    {
+        Engine engine;
+        Command repeats;
+        repeats.type = Command::SetSceneRepeats;
+        repeats.scene = 0;
+        repeats.a = 2;
+        engine.send(repeats);
+        engine.send(step(KICK, 0, 1.f));
+        engine.logFrozenLines(true);
+        Command play;
+        play.type = Command::Play;
+        play.c = 1;
+        engine.send(play);
+        renderFrames(engine, 32 * kStep);
+        const std::vector<FrozenLine>& lines = engine.frozenLines();
+        CHECK(lines.size() == 2);
+        CHECK(lines[0].scene == 0 && lines[0].pass == 0 && lines[0].bar == 0 && lines[0].at == 0);
+        CHECK(lines[1].scene == 0 && lines[1].pass == 1 && lines[1].bar == 0 && lines[1].at == 16 * kStep);
+    }
+    // Off: nothing kept (and never while playing for real).
+    {
+        Engine engine;
+        engine.send(step(KICK, 0, 1.f));
+        engine.send(make(Command::Play, 0, 0, 1));
+        renderFrames(engine, 16 * kStep);
+        CHECK(engine.frozenLines().empty());
+    }
+}
+
+static void testFrozenPlaysItsFile() {
+    // The take, worked out with no ceiling (as a freeze render is); the live song, with.
+    Engine plain, live;
+    for (Engine* e : {&plain, &live}) {
+        e->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+        renderFrames(*e, 1024); // settled first, as a freeze render is: a glide would be in the file twice
+        e->send(step(KICK, 0, 1.f));
+        e->send(step(SNARE, 4, 0.8f));
+    }
+    plain.setCeiling(false);
+    Command play;
+    play.type = Command::Play;
+    play.c = 1;
+    plain.send(play);
+    live.send(play);
+    const std::vector<float> take = renderFrames(plain, 16 * kStep);
+    const std::vector<float> song = renderFrames(live, 16 * kStep);
+    CHECK(peakOf(song) > 0.3f);
+    // The frozen twin: its file at the song position, limited once live with the rest, to the bit.
+    Engine froze;
+    froze.send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+    renderFrames(froze, 1024);
+    froze.send(step(KICK, 0, 1.f)); // its instrument stands ready, unplayed
+    froze.send(step(SNARE, 4, 0.8f));
+    FrozenLine bar0;
+    bar0.scene = 0;
+    bar0.pass = 0;
+    bar0.bar = 0;
+    bar0.at = 0;
+    CHECK(froze.setTrackFrozen(0, frozenTakeOf(take, {bar0})));
+    froze.send(play);
+    CHECK(renderFrames(froze, 16 * kStep) == song);
+    // A looped scene wraps through the table by itself (its passes round its REPEATS).
+    {
+        Engine looped, liveLoop;
+        for (Engine* e : {&looped, &liveLoop}) {
+            e->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+            renderFrames(*e, 1024);
+            Command repeats;
+            repeats.type = Command::SetSceneRepeats;
+            repeats.scene = 0;
+            repeats.a = 2;
+            e->send(repeats);
+            e->send(step(KICK, 0, 1.f));
+        }
+        Command once;
+        once.type = Command::Play;
+        once.c = 1;
+        liveLoop.setCeiling(false); // the take's two passes, with no ceiling
+        liveLoop.send(once);
+        const std::vector<float> twice = renderFrames(liveLoop, 32 * kStep);
+        liveLoop.setCeiling(true);
+        FrozenLine pass0, pass1;
+        pass0.scene = 0;
+        pass0.pass = 0;
+        pass0.bar = 0;
+        pass0.at = 0;
+        pass1.scene = 0;
+        pass1.pass = 1;
+        pass1.bar = 0;
+        pass1.at = 16 * kStep;
+        CHECK(looped.setTrackFrozen(0, frozenTakeOf(twice, {pass0, pass1})));
+        Command round;
+        round.type = Command::Play;
+        round.a = 0;
+        round.b = 1; // the scene goes round
+        looped.send(round);
+        liveLoop.send(make(Command::Stop));
+        liveLoop.send(round);
+        CHECK(renderFrames(looped, 48 * kStep) == renderFrames(liveLoop, 48 * kStep)); // three passes, wrapped
+        CHECK(peakOf(renderFrames(looped, 16 * kStep)) > 0.3f);                       // ...and round again, no silence
+    }
+    // No table for here: silence, never a crash (a scene the run never played).
+    {
+        Engine froze;
+        renderFrames(froze, 1024);
+        std::unique_ptr<FrozenTake> take(new FrozenTake);
+        take->audio.data.assign(16 * kStep, 1.f); // loud garbage, never heard
+        take->audio.right.assign(16 * kStep, 1.f);
+        take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+        CHECK(froze.setTrackFrozen(0, std::move(take)));
+        Command round;
+        round.type = Command::Play;
+        round.a = 0;
+        round.b = 1;
+        froze.send(round);
+        CHECK(peakOf(renderFrames(froze, 16 * kStep)) == 0.f);
+    }
+    // Stopped: live, for auditions (a hand plays the instrument, not the file).
+    {
+        Engine froze, live;
+        renderFrames(froze, 1024);
+        renderFrames(live, 1024);
+        std::unique_ptr<FrozenTake> take(new FrozenTake);
+        take->audio.data.assign(16 * kStep, 1.f); // loud garbage, never heard stopped
+        take->audio.right.assign(16 * kStep, 1.f);
+        take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+        take->table[Engine::frozenAt(0, 0, 0)] = 0;
+        CHECK(froze.setTrackFrozen(0, std::move(take)));
+        froze.send(trigger(KICK));
+        live.send(trigger(KICK));
+        const std::vector<float> out = renderFrames(froze, 2000);
+        CHECK(out == renderFrames(live, 2000) && peakOf(out) > 0.3f); // the kick, as live
+    }
+}
+
+static void testFrozenHearsNoSoundingChange() {
+    // A hit written while frozen is unheard (the session locks those writes; this is the backstop).
+    Engine froze;
+    renderFrames(froze, 1024);
+    std::unique_ptr<FrozenTake> take(new FrozenTake);
+    take->audio.data.assign(16 * kStep, 0.f);
+    take->audio.right.assign(16 * kStep, 0.f);
+    take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    take->table[Engine::frozenAt(0, 0, 0)] = 0;
+    CHECK(froze.setTrackFrozen(0, std::move(take)));
+    froze.send(make(Command::Play, 0, 0, 1));
+    renderFrames(froze, kStep); // playing
+    froze.send(step(SNARE, 1, 1.f));
+    CHECK(peakOf(renderFrames(froze, 16 * kStep)) == 0.f); // ...and unfreezing finds nothing was written
+    CHECK(froze.setTrackFrozen(0, nullptr));
+    froze.send(make(Command::Stop));
+    froze.send(make(Command::Play, 0, 0, 1));
+    CHECK(peakOf(renderFrames(froze, 16 * kStep)) == 0.f);
+    // ...while the same hit unfrozen sounds (the command itself is well).
+    Engine live;
+    renderFrames(live, 1024);
+    live.send(make(Command::Play, 0, 0, 1));
+    renderFrames(live, kStep);
+    live.send(step(SNARE, 1, 1.f));
+    CHECK(peakOf(renderFrames(live, 16 * kStep)) > 0.3f);
+    // What stays live passes: level, pan, mutes.
+    {
+        Engine froze;
+        renderFrames(froze, 1024);
+        std::unique_ptr<FrozenTake> take(new FrozenTake);
+        take->audio.data.assign(16 * kStep, 0.5f);
+        take->audio.right.assign(16 * kStep, 0.5f);
+        take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+        take->table[Engine::frozenAt(0, 0, 0)] = 0;
+        CHECK(froze.setTrackFrozen(0, std::move(take)));
+        froze.send(make(Command::Play, 0, 0, 1));
+        renderFrames(froze, 1024);
+        const float playing = peakOf(renderFrames(froze, 1024));
+        CHECK(playing > 0.1f);
+        froze.send(make(Command::SetTrackHeard, 0, 0)); // mute it (0: not heard)
+        renderFrames(froze, 1024);
+        CHECK(peakOf(renderFrames(froze, 1024)) < playing * 0.01f);
+    }
+}
+
+static void testFrozenSendsAreSilent() {
+    // Its echoes are in its file already: a frozen track feeds the buses nothing.
+    Engine froze;
+    froze.send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+    froze.send(make(Command::SetSend, 0, 1, 0, 1.f)); // all of it to SPACE
+    CHECK(froze.setEffect(kSpaceBus, 0, EffectKind::Hall));
+    renderFrames(froze, 2048); // the glides finished
+    std::unique_ptr<FrozenTake> take(new FrozenTake);
+    take->audio.data.assign(48000, 0.f);
+    take->audio.right.assign(48000, 0.f);
+    take->audio.data[0] = 0.5f; // an impulse, under the ceiling's knee: any wash of it would ring for a second
+    take->audio.right[0] = 0.5f;
+    take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    take->table[Engine::frozenAt(0, 0, 0)] = 0;
+    CHECK(froze.setTrackFrozen(0, std::move(take)));
+    froze.send(make(Command::Play, 0, 0, 1));
+    const std::vector<float> out = renderFrames(froze, 48000);
+    CHECK(out[0] == 0.5f && out[1] == 0.5f); // the impulse itself, whole
+    float tail = 0.f;
+    for (std::size_t i = 4000; i < out.size(); ++i) tail = std::fmax(tail, std::fabs(out[i]));
+    CHECK(tail == 0.f);
+    // ...while the same bus live washes audibly (the send and the HALL are well).
+    CHECK(froze.setTrackFrozen(0, nullptr));
+    froze.send(make(Command::Stop));
+    froze.send(step(KICK, 0, 1.f));
+    froze.send(make(Command::Play, 0, 0, 1));
+    const std::vector<float> wet = renderFrames(froze, 48000);
+    float rung = 0.f;
+    for (std::size_t i = 30000; i < wet.size(); ++i) rung = std::fmax(rung, std::fabs(wet[i]));
+    CHECK(rung > 0.02f);
+}
+
+static void testFrozenTakeGoesWithItsTrack() {
+    Engine engine;
+    renderFrames(engine, 1024);
+    std::unique_ptr<FrozenTake> take(new FrozenTake);
+    take->audio.data.assign(1024, 0.5f);
+    take->audio.right.assign(1024, 0.5f);
+    take->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    CHECK(engine.setTrackFrozen(0, std::move(take)));
+    CHECK(engine.setTrackFrozen(0, nullptr)); // twice unheard is heard twice: no crash, no leak
+    CHECK(engine.setTrackFrozen(0, nullptr));
+    CHECK(!engine.setTrackFrozen(-1, nullptr) && !engine.setTrackFrozen(kNumTracks, nullptr));
+    std::unique_ptr<FrozenTake> again(new FrozenTake);
+    again->audio.data.assign(1024, 0.5f);
+    again->audio.right.assign(1024, 0.5f);
+    again->table.assign(static_cast<std::size_t>(kMaxScenes) * kMaxRepeats * kMaxBars, -1);
+    CHECK(engine.setTrackFrozen(0, std::move(again)));
+    CHECK(engine.removeTrack(0)); // taken away: its file with it (a new instrument plays no stranger's take)
+    engine.collectGarbage();
+    CHECK(engine.addDrumTrack(0));
+    engine.send(trigger(KICK));
+    CHECK(peakOf(renderFrames(engine, 2000)) > 0.3f);
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--measure") {
         measureCatchingOneTrack();
@@ -4303,6 +4589,11 @@ int main(int argc, char** argv) {
     testLiveWaitsForAFade();
     testHitsLostCountsFullLanes();
     testBadPrepareFallsBack();
+    testFrozenLines();
+    testFrozenPlaysItsFile();
+    testFrozenHearsNoSoundingChange();
+    testFrozenSendsAreSilent();
+    testFrozenTakeGoesWithItsTrack();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
         return 1;

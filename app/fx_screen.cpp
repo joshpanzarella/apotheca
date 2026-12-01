@@ -298,6 +298,7 @@ void FxScreen::tryKind(EffectKind kind) {
     const bool known = session_.rememberedType(tryTrack_, slotOf(tryRow_), kind, remembered);
     tried_ = wouldGoIn(start, kind, busOf(tryRow_) >= 0, known ? remembered : nullptr);
     if (!away_ && sameEffect(tried_, start)) return; // (the engine has it already)
+    if (tryTrack_ >= 0 && session_.frozenLocked(tryTrack_)) { session_.say("UNFREEZE FIRST"); return; }
     holdAutomation(true);
     sendSlot(tried_);
     away_ = !sameEffect(tried_, start);

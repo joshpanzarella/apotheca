@@ -45,6 +45,7 @@ PatternScreen::PatternScreen(Session& session)
 
 void PatternScreen::setStep(int lane, int step, float level) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     pat().fromDice[lane][step] = false; // any write makes the hit the player's; the dice re-mark their own
     pat().level[lane][step] = level;
     Command c;
@@ -69,6 +70,7 @@ void PatternScreen::setStep(int lane, int step, float level) {
 // A hit's step effects, held to what there is.
 void PatternScreen::setFx(int lane, int step, StepFx fx) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     fx.pitch = static_cast<std::int8_t>(fx.pitch < -kMaxStepPitch ? -kMaxStepPitch : (fx.pitch > kMaxStepPitch ? kMaxStepPitch : fx.pitch));
     fx.ratchet = static_cast<std::uint8_t>(fx.ratchet < 2 ? 0 : (fx.ratchet > kMaxRatchet ? kMaxRatchet : fx.ratchet)); // "one hit" is written one way: 0
     fx.reverse = fx.reverse ? 1 : 0;
@@ -140,6 +142,7 @@ void PatternScreen::fxRoll() {
 // Y tapped on the TEMPO stop: every lane's hits rolled, as a tap on a lane's name rolls
 // that lane's. One step of undo; the new lanes come quietly.
 void PatternScreen::rollKit() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const bool wasPlaying = project_.playing;
     project_.playing = true; // the dice hear only stopped (diceAdd): nothing sounds until it is over
     session_.beginOwnUndoStep();
@@ -151,6 +154,7 @@ void PatternScreen::rollKit() {
 }
 
 void PatternScreen::rollBar() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     bool any = false;
     for (int lane = 0; lane < kDrumLanes && !any; ++lane)
         for (int step = 0; step < kSteps && !any; ++step) any = pat().level[lane][step] > 0.f;
@@ -167,6 +171,7 @@ void PatternScreen::rollBar() {
 // last, in a new order every roll, every hit with fresh step effects. Re-rollable, one step of
 // undo; the bar the FILL was made from is untouched.
 void PatternScreen::rollFill() {
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     static const int kick = 0, snare = 1, hat = 2, clap = 4, tom = 5;
     const auto roll = [&](std::uint32_t outOf) {
         dice_ = dice_ * 1664525u + 1013904223u;
@@ -247,6 +252,7 @@ bool PatternScreen::lockButton(const ButtonEvent& event, const Input& input) {
 
 void PatternScreen::toggleLock() {
     l1Used_ = true; // L1 held underneath is no tap on the way out (no slices)
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     lockPick_.open = false;
     session_.setLocking(!session_.locking());
     if (!session_.locking()) return;
@@ -393,6 +399,7 @@ float PatternScreen::slicePart(float start) const { return session_.lanePartAt(p
 
 void PatternScreen::setNudge(int lane, int step, float nudge) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     nudge = clampTo(nudge, -0.5f, 0.5f);
     if (nudge == pat().nudge[lane][step]) return;
     pat().fromDice[lane][step] = false;
@@ -410,6 +417,7 @@ void PatternScreen::setNudge(int lane, int step, float nudge) {
 
 void PatternScreen::setChance(int lane, int step, float chance) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     chance = clampTo(chance, kMinChance, 1.f);
     if (chance == pat().chance[lane][step]) return;
     pat().fromDice[lane][step] = false;
@@ -427,6 +435,7 @@ void PatternScreen::setChance(int lane, int step, float chance) {
 
 void PatternScreen::setCond(int lane, int step, std::uint8_t cond) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     if (cond >= kCondChoices) cond = kCondOff;
     if (cond == pat().cond[lane][step]) return;
     pat().fromDice[lane][step] = false;
@@ -507,6 +516,7 @@ void PatternScreen::audition(int lane, float level, float start, float part, con
 // Where in the lane's sound a hit begins. Never so late that nothing is left.
 void PatternScreen::setStart(int lane, int step, float start) {
     if (lane < 0 || lane >= kDrumLanes || step < 0 || step >= kSteps) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     // The last slice is always left to hear: a sixteenth, or less of a recording cut finer (or the last of its own cuts).
     start = clampTo(start, 0.f, session_.laneCutAt(project_.track, lane, session_.laneSlices(project_.track, lane) - 1));
     if (start == pat().start[lane][step]) return;
@@ -560,6 +570,7 @@ bool PatternScreen::canSlice(int lane) const {
 }
 
 void PatternScreen::setSlicing(bool on) {
+    if (on && session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     if (!on) {
         slicing_ = false;
         return;
@@ -585,6 +596,7 @@ float PatternScreen::cutAt(int k) const { return session_.laneCutAt(project_.tra
 // that cut with it (Session::moveLaneCut), heard as it goes. The first is the top, and stays there.
 void PatternScreen::moveCut(float by) {
     if (!hitHere() || by == 0.f) return;
+    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int k = sliceOf(step_);
     const Session::Cut done = session_.moveLaneCut(project_.track, lane_, k, cutAt(k) + by);
     turning_ = Turning::Start;

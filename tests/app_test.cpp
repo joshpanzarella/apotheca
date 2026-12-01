@@ -2160,14 +2160,31 @@ static std::vector<std::string> filesEnding(const std::string& folder, const std
 static Wav readWav(const std::string& path) {
     Wav w;
     std::string bytes;
-    if (!readTextFile(path, bytes) || bytes.size() < 44 || bytes.compare(0, 4, "RIFF") != 0 || bytes.compare(8, 8, "WAVEfmt ") != 0) return w;
-    const auto u = [&](std::size_t at, int n) { unsigned v = 0; for (int i = 0; i < n; ++i) v |= static_cast<unsigned>(static_cast<unsigned char>(bytes[at + i])) << (8 * i); return v; };
-    w.channels = static_cast<int>(u(22, 2));
-    w.rate = static_cast<int>(u(24, 4));
-    w.bits = static_cast<int>(u(34, 2));
-    const std::size_t data = u(40, 4);
-    if (bytes.compare(36, 4, "data") != 0 || data + 44 != bytes.size() || u(4, 4) != data + 36) return w;
-    for (std::size_t at = 44; at + 3 < bytes.size(); at += 4) {
+    if (!readTextFile(path, bytes) || bytes.size() < 12 || bytes.compare(0, 4, "RIFF") != 0 || bytes.compare(8, 4, "WAVE") != 0) return w;
+    const auto u = [&](std::size_t at, int n) {
+        unsigned v = 0;
+        for (int i = 0; i < n && at + static_cast<std::size_t>(i) < bytes.size(); ++i) v |= static_cast<unsigned>(static_cast<unsigned char>(bytes[at + i])) << (8 * i);
+        return v;
+    };
+    // Chunks walked, as the program's own reader walks them: a frozen file's `frzt` sits between
+    // the format and the sound (a bounce's plain files read exactly as before).
+    std::size_t sound = 0, soundSize = 0;
+    for (std::size_t at = 12; at + 8 <= bytes.size();) {
+        const std::size_t size = u(at + 4, 4), body = at + 8;
+        if (bytes.compare(at, 4, "fmt ") == 0 && size >= 16 && body + 16 <= bytes.size()) {
+            if (u(body, 2) != 1) return w; // plain numbers only, as the files read here are
+            w.channels = static_cast<int>(u(body + 2, 2));
+            w.rate = static_cast<int>(u(body + 4, 4));
+            w.bits = static_cast<int>(u(body + 14, 2));
+        } else if (bytes.compare(at, 4, "data") == 0) {
+            sound = body;
+            soundSize = size;
+            break;
+        }
+        at = body + size + (size & 1);
+    }
+    if (!sound || w.channels != 2 || w.bits != 16 || sound + soundSize > bytes.size()) return w;
+    for (std::size_t at = sound; at + 3 < sound + soundSize; at += 4) {
         w.left.push_back(static_cast<float>(static_cast<std::int16_t>(u(at, 2))) / 32767.f);
         w.right.push_back(static_cast<float>(static_cast<std::int16_t>(u(at + 2, 2))) / 32767.f);
     }
@@ -2756,6 +2773,156 @@ void testABounceRunsUntilTheTailEnds() {
     CHECK(session.bouncing() && session.bounceProgress() == 1.f && session.bounceTail() == 12.4f);
     session.cancelBounce();
     for (const std::string& n : filesEnding(folder, ".wav")) std::remove((folder + "/" + n).c_str()); // (minutes of sound: not left lying about)
+    rmdir(folder.c_str());
+}
+
+// FROZEN: a track's song worked out once, played as a file instead of its instrument.
+void testFreezing() {
+    const std::string folder = tempFolder("freeze");
+    const std::string samples = folder + "/samples";
+    Canvas canvas, scratch;
+    CHECK(canvas.ok && scratch.ok);
+    if (!canvas.ok || !scratch.ok) return;
+    const Fonts& fonts = *canvas.fonts;
+
+    Rig rig;
+    Session& session = rig.app.session();
+    session.useSampleFolder(samples);
+    // A song: kicks on each beat, a HALL of its own, off its usual level and pan, master as usual.
+    for (int step = 0; step < kSteps; step += 4) rig.app.drums().setStep(0, step, 1.f);
+    session.setEffect(0, 0, EffectKind::Hall);
+    session.setMix(0, -6, -20);
+    rig.frames(2);
+    const long long body = songFrames(rig.project(), 48000.f);
+    CHECK(body == kBar);
+    const auto playOnce = [&] {
+        Command stop;
+        stop.type = Command::Stop;
+        rig.engine->send(stop);
+        Command play;
+        play.type = Command::Play;
+        play.c = 1; // once through
+        rig.engine->send(play);
+    };
+    // SONG, on its head: L1 freezes (and the bar still fits).
+    session.view = View::Song;
+    rig.app.song().moveCursorTo(0, 0);
+    rig.tap(UP);
+    const auto draw = [&] {
+        rig.frames(1);
+        canvas.clear();
+        rig.app.draw(canvas.r, fonts);
+        return ui::gHintsOver <= 6.f + fonts.small.width(ui::gHelpHint); // seven hints: every one drawn, the help alone left out
+    };
+    CHECK(rig.app.song().cursorOnHead());
+    CHECK(draw());
+    CHECK(hintKeyed(canvas, scratch, "L1", "freeze"));
+
+    // A MOD on its level, and one going nowhere: both taken unfrozen.
+    ModSettings levelMod;
+    levelMod.kind = kModLfo;
+    levelMod.target = kModTargetLevel;
+    levelMod.depth = 0.5f; // heard wobbling the level (stripped from the file: it stays live)
+    ModSettings cutMod;
+    cutMod.kind = kModLfo;
+    cutMod.target = kModFirstSend; // ECHO's send: taken on a drums track, and not the mix
+    CHECK(session.setMod(0, 0, levelMod) && session.setMod(0, 1, cutMod));
+    rig.render(2048); // the knobs' glides settled, as the freeze's settle is: the song from rest
+
+    // The live song first.
+    playOnce();
+    const std::vector<float> live = rig.render(static_cast<int>(body));
+    CHECK(Rig::peak(live) > 0.2f);
+
+    // Freeze it: FREEZING, then FROZEN, its file on the card.
+    CHECK(session.toggleFreeze(0) && std::string(session.saidText()) == "FREEZING");
+    CHECK(session.freezing() && session.freezeTrack() == 0);
+    CHECK(!session.toggleFreeze(0) && std::string(session.saidText()) == "BUSY"); // one at a time
+    session.finishFreeze();
+    rig.frames(3);
+    CHECK(!session.freezing() && std::string(session.saidText()) == "FROZEN");
+    CHECK(rig.project().tracks[0].frozen);
+    const std::string file = rig.project().tracks[0].frozenFile;
+    CHECK(file.compare(0, 7, "frozen/") == 0);
+    struct stat info;
+    CHECK(stat((samples + "/" + file + ".wav").c_str(), &info) == 0 && info.st_size > 44);
+
+    // The frozen song is the live song, to the bit (its effects in the file, the live level, pan
+    // and master on top: any of them baked in twice would show).
+    playOnce();
+    const std::vector<float> froze = rig.render(static_cast<int>(body));
+    CHECK(froze == live);
+    // ...and the head says thaw now.
+    CHECK(draw());
+    CHECK(hintKeyed(canvas, scratch, "L1", "thaw"));
+
+    // Locked: its sound is in its file (level and pan stay live).
+    CHECK(session.project.tracks[0].laneLevel[0] == 1.f);
+    session.setLaneLevel(0, 0, 0.5f);
+    CHECK(session.project.tracks[0].laneLevel[0] == 1.f && std::string(session.saidText()) == "UNFREEZE FIRST");
+    rig.app.drums().setStep(0, 0, 0.f);
+    CHECK(rig.project().tracks[0].drums[0][0].level[0][0] == 1.f && std::string(session.saidText()) == "UNFREEZE FIRST");
+    session.setEffect(0, 0, EffectKind::None);
+    CHECK(session.project.tracks[0].effects[0].kind == static_cast<int>(EffectKind::Hall) && std::string(session.saidText()) == "UNFREEZE FIRST");
+    session.setSend(0, 0, 0.5f);
+    CHECK(session.project.tracks[0].send[0] == 0.f && std::string(session.saidText()) == "UNFREEZE FIRST");
+    rig.frames(100); // still past the stillness: the mix is its own step of undo, after the freeze's
+    session.setMix(0, -3, 10);
+    CHECK(session.project.tracks[0].mixDb == -3 && session.project.tracks[0].mixPan == 10); // heard: live
+    session.undo(); // the mix's own step, taken back (the freeze is the step under it)
+    CHECK(session.project.tracks[0].frozen); // ...and only the mix went: a live control's undo stays frozen
+    levelMod.depth = 0.7f;
+    CHECK(session.setMod(0, 0, levelMod)); // its level's MOD turned: live, taken
+    CHECK(session.project.tracks[0].mods[0].depth == 0.7f);
+    cutMod.depth = 0.5f;
+    CHECK(!session.setMod(0, 1, cutMod) && std::string(session.saidText()) == "UNFREEZE FIRST");
+    levelMod.target = kModFirstSend;
+    CHECK(!session.setMod(0, 0, levelMod) && std::string(session.saidText()) == "UNFREEZE FIRST"); // off its level: locked
+
+    // Undo takes the freeze back; redo freezes it again, its file read from the card.
+    for (int i = 0; i < 3 && rig.project().tracks[0].frozen; ++i) CHECK(session.undo());
+    CHECK(!rig.project().tracks[0].frozen);
+    CHECK(session.redo());
+    CHECK(rig.project().tracks[0].frozen && rig.project().tracks[0].frozenFile == file);
+
+    // A change of the song's shape unfreezes (said once); the file of the old shape is stale now.
+    session.setTempo(140.f);
+    rig.frames(2);
+    CHECK(!rig.project().tracks[0].frozen && std::string(session.saidText()) == "UNFROZEN");
+    session.setFrozen(0, true, file);
+    CHECK(!rig.project().tracks[0].frozen && std::string(session.saidText()) == "FROZEN FILE STALE");
+
+    // Minus the master: its own HALL off, the send wobble off, then a TAPE ringing on the master.
+    session.setEffect(0, 0, EffectKind::None);
+    ModSettings offMod;
+    offMod.kind = kModOff;
+    CHECK(session.setMod(0, 1, offMod));
+    session.setEffect(kMasterTrack, 0, EffectKind::Tape);
+    session.setEffectParam(kMasterTrack, 0, 1, 0.9f); // FEEDBACK up
+    session.setEffectParam(kMasterTrack, 0, 3, 1.f);  // MIX full
+    rig.frames(2);
+    playOnce();
+    const long long body140 = songFrames(rig.project(), 48000.f);
+    const std::vector<float> washed = rig.render(static_cast<int>(body140));
+    CHECK(Rig::peak(washed, static_cast<int>(body140) - 8000, static_cast<int>(body140)) > 0.02f); // echoes past the last kick
+    CHECK(session.toggleFreeze(0));
+    session.finishFreeze();
+    rig.frames(3);
+    CHECK(rig.project().tracks[0].frozen);
+    const Wav fileWav = readWav(samples + "/" + rig.project().tracks[0].frozenFile + ".wav");
+    CHECK(fileWav.channels == 2 && fileWav.rate == 48000 && fileWav.bits == 16);
+    float tail = 0.f;
+    for (std::size_t i = fileWav.left.size() > 8000 ? fileWav.left.size() - 8000 : 0; i < fileWav.left.size(); ++i)
+        tail = std::fmax(tail, std::fabs(fileWav.left[i]));
+    // The live song rings on there with the TAPE's echoes; the file holds the kick's own ring only.
+    CHECK(Rig::peak(washed, static_cast<int>(body140) - 8000, static_cast<int>(body140)) > 1.3f * tail && tail > 0.01f);
+    // L1 on its head unfreezes it.
+    CHECK(session.toggleFreeze(0) && !rig.project().tracks[0].frozen && std::string(session.saidText()) == "UNFROZEN");
+
+    std::remove((samples + "/" + file + ".wav").c_str());
+    std::remove((samples + "/" + rig.project().tracks[0].frozenFile + ".wav").c_str());
+    rmdir((samples + "/frozen").c_str());
+    rmdir(samples.c_str());
     rmdir(folder.c_str());
 }
 
@@ -11268,7 +11435,10 @@ void testTheHintsFitAndSayWhatTheyDo() {
         session.setSolo(0, false);
         // ...on a head (mute and solo are said there), on + TRACK, on a repeat count.
         rig.tap(UP);
-        CHECK(rig.app.song().cursorOnHead() && draw() && hintedOn(canvas, scratch, "mute") && hintedOn(canvas, scratch, "solo"));
+        CHECK(rig.app.song().cursorOnHead());
+        draw(); // (seven hints: every one drawn, the help alone left out, as a note's bar below)
+        CHECK(ui::gHintsOver <= 6.f + fonts.small.width(ui::gHelpHint));
+        CHECK(hintedOn(canvas, scratch, "mute") && hintedOn(canvas, scratch, "solo") && hintKeyed(canvas, scratch, "L1", "freeze"));
         CHECK(hintKeyed(canvas, scratch, "X", "solo") && hintKeyed(canvas, scratch, "R1", "name") && hintKeyed(canvas, scratch, "A", "instrument"));
         // ...typing its name (R1 on the head): Y deletes, B keeps, with something typed; with nothing, B leaves
         // and START gives the track its instrument's own name (owner, 2026-11-15).
@@ -12663,16 +12833,22 @@ void testDeletingATrackSaysItCannotBeUndone() {
             rig.app.draw(canvas.r, fonts);
             return ui::gHintsOver == 0.f;
         };
+        const auto fits = [&] { // on a head, seven hints: every one drawn, the help alone left out
+            return head == 0 ? ui::gHintsOver == 0.f : ui::gHintsOver <= 6.f + fonts.small.width(ui::gHelpHint);
+        };
         rig.frames(1);
-        CHECK(draw() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
+        draw();
+        CHECK(fits() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
         rig.key(B, true);
         rig.frames(20); // the wait: the head is as it was, and so is the bar
-        CHECK(draw() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
+        draw();
+        CHECK(fits() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
         rig.frames(40);
         CHECK(rig.app.song().trackDeletePart() > 0.f && draw() && hintKeyed(canvas, scratch, "HOLD B", SongScreen::kTrackDeletingWords));
         rig.key(B, false);
         rig.frames(1);
-        CHECK(rig.project().trackCount() == 2 && draw() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
+        draw();
+        CHECK(rig.project().trackCount() == 2 && fits() && !hintedOn(canvas, scratch, SongScreen::kTrackDeletingWords));
         if (head) rig.tap(DOWN);
     }
 }
@@ -14954,6 +15130,11 @@ int main(int argc, char** argv) {
         if (failures == 0) std::printf("app tests passed (bouncing only)\n");
         return failures == 0 ? 0 : 1;
     }
+    if (argc > 1 && std::string(argv[1]) == "--freeze") { // just the freezing
+        testFreezing();
+        if (failures == 0) std::printf("app tests passed (freezing only)\n");
+        return failures == 0 ? 0 : 1;
+    }
     if (argc > 1 && std::string(argv[1]) == "--jaxep") { // just JAX-EP's own (for trying a change; ctest runs everything)
         testHowJaxepReads();
         testAPresetKeepsTheTracksOwnValues();
@@ -15199,6 +15380,7 @@ int main(int argc, char** argv) {
     testBounceTakes();
     testWhereABounceEnds();
     testABounceRunsUntilTheTailEnds();
+    testFreezing();
     testRecordingAutomation();
     testChoicesClick();
     testTheHelpCard();

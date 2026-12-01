@@ -36,6 +36,7 @@ namespace apotheca {
 
 void Session::setSynthSetting(int track, int id, int value) {
     if (track < 0 || track >= kNumTracks) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     TrackData& t = project.tracks[track];
     const SynthSpec* spec = specFor(t.kind);
     if (!spec || id < 0 || id >= shownSettingCount(t.kind)) return;
@@ -58,6 +59,7 @@ void Session::setSynthSetting(int track, int id, int value) {
 
 void Session::setSynthMacro(int track, int macro, float value) {
     if (track < 0 || track >= kNumTracks || macro < 0 || macro >= kSynthMacros || value != value) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     TrackData& t = project.tracks[track];
     if (!specFor(t.kind)) return;
     value = value < 0.f ? 0.f : (value > 1.f ? 1.f : value);
@@ -74,6 +76,7 @@ void Session::setSynthMacro(int track, int macro, float value) {
 
 void Session::chooseSynthPreset(int track, int index) {
     if (track < 0 || track >= kNumTracks) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     TrackData& t = project.tracks[track];
     const SynthSpec* spec = specFor(t.kind);
     if (!spec || index < 0 || index >= spec->presetCount()) return;
@@ -1056,6 +1059,7 @@ void Session::setCountIn(bool on) {
 void Session::padNoteOn(int pitch, float velocity) {
     if (pitch < 0 || pitch > 127 || !isSynth(project.current().kind)) return;
     if (!midiRecord_ || !project.playing) return;
+    if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
     const int scene = project.playScene, step = project.playStep;
     if (scene < 0 || step < 0) return;
     TrackData& track = project.current();
@@ -1086,6 +1090,7 @@ void Session::padNoteOff(int pitch) {
     // Ungated (as MIDI's was): letting go finishes a note started while armed, however it is now.
     Recording& rec = recordingNote_[pitch];
     if (!rec.on) return;
+    if (frozenLocked(rec.track)) unfreeze(rec.track); // frozen while held: the lengthening is heard live
     rec.on = false;
     TrackData& track = project.tracks[rec.track];
     NoteEvent& note = track.notes[rec.scene][rec.bar].notes[rec.slot];
@@ -1104,6 +1109,7 @@ void Session::padNoteOff(int pitch) {
 void Session::padDrumHit(int lane, float velocity) {
     if (lane < 0 || lane >= kDrumLanes || project.current().kind != TrackKind::Drums) return;
     if (!midiRecord_ || !project.playing) return;
+    if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
     const int scene = project.playScene, step = project.playStep;
     if (scene < 0 || step < 0) return;
     TrackData& track = project.current();

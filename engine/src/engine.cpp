@@ -114,6 +114,7 @@ Engine::~Engine() {
         if (command.type == Command::InstallEffect) delete static_cast<Effect*>(command.pointer);
         if (command.type == Command::SetTrackSample) delete static_cast<SampleData*>(command.pointer);
         if (command.type == Command::SetTrackZones) delete static_cast<sampler::SampleZoneSet*>(command.pointer);
+        if (command.type == Command::SetTrackFrozen) delete static_cast<FrozenTake*>(command.pointer);
         if (command.type == Command::ScenesMoved) delete static_cast<SceneMove*>(command.pointer);
     }
     if (holding_.load(std::memory_order_relaxed)) { // a command waiting for a fade that never ended
@@ -123,6 +124,7 @@ Engine::~Engine() {
         if (held_.type == Command::SetLaneSample || held_.type == Command::SetTrackSample) delete static_cast<SampleData*>(held_.pointer);
         if (held_.type == Command::InstallEffect) delete static_cast<Effect*>(held_.pointer);
         if (held_.type == Command::SetTrackZones) delete static_cast<sampler::SampleZoneSet*>(held_.pointer);
+        if (held_.type == Command::SetTrackFrozen) delete static_cast<FrozenTake*>(held_.pointer);
         if (held_.type == Command::ScenesMoved) delete static_cast<SceneMove*>(held_.pointer);
     }
     collectGarbage();
@@ -132,6 +134,7 @@ Engine::~Engine() {
         for (SampleData* sample : track.laneSamples) delete sample;
     for (Track& track : tracks_) delete track.trackSample;
     for (Track& track : tracks_) delete track.trackZones;
+    for (Track& track : tracks_) delete track.frozen_;
 }
 
 void Engine::destroy(const Trash& trash) {
@@ -146,6 +149,11 @@ void Engine::destroy(const Trash& trash) {
         sampleBytes_.fetch_sub(bytes, std::memory_order_relaxed);
         sampleBytesFreed_.fetch_add(bytes, std::memory_order_relaxed);
         delete static_cast<sampler::SampleZoneSet*>(trash.pointer);
+    } else if (trash.isFrozen) {
+        const long long bytes = trash.pointer ? bytesOf(*static_cast<FrozenTake*>(trash.pointer)) : 0;
+        sampleBytes_.fetch_sub(bytes, std::memory_order_relaxed);
+        sampleBytesFreed_.fetch_add(bytes, std::memory_order_relaxed);
+        delete static_cast<FrozenTake*>(trash.pointer);
     }
     else if (trash.isImage) delete static_cast<SceneSet*>(trash.pointer); // and the stores in it
     else if (trash.isStore) delete static_cast<SceneStore*>(trash.pointer);
@@ -161,6 +169,10 @@ long long Engine::bytesOf(const sampler::SampleZoneSet& zones) {
     long long bytes = 0;
     for (const sampler::SampleZone& zone : zones.zones) bytes += static_cast<long long>((zone.data.capacity() + zone.right.capacity()) * sizeof(float));
     return bytes;
+}
+
+long long Engine::bytesOf(const FrozenTake& froze) {
+    return static_cast<long long>((froze.audio.data.capacity() + froze.audio.right.capacity()) * sizeof(float) + froze.table.capacity() * sizeof(long));
 }
 
 void Engine::collectGarbage() {
@@ -295,6 +307,19 @@ bool Engine::setLaneSample(int track, int lane, std::unique_ptr<SampleData> samp
     const long long bytes = sample ? bytesOf(*sample) : 0;
     if (!send(c)) return false; // counted: a loss is mended by sending the song again
     sample.release(); // the audio thread hands the old one back through the trash
+    sampleBytes_.fetch_add(bytes, std::memory_order_relaxed);
+    return true;
+}
+
+bool Engine::setTrackFrozen(int track, std::unique_ptr<FrozenTake> froze) {
+    if (track < 0 || track >= kNumTracks || (!claimed_[track] && !claimedDrums_[track])) return false;
+    Command c;
+    c.type = Command::SetTrackFrozen;
+    c.track = track;
+    c.pointer = froze.get();
+    const long long bytes = froze ? bytesOf(*froze) : 0;
+    if (!send(c)) return false; // counted: a loss is mended by sending the song again
+    froze.release();
     sampleBytes_.fetch_add(bytes, std::memory_order_relaxed);
     return true;
 }
@@ -1305,8 +1330,64 @@ void Engine::apply(const Command& c) {
         (c.type == Command::Play || c.type == Command::Trigger || c.type == Command::NoteOn)) {
         gate_ = Gate::Opening;
     }
+    // FROZEN: a track playing its file hears no change to the sound in it (the session locks those
+    // edits and says UNFREEZE FIRST; this is the backstop behind every path missed). What stays live
+    // on it (level, pan, mutes, a MOD on its level or pan) passes.
+    if (c.track >= 0 && c.track < kNumTracks && tracks_[c.track].frozen_ != nullptr && frozenDrops(c)) return;
     if (applyDrums(c) || applySound(c) || applySong(c)) return;
     applyMix(c);
+}
+
+// A change to the sound a frozen file holds: unheard while it plays. (Level, pan, mutes, the buses'
+// and the master's effects, and a MOD on the track's level or pan are not changes to it: heard.)
+bool Engine::frozenDrops(const Command& c) const {
+    switch (c.type) {
+    case Command::SetStep:
+    case Command::SetStepNudge:
+    case Command::SetStepChance:
+    case Command::SetStepStart:
+    case Command::SetStepFx:
+    case Command::SetStepCond:
+    case Command::SetNote:
+    case Command::SetNoteChance:
+    case Command::SetNoteCond:
+    case Command::SetAutomation:
+    case Command::ClearAutomation:
+    case Command::HoldEffectAutomation: // its held automation is of the sound in the file
+    case Command::SetSend:
+    case Command::SetLaneLevel:
+    case Command::SetLaneFeel:
+    case Command::SetLaneSwing:
+    case Command::SetLaneChoke:
+    case Command::SetLaneCuts:
+    case Command::SetLanePart:
+    case Command::SetLaneSample:
+    case Command::SetTrackSample:
+    case Command::SetTrackZones:
+    case Command::SetTrackChop:
+    case Command::SetSetting:
+    case Command::SetMacro:
+    case Command::SelectPreset:
+    case Command::SetGlideFrom:
+    case Command::SetTrackDivide:
+    case Command::SetCellFill:
+    case Command::SetCellBars:
+    case Command::SetTrackImage:
+    case Command::GiveScene:
+    case Command::ClearCell:
+        return true;
+    case Command::InstallEffect:
+    case Command::SetEffectParam:
+        return c.track >= 0; // a track's own slots; the buses' and the master's stay live
+    case Command::SetMod:
+        if (c.a < 0 || c.a >= kModsPerTrack || c.b == kModFieldTarget) return true;
+        return !modTargetIsMix(tracks_[c.track].mods[c.a].target);
+    case Command::SetModStep:
+        if (c.a < 0 || c.a >= kModsPerTrack) return true;
+        return !modTargetIsMix(tracks_[c.track].mods[c.a].target);
+    default:
+        return false;
+    }
 }
 
 // The commands of one area (apply() above asks each in turn: false, not one of its own). Word for word as they were in
@@ -1379,6 +1460,20 @@ bool Engine::applyDrums(const Command& c) {
             trash.pointer = track.laneSamples[c.a];
             track.laneSamples[c.a] = incoming;
             track.drums.setLaneSample(c.a, incoming ? incoming->data.data() : nullptr, incoming ? static_cast<int>(incoming->data.size()) : 0, incoming && incoming->stereo() ? incoming->right.data() : nullptr);
+        } else {
+            trash.pointer = incoming; // nowhere to put it
+        }
+        bin(trash);
+        break;
+    }
+    case Command::SetTrackFrozen: {
+        FrozenTake* incoming = static_cast<FrozenTake*>(c.pointer);
+        Trash trash;
+        trash.isFrozen = true;
+        if (validTrack(c.track)) {
+            Track& track = tracks_[c.track];
+            trash.pointer = track.frozen_;
+            track.frozen_ = incoming; // (feedBuses skips a frozen track: its sends are in the file)
         } else {
             trash.pointer = incoming; // nowhere to put it
         }
@@ -2168,8 +2263,27 @@ bool Engine::fillTimeAt(const Position& at) const {
 // stops at its end stops (no step fires there, and its last bar is a whole bar all the same).
 // Each line is kept (the last kBarLinesKept), so CATCH can take 1, 2 or 4 bars (batch S3); the first of a
 // run (Play's first step: a Play always begins a run, apply) only marks where its first bar begins.
+void Engine::logFrozenLines(bool on) {
+    frozenLog_ = on;
+    if (on) {
+        frozenBase_ = caughtCount_.load(std::memory_order_relaxed);
+        frozenLines_.clear();
+    }
+}
+
 void Engine::barLine() {
     const std::uint64_t now = caughtCount_.load(std::memory_order_relaxed);
+    if (frozenLog_) { // the bar beginning here (Play's first step: this one; after: the next one's).
+        // (A song that stops at its end logs one past it, wrapped to its start: first stamped
+        // wins when the table is made, so the run's own line for that bar stands.)
+        const Position p = firstStep_ ? Position{scene_, repeat_, bar_, loopPass_} : afterThisBar();
+        FrozenLine line;
+        line.scene = p.scene;
+        line.pass = loopScene_ ? p.pass : p.repeat;
+        line.bar = p.bar;
+        line.at = static_cast<long long>(now - frozenBase_);
+        frozenLines_.push_back(line);
+    }
     const long long steps = stepsFired_ - barBeganStep_; // (a scene of 3/4: 12; a short last bar: fewer)
     const std::uint64_t n = lineCount_.load(std::memory_order_relaxed);
     lineAt_[n % kBarLinesKept].store(now, std::memory_order_relaxed);
@@ -2661,6 +2775,13 @@ void Engine::takeAway(int t) {
         track.trackZones = nullptr;
         bin(trash);
     }
+    if (track.frozen_) { // FROZEN: the file goes with the instrument (a new one plays no stranger's take)
+        Trash trash;
+        trash.isFrozen = true;
+        trash.pointer = track.frozen_;
+        track.frozen_ = nullptr;
+        bin(trash);
+    }
     track.hasDrums = false;
     track.grainCount.store(-1, std::memory_order_relaxed);
     track.glideFrom = kFromTop;
@@ -3081,13 +3202,62 @@ void Engine::settleAutomation() {
 
 // One track's part of the chunk: its instrument, its effects, its level and its mute, into the
 // track's own buffers. It touches nothing but that track, so several can run at once.
+// FROZEN: the track's file at the song position. Chunks end at step lines, so the position
+// (scene, pass, bar, step, into the step) holds for the whole chunk: the bar's table offset,
+// plus the steps and samples into it. Loops and plays-from re-anchor through the table by
+// themselves; a change of tempo or shape unfreezes (the session's poll), so file time and
+// song time never drift.
+void Engine::renderFrozen(Track& track, float* left, float* right, int frames) {
+    FrozenTake* froze = track.frozen_;
+    const int pass = loopScene_ ? loopPass_ : repeat_;
+    long base = -1;
+    if (scene_ >= 0 && scene_ < kMaxScenes && pass >= 0 && pass < kMaxRepeats && bar_ >= 0 && bar_ < kMaxBars) {
+        const std::size_t at = frozenAt(scene_, pass, bar_);
+        if (at < froze->table.size()) base = froze->table[at];
+    }
+    if (base < 0) { // no table for here (a scene the run never played): silence, never a crash
+        for (int i = 0; i < frames; ++i) left[i] = right[i] = 0.f;
+        return;
+    }
+    const double sps = samplesPerStep_;
+    // Into the step at the chunk's first sample. untilStep_ is read here AFTER the chunk was taken
+    // off it (the clock moves before renderChunk), so the chunk's own length goes back on: without
+    // it the file would play a chunk late (as a MOD's position would, modPosition's warning).
+    const double elapsed = sps - untilStep_ - frames > 0.0 ? sps - untilStep_ - frames : 0.0;
+    // The step sounding (nextStep_ is already the next to fire; stepsFired_ counts from Play, and
+    // barBeganStep_ is its count where this bar began).
+    const double step = static_cast<double>(stepsFired_ - 1 - barBeganStep_);
+    const double at = static_cast<double>(base) + step * sps + elapsed;
+    const float* L = froze->audio.data.data();
+    const float* R = froze->audio.stereo() ? froze->audio.right.data() : nullptr;
+    const double len = static_cast<double>(froze->audio.data.size());
+    for (int i = 0; i < frames; ++i) {
+        const double p = at + i;
+        if (p >= len || p < 0.0) {
+            left[i] = right[i] = 0.f; // past what was rendered: silence, never a crash
+            continue;
+        }
+        const long a = static_cast<long>(p);
+        const float f = static_cast<float>(p - a);
+        const float next = a + 1 < len ? L[a + 1] : L[a]; // the file's last frame has no neighbour after it
+        left[i] = L[a] + f * (next - L[a]);
+        right[i] = R ? R[a] + f * ((a + 1 < len ? R[a + 1] : R[a]) - R[a]) : left[i];
+    }
+}
+
 void Engine::renderTrack(int t) {
     Track& track = tracks_[t];
     const int frames = chunkFrames_;
     float* left = trackL_[t];
     float* right = trackR_[t];
     int thrown = 0; // THROW: which buses a drum hit was written out for, this chunk
-    if (track.synth) {
+    // FROZEN: its file at the song position, with its effects and sends in it already (stopped:
+    // live, for auditions). Past the effects, like the effected song: only level, pan and mutes
+    // stay live on it.
+    const bool froze = track.frozen_ != nullptr && playing_;
+    if (froze) {
+        renderFrozen(track, left, right, frames);
+    } else if (track.synth) {
         track.synth->render(left, right, frames);
         // CLOUD's grains, for the picture (grainPlaces): kept as of the end of each chunk.
         float places[kGrainsShown];
@@ -3097,6 +3267,10 @@ void Engine::renderTrack(int t) {
     } else thrown = track.drums.render(left, right, frames, thrown_[t][0], thrown_[t][1]);
     thrownMask_[t] = thrown;
     for (int slot = 0; slot < kTrackSlots; ++slot) {
+        if (froze) { // its effects are in its file: the live ones rest, their meters dark
+            track.meters[slot].store(0.f, std::memory_order_relaxed);
+            continue;
+        }
         runSlot(track.effects[slot], track.fades[slot], left, right, frames, false, chunkHits_);
         track.meters[slot].store(track.effects[slot] ? track.effects[slot]->meter() : 0.f, std::memory_order_relaxed);
         track.kinds[slot].store(track.effects[slot] ? track.effects[slot]->madeAs : 0, std::memory_order_relaxed);
@@ -3257,6 +3431,7 @@ void Engine::feedBuses(const int* active, int count, int frames, float busL[][kM
         fed[bus] = false;
         for (int i = 0; i < count; ++i) {
             Track& track = tracks_[active[i]];
+            if (track.frozen_ != nullptr) continue; // FROZEN: its sends are in the file already
             const float to = track.send[bus];
             // THROW: a drum hit written out for this bus, or a note holding the send open.
             const float* hit = (thrownMask_[active[i]] >> bus) & 1 ? thrown_[active[i]][bus] : nullptr;
@@ -3538,8 +3713,8 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
     };
     if (gate_ == Gate::Open) {
         for (int i = 0; i < frames; ++i) {
-            interleaved[2 * i] = ceiling(mixL[i]);
-            interleaved[2 * i + 1] = ceiling(mixR[i]);
+            interleaved[2 * i] = ceilingOn_ ? ceiling(mixL[i]) : mixL[i];
+            interleaved[2 * i + 1] = ceilingOn_ ? ceiling(mixR[i]) : mixR[i];
         }
         remember();
         addClick(interleaved, frames); // after Catch, before the volume
@@ -3573,8 +3748,8 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
                 silenced_.store(false, std::memory_order_relaxed);
             }
         }
-        interleaved[2 * i] = ceiling(mixL[i]) * gateGain_;
-        interleaved[2 * i + 1] = ceiling(mixR[i]) * gateGain_;
+        interleaved[2 * i] = (ceilingOn_ ? ceiling(mixL[i]) : mixL[i]) * gateGain_;
+        interleaved[2 * i + 1] = (ceilingOn_ ? ceiling(mixR[i]) : mixR[i]) * gateGain_;
     }
     remember();
     addClick(interleaved, frames);

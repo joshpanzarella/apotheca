@@ -27,6 +27,7 @@ the bottom bar always says what the buttons do where you are.
 - [A scene's own tempo and meter](#a-scenes-own-tempo-and-meter)
 - [Next scene: carry on from a copy](#next-scene-carry-on-from-a-copy)
 - [Bouncing: getting a song out](#bouncing-getting-a-song-out)
+- [Freezing: a busy track played as a file](#freezing-a-busy-track-played-as-a-file)
 - [Step effects](#step-effects)
 - [FEEL: a lane played by a hand](#feel-a-lane-played-by-a-hand)
 - [THROW](#throw)
@@ -1058,6 +1059,39 @@ percentage to give.
 Files are 48 kHz, 16-bit stereo, in a `bounces` folder beside the program.
 The WiFi page lists them under BOUNCES, to play, download or delete. (TRACK TO
 SAMPLES is the exception: its one file is a recording, in `samples/bounces`.)
+
+## Freezing: a busy track played as a file
+
+**SONG tab, on a track's head, tap L1.** The track's whole song is worked
+out once, by a second engine nobody hears (as a bounce is: the song plays on
+while it works), and from then on the track plays that file instead of its
+instrument. A busy synth played back as a file costs little, so freezing one
+or two tracks can take a song the handheld was struggling with back to easy.
+The head says how far along it is (`37%`, in place of the name); L1 again
+while it works calls it off, and nothing is kept.
+
+What is frozen is **the track as heard soloed, minus the master**: its
+instrument with its effects and its own echoes, at unity and centred. The
+head carries an **F mark** while it plays its file. Its **level, pan, mute
+and solo stay live** (and a MOD on its level or pan), and the master and the
+buses treat it as before. Everything else about its sound is locked, and says
+`UNFREEZE FIRST`: its patterns, instrument, effects and sends. L1 on its head
+unfreezes it, back to its instrument.
+
+A change of the song's shape unfreezes every frozen track at once (said
+once): the tempo anywhere, a meter, repeats, a scene's length, a scene moved,
+pasted or emptied, the swing, the scale. Playing from a scene, or looping
+one, does not: the file knows every bar. Undo can unfreeze too, where what it
+puts back is no longer what was frozen.
+
+The file is kept with the song (`samples/frozen`, "frozen/bass 1", after the
+track's name), so **a song opened plays its frozen tracks frozen**, and undo
+brings a freeze back. It is an ordinary WAV (16-bit stereo, at the engine's
+48 kHz) with the bar lines carried past the sound: downloaded and put back it
+still freezes,
+but one whose shape is no longer the song's is stale, and the track plays
+live (`FROZEN FILE STALE`). A frozen file in use cannot be deleted from the
+recordings; deleting its track leaves it on the card, to delete there.
 
 ## Automation
 

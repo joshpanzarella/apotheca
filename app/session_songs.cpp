@@ -62,6 +62,7 @@ void Session::useSongFolder(const std::string& folder, std::uint32_t seed) {
             songName_ = last;
             savedText_ = songText(project);
             applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
             findMissing(); // a recording moved since: the new name is saved with the next autosave
             return;
         }
@@ -135,6 +136,7 @@ bool Session::newSong() {
     songName_ = freshName();
     savedText_.clear();
     applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
     return true;
 }
 
@@ -150,6 +152,7 @@ bool Session::openSong(const std::string& name) {
     savedText_ = songText(project);
     rememberLast();
     applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
     findMissing(); // a recording moved while this song was shut: the new name is saved with the next autosave
     return true;
 }
@@ -554,6 +557,7 @@ bool Session::deleteSong(const std::string& name) {
         songName_ = freshName();
         savedText_.clear();
         applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
     }
     return moved;
 }
@@ -622,6 +626,7 @@ bool Session::openRev(int rev) {
     if (!kept && saveRev() == 0) return false; // could not keep it: do not throw it away
     project = *back;
     applyProject();
+    resendFrozen(); // its frozen files heard again (a song opened plays them)
     findMissing(); // a rev may ask for a recording that has moved since
     saveNow();
     return true;

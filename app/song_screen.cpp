@@ -193,6 +193,8 @@ void SongScreen::transpose(int by) {
         if (transposed_ == 0) std::snprintf(text, sizeof text, "BACK WHERE IT WAS");
     } else if (done == Session::kOutOfRange) {
         std::snprintf(text, sizeof text, "NO ROOM: C0 TO C8 ONLY");
+    } else if (done == Session::kLocked) {
+        std::snprintf(text, sizeof text, "UNFREEZE FIRST");
     } else {
         std::snprintf(text, sizeof text, "%s", project_.tracks[column_].kind == TrackKind::Drums ? "DRUMS DO NOT TRANSPOSE" : "NO NOTES TO MOVE");
     }
@@ -305,6 +307,7 @@ void SongScreen::setRepeats(int count) {
 }
 
 void SongScreen::clearCell(int track, int scene) {
+    if (session_.frozenLocked(track)) { session_.say("UNFREEZE FIRST"); return; }
     // Already empty: nothing to do, and no step of undo that does nothing. (Read through a const track:
     // a scene with no pieces is not given any.)
     const TrackData& seen = project_.tracks[track];
@@ -370,6 +373,7 @@ void SongScreen::takeBackCellCopy() {
 
 void SongScreen::pasteCellHere(int toTrack, int toScene) {
     if (!cellCopy_.has) return; // armed, then the copy went (tracks came or went mid-hold)
+    if (session_.frozenLocked(toTrack)) { session_.say("UNFREEZE FIRST"); return; }
     if (!pasteKindsFit(cellCopy_.kind, project_.tracks[toTrack].kind)) {
         session_.say("NO PASTE: OTHER KIND"); // the copy is kept: it pastes elsewhere
         return;
@@ -415,6 +419,7 @@ void SongScreen::onButton(const ButtonEvent& event, const Input& input) {
     // B kept held on a track: any other press calls its delete off, as on FX (and A's is then no tap: below).
     const bool deleteCalledOff = event.down && b != Button::B && trackHold_ && input.held(Button::B);
     if (event.down && b != Button::B) dropTrackHold(b != Button::A); // (before the bar, a tap of B: the cell is emptied first)
+    if (event.down && b != Button::L1 && input.held(Button::L1)) l1DownHead_ = false; // L1 put to another use: let go, it freezes nothing
 
     // SELECT, pressed and let go with nothing else in between, opens and
     // closes the list of songs. (SELECT with START is "quit", elsewhere.)
@@ -685,11 +690,22 @@ bool SongScreen::mixerButton(const ButtonEvent& event, const Input& input, bool 
 bool SongScreen::headButton(const ButtonEvent& event, const Input& input) {
     const Button b = event.button;
     // DUPLICATE A TRACK: L1 held on its head, R1 pressed and let go.
+    // L1 tapped on a head (down and up there, nothing in between): it freezes (or, frozen, unfreezes).
     if (b == Button::L1 && !mixing_) {
         l1OnHead_ = event.down && onHead_;
         l1OnRepeat_ = event.down && column_ == kRepeatColumn && !onSongEnd();
         if (l1OnRepeat_) saved_ = 0.f, repeatAxis_ = RepeatAxis::None; // a new hold: a new choice of job for the stick
-        if (!event.down) dupArmed_ = false;
+        if (event.down) {
+            l1DownHead_ = onHead_ && !onMaster_;
+            l1DownColumn_ = column_;
+        } else {
+            if (l1DownHead_ && onHead_ && !onMaster_ && column_ == l1DownColumn_ && column_ >= 0 && column_ < project_.trackCount() && !dupArmed_ && !nameArmed_) {
+                if (session_.freezeTrack() == column_) session_.stopFreeze(); // under way: called off (as a bounce, silently)
+                else session_.toggleFreeze(column_);
+            }
+            l1DownHead_ = false;
+            dupArmed_ = false;
+        }
         return true;
     }
     if (onHead_ && b == Button::R1 && l1OnHead_ && input.held(Button::L1)) {
@@ -1128,9 +1144,12 @@ void SongScreen::drawHeads(SDL_Renderer* r, const Fonts& fonts, int colW, SDL_Co
             const Font& numberFont = (colW > 60 ? fonts : fonts.fixed()).small;
             const char waiting = session_.muteWaits(t); // (a mark that waits for the bar line stands there too)
             const char* letter = project_.tracks[t].solo || waiting == 'S' ? "S" : (project_.tracks[t].muted || waiting == 'M' ? "M" : nullptr);
+            const bool froze = project_.tracks[t].frozen || session_.freezeTrack() == t; // frozen, or freezing: an F mark beside the M or S
             float numberX = x + colW / 2.f;
-            if (letter) {
-                const float markLeft = x + colW - 2 - headMarkWidth(fonts, letter);
+            if (letter || froze) {
+                float markLeft = x + colW - 2.f;
+                if (letter) markLeft -= headMarkWidth(fonts, letter);
+                if (froze) markLeft -= headMarkWidth(fonts, "F") + 1;
                 if (numberX + numberFont.width(text) / 2.f + 1.f > markLeft) {
                     const bool mixed = project_.tracks[t].mixDb != 0 || project_.tracks[t].mixPan != 0;
                     const float from = mixed ? x + kMixMarkInset + kMixMarkSize + 1.f : x + 1.f;
@@ -1140,9 +1159,12 @@ void SongScreen::drawHeads(SDL_Renderer* r, const Fonts& fonts, int colW, SDL_Co
             numberFont.drawCentered(r, numberX, kGridTop + 5.f, text, kDim);
             const InstrumentInfo* info = instrument(project_.tracks[t].kind);
             const char* name = !info ? "" : colW > 60 ? info->name : info->shortName;
+            // Freezing: how far along, in place of the name (as a bounce's percentage on SET).
+            char freezing[8] = "";
+            if (session_.freezeTrack() == t) std::snprintf(freezing, sizeof freezing, "%d%%", static_cast<int>(session_.freezeProgress() * 100.f));
             // The player's own name for it, cut to fit a narrow column.
             char own[12];
-            std::snprintf(own, sizeof own, "%s", project_.tracks[t].name);
+            std::snprintf(own, sizeof own, "%s", freezing[0] ? freezing : project_.tracks[t].name);
             // (At XL a name that does not fit whole is held at LARGE, and cut as it is cut at LARGE: never shorter.)
             // In the narrow columns (the short names: nine tracks and up) the heads are side by side with no room to spare: always at LARGE.
             const Font& headFont = fonts.within(&Fonts::small, own[0] ? own : name, colW > 60 ? colW - 6.f : 0.f);
@@ -1171,21 +1193,26 @@ void SongScreen::drawHeads(SDL_Renderer* r, const Fonts& fonts, int colW, SDL_Co
         // laid out at: at a fixed 11 by 11 the letter stood out of it, below and at the sides (owner, 2026-11-14).
         // QUEUED MUTES: a mark that waits for the bar line is hollow (its box an outline, its letter in the
         // colour), whether it is going on or coming off.
-        const auto mark = [&](const char* letter, SDL_Color colour, bool waits) {
+        const auto mark = [&](const char* letter, SDL_Color colour, bool waits, int right) {
             const Font& font = fonts.fixed().small;
             const int w = headMarkWidth(fonts, letter), h = static_cast<int>(std::ceil(font.capHeight())) + 4;
-            const int left = x + colW - 2 - w;
+            const int left = right - w;
             fill(r, left, kGridTop + 2, w, h, waits ? kBg : colour);
             if (waits) outline(r, left, kGridTop + 2, w, h, colour);
             font.drawCentered(r, left + w / 2.f, kGridTop + 4.f, letter, waits ? colour : kBg);
+            return left - 1; // beside it, to the left: the next mark's right edge
         };
         const char waits = session_.muteWaits(t);
+        int markRight = x + colW - 2;
         if (project_.tracks[t].solo || waits == 'S') {
-            mark("S", kTeal, waits == 'S');
+            markRight = mark("S", kTeal, waits == 'S', markRight);
             if (project_.tracks[t].solo) outline(r, x, kGridTop, colW, kHeadH, kTeal);
         } else if (project_.tracks[t].muted || waits == 'M') {
-            mark("M", kBrass, waits == 'M');
+            markRight = mark("M", kBrass, waits == 'M', markRight);
         }
+        // FROZEN: an F mark beside the M or S (hollow while it is still being made, as a mark that waits is).
+        if (project_.tracks[t].frozen) mark("F", kPurple, false, markRight);
+        else if (session_.freezeTrack() == t) mark("F", kPurple, true, markRight);
     }
     if (addColumn() >= 0) {
         const int x = kColumnsLeft + tracks * (colW + 1);
@@ -1581,6 +1608,7 @@ void SongScreen::drawHints(SDL_Renderer* r, const Fonts& fonts) const {
         hint("HOLD B", "delete");
         hint("Y", "mute");
         hint("X", "solo"); // (X does not hear the track on SONG: its DEVICE page does)
+        hint("L1", session_.freezeTrack() == column_ ? "stop" : column_ >= 0 && column_ < project_.trackCount() && project_.tracks[column_].frozen ? "thaw" : "freeze");
     } else if (holding_ && onCell()) {
         hint("LEFT / RIGHT", "bars: 1, 2, 4, 8");
         if (isSynth(project_.tracks[column_].kind)) hint("UP / DOWN", "transpose"); // (the stick: an octave)

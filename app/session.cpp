@@ -134,6 +134,7 @@ bool Session::removeTrack(int track) {
     if (project.track > track || project.track >= count - 1) project.track = project.track > 0 ? project.track - 1 : 0;
     project.bar = 0;
     sendSong(); // every track told to the engine afresh, in its new place
+    resendFrozen(); // ...and the frozen files with it (sendSong sends no frozen files)
     // Undo keeps what the other tracks did: each step loses the track, and the ones after it move
     // up a place with it. (The delete itself is not undone: the steps no longer hold the track.)
     for (UndoStep& step : undo_) dropTrackText(step.text, track);
@@ -169,6 +170,7 @@ int Session::duplicateTrack(int track) {
     }
     if (project.track > track) ++project.track;
     sendSong(); // every track told to the engine afresh, in its new place
+    resendFrozen(); // ...and the frozen files with it (a duplicate plays its source's file till it freezes its own)
     for (UndoStep& step : undo_) doubleTrackText(step.text, track);
     for (UndoStep& step : redo_) doubleTrackText(step.text, track);
     if (undoReady_) {
@@ -210,6 +212,8 @@ bool Session::setTrackKind(int track, TrackKind kind) {
     TrackData& t = project.tracks[track];
     forgetTrackTypes(track); // (its effects stay; what they were switched from is forgotten)
     presetSounds_[track] = PresetSoundMemory();
+    t.frozen = false; // another instrument: its frozen file was the last one's (kept on the card, no longer its)
+    t.frozenFile.clear();
     t.kind = kind;
     t.preset = 0;
     for (float& m : t.macro) m = 0.5f;
@@ -222,6 +226,7 @@ bool Session::setTrackKind(int track, TrackKind kind) {
     if (!holdsRecording(kind)) t.sample[0] = '\0'; // (a sampler and a CLOUD pass theirs to each other; nothing else keeps one)
     if (kind == TrackKind::Drums) chokeTheHats(t); // a new kit (told with the song, next)
     sendSong(); // the engine is given the song afresh, with the new instrument in its place
+    resendFrozen(); // ...and the frozen files with it (not the new instrument's: it has none)
     // Undo keeps its steps: they put back the other tracks, and pass this one by (it is another kind now).
     if (undoReady_) cellMark_ = cellMark(), soundMark_ = soundMark(); // (its new sound is not a step either)
     return true;
@@ -409,6 +414,8 @@ void Session::update(Uint32 nowMs) {
         bounce_->noMemorySaid = true;
         say(kNoMemoryToBounce);
     }
+    collectFreeze(); // a done freeze installed (its take, its flag, FROZEN said)
+    checkFrozenShape(); // ...and a frozen song whose shape moved unfrozen (every file stale together)
     if (wifi_.here()) wifi_.update(nowMs, transferOn(), view == View::Settings && wifiLooking); // (each call on the WiFi's own thread)
     engine.collectGarbage();
     {
@@ -443,6 +450,7 @@ void Session::update(Uint32 nowMs) {
     if (const unsigned lost = engine.dropped(); lost != droppedSeen_ && engine.caughtUp()) {
         droppedSeen_ = lost;
         sendSong(); // the same song: undo and redo are kept
+        resendFrozen(); // ...and the frozen flags with it (sendSong sends no frozen files)
         ++resyncs_;
     }
 
@@ -579,6 +587,7 @@ void Session::setSceneSteps(int scene, int steps) {
 
 void Session::setCellBars(int track, int scene, int bars) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     bars = bars < 2 ? 1 : (bars < 4 ? 2 : (bars < 8 ? 4 : 8));
     TrackData& t = project.tracks[track];
     const int was = t.bars[scene] < 1 ? 1 : t.bars[scene];
@@ -655,6 +664,7 @@ Session::BarCopy Session::copyBar(int track, int scene, int bar) {
 
 Session::BarCopy Session::pasteBar(int track, int scene, int bar) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes || bar < 0 || bar >= kMaxBars) return BarCopy::NoTrack;
+    if (frozenLocked(track)) return BarCopy::Locked;
     TrackData& t = project.tracks[track];
     if (t.kind == TrackKind::None) return BarCopy::NoTrack;
     if (!clip_.has) return BarCopy::NothingCopied;
@@ -716,6 +726,7 @@ std::string Session::barCopyWords(BarCopy answer, bool paste, int bar, bool fill
     case BarCopy::DrumsOnDrums: return "DRUMS GO ON A DRUM TRACK";
     case BarCopy::NotesOnNotes: return "NOTES GO ON A NOTE TRACK";
     case BarCopy::NoTrack: return "NO BAR HERE";
+    case BarCopy::Locked: return "UNFREEZE FIRST";
     }
     return text;
 }
@@ -764,6 +775,7 @@ Session::SceneCopy Session::pasteScene(int scene) {
 
     // A step of undo of its own, as pasteBar's: whatever was being edited just before ends here.
     beginOwnUndoStep();
+    unfreezeAll("UNFROZEN"); // the pasted cells are another song: frozen files stale together
     for (int t = 0; t < kNumTracks; ++t) {
         TrackData& target = project.tracks[t];
         const SceneClip::Track& clip = sceneClip_->tracks[t];
@@ -857,6 +869,7 @@ Session::SceneClear Session::clearScene(int scene) {
 
     // A step of undo of its own, as pasteScene's.
     beginOwnUndoStep();
+    unfreezeAll("UNFROZEN"); // the emptied cells are another song: frozen files stale together
     for (int t = 0; t < kNumTracks; ++t) {
         TrackData& target = project.tracks[t];
         if (target.bars[scene] == 1 && !target.holdsPieces(scene) && target.fill[scene] == kFillNone) continue;
@@ -935,6 +948,7 @@ std::string Session::sceneClearWords(SceneClear answer, int scene) {
 
 Session::Fill Session::makeFill(int track, int scene, int from) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes) return Fill::NoTrack;
+    if (frozenLocked(track)) return Fill::Locked;
     TrackData& t = project.tracks[track];
     if (t.kind == TrackKind::None) return Fill::NoTrack;
     if (t.bars[scene] >= kMaxBars) return Fill::EightBars; // (its eighth bar is its own)
@@ -978,6 +992,7 @@ Session::Fill Session::makeFill(int track, int scene, int from) {
 
 Session::Fill Session::fillOff(int track, int scene) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes || project.tracks[track].kind == TrackKind::None) return Fill::NoTrack;
+    if (frozenLocked(track)) return Fill::Locked;
     TrackData& t = project.tracks[track];
     if (!t.fillMade(scene)) return Fill::NoFill;
     if (t.fill[scene] == kFillOff) return Fill::AlreadyOff;
@@ -995,6 +1010,7 @@ Session::Fill Session::fillOff(int track, int scene) {
 
 Session::Fill Session::emptyFill(int track, int scene) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes || project.tracks[track].kind == TrackKind::None) return Fill::NoTrack;
+    if (frozenLocked(track)) return Fill::Locked;
     const TrackData& seen = project.tracks[track]; // (read through a const track: looking makes no piece)
     if (!seen.fillMade(scene)) return Fill::NoFill;
     const bool drums = seen.kind == TrackKind::Drums;
@@ -1073,6 +1089,7 @@ std::string Session::fillWords(Fill answer) {
     case Fill::NoFill: return "NO FILL HERE";
     case Fill::EightBars: return "NO FILL ON 8 BARS";
     case Fill::NoTrack: return "NO TRACK HERE";
+    case Fill::Locked: return "UNFREEZE FIRST";
     case Fill::Shown: return "";
     }
     return "";
@@ -1210,6 +1227,7 @@ void Session::sendNotePattern(int track, int scene) {
 
 Session::Transposed Session::transposeCell(int track, int scene, int by) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes || by == 0) return kNothingToMove;
+    if (frozenLocked(track)) return kLocked;
     const TrackData& t = project.tracks[track];
     if (!isSynth(t.kind) || !t.notes.has(scene)) return kNothingToMove; // (asked of a scene with none: none is made)
     int lo = 1000, hi = -1000;
@@ -1311,6 +1329,7 @@ void Session::setVolume(float volume) {
 
 void Session::setAutomation(int track, int scene, int lane, int index, float value) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes || lane < 0 || lane >= kAutoLanes || index < 0 || index >= kAutoSteps || value != value) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     value = value < 0.f ? kAutoNone : (value > 1.f ? 1.f : value);
     if (value < 0.f && !project.tracks[track].automation.has(scene)) return; // nothing there to empty (and no piece made for it)
     float& now = project.tracks[track].automation[scene][lane][index];
@@ -1329,6 +1348,7 @@ void Session::setAutomation(int track, int scene, int lane, int index, float val
 
 void Session::clearAutomation(int track, int scene, int lane) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes || lane >= kAutoLanes) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     if (!project.tracks[track].automation.has(scene)) return; // nothing written in that scene
     bool any = false;
     for (int l = 0; l < kAutoLanes; ++l)
@@ -1428,6 +1448,8 @@ std::uint64_t Session::soundMark() const {
         mix(track.send, sizeof track.send);
         mix(&track.glideFrom, sizeof track.glideFrom);
         mix(&track.divide, sizeof track.divide);
+        mix(&track.frozen, sizeof track.frozen);
+        mix(track.frozenFile.c_str(), track.frozenFile.size() + 1);
         mix(track.mods, sizeof track.mods);
         if (track.kind == TrackKind::Drums) mix(track.laneFeel, sizeof track.laneFeel), mix(track.laneSwing, sizeof track.laneSwing), mix(track.laneChoke, sizeof track.laneChoke), mix(track.laneEdit, sizeof track.laneEdit), mix(track.laneSynth, sizeof track.laneSynth), mix(track.laneLevel, sizeof track.laneLevel), mix(track.laneFit, sizeof track.laneFit), mix(track.laneOneSlice, sizeof track.laneOneSlice), mix(track.laneCuts, sizeof track.laneCuts);
         // A recording's name, to its end (what lies past it is whatever a longer name left there): a lane's
@@ -1544,6 +1566,7 @@ void Session::restoreSounds(const StepRead& was, const bool same[kNumTracks]) {
         }
         if (now.glideFrom != then.glideFrom) setGlideFrom(t, then.glideFrom);
         if (now.divide != then.divide) setTrackDivide(t, then.divide);
+        if (now.frozen != then.frozen || now.frozenFile != then.frozenFile) setFrozen(t, then.frozen, then.frozenFile);
         if (now.kind == TrackKind::Drums)
             for (int lane = 0; lane < kDrumLanes; ++lane)
                 if (now.laneFeel[lane] != then.laneFeel[lane]) setLaneFeel(t, lane, then.laneFeel[lane].time, then.laneFeel[lane].level);
@@ -1656,6 +1679,7 @@ void Session::scenesMoved(int from, int by) {
 // taken out (by = -1) and the sixteenth, which is new then, as it is in `last` (a track that
 // is another kind there, or with no `last`: with nothing in it).
 void Session::moveScenesHere(int from, int by, const StepRead* last) {
+    unfreezeAll("UNFROZEN"); // the scenes' order is in the files: moved, they are stale together
     // Each scene's pieces move with it (pointers: nothing copied); its length, repeats and steps too.
     const auto carry = [this](int to, int scene) {
         for (TrackData& t : project.tracks) {
@@ -1873,11 +1897,50 @@ bool Session::readStep(const std::string& text, StepRead& was, bool same[kNumTra
     return true;
 }
 
+// FROZEN: the step's track text against the track's now, but for its live controls (the `mix`
+// line, `muted`): same, the step moves nothing the file holds, and the track stays frozen.
+bool Session::frozenSameButLive(int track, int tracks, const std::string& text) const {
+    if (track < 0 || track >= tracks || track >= static_cast<int>(stepStarts_.size())) return false;
+    const std::size_t from = stepStarts_[track];
+    const std::size_t to = track + 1 < tracks ? stepStarts_[track + 1] : text.size();
+    if (from > to || to > text.size()) return false;
+    const auto sounding = [](const std::string& lines) {
+        std::string kept;
+        std::size_t at = 0;
+        while (at < lines.size()) {
+            const std::size_t end = lines.find('\n', at);
+            const std::string line = lines.substr(at, end == std::string::npos ? end : end - at);
+            if (line != "muted" && line.compare(0, 4, "mix ") != 0) {
+                kept += line;
+                kept += '\n';
+            }
+            if (end == std::string::npos) break;
+            at = end + 1;
+        }
+        return kept;
+    };
+    return sounding(text.substr(from, to - from)) == sounding(textNow_.track(track));
+}
+
 void Session::restorePatterns(const std::string& text, int movedFrom, int movedBy) {
     StepRead& was = step_;
     bool same[kNumTracks];
     if (!readStep(text, was, same, movedBy != 0)) return;
     restoring_ = true;
+    // FROZEN: a frozen track the step changes plays live from here (its file is of another text),
+    // BEFORE anything is put back: the engine hears the restored song whole, not dropped frozen.
+    // Only its live controls moved (the mixer's level and pan, a mute: heard on a frozen track):
+    // it stays frozen. (A step whose frozen flag is itself the change is put back by setFrozen, below.)
+    bool unfroze = false;
+    for (int t = 0; t < kNumTracks; ++t) {
+        TrackData& now = project.tracks[t];
+        if (!now.frozen || same[t] || now.kind == TrackKind::None || now.kind != was.kind[t] || !was.read[t]) continue;
+        if (frozenSameButLive(t, was.count, text)) continue;
+        engine.setTrackFrozen(t, nullptr);
+        now.frozen = false; // its file kept, for the redo that freezes it again
+        unfroze = true;
+    }
+    if (unfroze) say("UNFROZEN");
     if (movedBy != 0) {
         // A "next scene" taken back or put back: the scenes move, here and in the engine, and
         // that is all of it. (Below, each track is then found to be as it was, and left alone.)
@@ -2122,6 +2185,7 @@ void Session::setTrackName(int track, const std::string& name) {
 
 void Session::setEffect(int track, int slot, EffectKind kind) {
     if (slot < 0 || slot >= slotsOf(track)) return;
+    if (track >= 0 && frozenLocked(track)) { say("UNFREEZE FIRST"); return; } // the buses' and the master's stay live
     if (static_cast<int>(kind) < 0 || static_cast<int>(kind) >= kEffectKinds) kind = EffectKind::None;
     const int bus = busOfTrack(track);
     if (bus >= 0 && kind != EffectKind::None && effectBus(kind) != bus) return; // ECHO holds a delay, SPACE a reverb
@@ -2158,6 +2222,11 @@ float Session::modDepthShown(int track, int mod) const {
 bool Session::setMod(int track, int mod, const ModSettings& settings, bool record) {
     if (track < 0 || track >= kNumTracks || mod < 0 || mod >= kModsPerTrack || project.tracks[track].kind == TrackKind::None) return false;
     const ModSettings held = modHeldFor(project.tracks[track], settings);
+    // FROZEN: a MOD on the track's level or pan stays live (heard); any other is in its file (locked).
+    if (frozenLocked(track) && (!modTargetIsMix(project.tracks[track].mods[mod].target) || !modTargetIsMix(held.target))) {
+        say("UNFREEZE FIRST");
+        return false;
+    }
     const bool taken = held.kind != kModOff || settings.kind == kModOff; // (asked for OFF and OFF: taken)
     ModSettings& now = project.tracks[track].mods[mod];
     if (std::memcmp(&now, &held, sizeof now) == 0) return taken;
@@ -2276,6 +2345,7 @@ void Session::forgetTypes(int track, int slot) {
 
 void Session::setEffectParam(int track, int slot, int index, float value) {
     if (slot < 0 || slot >= slotsOf(track)) return;
+    if (track >= 0 && frozenLocked(track)) { say("UNFREEZE FIRST"); return; } // the buses' and the master's stay live
     EffectData& data = effectData(track, slot);
     if (index < 0 || index >= effectInfo(static_cast<EffectKind>(data.kind)).params) return;
     value = value != value ? 0.f : (value < 0.f ? 0.f : (value > 1.f ? 1.f : value));
@@ -2293,6 +2363,7 @@ void Session::setEffectParam(int track, int slot, int index, float value) {
 
 void Session::setGlideFrom(int track, int type) {
     if (track < 0 || track >= kNumTracks || !isSynth(project.tracks[track].kind)) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     type = glideFromKind(type);
     if (type == project.tracks[track].glideFrom) return;
     project.tracks[track].glideFrom = static_cast<std::uint8_t>(type);
@@ -2305,6 +2376,7 @@ void Session::setGlideFrom(int track, int type) {
 
 void Session::setLaneFeel(int track, int lane, int time, int level) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     const LaneFeel feel = laneFeelOf(time, level);
     if (feel == project.tracks[track].laneFeel[lane]) return;
     project.tracks[track].laneFeel[lane] = feel;
@@ -2319,6 +2391,7 @@ void Session::setLaneFeel(int track, int lane, int time, int level) {
 
 void Session::setLaneSwing(int track, int lane, int amount) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     const std::uint8_t swing = laneSwingOf(amount);
     if (swing == project.tracks[track].laneSwing[lane]) return;
     project.tracks[track].laneSwing[lane] = swing;
@@ -2342,6 +2415,7 @@ void Session::setSongSwing(int amount) {
 
 void Session::setTrackDivide(int track, float rate) {
     if (track < 0 || track >= kNumTracks || project.tracks[track].kind == TrackKind::None) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     const float snapped = divSnap(rate);
     if (snapped == project.tracks[track].divide) return;
     project.tracks[track].divide = snapped;
@@ -2354,6 +2428,7 @@ void Session::setTrackDivide(int track, float rate) {
 
 void Session::setLaneLevel(int track, int lane, float level) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums || level != level) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     level = level < 0.f ? 0.f : (level > 1.f ? 1.f : level);
     if (level == project.tracks[track].laneLevel[lane]) return;
     project.tracks[track].laneLevel[lane] = level;
@@ -2367,6 +2442,7 @@ void Session::setLaneLevel(int track, int lane, float level) {
 
 void Session::setLaneChoke(int track, int lane, int group) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     group = chokeGroupOf(group);
     if (project.tracks[track].laneChoke[lane] == group) return;
     project.tracks[track].laneChoke[lane] = static_cast<std::uint8_t>(group);
@@ -2384,6 +2460,7 @@ void Session::chokeNewKit(int track) {
 
 void Session::setSend(int track, int bus, float value) {
     if (track < 0 || track >= kNumTracks || bus < 0 || bus >= kBuses) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     value = value != value ? 0.f : (value < 0.f ? 0.f : (value > 1.f ? 1.f : value));
     recordAutomation(track, autoLaneOfSend(bus), value);
     float& amount = project.tracks[track].send[bus];
@@ -2548,6 +2625,99 @@ void Session::reapJobs(bool wait) {
     }
 }
 
+// One track whole to the engine: its patterns, sounds, effects, sends, mix and the rest.
+// An unfreeze sends it again, without its sounds (locked while frozen, they never went stale;
+// reading them from the card again would take seconds for nothing).
+void Session::sendTrack(int t, bool samples) {
+    if (t < 0 || t >= kNumTracks || project.tracks[t].kind == TrackKind::None) return;
+    const TrackData& track = project.tracks[t];
+    Command c;
+    sendTrackImage(t); // every pattern on the track, in one piece
+    if (samples && track.kind == TrackKind::Drums)
+        for (int lane = 0; lane < kDrumLanes; ++lane) loadLane(t, lane);
+    if (track.kind == TrackKind::Sampler) {
+        c = Command();
+        c.type = Command::SetSetting;
+        c.track = t;
+        for (int id = 0; id < sampler::kSettings; ++id) {
+            c.a = id;
+            c.b = track.sampler[id];
+            engine.send(c);
+        }
+        c.type = Command::SetTrackChop;
+        c.a = track.samplerChop ? 1 : 0;
+        engine.send(c);
+    }
+    if (samples && holdsRecording(track.kind)) loadTrackSample(t); // (CLOUD's too: none, and it plays its TONE)
+
+    if (const SynthSpec* spec = specFor(track.kind)) {
+        c = Command();
+        c.track = t;
+        c.type = Command::SelectPreset;
+        c.a = track.preset;
+        engine.send(c);
+        const int* values = spec->values(const_cast<TrackData&>(track));
+        const int count = settingCount(track.kind);
+        c.type = Command::SetSetting;
+        for (int id = 0; id < count; ++id) {
+            c.a = id;
+            c.b = values[id];
+            engine.send(c);
+        }
+        c.type = Command::SetMacro;
+        for (int m = 0; m < kSynthMacros; ++m) {
+            c.a = m;
+            c.value = track.macro[m];
+            engine.send(c);
+        }
+    }
+    sendEffects(t); // every slot, the empty ones too
+    for (int bus = 0; bus < kBuses; ++bus) { // every send, the ones at nothing too
+        c = Command();
+        c.type = Command::SetSend;
+        c.track = t;
+        c.a = bus;
+        c.value = track.send[bus];
+        engine.send(c);
+    }
+    sendMix(t); // its level and pan, the usual ones too
+    c = Command(); // its GLIDE FROM, TOP too. (A drum track has none.)
+    c.type = Command::SetGlideFrom;
+    c.track = t;
+    c.a = isSynth(track.kind) ? track.glideFrom : 0;
+    engine.send(c);
+    if (track.kind == TrackKind::Drums) // every drum lane's FEEL, SWING and CHOKE group, at rest too
+        for (int lane = 0; lane < kDrumLanes; ++lane) {
+            c = Command();
+            c.type = Command::SetLaneFeel;
+            c.track = t;
+            c.a = lane;
+            c.b = track.laneFeel[lane].time;
+            c.c = track.laneFeel[lane].level;
+            engine.send(c);
+            c = Command();
+            c.type = Command::SetLaneSwing;
+            c.track = t;
+            c.a = lane;
+            c.b = track.laneSwing[lane];
+            engine.send(c);
+            c = Command();
+            c.type = Command::SetLaneChoke;
+            c.track = t;
+            c.a = lane;
+            c.b = track.laneChoke[lane];
+            engine.send(c);
+        }
+    c = Command(); // its clock divide, x1 too
+    c.type = Command::SetTrackDivide;
+    c.track = t;
+    c.value = track.divide;
+    engine.send(c);
+    if (track.kind == TrackKind::Drums) // every drum lane's own cuts (SLICES AT THE HITS), none too
+        for (int lane = 0; lane < kDrumLanes; ++lane) sendLaneCuts(t, lane);
+    for (int m = 0; m < kModsPerTrack; ++m) sendMod(t, m); // its two MODs, the ones that are OFF too
+}
+
 void Session::sendSong() {
     // Nothing half-made carries over: every lane is made again below (a new version), so a job under
     // way is for nothing. Done: collected (and not taken). Running: handed off, never waited for.
@@ -2579,124 +2749,11 @@ void Session::sendSong() {
         const TrackData& track = project.tracks[t];
         if (track.kind == TrackKind::Drums) engine.addDrumTrack(t);
         else engine.addSynthTrack(t, instrument(track.kind)->synth);
-
-        sendTrackImage(t); // every pattern on the track, in one piece
-        if (track.kind == TrackKind::Drums)
-            for (int lane = 0; lane < kDrumLanes; ++lane) loadLane(t, lane);
-        if (track.kind == TrackKind::Sampler) {
-            c = Command();
-            c.type = Command::SetSetting;
-            c.track = t;
-            for (int id = 0; id < sampler::kSettings; ++id) {
-                c.a = id;
-                c.b = track.sampler[id];
-                engine.send(c);
-            }
-            c.type = Command::SetTrackChop;
-            c.a = track.samplerChop ? 1 : 0;
-            engine.send(c);
-        }
-        if (holdsRecording(track.kind)) loadTrackSample(t); // (CLOUD's too: none, and it plays its TONE)
-
-        if (const SynthSpec* spec = specFor(track.kind)) {
-            c = Command();
-            c.track = t;
-            c.type = Command::SelectPreset;
-            c.a = track.preset;
-            engine.send(c);
-            const int* values = spec->values(const_cast<TrackData&>(track));
-            const int count = settingCount(track.kind);
-            c.type = Command::SetSetting;
-            for (int id = 0; id < count; ++id) {
-                c.a = id;
-                c.b = values[id];
-                engine.send(c);
-            }
-            c.type = Command::SetMacro;
-            for (int m = 0; m < kSynthMacros; ++m) {
-                c.a = m;
-                c.value = track.macro[m];
-                engine.send(c);
-            }
-        }
+        sendTrack(t);
     }
-    // Every slot, the empty ones too: what the last song left there goes.
-    // The two buses and the master are the "tracks" below zero.
-    for (int track = busTrack(kBuses - 1); track < kNumTracks; ++track) sendEffects(track);
-    // Every send, the ones at nothing too.
-    for (int track = 0; track < kNumTracks; ++track)
-        for (int bus = 0; bus < kBuses; ++bus) {
-            c = Command();
-            c.type = Command::SetSend;
-            c.track = track;
-            c.a = bus;
-            c.value = project.tracks[track].send[bus];
-            engine.send(c);
-        }
-    // Every track's level and pan, and the master's: the usual ones too.
-    for (int track = kMasterTrack; track < kNumTracks; ++track) sendMix(track);
-    // Every track's GLIDE FROM, TOP too. (A drum track has none.)
-    for (int track = 0; track < kNumTracks; ++track) {
-        c = Command();
-        c.type = Command::SetGlideFrom;
-        c.track = track;
-        c.a = isSynth(project.tracks[track].kind) ? project.tracks[track].glideFrom : 0;
-        engine.send(c);
-    }
-    // Every drum lane's FEEL, at rest too. (A synth track has none.)
-    for (int track = 0; track < kNumTracks; ++track) {
-        if (project.tracks[track].kind != TrackKind::Drums) continue;
-        for (int lane = 0; lane < kDrumLanes; ++lane) {
-            c = Command();
-            c.type = Command::SetLaneFeel;
-            c.track = track;
-            c.a = lane;
-            c.b = project.tracks[track].laneFeel[lane].time;
-            c.c = project.tracks[track].laneFeel[lane].level;
-            engine.send(c);
-        }
-    }
-    // Every drum lane's SWING, at 0 too.
-    for (int track = 0; track < kNumTracks; ++track) {
-        if (project.tracks[track].kind != TrackKind::Drums) continue;
-        for (int lane = 0; lane < kDrumLanes; ++lane) {
-            c = Command();
-            c.type = Command::SetLaneSwing;
-            c.track = track;
-            c.a = lane;
-            c.b = project.tracks[track].laneSwing[lane];
-            engine.send(c);
-        }
-    }
-    // Every drum lane's CHOKE group, NONE too.
-    for (int track = 0; track < kNumTracks; ++track) {
-        if (project.tracks[track].kind != TrackKind::Drums) continue;
-        for (int lane = 0; lane < kDrumLanes; ++lane) {
-            c = Command();
-            c.type = Command::SetLaneChoke;
-            c.track = track;
-            c.a = lane;
-            c.b = project.tracks[track].laneChoke[lane];
-            engine.send(c);
-        }
-    }
-    // Every track's clock divide, x1 too.
-    for (int track = 0; track < kNumTracks; ++track) {
-        if (project.tracks[track].kind == TrackKind::None) continue;
-        c = Command();
-        c.type = Command::SetTrackDivide;
-        c.track = track;
-        c.value = project.tracks[track].divide;
-        engine.send(c);
-    }
-    // Every drum lane's own cuts (SLICES AT THE HITS), none too.
-    for (int track = 0; track < kNumTracks; ++track) {
-        if (project.tracks[track].kind != TrackKind::Drums) continue;
-        for (int lane = 0; lane < kDrumLanes; ++lane) sendLaneCuts(track, lane);
-    }
-    // Every track's two MODs, the ones that are OFF too.
-    for (int track = 0; track < project.trackCount(); ++track)
-        for (int m = 0; m < kModsPerTrack; ++m) sendMod(track, m);
+    // Every slot of the buses and the master, the empty ones too: what the last song left there goes.
+    for (int track = busTrack(kBuses - 1); track < 0; ++track) sendEffects(track);
+    sendMix(kMasterTrack); // the master's level and pan, the usual ones too
     for (int scene = 0; scene < kMaxScenes; ++scene) {
         c = Command();
         c.type = Command::SetSceneRepeats;

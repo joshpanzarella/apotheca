@@ -57,6 +57,7 @@ int Session::sampleUses(const std::string& name) const {
         const TrackData& track = project.tracks[t];
         for (int lane = 0; lane < kDrumLanes; ++lane) uses += track.kind == TrackKind::Drums && name == track.laneSample[lane];
         uses += holdsRecording(track.kind) && name == track.sample;
+        uses += track.frozen && name == track.frozenFile; // a frozen file in use is not deleted from under its song
     }
     return uses;
 }
@@ -328,6 +329,7 @@ bool builtIn(const Clip* clip) {
 }
 
 const char* const Session::kNoMemoryToBounce = "NO MEMORY TO BOUNCE";
+const char* const Session::kNoMemoryToFreeze = "NO MEMORY TO FREEZE";
 
 std::string Session::noMemoryWords(long long need) {
     char text[48];
@@ -591,6 +593,7 @@ void Session::installLane(int track, int lane) {
 
 void Session::setLaneSample(int track, int lane, const std::string& name) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     TrackData& t = project.tracks[track];
     // THE MEMORY GUARD: a recording picked that would not fit is not put on, and nothing changes (NO MEMORY said).
     // What this lane alone holds is freed before it is read, so it counts as room. (A song, a kit or a step of
@@ -618,6 +621,7 @@ void Session::setLaneSample(int track, int lane, const std::string& name) {
 
 void Session::setLaneSynth(int track, int lane, const drumsynth::Voice& wanted) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     TrackData& t = project.tracks[track];
     const drumsynth::Voice now = drumsynth::voiceHeld(wanted), was = t.laneSynth[lane];
     if (now == was && (now.on() || !t.laneSample[lane][0])) return;
@@ -633,6 +637,7 @@ void Session::setLaneSynth(int track, int lane, const drumsynth::Voice& wanted) 
 
 void Session::setLaneEdit(int track, int lane, const LaneEdit& wanted) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     readyLane(track, lane);
     LaneEdit& edit = project.tracks[track].laneEdit[lane];
     const LaneSound& sound = sounds_[track][lane];
@@ -790,6 +795,7 @@ Session::Rec Session::toggleRecording(int track, int lane) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes) return rec_;
     const TrackKind kind = project.tracks[track].kind;
     if (kind != TrackKind::Drums && !holdsRecording(kind)) return rec_;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return rec_; }
     if (sampleFolder_.empty() || !input_ || !input_->start()) return rec_ = Rec::NoInput;
     recTrack_ = track;
     recLane_ = lane;
@@ -1305,6 +1311,7 @@ void Session::reapLoads(bool wait) {
 
 void Session::setTrackSample(int track, const std::string& name) {
     if (track < 0 || track >= kNumTracks || !holdsRecording(project.tracks[track].kind)) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     // Stepping through the notes of the multisample already on (the list's cursor, one note after another): the set
     // is the same, so nothing is read or freed again; only the picked note changes (it is what is previewed, at its
     // own note: samplerHearKey). It was read whole, every note, and the last set freed, on every step, on the app
@@ -1353,6 +1360,7 @@ void Session::setTrackSample(int track, const std::string& name) {
 
 void Session::setSamplerSetting(int track, int id, int value) {
     if (track < 0 || track >= kNumTracks || id < 0 || id >= sampler::kSettings || project.tracks[track].kind != TrackKind::Sampler) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     value = value < sampler::settingMin(id) ? sampler::settingMin(id) : (value > sampler::settingMax(id) ? sampler::settingMax(id) : value);
     if (value == project.tracks[track].sampler[id]) return;
     project.tracks[track].sampler[id] = value;
@@ -1580,6 +1588,7 @@ void Session::sendLaneCuts(int track, int lane) {
 
 void Session::setLaneCuts(int track, int lane, const LaneCuts& cuts) {
     if (!laneThere(track, lane) || project.tracks[track].kind != TrackKind::Drums) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     const LaneCuts held = slices::cutsHeld(cuts); // (rising, the rest 0: alike byte for byte)
     LaneCuts& now = project.tracks[track].laneCuts[lane];
     if (now == held && std::memcmp(&now, &held, sizeof held) == 0) return;
@@ -1775,12 +1784,14 @@ void Session::sendLanePart(int track, int lane) {
 
 void Session::setLaneOneSlice(int track, int lane, bool on) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     project.tracks[track].laneOneSlice[lane] = on;
     sendLanePart(track, lane);
 }
 
 void Session::setSamplerChop(int track, bool on) {
     if (track < 0 || track >= kNumTracks || project.tracks[track].kind != TrackKind::Sampler) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     project.tracks[track].samplerChop = on;
     Command c;
     c.type = Command::SetTrackChop;
@@ -1791,6 +1802,7 @@ void Session::setSamplerChop(int track, bool on) {
 
 void Session::setLaneFit(int track, int lane, int steps) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     steps = steps < 0 ? 0 : (steps > kMaxFitSteps ? kMaxFitSteps : steps);
     if (project.tracks[track].laneFit[lane] == steps) return;
     project.tracks[track].laneFit[lane] = steps;
