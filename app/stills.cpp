@@ -738,7 +738,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         // The PADS tab (pad_play.hpp). pads: track 2 (Strings & Pads) in NOTES, C MAJOR. pads-chords: CHORDS in C
         // MAJOR. pads-chords7: CHORDS 7 in A HARMONIC MINOR (its widest names, Cmaj7#5 and AmMaj7). pads-scaleoff:
         // CHORDS with SCALE off in Eb (the KEY taken as major, said: the longest head line). pads-chordnotes: CHORD
-        // NOTES after Am7 was played in CHORDS 7, OCT 3. pads-drums: the kit (no mode). Recording on: PLAY + RECORD.
+        // NOTES after Am7 was played in CHORDS 7, OCT 3. pads-drums: the kit (no mode). Recording on: RECORD ON.
         Session& s = app.session();
         const bool drums = std::strcmp(view, "pads-drums") == 0;
         app.project().track = drums ? 0 : 2;
@@ -1351,6 +1351,13 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         if (std::strcmp(view, "setup-light") == 0) app.session().setStickLight(kRingSteps);
         app.settings().goTo(std::strcmp(view, "setup-light") == 0 ? SettingsScreen::kLight : SettingsScreen::kBrightness);
         if (std::strcmp(view, "brightness") == 0) app.changeBrightness(-kBrightKeyStep);
+    } else if (std::strcmp(view, "setup-turbo") == 0) {
+        // On our own firmware: TURBO turned on, the clock beside it (pretended: 1512 MHz).
+        app.session().useLights(Lights::pretend());
+        app.session().useTurbo(Turbo::pretend(1512));
+        app.session().view = View::Settings;
+        app.session().setTurbo(true);
+        app.settings().goTo(SettingsScreen::kTurbo);
     } else if (std::strcmp(view, "nomenu") == 0 || std::strcmp(view, "help-nomenu") == 0) {
         // A handheld whose firmware keeps MENU: the hint bar says how the card is opened there.
         input.useMap(&controlMap); // nothing learned: the keyboard stand-ins, and no MENU

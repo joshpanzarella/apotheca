@@ -1038,6 +1038,7 @@ void Session::serveMod(const DesignRequest& r) {
 
 void Session::setMidiRecording(bool on) {
     midiRecord_ = on;
+    syncClick(); // (CLICK at RECORDING: turned on or off while the song plays, from the PADS tab's held START)
     keepSettings();
 }
 

@@ -446,13 +446,13 @@ void testTheClickInTheApp() {
         session.setClick(Session::kClickOn);
         rig.frames(2);
         CHECK(rig.engine->clickOn());
-        // RECORDING: on only while the song plays with PLAY + RECORD.
+        // RECORDING: on only while the song plays with RECORD on.
         session.setClick(Session::kClickRecording);
         rig.frames(2);
         CHECK(!rig.engine->clickOn());
         session.togglePlay(false);
         rig.frames(2);
-        CHECK(!rig.engine->clickOn()); // (PLAY ONLY)
+        CHECK(!rig.engine->clickOn()); // (RECORD OFF)
         session.togglePlay(false);
         session.setMidiRecording(true);
         session.togglePlay(false);
@@ -461,7 +461,7 @@ void testTheClickInTheApp() {
         session.togglePlay(false);
         rig.frames(2);
         CHECK(!rig.engine->clickOn());
-        // COUNT IN: only with PLAY + RECORD. START counts a bar first; the box says so.
+        // COUNT IN: only with RECORD on. START counts a bar first; the box says so.
         session.setCountIn(true);
         rig.frames(1);
         rig.tap(START);
@@ -473,7 +473,7 @@ void testTheClickInTheApp() {
         session.setMidiRecording(false);
         rig.tap(START);
         rig.frames(2);
-        CHECK(rig.engine->countingIn() == 0 && rig.engine->playStep() >= 0); // PLAY ONLY: at once
+        CHECK(rig.engine->countingIn() == 0 && rig.engine->playStep() >= 0); // RECORD OFF: at once
         rig.tap(START);
         session.setMidiRecording(true);
         session.setClick(Session::kClickOn);
@@ -1910,16 +1910,16 @@ void testQueuedMutesInTheApp() {
             canvas.clear();
             rig.app.draw(canvas.r, *canvas.fonts);
             CHECK(ui::gHintsOver == 0.f);
-            // Its own name on its row (and USB KEYBOARD's on the row after): the cursor's outline, then MUTES in dim.
+            // Its own name on its row (and RECORD's on the row after): the cursor's outline, then MUTES in dim.
             const int place = setup.placeOf(S::kMutes), y = setup.placeY(place, setup.firstShown());
             int ink = 0, inkNext = 0;
-            const float mutesW = canvas.fonts->small.width("MUTES"), usbW = canvas.fonts->small.width("USB KEYBOARD");
+            const float mutesW = canvas.fonts->small.width("MUTES"), usbW = canvas.fonts->small.width("RECORD");
             for (int row = y; row < y + S::kRowH - 2; ++row)
                 for (int x = 20; x < 160; ++x) {
                     if (canvas.is(x, row, ui::kDim) && x > 26 + mutesW + 4) ++ink;
                     if (canvas.is(x, row + S::kRowH, ui::kDim) && x > 26 + mutesW + 4 && x < 26 + usbW + 4) ++inkNext;
                 }
-            CHECK(ink == 0 && inkNext > 10); // (MUTES is short; USB KEYBOARD, on the row after, runs on past it)
+            CHECK(ink == 0 && inkNext > 0); // (MUTES is short; RECORD, on the row after, runs a letter past it)
         }
         // Kept in settings.txt only when it is not AT ONCE.
         std::string text;

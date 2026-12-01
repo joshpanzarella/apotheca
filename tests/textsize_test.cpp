@@ -756,8 +756,8 @@ void testTheRow() {
     session.view = View::Settings;
     S& setup = rig.app.settings();
     // Among the handheld's rows, after STICK SPEED; thirteen rows now, THEME after it (tests/theme_test.cpp).
-    // (Under LOOK since the page's headings: after USB KEYBOARD, the last of PLAYING.)
-    CHECK(S::kRows == 24 && S::kTextSize == S::kMidi + 1 && S::kTheme == S::kTextSize + 1 && S::kOctaves == S::kTheme + 1 && S::groupOf(S::kTextSize) == S::kLook);
+    // (Under LOOK since the page's headings: after RECORD, the last of PLAYING.)
+    CHECK(S::kRows == 25 && S::kTextSize == S::kMidi + 1 && S::kTheme == S::kTextSize + 1 && S::kOctaves == S::kTheme + 1 && S::groupOf(S::kTextSize) == S::kLook);
     setup.goTo(S::kMidi);
     rig.tap(DOWN);
     CHECK(setup.cursorRow() == S::kTextSize && session.textSize() == kTextLarge);

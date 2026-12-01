@@ -4748,7 +4748,7 @@ void testTheSetupScreen() {
         CHECK(session.octavesShown() == 3);
         rig.tap(LEFT, 5);
         CHECK(session.octavesShown() == 1);
-        // USB KEYBOARD: play only, or play and record
+        // RECORD (USB KEYBOARD until 2026-12-01): off, or on
         setup.goTo(SettingsScreen::kMidi); // (the rows are under headings now: gone to by name)
         CHECK(setup.cursorRow() == SettingsScreen::kMidi && !session.midiRecording() && session.midiKeyboards() == 0);
         rig.tap(RIGHT);

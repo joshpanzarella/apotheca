@@ -264,6 +264,27 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   floor taken out ran 10 times slower two seconds into a tail and 40 times
   slower for good. A delay or a reverb reads `Unit::bus_` in one place for
   the bus call (TAPE and HALL had their own `wetOnly_`; it is gone).
+- **A silent track costs nothing** (speed plan #13, 2026-12-01; `Engine::quietChunk`, `renderTrack`). A
+  track is SKIPPED for a chunk (no slots, no level loop, no peak, nothing added to the mix or sent) when
+  ALL of these hold: its instrument's chunk is exact zeros, +0 or -0 (`exactZeros`: a bit sweep; a
+  denormal or not-a-number is sound); every slot is empty or its effect says `asleep()`, no swap is fading
+  and no drum hit is due (a DUCK must be told); no THROW was written; it is not going; it is not the
+  scope's or CATCH's track (they keep its zeros sign and all); its mute has arrived and its level and pan
+  are still (a MOD on LEVEL or PAN moves them: then it runs). It stays the same to the bit because
+  zeros through a sleeping effect are zeros, zeros times a level are zeros, a peak of zeros changes no
+  peak, and the mix starts at +0, so adding a zero of either sign changes no sum. A sending track is
+  still looked at by `feedBuses` while its send glides. **The contract an effect signs with
+  `asleep()`**: given a block of exact zeros, `process()` would put out zeros and change nothing in the
+  effect but what `restFor(frames)` does instead (the TICK moved on, `tick_ = (tick_ + frames) % kTick`,
+  since the tick counts asleep too; a meter set to what it would read). **The default is false: an
+  effect that does not answer is always run.** CHORUS never sleeps (its waves run on); COMP and DUCK
+  answer though they have no sleep of their own (let go, detector still, glides landed; back up and not
+  hit). **A new effect with a sleep answers too**, with a `restFor` that mirrors its asleep branch and its
+  `process()`'s early return word for word, and `speed_test testEffectsRestAsTheyWould` holds it to the
+  effect fed the zeros (it fails a kind that never falls asleep, CHORUS excepted). **A new instrument
+  needs nothing**: the engine looks at what it wrote. A track whose instrument rests with tiny numbers
+  instead of zeros is simply never skipped. `gSkipSilentTracks` off works every track whole (the tests'
+  old way).
 - **A new effect calls `soundOnly()` first thing in `process()`**
   (`fx/glide.hpp`): a sample that is not a number, infinite or beyond 1e8 is
   taken as silence. One such sample used to stay in a delay line, a filter or
@@ -919,6 +940,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     pointers between the bends' ticks; a stretch ends where any ring would go round. The older of each line's two
     read samples is the newer one of the sample before (one read a line a sample). The bend's `floor` is a cast and
     a compare (`floor` is a call on the desk's x86-64). Before these: 42.6 M instructions a second; after: 29.2 M.
+    **The lines are floats on purpose**: half floats (16 bits) were tried on 2026-12-01 for them and PLATE's loops
+    (speed-plan.md, "16-bit lines"; branch `lines16-experiment`): 14% fewer L2 misses on the busiest song, 9% more desk
+    instructions, no gain on the desk's measure. Not kept until the handheld can time it.
   - **The same however it is cut** (testRoom: 60 s four ways, three rooms; testHall's 150 s four ways), asleep with
     no work and exact zeros (0.14 us a block), no number too small to hold (TooSmall), the same with flush-to-zero on
     or off (`sameFlushed`; the old ROOM made about 11,800 denormals in 30 s).

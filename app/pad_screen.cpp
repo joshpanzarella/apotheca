@@ -148,7 +148,12 @@ void PadsScreen::onButton(const ButtonEvent& event, const Input& input) {
     const Button b = event.button;
     if (input.held(Button::Select) || b == Button::Select) return; // the App's (combos, SONG)
     if (b == Button::Start) {
-        if (event.down && !input.held(Button::Select)) session_.togglePlay(true); // (SELECT + START quits, elsewhere)
+        // (SELECT + START turns the handheld off, elsewhere: never seen here, above.) The let-go is update()'s.
+        if (event.down && !startDown_) {
+            startDown_ = true, startActed_ = false, startTimed_ = false;
+            startPlayed_ = !project_.playing;
+            if (startPlayed_) session_.togglePlay(true); // stopped: it plays at once
+        }
         return;
     }
     if (b == Button::L1 || b == Button::R1) { // the track before / after (FX: stops at the ends)
@@ -165,7 +170,30 @@ void PadsScreen::onButton(const ButtonEvent& event, const Input& input) {
 
 void PadsScreen::update(const Input& input, Uint32 nowMs) {
     pollReleases(input, nowMs);
+    watchStart(input, nowMs);
     stick(input);
+}
+
+// START held: RECORD turned once at kRecordHoldMs. Let go before that: a stop, if the press did not play.
+void PadsScreen::watchStart(const Input& input, Uint32 nowMs) {
+    startNow_ = nowMs;
+    if (!startDown_) return;
+    if (!startTimed_) startTimed_ = true, startAt_ = nowMs;
+    if (input.held(Button::Start)) {
+        if (!startActed_ && nowMs - startAt_ >= kRecordHoldMs) {
+            startActed_ = true;
+            session_.setMidiRecording(!session_.midiRecording());
+        }
+        return;
+    }
+    if (!startActed_ && !startPlayed_ && project_.playing) session_.togglePlay(true); // a tap while playing: stop
+    startDown_ = false;
+}
+
+float PadsScreen::recordHoldPart() const {
+    if (!startDown_ || startActed_ || !startTimed_) return 0.f;
+    const float part = static_cast<float>(startNow_ - startAt_) / static_cast<float>(kRecordHoldMs);
+    return part < 0.f ? 0.f : (part > 1.f ? 1.f : part);
 }
 
 void PadsScreen::watchStick(const Input& input) {
@@ -218,9 +246,16 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     // bar's, as on every other screen; the head below says only whether what is played is written.
     trackName(project_, project_.track, text, sizeof text);
     topBar(r, fonts, View::Pads, text, project_);
-    const char* arm = track.kind == TrackKind::None ? "" : session_.frozenLocked(project_.track) ? "FROZEN" : session_.midiRecording() ? "PLAY + RECORD" : "PLAY ONLY";
+    const char* arm = track.kind == TrackKind::None ? "" : session_.frozenLocked(project_.track) ? "FROZEN" : session_.midiRecording() ? "RECORD" : "PLAY ONLY";
     const SDL_Color armColour = track.kind == TrackKind::None ? kDim : session_.frozenLocked(project_.track) ? kPurple : session_.midiRecording() ? kText : kDim;
     fonts.small.drawRight(r, static_cast<float>(kScreenW - 8), static_cast<float>(kTopBarH + 8), arm, armColour);
+    // START held towards RECORD: a bar under the word fills (the house's hold bar).
+    const float hold = recordHoldPart();
+    if (hold > 0.f && *arm) {
+        const int w = static_cast<int>(fonts.small.width(arm)), x = kScreenW - 8 - w, y = kTopBarH + 8 + static_cast<int>(fonts.small.capHeight()) + 3;
+        fill(r, x, y, w, 2, kDim);
+        fill(r, x, y, static_cast<int>(static_cast<float>(w) * hold), 2, kText);
+    }
     // On a synth track, what the pads play: the PLAY mode, the key (or the chord CHORD NOTES spreads) and the octave.
     const PadSetup setup = padSetupOf(project_, track);
     if (melodic) {
@@ -264,14 +299,9 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     Hint list[5];
     int count = 0;
     const auto hint = [&](const char* key, const char* does) { list[count].key = key; list[count].does = does; ++count; };
-    if (drums) {
-        hint("A/B/X/Y", "lanes 1-4");
-        hint("D-PAD", "lanes 5-8");
-    } else {
-        hint("A/B/X/Y", "pads 1-4"); // (what they play is the head line's: so the stick's hint fits)
-        hint("D-PAD", "5-8");
-    }
+    // (No hint for the pads themselves: each pad says its button under it. So START's and the stick's fit at XL.)
     hint("L1/R1", "track");
+    hint("START", "hold: record");
     if (melodic) hint("STICK", "mode / octave");
     hints(r, fonts, list, count);
 }

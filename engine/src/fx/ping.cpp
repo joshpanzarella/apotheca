@@ -102,6 +102,8 @@ public:
         if (bpm >= 20.f && bpm <= 400.f) tempo_ = bpm;
         changed();
     }
+    // A silent track (Effect::asleep): asleep, a block of exact zeros changes nothing in it.
+    bool asleep() const override { return asleep_; }
     void process(float* left, float* right, int frames) override {
         if (size_ == 0 || frames <= 0) return;
         soundOnly(left, right, frames);

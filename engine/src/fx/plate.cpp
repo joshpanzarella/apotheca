@@ -157,6 +157,8 @@ public:
         asleep_ = true;
     }
     // Asleep and awake by turns, each change on its own SAMPLE (as TAPE).
+    // A silent track (Effect::asleep): asleep, a block of exact zeros changes nothing in it.
+    bool asleep() const override { return asleep_; }
     void process(float* left, float* right, int frames) override {
         if (pre_.empty() || frames <= 0) return;
         soundOnly(left, right, frames);

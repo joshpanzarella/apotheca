@@ -195,7 +195,7 @@ Handheld figures are estimates by the rule of thumb in section 0. "Pins":
 | 10 | **Phazed through one resampler**: the CZ's 40 kHz straight to 48 kHz (6 phases of 64 taps: 1.5 KB) instead of 40 to 44.1 (113 KB) then 44.1 to 48 (24 taps) | `cz_output.c`, `cz_synth.c` (its chorus and DC blocker at 48 kHz), `phazed.cpp` | the second converter 13% of a sounding Phazed, both tables most of its misses | **a sounding Phazed about a fifth to a third cheaper** | medium: **the sound changes** (slightly: a cleaner path) | moves `kSongSum` and `phazed_test`'s measured figures | none |
 | 11 | **COMP without `expf`/`logf` a sample**: the level in dB on the TICK, or a fast exp2 | `engine/src/fx/comp.cpp` | a quarter of COMP; COMP is on every track in the busiest song | 1 to 2% of a core there | low; **the sound moves by a hair** | COMP's own tests; no pin | none |
 | 12 | **Sums of taps in four running sums** (PLATE's outputs, HALL, BLOOM's 64 taps, the converter) | those files | PLATE 10.9%, BLOOM 99 M alone | 10 to 30% of each | low; **bits move** | their tests; no pin | none |
-| 13 | **A silent track costs nothing**: an instrument says its chunk was exact zeros and every slot is empty or asleep; then no slots, no level loop, no peak, no mix | `engine.cpp` `renderTrack`, `renderChunk`; `instrument.hpp`, `effect.hpp` (an `asleep()`) | 21% of a silent track after #1 | the rest of the silent-track cost | medium: **the old five do not sleep**, so a slot holding one always runs | bit-exact if done so | low (mods' LEVEL and PAN moving loop is in this function) |
+| 13 | **A silent track costs nothing** (done 2026-12-01: section 8): an instrument says its chunk was exact zeros and every slot is empty or asleep; then no slots, no level loop, no peak, no mix | `engine.cpp` `renderTrack`, `renderChunk`; `instrument.hpp`, `effect.hpp` (an `asleep()`) | 21% of a silent track after #1 | the rest of the silent-track cost | medium: **the old five do not sleep**, so a slot holding one always runs | bit-exact if done so | low (mods' LEVEL and PAN moving loop is in this function) |
 | 14 | **The song's text faster**: numbers written without `snprintf` where a small writer gives the same text (checked against `snprintf` for every value written, in a test). **Not `std::to_chars`: the handheld links libstdc++ 9, which has no float `to_chars`** | `app/song_file.cpp` | 65% of writing | 16.5 ms to about 6 ms; the frame that ends an edit with it | low | `save_test`, `everykind` | low |
 | 15 | **Bigger chunks** when no MOD runs (64 to 256 frames) | `engine.hpp` `kMaxBlock`, `render()` | per-call costs in every effect, the scans, the wake-ups | a few % | medium: the old five may not be cut-exact | **moves `kSongSum`** probably | **high**: the MOD tick cuts chunks in the same code |
 
@@ -555,6 +555,70 @@ reads whole); the cache keeps 512 bytes a track more; one blank `TrackData`
 Not done: the bigger song (2.5 MB of text) was not timed; nothing of this has
 run on the handheld. The handheld build (`scripts/build-handheld.sh`) builds.
 
+### #13: a silent track costs nothing (2026-12-01)
+
+**Bit-exact**: `effects_test` passes unchanged (its pins and `kSongSum`), and every test before it.
+
+A track is **skipped** for a chunk when its instrument wrote exact zeros (+0 or -0) and nothing but
+its sound could come of working it out: every slot empty or asleep, no swap fading, no drum hit due
+(a DUCK must be told), no THROW written, not going, not the scope's or CATCH's track, its mute arrived,
+its level and pan still. Then its slots, its level loop and its peak are not run, nothing of it is
+added to the mix, and `feedBuses` passes it by while its send is still (`Engine::quietChunk`,
+`renderTrack`, `renderChunk`, `feedBuses`; engine.md has the rule).
+
+| Piece | Where | How |
+| --- | --- | --- |
+| Is the chunk silent? | `exactZeros` (engine.hpp) | the engine looks at what the instrument wrote: one bit sweep of both sides (OR of the words, the sign masked off), which the compiler does several samples at a time. **No instrument changed**: an instrument's own idle flag was not needed, and one that rests on tiny numbers is simply not skipped |
+| Is the effect asleep? | `Effect::asleep()`, `Effect::restFor(frames)` (effect.hpp), **false by default** | 24 effects with a TICK answer `asleep_` and move the tick on by `frames` in `restFor` (the tick counts asleep too); PING, PLATE, SPRING, TAPE and the four on the 16-line engine (REVERB, HALL, BLOOM, SHIMMER) answer `asleep_` and change nothing; CRUSH `!settled_`; LIMITER's meter reads 0; COMP (let go, detector still, glides landed) and DUCK (back up, not hit) answer though they have no sleep; **CHORUS does not** (its waves run on), nor the test effects in effect.hpp |
+| Why the same to the bit | | zeros through a sleeping effect are zeros; zeros times a level are zeros; a peak of zeros moves no peak; the mix and the buses start at +0, so adding a zero of either sign changes no sum (x + -0 = x, +0 + -0 = +0) |
+| The meters | | a skipped track's peak is what the chunks before gave (0 when the whole render was silent): the same. Each slot's meter is stored as before, after `restFor` |
+
+**Instructions, one second of sound** (callgrind, `bench --profile NAME 1`, this build's own flags,
+g++ -O3; the build before and after):
+
+| Setup | Before | After | |
+| --- | --- | --- | --- |
+| busiest | 1,429.0 M | 1,428.3 M | -0.05% |
+| typical | 420.4 M | 420.4 M | -0.01% |
+| phazed-silent (twelve silent Phazed tracks) | 44.3 M | 28.9 M | **-35%** |
+| jaxep-silent | 28.0 M | 12.6 M | **-55%** |
+| fm6-silent | 29.4 M | 14.0 M | **-52%** |
+| chords (eleven silent samplers, plain chords) | 29.0 M | 13.6 M | **-53%** |
+| empty | 5.0 M | 3.9 M | -23% |
+
+**The songs that sound gain nothing**: no track of the busiest or the typical song is silent with
+every slot asleep for long (and the busiest has COMP, CHORUS on many tracks). The sweep costs them
+nothing measurable. What gains is a song with tracks waiting their turn: a silent JAX-EP or FM-6
+track goes from about 1.9 M to 0.7 M instructions a second (less the empty engine's) (of which the step clock's walk, the
+instrument's own idle render and the sends' look are what is left). By section 0's rule, twelve
+silent JAX-EP tracks go from about 2.8% of a handheld core to 1.3%. **Not run on the handheld.**
+
+Held by `speed_test`: `testExactZeros` (every place, both sides, denormals, not-a-number,
+infinities, -0); `testEffectsRestAsTheyWould` (every kind: one given `restFor` where it says asleep
+beside one given the zeros, blocks of 1 to 300, settings turned before a sound and within a glide of
+waking, silences an odd number of samples long, a drum hit while asleep, the meters; every kind but
+CHORUS falls asleep); `testSilentTracksSkipped` (twelve tracks, every effect in a slot, sends, both
+buses, 50 s: woken mid-song, a setting turned before, muted, level and pan turned, the scope and
+CATCH, a swap on a silent track, DUCK hit; skip on, off, and on with two helpers: the same output,
+peaks, meters, scope and CATCH, to the bit; every track but CHORUS's skipped); `testSilentTrackWakes`
+(heard from the note's first sample, the peak falls to 0, each mixer move made while skipped);
+`testSilentDuckIsHit`; `testSilentTrackGoes` (a track taken away still fades and goes);
+`testSilentTrackHeardByScope`; `testSongsSkipAlike` (the busiest song both ways).
+
+**Mutation tests**: 40 mutants of the skip, the sweep and the effects' answers. **Killed**: each
+condition of the skip but one (the mute, the level, either pan, a swap fading, a drum hit, an effect
+awake, going, the scope's track, CATCH's), `restFor` not called, the flag not cleared, the meters not
+kept; the sweep missing -0, a side, the last sample; the tick not moved on (TREMOLO, WEAR, FILTER,
+CRUSH, DUB, PITCH); CRUSH, PLATE, the 16-line engine always asleep; LIMITER's, COMP's, DUCK's meter;
+COMP's glides; DUCK's hit. **Survivors, each equivalent or a guard nothing reaches**: no THROW written
+(a thrown hit is in the track's own sound too, so its chunk is never zeros); the mix and the bus feed
+not passing a skipped track by (adding zeros changes nothing: only the cost); a frozen track's live
+slots asked (only fewer skips); COMP's held, down, settled and detector checks (with zeros coming in
+the detector reaches 0 before the level does, held and down go to 0 together, and a COMP never run
+has its glides moving); DUCK's falling (never true with the dip at 0 once a block is done) and its
+snap in `restFor` (the next `process()` snaps first). The guards are kept: each is what makes the
+promise true, not only the tests.
+
 ### What is left
 
 - Batch 1's other half of #9, a `Glide` at rest skipping its step: in nineteen
@@ -562,3 +626,92 @@ run on the handheld. The handheld build (`scripts/build-handheld.sh`) builds.
 - The device's figures: **none of this has run on the handheld.** The SPEED
   TEST of a build with these batches is the next thing (batch 0's rows say the
   governor, the clocks, the L2 and the sound card; then batch 3 can be chosen).
+
+### The audit of 2026-12-01 (after the reverbs, the drive family, BLOOM, SHIMMER and the pads)
+
+Callgrind, one second, desk gcc -O3 (`bench --profile`): the busiest song **1,429 M** instructions (1,405 M on
+11-24), the typical song 420 M. The busiest song by part: PLATE (8) 14.5%, ROOM and HALL's 16 lines (6) 12.9%, the
+Phazed chip (2 tracks) 12.6%, SATURATE (8) 10.1%, CHORUS (6) 10.0%, JAX-EP 7.2%, COMP (13) 6.3% and 2.2% more in
+`expf` and `logf`. The typical song: JAX-EP 14%, the Phazed chip 14%, ROOM/HALL 6.9%, CHORUS 5.6%, MORPH 5.5%.
+
+A new tool for the handheld's own cores: `llvm-mca -mcpu=cortex-a53` on a loop's ARM code (clang or the card's own
+GCC 14.3, `build-image/output/host/bin/aarch64-linux-g++`). Desk instruction counts do not see a **division in
+double, 29 to 33 cycles on the A53, the next one waiting for it**; and the scan of every engine file's ARM code for
+`fdiv` and `fsqrt` by function (`-S`, the `.loc` lines) shows where they are.
+
+| Change | Desk instructions | A53 (llvm-mca) | Sound | Kept |
+| --- | --- | --- | --- | --- |
+| The ADAA average (SATURATE, DRIVE, FUZZ, FOLD: `bend.hpp averages`): one division a side for its points, not one a point (the products before each, one division, back down) | 145 to 163 M (SATURATE's 8; more multiplies) | **215 to 151 cycles** a sample at twice the rate; at four times (FUZZ, FOLD) four divisions a side become one | the same to the bit in every pinned render (DRIVE's five) | **yes** |
+| COMP's `logf` and `expf` a sample as polynomials (within 6e-7 / 3e-7) | 121 to 121 M (the library's are as cheap) | not modelled | a hair | **no**: nothing gained |
+
+Looked at and left:
+
+- **JAX-EP's divisions** (40 in `renderVoice`'s ARM code) are at a wave's corners and edges and on the 10 ms tick;
+  the filter's one a sample is a float division, already one for two (ir3109.hpp).
+- **The Phazed chip** (`upd933_update`): its envelopes and wave lookups, every line small (bit-exact batch, #20).
+- **CHORUS**: 6 cubic reads a sample (56 of its 117 M); four at once in NEON would need the 24 loads one by one
+  anyway. A setting at rest still adds its 0 step a sample (11 M): worth little.
+- **PLATE**: the seven taps a side read through two tables each (28 M) and the four smearing stages (38 M); the
+  loops are lean. A pointer a tap made once would save a part of the first.
+- **The compiler**: the card's app is built by Buildroot's GCC 14.3 for the A53 already; only the port is clang.
+  The desk had g++ 11 to 20% ahead (section 3); for the port it is still an A/B on the device.
+- **Heaviest first and the third helper** are in (`setHeaviestFirst`, `helpersFor` gives 3 on four cores); SPEED
+  TEST times both. **The handheld's last SPEED TEST was 2026-11-15**, before FM-6, the reverbs and the drive family:
+  the next device figures decide what is left.
+
+### 16-bit lines (2026-12-01): tried, not kept
+
+**The reverbs' delay lines as half floats cut the busiest song's L2 misses by 14%, but added 9% desk
+instructions: no gain on the desk's measure, so main keeps float lines.** The work is on branch
+`lines16-experiment` (313651b), not for merge as it stands (below).
+
+What was built there: `fx/line16.hpp` (`_Float16`, times 2^10 on the way in, so a line holds 6e-8 to 64 in
+the sound's terms: exact zeros under that, held at the top, never an infinity); ROOM, HALL, BLOOM and SHIMMER's
+sixteen lines, gap, early-echo ring and smearing stages; PLATE's two loops. The loops are worked in the lines'
+own terms (no multiply on or off), sixteen at a time where the code runs in stretches, with NEON's FCVTN/FCVTL
+(desk: F16C). PRE and PLATE's eight smearing stages, SHIMMER's grains and BLOOM's swell stayed floats.
+
+Callgrind, one second, desk g++ -O3, 256 KB L2 model, **both builds with `-mf16c`** (which turns on AVX for the
+whole desk engine: the busiest song 1,447 M before anything else changed, 1,326 M with it):
+
+| | Busiest: before | after | Typical: before | after |
+| --- | --- | --- | --- | --- |
+| Instructions | 1,326 M | 1,449 M (+9.3%) | 384.9 M | 394.0 M (+2.4%) |
+| L2 read misses (data and code) | 4.84 M | 4.34 M (-10%) | 1.44 M | 1.32 M |
+| ...data alone | 4.11 M | 3.48 M (-15%) | 1.01 M | 0.91 M |
+| L2 write misses | 1.40 M | 1.04 M (-26%) | 0.21 M | 0.16 M |
+| PLATE x8: instructions, read / write misses | 195 M, 0.91 / 0.39 M | 259 M, 0.67 / 0.30 M | | |
+| ROOM and HALL x6 | 155 M, 1.07 / 0.65 M | 209 M, 0.71 / 0.46 M | 24.0 M, 0.13 / 0.10 M | 32.3 M, 0.07 / 0.07 M |
+
+- **Misses-weighted** (instructions plus 140 a miss: 100 ns at 1.4 GHz): the busiest song 2,200 M before,
+  2,202 M after. The two only break even at 143 a miss. Code misses rose 0.13 M (the conversions are more code).
+- **On the A53 the conversions are cheaper than on the desk** (one FCVT each; the desk's F16C takes two or three
+  instructions a scalar). llvm-mca, `-mcpu=cortex-a53`, clang: the sixteen lines' loop 325 to 391 cycles a
+  sample (+20%); a smearing stage 3.9 to 5.6 cycles a sample (16.8 when done four at a time: the in-order core
+  waits on each conversion; sixteen at a time hides it); PLATE about +12% (estimated, not modelled). Put in place
+  of the desk's instructions, **the gain is 2 to 4% of the busiest song if every miss stalls 100 ns, under 2% if
+  a write miss costs half that or the A53's prefetcher hides some.** Neither is measured: only SPEED TEST on the
+  handheld can say.
+- **The sound**: every tail within 0.005 dB of its float lines down to -110 dBFS (testLines16 on the branch;
+  0.05 dB allowed), and it ends at -144 dBFS instead of -240: HALL at 2 s is exact zeros 4.3 s after a burst
+  (8.4 s with floats), at 20 s 34.6 s (78.7); PLATE 4.6 s (9.9) and 37.1 s (85.3). Six mutants of line16.hpp
+  each fail the test. Pins that move: ROOM's 5, HALL's 3, BLOOM's 3, SHIMMER's 3 and `kSongSum`; every other pin
+  the same to the bit (AVX on included).
+- **Not done on the branch**: the pins are not remade, and about 15 measured checks in effects_test still hold the
+  float lines' figures (sleep times, SIZE landing within 2e-6 (8.2e-6 with halves), a click of 20 as twenty of 1
+  (8e-4 apart, 1e-4 allowed), PLATE's rows). The full suite was not run on it.
+
+Learned on the way:
+
+- **"Short lines are in L1 already" does not hold in this engine.** Every effect runs a chunk at a time and twelve
+  tracks' effects run between two chunks of the same one, so even a 2 KB smearing ring is gone by its next
+  chunk: every ring costs misses by the bytes it moves a sample, short or long. The 16-line engine moves about
+  156 bytes a sample in halves (lines 64, gap and early taps 44, smearing 48); 6 of them at 48 kHz are 0.7 M
+  lines a second, what callgrind counted.
+- **GCC 13 does not turn four floats into four halves in one instruction** (x86 or aarch64; it does them one at a
+  time); clang does. Intrinsics (`vcvt_f16_f32`, `_mm_cvtps_ph`) do it on both.
+- **A line that holds exact zeros no longer carries the engine's floor (1e-18)** to the filters that read it, so
+  they fade into numbers too small to hold unless they are cleared on a tick (as svf.hpp) or fed the floor.
+
+If SPEED TEST shows the handheld waiting on memory, this is the first thing to time there: build the branch for
+the handheld and compare the busiest song.

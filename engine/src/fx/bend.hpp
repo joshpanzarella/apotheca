@@ -158,15 +158,33 @@ struct ShaperT {
         u[0] = was[0], u[1] = was[1], area[0] = wasArea[0], area[1] = wasArea[1];
         for (int i = 0; i < kPoints; ++i) u[i + 2] = static_cast<double>(p[i] * curve.push);
         for (int i = 0; i < kPoints; ++i) area[i + 2] = curve.area(u[i + 2]);
-        bool near = false;
+        // ONE DIVISION A SIDE, NOT ONE A POINT (speed audit, 2026-12-01): a division in double is the slowest sum the
+        // handheld's cores do, and does not overlap the next. 1/a and 1/b from 1/(ab): the products before each point,
+        // one division, then back down the line. It moves the answer in the last bits of a double, under a float's
+        // grain. A side at a time, so each side is still its own to the bit; and only when none of that side's points
+        // are near (a division by nearly nothing would spoil the rest).
+        double apart[kPoints];
+        bool near[2] = {false, false};
         for (int i = 0; i < kPoints; ++i) {
-            const double apart = u[i + 2] - u[i];
-            near |= !(std::fabs(apart) > kBendNear);
-            y[i] = (area[i + 2] - area[i]) / apart;
+            apart[i] = u[i + 2] - u[i];
+            near[i & 1] |= !(std::fabs(apart[i]) > kBendNear);
         }
-        if (near)
-            for (int i = 0; i < kPoints; ++i)
-                if (!(std::fabs(u[i + 2] - u[i]) > kBendNear)) y[i] = curve.at(something(0.5f * (static_cast<float>(u[i + 2]) + static_cast<float>(u[i]))));
+        for (int c = 0; c < 2; ++c) {
+            if (!near[c]) {
+                double before[kPoints];
+                double product = 1.0;
+                for (int i = c; i < kPoints; i += 2) before[i] = product, product *= apart[i];
+                double inverse = 1.0 / product; // 1 / (this side's points up to i), going back
+                for (int i = kPoints - 2 + c; i >= 0; i -= 2) {
+                    y[i] = (area[i + 2] - area[i]) * (inverse * before[i]);
+                    inverse *= apart[i];
+                }
+            } else {
+                for (int i = c; i < kPoints; i += 2)
+                    y[i] = !(std::fabs(apart[i]) > kBendNear) ? static_cast<double>(curve.at(something(0.5f * (static_cast<float>(u[i + 2]) + static_cast<float>(u[i])))))
+                                                              : (area[i + 2] - area[i]) / apart[i];
+            }
+        }
         for (int i = 0; i < kPoints; ++i) p[i] = curve.level * static_cast<float>(y[i]);
         was[0] = static_cast<float>(u[kPoints]), was[1] = static_cast<float>(u[kPoints + 1]);
         wasArea[0] = area[kPoints], wasArea[1] = area[kPoints + 1];

@@ -26,6 +26,7 @@
 #include "canvas.hpp"
 #include "song_screen.hpp"
 #include "lights.hpp"
+#include "turbo.hpp"
 #include "settings_screen.hpp"
 #include "temp_folder.hpp"
 #include "ui.hpp"
@@ -785,6 +786,109 @@ void testFilterDialsWriteNoLight() {
     CHECK(got(sys.bl + "/brightness") == bright);
 }
 
+// ---- TURBO: the processor's top step (app/turbo.hpp) -------------------------------------------------
+// A made-up cpufreq: the boost switch (global, or only a policy's) and the first core's clock.
+struct Cpu {
+    std::string root, boost, clock;
+    explicit Cpu(bool global = true) {
+        root = tempFolder("turbo");
+        const std::string cpu = root + "/devices/system/cpu";
+        for (const std::string& d : {root + "/devices", root + "/devices/system", cpu, cpu + "/cpufreq", cpu + "/cpufreq/policy0", cpu + "/cpu0", cpu + "/cpu0/cpufreq"})
+            mkdir(d.c_str(), 0755);
+        boost = cpu + (global ? "/cpufreq/boost" : "/cpufreq/policy0/boost");
+        put(boost, "0\n");
+        clock = cpu + "/cpu0/cpufreq/scaling_cur_freq";
+        put(clock, "1416000\n");
+    }
+    Turbo turbo(const char* offMark, const char* named = nullptr) const {
+        return Turbo::from([&](const char* name) -> const char* {
+            if (std::strcmp(name, "APOTHECA_OFF_MARK") == 0) return offMark;
+            if (std::strcmp(name, "APOTHECA_TURBO") == 0) return named;
+            return nullptr;
+        }, root);
+    }
+};
+
+void testTurbo() {
+    // Only on our own firmware (APOTHECA_OFF_MARK), and only where the switch is.
+    {
+        const Cpu cpu;
+        CHECK(!cpu.turbo(nullptr).here() && !cpu.turbo("").here() && !Turbo().here());
+        Turbo none = cpu.turbo(nullptr);
+        CHECK(!none.set(true) && got(cpu.boost) == "0\n"); // (the stock firmware: nothing written)
+        Turbo t = cpu.turbo("/run/apotheca/apotheca.off");
+        CHECK(t.here() && t.mhz() == 1416);
+        CHECK(t.set(true) && got(cpu.boost) == "1\n");
+        put(cpu.clock, "1512000\n");
+        CHECK(t.mhz() == 1512);
+        put(cpu.boost, "x"); // written only when it changes
+        CHECK(t.set(true) && got(cpu.boost) == "x");
+        CHECK(t.set(false) && got(cpu.boost) == "0\n");
+        unlink(cpu.clock.c_str());
+        CHECK(t.mhz() == 0); // not told
+        // Our firmware, but no switch on this kernel: not here.
+        const Cpu other;
+        unlink(other.boost.c_str());
+        CHECK(!other.turbo("/run/apotheca/apotheca.off").here());
+        // A named switch, even off our firmware (the tests' own, or another system's).
+        CHECK(other.turbo(nullptr, cpu.boost.c_str()).here() && !other.turbo(nullptr, (other.root + "/none").c_str()).here());
+    }
+    {
+        const Cpu policy(false); // a kernel with only the policy's own switch
+        Turbo t = policy.turbo("/run/apotheca/apotheca.off");
+        CHECK(t.here() && t.set(true) && got(policy.boost) == "1\n");
+    }
+    CHECK(Turbo::pretend(1512).here() && Turbo::pretend(1512).mhz() == 1512);
+
+    typedef SettingsScreen S;
+    {
+        Rig rig; // not ours: the row passed by
+        CHECK(!rig.setup().here(S::kTurbo) && !rig.session().turboHere());
+        rig.setup().goTo(S::kStick);
+        rig.tap(DOWN);
+        CHECK(rig.setup().cursorRow() == S::kWifi);
+    }
+    const std::string folder = tempFolder("turboset");
+    const Cpu cpu;
+    {
+        Rig rig;
+        rig.session().useProgramFolder(folder);
+        rig.session().loadSettings();
+        rig.session().useTurbo(cpu.turbo("/run/apotheca/apotheca.off"));
+        S& setup = rig.setup();
+        // OFF unless turned on, and the switch is written so as it is given (whatever it said before).
+        CHECK(setup.here(S::kTurbo) && !rig.session().turbo() && got(cpu.boost) == "0\n");
+        setup.goTo(S::kStick);
+        rig.tap(DOWN);
+        CHECK(setup.cursorRow() == S::kTurbo && setup.groupOf(S::kTurbo) == setup.groupOf(S::kStick));
+        rig.tap(RIGHT);
+        CHECK(rig.session().turbo() && got(cpu.boost) == "1\n");
+        rig.tap(RIGHT); // (a choice with ends)
+        CHECK(rig.session().turbo() && got(cpu.boost) == "1\n");
+        rig.session().keepSettingsNow();
+        CHECK(got(folder + "/settings.txt").find("\nturbo 1\n") != std::string::npos);
+        rig.tap(LEFT);
+        CHECK(!rig.session().turbo() && got(cpu.boost) == "0\n");
+        rig.tap(RIGHT);
+        rig.tap(SDLK_z); // B: its usual, OFF
+        CHECK(!rig.session().turbo() && got(cpu.boost) == "0\n");
+        rig.session().keepSettingsNow();
+        CHECK(got(folder + "/settings.txt").find("turbo") == std::string::npos); // (OFF is not written)
+        rig.tap(RIGHT);
+        rig.session().keepSettingsNow();
+    }
+    {
+        // Kept: the next start reads ON, and puts it to the switch when the switch is given.
+        put(cpu.boost, "0\n");
+        Rig rig;
+        rig.session().useProgramFolder(folder);
+        rig.session().loadSettings();
+        CHECK(rig.session().turbo() && got(cpu.boost) == "0\n");
+        rig.session().useTurbo(cpu.turbo("/run/apotheca/apotheca.off"));
+        CHECK(got(cpu.boost) == "1\n");
+    }
+}
+
 int main(int argc, char** argv) {
     SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
     struct Test {
@@ -795,7 +899,7 @@ int main(int argc, char** argv) {
         {"testTheRules", testTheRules}, {"testFromTheEnvironment", testFromTheEnvironment}, {"testTheFiles", testTheFiles},
         {"testTheSetPage", testTheSetPage}, {"testKept", testKept}, {"testRingLevel", testRingLevel}, {"testTheVolumeKeys", testTheVolumeKeys},
         {"testTheRingFollowsTheSong", testTheRingFollowsTheSong}, {"testScenesAndColours", testScenesAndColours}, {"testTrackColours", testTrackColours},
-        {"testFilterDialsWriteNoLight", testFilterDialsWriteNoLight},
+        {"testFilterDialsWriteNoLight", testFilterDialsWriteNoLight}, {"testTurbo", testTurbo},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

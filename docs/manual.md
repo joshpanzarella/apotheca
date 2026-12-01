@@ -644,9 +644,9 @@ help card, the WiFi page, and the first line of `apotheca.log`): `BUILD 979`
 and the day it was built. The number goes up by one with every build.
 
 The rows stand under five headings: **SONG** (TEMPO, CHORD PACK, KEY, SCALE,
-TRACK NAME, BOUNCE), **PLAYING** (CLICK, COUNT IN, MUTES, USB KEYBOARD), **LOOK** (TEXT
+TRACK NAME, BOUNCE), **PLAYING** (CLICK, COUNT IN, MUTES, RECORD), **LOOK** (TEXT
 SIZE, THEME, PIANO ROLL), **HANDHELD** (VOLUME, BRIGHTNESS, STICK LIGHT, LIGHT
-COLOUR, RING LEVEL, STICK SPEED) and **SETUP** (WIFI PAGE, NETWORK, HOTSPOT, BUTTONS, CONTROLS). The page moves
+COLOUR, RING LEVEL, STICK SPEED, TURBO) and **SETUP** (WIFI PAGE, NETWORK, HOTSPOT, BUTTONS, CONTROLS). The page moves
 a row at a time; a small arrow after a heading says there are rows out of sight
 that way. **L1 / R1** go to the first row of the heading before / after
 (round the ends: R1 on SETUP is TEMPO again), so THEME is three presses
@@ -667,13 +667,14 @@ track's name is typed L1 and R1 are the keys'.
 | STICK LIGHT | The light round the stick: OFF, ON (steady, in LIGHT COLOUR), BEAT (a flash on every beat while the song plays), STEPS (the ring goes round once a scene: its sixteen lights share the scene's length, the bar's first step in brass). **Only on Apotheca's own system** | |
 | LIGHT COLOUR | The ring's colour: THEME (a colour picked for each theme: BROWN's is BRASS, DRACULA purple, NORD frost blue, GRUVBOX orange, TOKYO indigo, MONOKAI lime, SOLARIZED cyan, GITHUB blue, LATTE mauve, ONE magenta), TEAL, PURPLE, BRASS, RED, ORANGE, YELLOW, GREEN, BLUE, PINK, WHITE, TRACK (a colour for each track: the track you are on; while it is chosen each track's head on the SONG screen wears a thin bar of its colour along its foot, so the ring can be matched to a track), RAINBOW (each light its own colour, turning a light a beat while the song plays). **Only on Apotheca's own system** | |
 | RING LEVEL | The ring's own brightness, 10% to 100% in fives, apart from the screen's. **Only on Apotheca's own system** | |
+| TURBO | OFF or ON. ON lets the processor run at its top speed, 1512 MHz instead of 1416: about 7% more room for sound, but the handheld runs warmer and the battery goes sooner. The clock now is shown beside it. OFF until you turn it on, and kept for next time. **Only on Apotheca's own system** | |
 | STICK SPEED | How fast the stick goes, 25% to 150%, kept for next time. **At 50% it is the held D-pad's own pace**; at 75% (as it starts) half as fast again, at 100% twice | |
 | TEXT SIZE | SMALL, MEDIUM, LARGE or XL, kept for next time | |
 | THEME | The colours: BROWN, DRACULA, NORD, GRUVBOX, TOKYO, MONOKAI, SOLARIZED, GITHUB, LATTE or ONE, kept for next time | |
 | PIANO ROLL SHOWS | 1, 2 or 3 octaves | |
-| USB KEYBOARD | PLAY ONLY, or PLAY + RECORD | |
-| CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with PLAY + RECORD). It is never in a bounce, and CATCH never takes it | |
-| COUNT IN | OFF, or ONE BAR: with PLAY + RECORD, START clicks a bar first (the box above the bar counts 4, 3, 2, 1) and the song starts after it. START again calls it off | |
+| RECORD | OFF, or ON: while the song plays, what you play is written: the PADS tab, X on the piano roll or the drum grid, a USB keyboard. **Hold START on the PADS tab** turns it on or off too. (It was USB KEYBOARD until 2026-12-01) | |
+| CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with RECORD ONRD). It is never in a bounce, and CATCH never takes it | |
+| COUNT IN | OFF, or ONE BAR: with RECORD ON, START clicks a bar first (the box above the bar counts 4, 3, 2, 1) and the song starts after it. START again calls it off | |
 | MUTES | AT ONCE, or NEXT BAR: a mute or a solo pressed while the song plays lands on the next bar line. Until then its M or S is drawn hollow on the track's head and the track sounds as it did. Stop lands it at once; pressing it back before the line calls it off | |
 | WIFI PAGE | | On / off. On Apotheca's own system the row reads the page's name (`ON apotheca.local/4821`), with the address beside it (`or 192.168.1.5/4821`) |
 | NETWORK | | **Only on Apotheca's own system.** Which WiFi network the handheld is on: **hold A + up / down** through those found, let go to join (see "Joining a network" below). **Hold B** a second forgets the one joined |
@@ -682,9 +683,9 @@ track's name is typed L1 and R1 are the keys'.
 | CONTROLS | | Hold a second: set the controls up again |
 
 **B on a row under PLAYING, LOOK or HANDHELD puts it back to its usual
-value** (CLICK OFF, COUNT IN OFF, MUTES AT ONCE, USB KEYBOARD PLAY ONLY, TEXT
+value** (CLICK OFF, COUNT IN OFF, MUTES AT ONCE, RECORD OFF, TEXT
 SIZE LARGE, THEME BROWN, PIANO ROLL 2 octaves, VOLUME 100%, BRIGHTNESS and
-RING LEVEL 70%, STICK LIGHT ON, LIGHT COLOUR THEME, STICK SPEED 75%). B does
+RING LEVEL 70%, STICK LIGHT ON, LIGHT COLOUR THEME, STICK SPEED 75%, TURBO OFF). B does
 nothing on the SONG rows.
 
 The first three belong to the song. The rest belong to the handheld and are
@@ -696,7 +697,7 @@ The page shows twelve rows. Going down past BUTTONS moves it up a row to show
 CONTROLS; a small arrow after HANDHELD (or PROJECT) says a row is out of sight
 that way.
 
-**BRIGHTNESS, STICK LIGHT, LIGHT COLOUR and RING LEVEL** show only on Apotheca's own system for the
+**BRIGHTNESS, STICK LIGHT, LIGHT COLOUR, RING LEVEL and TURBO** show only on Apotheca's own system for the
 RG40XXV (`os/README.md`), where nothing else looks after the screen's light and
 the ring round the stick. On the stock firmware the firmware keeps them and the
 rows are not there. A tap of the power key
@@ -1766,19 +1767,19 @@ page says how near a song of that size comes.
 
 Plug a MIDI keyboard into the handheld's USB-C socket (through an adapter
 if its plug is the big kind). Nothing to set up: Apotheca looks for one a
-few times a second, and SETUP's USB KEYBOARD row says when it has found one.
+few times a second, and the RECORD row on the SET page says when it has found one (with RECORD OFF).
 
 - **It plays the track being worked on.** A synth track: the keys. A drum
   track: C2 upward is the eight drums, lane 1 first, round again every eight
   keys. How hard a key is hit is how loud.
 - **On the piano roll the cursor goes to the last key played**, so A places
   a note there.
-- **PLAY + RECORD:** while the song plays, what is played is also written
+- **RECORD ON** (SET, or hold START on PADS): while the song plays, what is played is also written
   into the cell that is playing: on the step it was played in, as long as
   it was held (whole steps, to the end of the bar at most).
 - **No keyboard? X plays notes in.** On an empty step of the piano roll
   or the drum grid, X is a key: what it plays while the song plays is
-  written the same way, under the same PLAY + RECORD switch. On a note
+  written the same way, under the same RECORD switch. On a note
   or a hit X only listens.
 
 The keys are read on a thread of their own and go straight to the sound, so
@@ -1793,7 +1794,7 @@ playing right on the device where there is no keyboard. Eight pads: A B X Y
 on the top row, the D-pad's Up Right Down Left below.
 
 - **A drum track: the eight lanes, in order.** What is held sounds; with
-  recording on (SET: USB KEYBOARD at PLAY + RECORD) and the song playing,
+  recording on (SET: RECORD ON, or hold START here) and the song playing,
   each hit is written into the cell that is playing, on the step it was
   played in.
 - **A synth track plays what its PLAY mode says.** The line under the top
@@ -1825,7 +1826,10 @@ on the top row, the D-pad's Up Right Down Left below.
     played in, as a USB keyboard's chord is. Two pads that share a note
     sound it once, and it lasts until the last of them is let go.
 - **L1 / R1** play the track before / after. **START** plays and stops the
-  song. Holding one pad does not cut the others.
+  song. **Hold START half a second: RECORD on or off** (a bar fills under the
+  word top right, which reads RECORD or PLAY ONLY). From stopped, the press
+  starts the song at once, so holding on is play and record; while playing, a
+  hold arms or disarms without stopping (a quick tap stops, on its let-go). Holding one pad does not cut the others.
 - A frozen track's pads say UNFREEZE FIRST instead of writing; they still
   sound while stopped, as X does.
 
@@ -2287,7 +2291,7 @@ on every screen). Y places a "maybe"
 L1 steps its trig condition instead (see "Conditional trigs"). B deletes. X hears the lane:
 on its name or an empty step, held, for as long as you hold it (a tap: a
 moment). On a hit X is heard as the pattern plays it, whole. On an
-empty step, while the song plays with PLAY + RECORD on, it writes what
+empty step, while the song plays with RECORD on, it writes what
 it plays.
 
 Hold **B** and drag to delete every hit the cursor crosses.

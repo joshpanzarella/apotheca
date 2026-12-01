@@ -53,6 +53,14 @@ public:
     void drumHits(unsigned lanes) override {
         if ((lanes >> lane_) & 1u) hit_ = true;
     }
+    // A silent track (Effect::asleep): back up and not hit, a block of exact zeros only snaps what was turned and
+    // reads 0 on the meter. (The engine runs every effect on a chunk with a drum hit in it: drumHits comes first.)
+    bool asleep() const override { return !falling_ && dip_ == 0.f && !hit_; }
+    void restFor(int frames) override {
+        if (frames <= 0) return;
+        depth_.snap(), rate_.snap();
+        meter_ = 0.f;
+    }
     void process(float* left, float* right, int frames) override {
         if (frames <= 0) return;
         soundOnly(left, right, frames);
