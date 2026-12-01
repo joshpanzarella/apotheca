@@ -562,3 +562,35 @@ run on the handheld. The handheld build (`scripts/build-handheld.sh`) builds.
 - The device's figures: **none of this has run on the handheld.** The SPEED
   TEST of a build with these batches is the next thing (batch 0's rows say the
   governor, the clocks, the L2 and the sound card; then batch 3 can be chosen).
+
+### The audit of 2026-12-01 (after the reverbs, the drive family, BLOOM, SHIMMER and the pads)
+
+Callgrind, one second, desk gcc -O3 (`bench --profile`): the busiest song **1,429 M** instructions (1,405 M on
+11-24), the typical song 420 M. The busiest song by part: PLATE (8) 14.5%, ROOM and HALL's 16 lines (6) 12.9%, the
+Phazed chip (2 tracks) 12.6%, SATURATE (8) 10.1%, CHORUS (6) 10.0%, JAX-EP 7.2%, COMP (13) 6.3% and 2.2% more in
+`expf` and `logf`. The typical song: JAX-EP 14%, the Phazed chip 14%, ROOM/HALL 6.9%, CHORUS 5.6%, MORPH 5.5%.
+
+A new tool for the handheld's own cores: `llvm-mca -mcpu=cortex-a53` on a loop's ARM code (clang or the card's own
+GCC 14.3, `build-image/output/host/bin/aarch64-linux-g++`). Desk instruction counts do not see a **division in
+double, 29 to 33 cycles on the A53, the next one waiting for it**; and the scan of every engine file's ARM code for
+`fdiv` and `fsqrt` by function (`-S`, the `.loc` lines) shows where they are.
+
+| Change | Desk instructions | A53 (llvm-mca) | Sound | Kept |
+| --- | --- | --- | --- | --- |
+| The ADAA average (SATURATE, DRIVE, FUZZ, FOLD: `bend.hpp averages`): one division a side for its points, not one a point (the products before each, one division, back down) | 145 to 163 M (SATURATE's 8; more multiplies) | **215 to 151 cycles** a sample at twice the rate; at four times (FUZZ, FOLD) four divisions a side become one | the same to the bit in every pinned render (DRIVE's five) | **yes** |
+| COMP's `logf` and `expf` a sample as polynomials (within 6e-7 / 3e-7) | 121 to 121 M (the library's are as cheap) | not modelled | a hair | **no**: nothing gained |
+
+Looked at and left:
+
+- **JAX-EP's divisions** (40 in `renderVoice`'s ARM code) are at a wave's corners and edges and on the 10 ms tick;
+  the filter's one a sample is a float division, already one for two (ir3109.hpp).
+- **The Phazed chip** (`upd933_update`): its envelopes and wave lookups, every line small (bit-exact batch, #20).
+- **CHORUS**: 6 cubic reads a sample (56 of its 117 M); four at once in NEON would need the 24 loads one by one
+  anyway. A setting at rest still adds its 0 step a sample (11 M): worth little.
+- **PLATE**: the seven taps a side read through two tables each (28 M) and the four smearing stages (38 M); the
+  loops are lean. A pointer a tap made once would save a part of the first.
+- **The compiler**: the card's app is built by Buildroot's GCC 14.3 for the A53 already; only the port is clang.
+  The desk had g++ 11 to 20% ahead (section 3); for the port it is still an A/B on the device.
+- **Heaviest first and the third helper** are in (`setHeaviestFirst`, `helpersFor` gives 3 on four cores); SPEED
+  TEST times both. **The handheld's last SPEED TEST was 2026-11-15**, before FM-6, the reverbs and the drive family:
+  the next device figures decide what is left.
