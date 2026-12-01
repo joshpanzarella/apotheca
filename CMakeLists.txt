@@ -70,6 +70,10 @@ if(APOTHECA_BUILD_TESTS)
   # In two halves (--part), each about half the time: whole, it was near its two minutes on a busy machine.
   add_test(NAME effects1 COMMAND effects_test --part 1)
   add_test(NAME effects2 COMMAND effects_test --part 2)
+  # The reverb study (docs/plans/reverb-quality.md): renders and timings of the REVERB types and a candidate.
+  add_executable(reverb_study tools/reverb_study.cpp)
+  target_link_libraries(reverb_study PRIVATE apotheca_engine)
+  add_test(NAME reverb_study COMMAND reverb_study --check)
   add_executable(throw_test tests/throw_test.cpp)
   target_link_libraries(throw_test PRIVATE apotheca_engine)
   add_executable(glide_test tests/glide_test.cpp)

@@ -1,0 +1,645 @@
+// The reverb study (docs/plans/reverb-quality.md): renders every REVERB type through the real engine code,
+// and a candidate (`Candidate`, below, in this file only: nothing in the program uses it), so their impulse
+// responses and test sounds can be measured (tools/reverb_metrics.py) and heard on a computer.
+//
+//   reverb_study --render DIR   the renders, 32-bit float stereo WAVs at 48 kHz, into DIR
+//   reverb_study --time         what each costs on the desk, as bench times an effect (% of one core)
+//   reverb_study --try DIR NAME key=value...   one candidate with its settings given as words (see tryCandidate)
+//   reverb_study --one NAME     one second of noise through one of them (for callgrind: --toggle-collect='*process*')
+//   reverb_study --check        quick sanity: every render finite, sounding, and falling away (ctest: reverb_study)
+//
+// Changes no sound in the program: it only calls makeEffect, setOnBus, setParam and process.
+
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "apotheca/denormals.hpp"
+#include "apotheca/effect.hpp"
+#include "apotheca/effects.hpp"
+
+using namespace apotheca;
+
+namespace {
+
+constexpr float kRate = 48000.f;
+constexpr int kBlock = 64;
+
+// ---- the candidate: a 16-line FDN with early echoes ------------------------------------------------------
+//
+//   in L, R -> pre-delay -> early echoes (8 taps a side, unrelated sides) ---------------------------+-> out
+//                     \-> four short smearing stages a side -> into the 16 lines (L the even, R the odd) |
+//   16 lines (each its own length, all slowly bent, read between samples) -> two shelves (highs and lows |
+//   die at their own rate) -> x DECAY's share -> mixed 16 x 16 (Hadamard, energy in is energy out) -> back
+//   out: left and right each all 16 lines, by two unrelated rows of signs ----------------------------+
+//
+// Every gain is set from the trip's length so DECAY is a real RT60 (Jot 1991), the highs above TONE's
+// corner last HIGHS of it, the lows under 250 Hz LOWS of it.
+struct CandidateSettings {
+    int lines = 16;          // 8 or 16
+    float shortestMs = 31.f; // line lengths, spread evenly on a log scale, each made a prime number of samples
+    float longestMs = 113.f;
+    float decay = 2.f;       // RT60, seconds, in the middle
+    float cornerHz = 4000.f; // above this the tail lasts `highs` of DECAY
+    float highs = 0.5f;
+    float lows = 1.2f;       // under 250 Hz
+    float preMs = 12.f;
+    float early = 0.6f;      // early echoes' level (0: none)
+    float earlyMs = 60.f;    // the early echoes are spread over this
+    float bendMs = 0.25f;    // each line bent this much either way (0: none)
+    float bendHz = 0.5f;     // about this fast (each line its own rate, 0.6 to 1.4 of it)
+    int smears = 4;          // smearing stages a side (up to 6)
+    float smearGain = 0.6f;
+    bool earlyDiffused = false; // the early echoes read after the smearing (each a burst), not before it (each a click)
+    bool linearReads = true; // between samples: straight lines (cheaper) or cubic
+};
+
+bool isPrime(int n) {
+    if (n < 2) return false;
+    for (int d = 2; d * d <= n; ++d)
+        if (n % d == 0) return false;
+    return true;
+}
+
+class Candidate : public Effect {
+public:
+    explicit Candidate(const CandidateSettings& s) : s_(s) {}
+    void prepare(float sr) override {
+        sr_ = sr;
+        const int n = s_.lines;
+        mask_ = 0;
+        int ring = 64;
+        const float most = s_.longestMs * 1e-3f * sr + 2.f * s_.bendMs * 1e-3f * sr + 8.f;
+        while (ring < most) ring *= 2;
+        mask_ = ring - 1;
+        for (int i = 0; i < n; ++i) {
+            const float ms = s_.shortestMs * std::pow(s_.longestMs / s_.shortestMs, n > 1 ? float(i) / float(n - 1) : 0.f);
+            int len = static_cast<int>(std::lround(ms * 1e-3f * sr));
+            while (!isPrime(len)) ++len;
+            len_[i] = len;
+            line_[i].assign(static_cast<std::size_t>(ring), 0.f);
+            const double rate = 6.283185307179586 * s_.bendHz * (0.6 + 0.8 * double(i) / double(n)) / sr;
+            turnC_[i] = float(std::cos(rate)), turnS_[i] = float(std::sin(rate));
+            c_[i] = float(std::cos(2.3999632 * i)), sN_[i] = float(std::sin(2.3999632 * i)); // golden-angle starts
+        }
+        // Shuffle the lengths so neighbours in the matrix are unrelated in length (not needed for Hadamard, harmless).
+        int pre = 64;
+        while (pre < (100.f + s_.earlyMs) * 1e-3f * sr + 8.f) pre *= 2;
+        preMask_ = pre - 1;
+        for (auto& p : pre_) p.assign(static_cast<std::size_t>(pre), 0.f);
+        static const float smearMs[2][6] = {{1.31f, 2.27f, 3.53f, 5.21f, 0.83f, 7.93f}, {1.43f, 2.41f, 3.71f, 5.47f, 0.89f, 8.39f}};
+        for (auto& p : post_) p.assign(static_cast<std::size_t>(pre), 0.f);
+        for (int c = 0; c < 2; ++c)
+            for (int k = 0; k < 6; ++k) {
+                smearLen_[c][k] = static_cast<int>(std::lround(smearMs[c][k] * 1e-3f * sr));
+                smear_[c][k].assign(static_cast<std::size_t>(smearLen_[c][k]), 0.f);
+            }
+        // Early echoes: 8 taps a side over earlyMs, unevenly spread, falling off as 1/distance, signs mixed.
+        std::uint32_t h = 2026u;
+        for (int c = 0; c < 2; ++c)
+            for (int k = 0; k < 8; ++k) {
+                h = h * 1664525u + 1013904223u;
+                const float jitter = float(h >> 8) / 16777216.f;
+                const float t = (k + 0.3f + 0.6f * jitter) / 8.f; // 0..1
+                const float ms = (s_.earlyDiffused ? 0.f : 3.f) + s_.earlyMs * t * t * 0.9f + s_.earlyMs * 0.1f * t;
+                erAt_[c][k] = static_cast<int>(std::lround(((s_.earlyDiffused ? 0.f : s_.preMs) + ms) * 1e-3f * sr));
+                erGain_[c][k] = ((h >> 3) & 1u ? -1.f : 1.f) * (0.9f / (1.f + ms / 8.f));
+            }
+        float sq = 0.f;
+        for (int k = 0; k < 8; ++k) sq += erGain_[0][k] * erGain_[0][k];
+        for (int c = 0; c < 2; ++c)
+            for (int k = 0; k < 8; ++k) erGain_[c][k] *= s_.early / std::sqrt(sq);
+        preAt_ = static_cast<int>(std::lround(s_.preMs * 1e-3f * sr));
+        bendMost_ = s_.bendMs * 1e-3f * sr;
+        set();
+        reset();
+    }
+    void reset() override {
+        for (int i = 0; i < s_.lines; ++i) line_[i].assign(line_[i].size(), 0.f), lp_[i] = lo_[i] = 0.f;
+        for (auto& p : pre_) p.assign(p.size(), 0.f);
+        for (auto& p : post_) p.assign(p.size(), 0.f);
+        for (auto& side : smear_)
+            for (auto& l : side) l.assign(l.size(), 0.f);
+        for (auto& side : smearAt_)
+            for (int& a : side) a = 0;
+        at_ = 0;
+    }
+    void setParam(int, float) override {}
+    void process(float* left, float* right, int frames) override {
+        const int n = s_.lines;
+        const float norm = 1.f / std::sqrt(float(n)), inGain = 1.f / std::sqrt(0.5f * float(n));
+        for (int f = 0; f < frames; ++f) {
+            const float inL = left[f], inR = right[f];
+            pre_[0][at_ & preMask_] = inL, pre_[1][at_ & preMask_] = inR;
+            float s[2] = {pre_[0][(at_ - preAt_) & preMask_], pre_[1][(at_ - preAt_) & preMask_]};
+            float er[2] = {0.f, 0.f};
+            if (s_.early > 0.f && !s_.earlyDiffused)
+                for (int c = 0; c < 2; ++c)
+                    for (int k = 0; k < 8; ++k) er[c] += erGain_[c][k] * pre_[c ^ (k & 1)][(at_ - erAt_[c][k]) & preMask_];
+            const float g = s_.smearGain;
+            for (int c = 0; c < 2; ++c)
+                for (int k = 0; k < s_.smears; ++k) {
+                    float& was = smear_[c][k][static_cast<std::size_t>(smearAt_[c][k])];
+                    const float delayed = was, fed = s[c] + g * delayed;
+                    was = fed;
+                    s[c] = delayed - g * fed;
+                    if (++smearAt_[c][k] >= smearLen_[c][k]) smearAt_[c][k] = 0;
+                }
+            if (s_.early > 0.f && s_.earlyDiffused) {
+                post_[0][at_ & preMask_] = s[0], post_[1][at_ & preMask_] = s[1];
+                for (int c = 0; c < 2; ++c)
+                    for (int k = 0; k < 8; ++k) er[c] += erGain_[c][k] * post_[c ^ (k & 1)][(at_ - erAt_[c][k]) & preMask_];
+            }
+            float v[16];
+            for (int i = 0; i < n; ++i) {
+                float ago = float(len_[i]);
+                if (bendMost_ > 0.f) {
+                    const float c = c_[i] * turnC_[i] - sN_[i] * turnS_[i], sn = sN_[i] * turnC_[i] + c_[i] * turnS_[i];
+                    c_[i] = c, sN_[i] = sn;
+                    ago += bendMost_ * sn;
+                }
+                const int whole = static_cast<int>(ago);
+                const float fr = ago - float(whole);
+                const float* l = line_[i].data();
+                if (s_.linearReads) {
+                    const float a = l[(at_ - whole) & mask_], b = l[(at_ - whole - 1) & mask_];
+                    v[i] = a + fr * (b - a);
+                } else {
+                    const float xm1 = l[(at_ - whole + 1) & mask_], x0 = l[(at_ - whole) & mask_], x1 = l[(at_ - whole - 1) & mask_], x2 = l[(at_ - whole - 2) & mask_];
+                    const float c1 = 0.5f * (x1 - xm1), c2 = xm1 - 2.5f * x0 + 2.f * x1 - 0.5f * x2, c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+                    v[i] = ((c3 * fr + c2) * fr + c1) * fr + x0;
+                }
+            }
+            float outL = 0.f, outR = 0.f;
+            for (int i = 0; i < n; ++i) {
+                outL += kRowL[i] * v[i];
+                outR += kRowR[i] * v[i];
+            }
+            // The two shelves and DECAY's share, each line.
+            for (int i = 0; i < n; ++i) {
+                lp_[i] += hiCoef_ * (v[i] - lp_[i]);
+                float u = lp_[i] + hiGain_[i] * (v[i] - lp_[i]);
+                lo_[i] += loCoef_ * (u - lo_[i]);
+                u += (loGain_[i] - 1.f) * lo_[i];
+                v[i] = u * gain_[i];
+            }
+            // Hadamard, in place (log2 n butterflies).
+            for (int span = 1; span < n; span *= 2)
+                for (int i = 0; i < n; i += 2 * span)
+                    for (int j = i; j < i + span; ++j) {
+                        const float a = v[j], b = v[j + span];
+                        v[j] = a + b, v[j + span] = a - b;
+                    }
+            for (int i = 0; i < n; ++i) {
+                const float fed = (i & 1 ? s[1] : s[0]) * inGain * kInSign[i];
+                line_[i][at_ & mask_] = v[i] * norm + fed;
+            }
+            ++at_;
+            if ((at_ & 4095) == 0)
+                for (int i = 0; i < n; ++i) {
+                    const float r = 1.f / std::sqrt(c_[i] * c_[i] + sN_[i] * sN_[i]);
+                    c_[i] *= r, sN_[i] *= r;
+                }
+            left[f] = er[0] + outGain_ * outL * norm;
+            right[f] = er[1] + outGain_ * outR * norm;
+        }
+    }
+
+private:
+    void set() {
+        const float lowHz = 250.f;
+        hiCoef_ = 1.f - std::exp(-6.2831853f * s_.cornerHz / sr_);
+        loCoef_ = 1.f - std::exp(-6.2831853f * lowHz / sr_);
+        for (int i = 0; i < s_.lines; ++i) {
+            const float trip = -6.9077553f * float(len_[i]) / (sr_ * s_.decay);
+            gain_[i] = std::exp(trip);
+            hiGain_[i] = std::exp(trip * (1.f / s_.highs - 1.f));
+            loGain_[i] = std::exp(trip * (1.f / s_.lows - 1.f));
+        }
+        outGain_ = 0.7f * std::pow(2.f / s_.decay, 0.5f); // a held sound about as loud at any DECAY (by ear of the maths, not tuned)
+    }
+    static constexpr float kRowL[16] = {1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1, -1};
+    static constexpr float kRowR[16] = {1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, -1, -1, 1, -1, 1};
+    static constexpr float kInSign[16] = {1, 1, -1, -1, 1, -1, 1, -1, -1, 1, 1, -1, -1, -1, 1, 1};
+    CandidateSettings s_;
+    float sr_ = 48000.f;
+    std::vector<float> line_[16], pre_[2], post_[2], smear_[2][6];
+    int len_[16] = {}, mask_ = 0, preMask_ = 0, preAt_ = 0, at_ = 0;
+    int smearLen_[2][6] = {}, smearAt_[2][6] = {};
+    int erAt_[2][8] = {};
+    float erGain_[2][8] = {};
+    float lp_[16] = {}, lo_[16] = {}, gain_[16] = {}, hiGain_[16] = {}, loGain_[16] = {};
+    float hiCoef_ = 0.f, loCoef_ = 0.f, outGain_ = 1.f, bendMost_ = 0.f;
+    float c_[16] = {}, sN_[16] = {}, turnC_[16] = {}, turnS_[16] = {};
+};
+constexpr float Candidate::kRowL[16];
+constexpr float Candidate::kRowR[16];
+constexpr float Candidate::kInSign[16];
+
+// ---- what is rendered -----------------------------------------------------------------------------------
+
+struct Subject {
+    std::string name;                         // file name stem
+    std::function<std::unique_ptr<Effect>()> make; // a fresh one, on a bus (wet only, MIX full)
+};
+
+std::unique_ptr<Effect> engineReverb(EffectKind kind, std::vector<std::pair<int, float>> settings, bool bus = true) {
+    std::unique_ptr<Effect> fx = makeEffect(kind, kRate, 120.f);
+    if (bus) fx->setOnBus(true);
+    const int mix = effectMixParam(kind);
+    if (bus && mix >= 0) fx->setParam(mix, 1.f);
+    for (const auto& s : settings) fx->setParam(s.first, s.second);
+    return fx;
+}
+
+std::unique_ptr<Effect> candidate(const CandidateSettings& s) {
+    std::unique_ptr<Effect> fx(new Candidate(s));
+    fx->prepare(kRate);
+    return fx;
+}
+
+// The settings below were found with --try (docs/plans/reverb-quality.md, "The candidate"): six smearing stages
+// before the lines, the early echoes read after them, bends of 0.15 ms.
+CandidateSettings candHall() {
+    CandidateSettings s;
+    s.shortestMs = 19.f, s.longestMs = 89.f, s.smears = 6, s.smearGain = 0.65f, s.earlyDiffused = true;
+    s.early = 0.15f, s.earlyMs = 40.f, s.bendMs = 0.15f;
+    return s;
+}
+CandidateSettings candRoom() {
+    CandidateSettings s;
+    s.shortestMs = 11.f, s.longestMs = 47.f, s.decay = 0.8f, s.cornerHz = 5000.f, s.highs = 0.6f, s.lows = 1.1f;
+    s.preMs = 3.f, s.early = 0.25f, s.earlyMs = 25.f, s.bendMs = 0.2f, s.smears = 6, s.smearGain = 0.65f, s.earlyDiffused = true;
+    return s;
+}
+CandidateSettings candHall8() {
+    CandidateSettings s = candHall();
+    s.lines = 8;
+    return s;
+}
+
+std::vector<Subject> subjects() {
+    using K = EffectKind;
+    std::vector<Subject> out;
+    // ROOM (the pinned old REVERB): SIZE, DAMPING, MIX. SIZE is how long it rings (its lines never change length).
+    out.push_back({"room_default", [] { return engineReverb(K::Reverb, {}); }});
+    out.push_back({"room_size30", [] { return engineReverb(K::Reverb, {{0, 0.3f}}); }});
+    out.push_back({"room_size100", [] { return engineReverb(K::Reverb, {{0, 1.f}}); }});
+    // HALL: SIZE, DECAY, TONE, MIX. Its default DECAY reads 2.0 S.
+    out.push_back({"hall_default", [] { return engineReverb(K::Hall, {}); }});
+    out.push_back({"hall_size20", [] { return engineReverb(K::Hall, {{0, 0.2f}}); }});
+    out.push_back({"hall_size100", [] { return engineReverb(K::Hall, {{0, 1.f}}); }});
+    out.push_back({"hall_tone80", [] { return engineReverb(K::Hall, {{2, 0.8f}}); }});
+    out.push_back({"hall_decay6s", [] { return engineReverb(K::Hall, {{1, 0.7088f}}); }}); // 0.3 * 66.7^0.7088 = 5.9 s
+    // The rest of the family, at their usual settings.
+    out.push_back({"plate_default", [] { return engineReverb(K::Plate, {}); }});
+    out.push_back({"spring_default", [] { return engineReverb(K::Spring, {}); }});
+    out.push_back({"bloom_default", [] { return engineReverb(K::Bloom, {}); }});
+    out.push_back({"shimmer_default", [] { return engineReverb(K::Shimmer, {}); }});
+    // The candidate, in this file only.
+    out.push_back({"cand_hall16", [] { return candidate(candHall()); }});
+    out.push_back({"cand_room16", [] { return candidate(candRoom()); }});
+    out.push_back({"cand_hall8", [] { return candidate(candHall8()); }});
+    return out;
+}
+
+// ---- the sounds -----------------------------------------------------------------------------------------
+
+struct Stereo {
+    std::vector<float> l, r;
+    explicit Stereo(std::size_t n = 0) : l(n, 0.f), r(n, 0.f) {}
+};
+
+std::uint32_t gSeed = 1u;
+float noise() {
+    gSeed = gSeed * 1664525u + 1013904223u;
+    return static_cast<float>(static_cast<std::int32_t>(gSeed >> 8) - 8388608) / 8388608.f;
+}
+
+Stereo impulse(double seconds) {
+    Stereo s(static_cast<std::size_t>(seconds * kRate));
+    s.l[0] = s.r[0] = 1.f;
+    return s;
+}
+Stereo snare(double seconds) { // a body of 185 and 330 Hz and a noise burst, centred, 0.8 at its peak
+    Stereo s(static_cast<std::size_t>(seconds * kRate));
+    gSeed = 77u;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(0.4 * kRate); ++i) {
+        const double t = i / double(kRate);
+        const double body = 0.5 * std::exp(-t / 0.045) * (std::sin(6.2831853 * 185 * t) + 0.6 * std::sin(6.2831853 * 330 * t));
+        const double rattle = 0.45 * std::exp(-t / 0.09) * noise();
+        const float v = static_cast<float>(0.8 * (body + rattle) * (i < 48 ? i / 48.0 : 1.0));
+        s.l[i] = s.r[i] = v;
+    }
+    return s;
+}
+Stereo chord(double seconds) { // C3 E3 G3 C4, band-limited saws, held 2 s then let go (5 ms fades), centred
+    Stereo s(static_cast<std::size_t>(seconds * kRate));
+    const double notes[4] = {130.81, 164.81, 196.0, 261.63};
+    const std::size_t held = static_cast<std::size_t>(2.0 * kRate), fade = static_cast<std::size_t>(0.005 * kRate);
+    for (std::size_t i = 0; i < held + fade && i < s.l.size(); ++i) {
+        const double t = i / double(kRate);
+        double v = 0.0;
+        for (double f : notes)
+            for (int h = 1; h * f < 18000.0; ++h) v += std::sin(6.2831853 * h * f * t) / h;
+        double env = 1.0;
+        if (i < fade) env = double(i) / fade;
+        if (i >= held) env = 1.0 - double(i - held) / fade;
+        s.l[i] = s.r[i] = static_cast<float>(0.09 * v * env);
+    }
+    return s;
+}
+Stereo sine(double seconds, double hz, double held, float level) {
+    Stereo s(static_cast<std::size_t>(seconds * kRate));
+    for (std::size_t i = 0; i < static_cast<std::size_t>(held * kRate) && i < s.l.size(); ++i)
+        s.l[i] = s.r[i] = level * static_cast<float>(std::sin(6.283185307179586 * hz * i / kRate));
+    return s;
+}
+Stereo whiteNoise(double seconds, double held, float level) {
+    Stereo s(static_cast<std::size_t>(seconds * kRate));
+    gSeed = 5u;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(held * kRate) && i < s.l.size(); ++i) s.l[i] = s.r[i] = level * noise();
+    return s;
+}
+
+Stereo run(Effect& fx, const Stereo& in) {
+    Stereo out = in;
+    for (std::size_t at = 0; at < out.l.size(); at += kBlock) {
+        const int n = static_cast<int>(out.l.size() - at < std::size_t(kBlock) ? out.l.size() - at : std::size_t(kBlock));
+        fx.process(out.l.data() + at, out.r.data() + at, n);
+    }
+    return out;
+}
+
+bool writeWav(const std::string& path, const Stereo& s) {
+    std::FILE* f = std::fopen(path.c_str(), "wb");
+    if (!f) return false;
+    const std::uint32_t frames = static_cast<std::uint32_t>(s.l.size()), data = frames * 8;
+    auto u32 = [&](std::uint32_t v) { std::fwrite(&v, 4, 1, f); };
+    auto u16 = [&](std::uint16_t v) { std::fwrite(&v, 2, 1, f); };
+    std::fwrite("RIFF", 1, 4, f), u32(36 + data), std::fwrite("WAVEfmt ", 1, 8, f);
+    u32(16), u16(3), u16(2), u32(48000), u32(48000 * 8), u16(8), u16(32);
+    std::fwrite("data", 1, 4, f), u32(data);
+    for (std::uint32_t i = 0; i < frames; ++i) std::fwrite(&s.l[i], 4, 1, f), std::fwrite(&s.r[i], 4, 1, f);
+    return std::fclose(f) == 0;
+}
+
+// ---- the other effects: what tools/reverb_metrics.py measures for the quick pass (section 4) --------------
+
+struct Other {
+    std::string name;
+    EffectKind kind;
+    std::vector<std::pair<int, float>> settings;
+    std::string test; // "alias" (a 4987 Hz sine at 0.8), "spur" (a 1 kHz sine at 0.5, wet), "zip" (a setting jumped), "hf" (white noise: the top's loss)
+    int jump = -1;
+    float from = 0.f, to = 0.f;
+};
+
+std::vector<Other> others() {
+    using K = EffectKind;
+    std::vector<Other> out;
+    for (K k : {K::Drive, K::Saturate, K::Fold, K::Fuzz, K::Crush, K::Wear}) out.push_back({std::string("alias_") + effectInfo(k).word, k, {}, "alias"});
+    out.push_back({"alias_drive_full", K::Drive, {{0, 1.f}}, "alias"});
+    out.push_back({"alias_saturate_hard", K::Saturate, {{1, 0.9f}, {0, 0.8f}}, "alias"});
+    for (K k : {K::Chorus, K::Flanger, K::Phaser, K::Ensemble, K::Tremolo, K::Tape, K::Ping, K::Delay, K::Dub, K::Pitch, K::Wah})
+        out.push_back({std::string("spur_") + effectInfo(k).word, k, {}, "spur"});
+    for (K k : {K::Tape, K::Ping, K::Delay, K::Chorus, K::Flanger, K::Ensemble, K::Dub}) out.push_back({std::string("hf_") + effectInfo(k).word, k, {}, "hf"});
+    // A setting jumped from one end to the other in one block (as a MOD's step or a scene change can), under a held sine.
+    out.push_back({"zip_filter_cutoff", K::Filter, {}, "zip", 0, 0.3f, 0.8f});
+    out.push_back({"zip_drive_drive", K::Drive, {}, "zip", 0, 0.1f, 0.8f});
+    out.push_back({"zip_delay_mix", K::Delay, {}, "zip", 3, 0.f, 1.f});
+    out.push_back({"zip_reverb_mix", K::Reverb, {}, "zip", 2, 0.f, 1.f});
+    out.push_back({"zip_crush_bits", K::Crush, {}, "zip", 0, 0.2f, 0.9f});
+    out.push_back({"zip_hall_tone", K::Hall, {}, "zip", 2, 0.2f, 0.9f});
+    out.push_back({"zip_eq_low", K::Eq, {}, "zip", 0, 0.2f, 0.9f});
+    out.push_back({"zip_band_gain", K::Band, {}, "zip", 1, 0.2f, 0.9f});
+    out.push_back({"zip_tremolo_depth", K::Tremolo, {}, "zip", 1, 0.1f, 0.9f});
+    out.push_back({"zip_comp_amount", K::Comp, {}, "zip", 0, 0.1f, 0.9f});
+    out.push_back({"zip_chorus_depth", K::Chorus, {}, "zip", 1, 0.1f, 0.9f});
+    out.push_back({"zip_saturate_drive", K::Saturate, {}, "zip", 0, 0.1f, 0.9f});
+    return out;
+}
+
+Stereo renderOther(const Other& o) {
+    std::unique_ptr<Effect> fx = makeEffect(o.kind, kRate, 120.f);
+    const int mix = effectMixParam(o.kind);
+    const bool wet = o.test == "spur" || o.test == "hf";
+    if (wet && mix >= 0) fx->setParam(mix, 1.f);
+    for (const auto& s : o.settings) fx->setParam(s.first, s.second);
+    if (o.test == "zip") fx->setParam(o.jump, o.from);
+    Stereo in = o.test == "alias" ? sine(2.0, 4987.0, 2.0, 0.8f) : o.test == "hf" ? whiteNoise(4.0, 4.0, 0.3f) : sine(o.test == "zip" ? 2.0 : 4.0, o.test == "zip" ? 220.0 : 1000.0, 9.0, 0.5f);
+    Stereo out = in;
+    const std::size_t jumpAt = static_cast<std::size_t>(1.0 * kRate);
+    for (std::size_t at = 0; at < out.l.size(); at += kBlock) {
+        if (o.test == "zip" && at == jumpAt) fx->setParam(o.jump, o.to);
+        const int n = static_cast<int>(out.l.size() - at < std::size_t(kBlock) ? out.l.size() - at : std::size_t(kBlock));
+        fx->process(out.l.data() + at, out.r.data() + at, n);
+    }
+    return out;
+}
+
+// ---- the modes ------------------------------------------------------------------------------------------
+
+int render(const std::string& dir) {
+    FlushDenormals ftz; // as the program runs
+    int written = 0;
+    for (const Subject& s : subjects()) {
+        const struct { const char* what; Stereo in; } sounds[] = {
+            {"ir", impulse(8.0)}, {"snare", snare(4.0)}, {"chord", chord(6.0)}, {"sine1k", sine(7.0, 1000.0, 4.0, 0.5f)}, {"noise", whiteNoise(6.0, 4.0, 0.25f)}};
+        for (const auto& sound : sounds) {
+            std::unique_ptr<Effect> fx = s.make();
+            const Stereo out = run(*fx, sound.in);
+            if (!writeWav(dir + "/" + s.name + "_" + sound.what + ".wav", out)) return -1;
+            ++written;
+        }
+        std::fprintf(stderr, "rendered %s\n", s.name.c_str());
+    }
+    // As heard in a track's slot at the usual MIX (dry and wet together), for listening.
+    for (EffectKind k : {EffectKind::Reverb, EffectKind::Hall, EffectKind::Plate}) {
+        for (int which = 0; which < 2; ++which) {
+            std::unique_ptr<Effect> fx = makeEffect(k, kRate, 120.f);
+            const Stereo out = run(*fx, which ? chord(6.0) : snare(4.0));
+            if (!writeWav(dir + "/heard_" + effectInfo(k).word + (which ? "_chord" : "_snare") + ".wav", out)) return -1;
+            ++written;
+        }
+    }
+    // The candidate at the usual MIX 0.3, equal power, for the same listening.
+    for (int which = 0; which < 2; ++which)
+        for (int c = 0; c < 2; ++c) {
+            std::unique_ptr<Effect> fx = candidate(c ? candRoom() : candHall());
+            const Stereo in = which ? chord(6.0) : snare(4.0);
+            Stereo out = run(*fx, in);
+            const float dry = std::cos(1.5707963f * 0.3f), wet = std::sin(1.5707963f * 0.3f);
+            for (std::size_t i = 0; i < out.l.size(); ++i) out.l[i] = dry * in.l[i] + wet * out.l[i], out.r[i] = dry * in.r[i] + wet * out.r[i];
+            if (!writeWav(dir + "/heard_" + (c ? "candroom" : "candhall") + (which ? "_chord" : "_snare") + ".wav", out)) return -1;
+            ++written;
+        }
+    // The dry sounds, for the measurements that compare against what went in.
+    if (!writeWav(dir + "/dry_snare.wav", snare(4.0)) || !writeWav(dir + "/dry_chord.wav", chord(6.0)) || !writeWav(dir + "/dry_noise.wav", whiteNoise(6.0, 4.0, 0.25f)) ||
+        !writeWav(dir + "/dry_hf.wav", whiteNoise(4.0, 4.0, 0.3f)))
+        return -1;
+    written += 4;
+    for (const Other& o : others()) {
+        if (!writeWav(dir + "/other_" + o.name + ".wav", renderOther(o))) return -1;
+        ++written;
+    }
+    {   // Small numbers: an impulse's tail through each engine reverb with flush-to-zero OFF, counted.
+        flushDenormals(false);
+        std::FILE* f = std::fopen((dir + "/subnormals.txt").c_str(), "w");
+        for (const Subject& s : subjects()) {
+            std::unique_ptr<Effect> fx = s.make();
+            const Stereo out = run(*fx, impulse(30.0));
+            long tiny = 0, zero = 0;
+            for (std::size_t i = 0; i < out.l.size(); ++i)
+                for (float v : {out.l[i], out.r[i]}) {
+                    if (v != 0.f && std::fabs(v) < 1.17549435e-38f) ++tiny;
+                    if (v == 0.f) ++zero;
+                }
+            std::fprintf(f, "%s %ld %ld %zu\n", s.name.c_str(), tiny, zero, 2 * out.l.size());
+        }
+        std::fclose(f);
+        flushDenormals(true);
+    }
+    std::printf("%d files in %s\n", written, dir.c_str());
+    return written;
+}
+
+// As bench's effect(): 64-sample blocks of noise, the best of five runs, % of one core at 48 kHz.
+double percentOfCore(Effect& fx, int blocks = 7500) {
+    std::vector<float> noiseBlock(64 * 64);
+    gSeed = 12345u;
+    for (float& v : noiseBlock) v = 0.5f * noise();
+    float left[64], right[64];
+    double best = 1e30;
+    for (int r = 0; r < 5; ++r) {
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int b = 0; b < blocks; ++b) {
+            const float* in = noiseBlock.data() + 64 * (b % 63);
+            for (int i = 0; i < 64; ++i) left[i] = in[i], right[i] = in[i + 1];
+            fx.process(left, right, 64);
+        }
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / blocks;
+        best = ms < best ? ms : best;
+    }
+    return 100.0 * best / (64.0 / 48.0);
+}
+
+int timeAll() {
+    FlushDenormals ftz;
+    std::printf("%-22s %8s   (desk; best of 5 runs of 10 s of noise in 64-sample blocks, as bench)\n", "", "% core");
+    for (const Subject& s : subjects()) {
+        std::unique_ptr<Effect> fx = s.make();
+        std::printf("%-22s %8.3f\n", s.name.c_str(), percentOfCore(*fx));
+    }
+    // The candidate's parts, one at a time.
+    struct { const char* name; CandidateSettings s; } parts[] = {
+        {"cand16 no bends", [] { CandidateSettings s = candHall(); s.bendMs = 0.f; return s; }()},
+        {"cand16 cubic reads", [] { CandidateSettings s = candHall(); s.linearReads = false; return s; }()},
+        {"cand16 no early", [] { CandidateSettings s = candHall(); s.early = 0.f; return s; }()},
+        {"cand16 4 smears", [] { CandidateSettings s = candHall(); s.smears = 4; return s; }()},
+        {"cand8 no bends", [] { CandidateSettings s = candHall8(); s.bendMs = 0.f; return s; }()},
+    };
+    for (auto& p : parts) {
+        std::unique_ptr<Effect> fx = candidate(p.s);
+        std::printf("%-22s %8.3f\n", p.name, percentOfCore(*fx));
+    }
+    return 0;
+}
+
+// A candidate with its settings given as words (lines=16 decay=2 early=0.5 ...), rendered as `NAME_ir.wav`,
+// `NAME_sine1k.wav` and `NAME_noise.wav` into DIR, for trying settings without building again.
+int tryCandidate(const std::string& dir, const std::string& name, int argc, char** argv, int from) {
+    FlushDenormals ftz;
+    CandidateSettings s;
+    for (int i = from; i < argc; ++i) {
+        const std::string a = argv[i];
+        const std::size_t eq = a.find('=');
+        if (eq == std::string::npos) return 2;
+        const std::string k = a.substr(0, eq);
+        const float v = std::stof(a.substr(eq + 1));
+        if (k == "lines") s.lines = int(v);
+        else if (k == "shortest") s.shortestMs = v;
+        else if (k == "longest") s.longestMs = v;
+        else if (k == "decay") s.decay = v;
+        else if (k == "corner") s.cornerHz = v;
+        else if (k == "highs") s.highs = v;
+        else if (k == "lows") s.lows = v;
+        else if (k == "pre") s.preMs = v;
+        else if (k == "early") s.early = v;
+        else if (k == "earlyms") s.earlyMs = v;
+        else if (k == "bend") s.bendMs = v;
+        else if (k == "bendhz") s.bendHz = v;
+        else if (k == "smears") s.smears = int(v);
+        else if (k == "smeargain") s.smearGain = v;
+        else if (k == "diffused") s.earlyDiffused = v != 0.f;
+        else if (k == "linear") s.linearReads = v != 0.f;
+        else return 2;
+    }
+    const struct { const char* what; Stereo in; } sounds[] = {{"ir", impulse(8.0)}, {"sine1k", sine(7.0, 1000.0, 4.0, 0.5f)}, {"noise", whiteNoise(6.0, 4.0, 0.25f)}, {"snare", snare(4.0)}};
+    for (const auto& sound : sounds) {
+        std::unique_ptr<Effect> fx = candidate(s);
+        if (!writeWav(dir + "/" + name + "_" + sound.what + ".wav", run(*fx, sound.in))) return 1;
+    }
+    std::unique_ptr<Effect> fx = candidate(s);
+    std::printf("%s: %.3f%% of a desk core\n", name.c_str(), percentOfCore(*fx, 2000));
+    return 0;
+}
+
+int check() {
+    FlushDenormals ftz;
+    int failed = 0;
+    for (const Subject& s : subjects()) {
+        std::unique_ptr<Effect> fx = s.make();
+        const Stereo out = run(*fx, impulse(4.0));
+        double early = 0.0, late = 0.0;
+        bool finite = true;
+        const std::size_t n = out.l.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            finite = finite && std::isfinite(out.l[i]) && std::isfinite(out.r[i]);
+            const double e = double(out.l[i]) * out.l[i] + double(out.r[i]) * out.r[i];
+            (i < n / 4 ? early : late) += e;
+            if (i >= 3 * n / 4) late += 0.0;
+        }
+        double last = 0.0;
+        for (std::size_t i = 3 * n / 4; i < n; ++i) last += double(out.l[i]) * out.l[i] + double(out.r[i]) * out.r[i];
+        const bool ok = finite && early > 1e-6 && last < early;
+        if (!ok) ++failed;
+        std::printf("%-18s %s (first second %.3g, last second %.3g)\n", s.name.c_str(), ok ? "ok" : "FAILED", early, last);
+    }
+    for (const Other& o : others()) {
+        const Stereo out = renderOther(o);
+        bool finite = true;
+        for (std::size_t i = 0; i < out.l.size(); ++i) finite = finite && std::isfinite(out.l[i]) && std::isfinite(out.r[i]);
+        if (!finite) ++failed, std::printf("%-18s FAILED (not finite)\n", o.name.c_str());
+    }
+    std::printf(failed ? "%d FAILED\n" : "all ok\n", failed);
+    return failed ? 1 : 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    const std::string mode = argc > 1 ? argv[1] : "--check";
+    if (mode == "--render" && argc > 2) return render(argv[2]) < 0 ? 1 : 0;
+    if (mode == "--time") return timeAll();
+    if (mode == "--try" && argc > 3) return tryCandidate(argv[2], argv[3], argc, argv, 4);
+    if (mode == "--check") return check();
+    if (mode == "--one" && argc > 2) { // one subject, one second of noise: for callgrind (--toggle-collect='*process*')
+        FlushDenormals ftz;
+        for (const Subject& s : subjects())
+            if (s.name == argv[2]) {
+                std::unique_ptr<Effect> fx = s.make();
+                const Stereo out = run(*fx, whiteNoise(1.0, 1.0, 0.25f));
+                return out.l.empty() ? 1 : 0;
+            }
+        return 2;
+    }
+    std::fprintf(stderr, "reverb_study --render DIR | --time | --check\n");
+    return 2;
+}
