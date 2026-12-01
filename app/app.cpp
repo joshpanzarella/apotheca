@@ -462,7 +462,7 @@ void App::update(const Input& input, Uint32 nowMs) {
     now_ = nowMs;
     if (session_.view != View::Song || !song_.cursorOnMaster()) cameByL3_ = false; // (moved away: L3 goes to MASTER again)
     // The battery, looked at every ten seconds (and at once, the first time).
-    if (batteryReadAt_ == 0 || nowMs - batteryReadAt_ >= 10000) {
+    if (!batteryPretend_ && (batteryReadAt_ == 0 || nowMs - batteryReadAt_ >= 10000)) {
         batteryReadAt_ = nowMs ? nowMs : 1;
         battery_ = batteryRoot_.empty() ? batteryPercent(&charging_) : batteryPercent(&charging_, batteryRoot_);
         logBattery(nowMs);
@@ -606,6 +606,46 @@ void App::readouts(Readouts& out) const {
     out.midi[1] = session_.midiKeyboards();
 }
 
+App::HelpRow App::helpRow(int i, bool turnsOff) {
+    // Each fact the card gave before it was cleaned up (2026-12-01), one row each; the hows parallel: no full stops,
+    // no sentences inside. START's row is the last (quitWords).
+    static const HelpRow kRows[kHelpRows - 1] = {
+        // ON EVERY SCREEN
+        {"X", "HEAR", "what the cursor is on; on SONG, solo"}, // (SONG: owner, 2026-11-15)
+        {"HOLD X", "DETAILS", "a step's effects, a knob's MOD"},  // (owner's call G: said here, the bars have no room)
+        {"STICK or D-PAD", "MOVE", "stick for big moves, D-pad for exact"},
+        {"A", "PICK", "place, open or pick"},
+        {"HOLD A + UP DOWN LEFT RIGHT", "SHAPE", "turn what the cursor is on"},
+        {"B", "DELETE", "delete, empty or go back"},
+        {"HOLD X + B", "EMPTY FX", "empty a step's effects"}, // (gesture audit G11: no strip has room for its chip)
+        {"START", "PLAY", "play / stop"},
+        {"L2  R2", "SCREENS", "the screen before / after"},
+        {"SELECT", "SONG", "tap: SONG; on SONG, the song list"},
+        {"L1 + L2 + R1 + R2", "PANIC", "stop all sound, all four held"},
+        // WITH SEL HELD
+        {"B", "UNDO", "the last change, 20 deep"},
+        {"A", "REDO", "put back what was undone"},
+        {"X", "WRITE", "record knob moves in play, on / off"},
+        {"L1  R1", "VOLUME", "quieter / louder"},
+        {"L2  R2", "SCENE LENGTH", "a step shorter / longer"},
+        {"Y", "NEXT SCENE", "a copy of this scene, to add to"},
+        {"UP DOWN LEFT RIGHT", "TEMPO", "a beat a minute / ten at a time"},
+    };
+    if (i < 0 || i >= kHelpRows - 1) return {"START", quitWords(turnsOff), quitHow(turnsOff)};
+    return kRows[i];
+}
+
+App::HelpColumns App::helpColumns(const Fonts& fonts, bool turnsOff) {
+    float chip = 0.f, job = 0.f;
+    for (int i = 0; i < kHelpRows; ++i) {
+        const HelpRow r = helpRow(i, turnsOff);
+        chip = std::max(chip, ui::keyWidth(fonts, r.key) + kHelpChipPad);
+        job = std::max(job, fonts.small.width(r.job));
+    }
+    const float jobX = kHelpMargin + chip + kHelpGap;
+    return {jobX, jobX + job + kHelpGap};
+}
+
 void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
     ui::useTheme(session_.theme()); // THEME: chosen on the SET page, in use from this frame
     screenNow().draw(renderer, fonts);
@@ -679,81 +719,62 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
         fonts.large.draw(renderer, x + 20.f, y + 54.f, "You held all four shoulder buttons.", kText);
         fonts.large.draw(renderer, x + 20.f, y + 84.f, panicking_ ? "Let go to carry on." : "Press any button to carry on.", kText);
     } else if (help_) {
-        // What is true on every screen, so the bar at the bottom need not say it each time.
+        // What is true on every screen, so the bar at the bottom need not say it each time. Every row one shape
+        // (owner, 2026-12-01): chip | JOB | how, in three columns (helpRow, helpColumns).
         using namespace ui;
         const int w = 560, h = 440, x = (kScreenW - w) / 2, y = kTopBarH + 4;
         fill(renderer, 0, kTopBarH + 1, kScreenW, kScreenH - kTopBarH - 1, faded(kBg, 215));
         box(renderer, x, y, w, h, kPanel, kTeal);
         outline(renderer, x, y, w, h, kTeal, 2);
-        struct Line { const char* key; const char* does; };
-        const Line everywhere[] = {
-            {"X", "hear it (SONG: solo). Held: a step's effects, a knob's MOD"},
-            {"STICK or D-PAD", "move: the stick for big moves, the D-pad for exact"},
-            {"A", "place, open or pick. Held: a direction changes it"},
-            {"B", "delete, empty, or go back. X held: empty the effects"}, // (gesture audit G11: no room for a chip)
-            {"START", "play / stop"},
-            {"L2  R2", "the screen before / the screen after"},
-            {"SELECT, tapped", "the SONG screen. On SONG: the list of songs"},
-        };
-        const Line held[] = {
-            {"B", "UNDO the last change (20 deep)"},
-            {"A", "put it back again"},
-            {"X", "WRITE on / off: record a knob's moves while playing"},
-            {"L1  R1", "quieter / louder"},
-            {"L2  R2", "the scene a step shorter / longer"},
-            {"Y", "NEXT SCENE, a copy of this one to add to"},
-            {"UP  DOWN  LEFT  RIGHT", "tempo: a beat a minute / ten at a time"}, // (one line: the card is full)
-            {"START", quitWords(quitTurnsOff_)},
-        };
+        const HelpColumns columns = helpColumns(fonts, quitTurnsOff_);
+        const float right = x + w - kHelpMargin;
         float ly = y + 14.f;
         const auto title = [&](const char* text) {
-            fonts.small.draw(renderer, x + 18.f, ly, text, kDim);
-            ly += 20.f;
+            fonts.small.draw(renderer, x + kHelpMargin, ly, text, kDim);
+            ly += 18.f;
         };
-        const auto line = [&](const Line& l) {
-            const float kw = keyWidth(fonts, l.key) + 8.f;
-            fill(renderer, x + 18, static_cast<int>(ly) - 3, static_cast<int>(kw), 17, kText);
-            drawKey(renderer, fonts, x + 22.f, ly, l.key, kBg);
-            fonts.within(&Fonts::small, l.does, w - 150.f - 12.f).draw(renderer, x + 150.f, ly, l.does, kText); // (the card's longest line at XL: held at LARGE)
-            ly += 22.f;
+        const auto row = [&](const HelpRow& r) {
+            const float kw = keyWidth(fonts, r.key) + kHelpChipPad;
+            fill(renderer, x + static_cast<int>(kHelpMargin), static_cast<int>(ly) - 3, static_cast<int>(kw), 17, kText);
+            drawKey(renderer, fonts, x + kHelpMargin + kHelpChipPad / 2.f, ly, r.key, kBg);
+            fonts.small.draw(renderer, x + columns.job, ly, r.job, kTeal);
+            // (A how that the chosen size would take past the margin is held at LARGE: Fonts::within. At XL some are.)
+            fonts.within(&Fonts::small, r.how, right - x - columns.how).draw(renderer, x + columns.how, ly, r.how, kDim);
+            ly += 19.f;
         };
+        fonts.small.drawRight(renderer, right, ly, "LET GO TO CLOSE", kDim);
         title("ON EVERY SCREEN");
-        for (const Line& l : everywhere) line(l);
-        ly += 6.f;
+        for (int i = 0; i < kHelpEveryRows; ++i) row(helpRow(i, quitTurnsOff_));
+        ly += 4.f;
         // THE MEMORY GUARD (2026-11-28): what the recordings take and what a load may still take, at the right of
-        // this heading (the card's one row with room for it), held to LARGE where the chosen size would reach it.
+        // this heading, held to LARGE where the chosen size would reach it.
         const std::string memoryLine = session_.memoryLine();
-        const float headingEnds = x + 18.f + fonts.small.width("WITH SEL HELD") + kLoadClear;
-        fonts.within(&Fonts::small, memoryLine.c_str(), x + w - 18.f - headingEnds).drawRight(renderer, x + w - 18.f, ly, memoryLine.c_str(), kText);
+        const float headingEnds = x + kHelpMargin + fonts.small.width("WITH SEL HELD") + kLoadClear;
+        fonts.within(&Fonts::small, memoryLine.c_str(), right - headingEnds).drawRight(renderer, right, ly, memoryLine.c_str(), kText);
         title("WITH SEL HELD");
-        for (const Line& l : held) line(l);
-        ly += 6.f;
-        title("STOP ALL SOUND");
-        line({"L1 + L2 + R1 + R2", ""});
-        fonts.small.draw(renderer, x + 150.f, ly - 22.f, "all four at once", kText);
-        fonts.small.drawRight(renderer, x + w - 18.f, y + 14.f, "LET GO TO CLOSE", kDim);
-        char version[48];
-        std::snprintf(version, sizeof version, "APOTHECA BUILD %s", kVersion);
-        fonts.small.drawRight(renderer, x + w - 18.f, y + h - 22.f, version, kDim);
+        for (int i = kHelpEveryRows; i < kHelpRows; ++i) row(helpRow(i, quitTurnsOff_));
+        // The foot, one line under the rows: how hard the program works at the left (owner, 2026-11-15), the
+        // battery and the build at the right; at its longest (load and battery at 100%, charging) the load stays
+        // kLoadClear clear of CHARGING at XL (testTheHelpCardSaysTheLoad).
+        const std::string load = loadWords(load_);
+        char version[48], level[32] = "";
+        std::snprintf(version, sizeof version, "BUILD %s", kVersion); // (APOTHECA went, 2026-12-01: the foot had no room for it beside a battery charging)
+        if (battery_ >= 0) std::snprintf(level, sizeof level, "BATTERY %d%%", battery_);
+        const float footY = y + h - 22.f;
+        const Font& foot = fonts.small;
+        if (!load.empty()) foot.draw(renderer, x + kHelpMargin, footY, load.c_str(), kText);
+        foot.drawRight(renderer, right, footY, version, kDim);
         if (battery_ >= 0) {
-            // The battery: a small cell that empties, and the number.
-            char level[32];
-            std::snprintf(level, sizeof level, "BATTERY %d%%", battery_);
-            const float tw = fonts.small.width(level);
-            const int bx = x + w - 18 - static_cast<int>(tw) - 34, by = y + h - 46;
+            // The battery: a small cell that empties, and the number; CHARGING before it.
+            const float levelRight = right - foot.width(version) - kHelpGap;
             const SDL_Color color = battery_ <= 15 && !charging_ ? kStop : kText;
+            const int bx = static_cast<int>(levelRight - foot.width(level)) - 34, by = static_cast<int>(footY) - 2;
             outline(renderer, bx, by, 26, 12, color);
             fill(renderer, bx + 26, by + 3, 2, 6, color);
             fill(renderer, bx + 2, by + 2, 22 * battery_ / 100, 8, color);
-            fonts.small.drawRight(renderer, x + w - 18.f, y + h - 44.f, level, color);
-            // CHARGING before it on its line: the line above is how hard the program works.
-            if (charging_) fonts.small.drawRight(renderer, static_cast<float>(bx) - 10.f, y + h - 44.f, "CHARGING", kDim);
+            foot.drawRight(renderer, levelRight, footY, level, color);
+            if (charging_) foot.drawRight(renderer, static_cast<float>(bx) - 10.f, footY, "CHARGING", kDim);
         }
-        // Above the battery: how hard the program works (owner, 2026-11-15). Held at LARGE where the
-        // chosen size would reach the card's own words to its left.
-        const std::string load = loadWords(load_);
-        const float leftEnds = x + 150.f + fonts.within(&Fonts::small, held[7].does, w - 162.f).width(held[7].does); // (quit Apotheca, on its row)
-        if (!load.empty()) fonts.within(&Fonts::small, load.c_str(), x + w - 18.f - leftEnds - kLoadClear).drawRight(renderer, x + w - 18.f, y + h - 64.f, load.c_str(), kText);
     }
 }
 

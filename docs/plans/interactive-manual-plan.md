@@ -1,7 +1,8 @@
 # An interactive manual for Apotheca (on the website)
 
-Planned 2026-12-01; **not started** (owner: "We can put this on the plan for now. No need to start building right
-away"). Two repositories: this one (Apotheca makes the pictures, the hot spots and the clips) and the website
+Planned 2026-12-01. **Started 2026-12-01** (owner: "start the interactive manual", the six calls below not answered:
+every recommendation is **taken by default, open to the owner**). A vertical slice is built: the pipeline end to end
+for SONG, the drum grid and the piano roll (see "Where it stands"). Two repositories: this one (Apotheca makes the pictures, the hot spots and the clips) and the website
 (`shapetaker-site`, which already has interactive manuals for the VCV Rack modules: `src/components/ModuleExplorer.tsx`,
 the data in `src/data/modules.ts`, a page per module at `src/app/modules/[slug]/page.tsx`).
 
@@ -45,7 +46,7 @@ regenerated per release:
 4. **The clips**: the clip tool (`docs/dev/videos.md`, `scripts/make-clips.sh`, `clips/*.clip`) already makes clips
    with the key band and the real sound, frame-exact. One short script per hot spot that does something (3 to 8 s).
 5. **One script** (`scripts/interactive-manual.sh`) renders all of it and writes it into the website repository:
-   `public/apotheca/manual/<screen>.png`, `.../clips/<id>.mp4` (and `.webm`), and `src/data/apotheca-manual.json`.
+   `public/apotheca/manual/<screen>.png`, `.../clips/<id>.mp4`, and `src/data/apotheca-manual.json`.
 
 ## GIF, or video?
 
@@ -95,9 +96,12 @@ SET does not).
    interactive manual when a screen changes").
 6. **Review**: the owner tries it on his phone and Mac; fix what reads wrong.
 
-## The owner's calls (batch 0)
+## The owner's calls (batch 0): taken by default, open to the owner
 
-| # | Question | Recommended |
+The owner said "start the interactive manual" without answering these. Each recommendation was taken as it stands;
+any of them can still be changed.
+
+| # | Question | Taken (recommended) |
 | --- | --- | --- |
 | 1 | GIF or video | **Video** (MP4 + WebM, played like a GIF), so it can have sound and stays small |
 | 2 | Sound | **On a click**, with one speaker button for all clips |
@@ -105,3 +109,72 @@ SET does not).
 | 4 | The theme shown | **BROWN** (as built); a theme switcher later if wanted |
 | 5 | The key band in the clips | **Yes**: it shows which buttons do it |
 | 6 | The page's place | `/projects/apotheca/manual`, linked from the project page, the posts and INSTALL.md |
+
+## Batch 0: the inventory (2026-12-01)
+
+### Hot spots, v1 screens
+
+Ids are what the drawing code tags (`ui::tag`); the words are in `docs/manual-hotspots.json`, whose `screens` list is
+the inventory itself (hotspots_test fails when a screen draws a part not listed, or loses one listed). **Clip** is the
+clip script it plays (`clips/NAME.clip`).
+
+| Where | Id | Clip |
+| --- | --- | --- |
+| Every screen: the top bar | `topbar.l2`, `topbar.r2` | manual-tabs |
+| | `tab.song`, `tab.ptrn`, `tab.inst`, `tab.fx`, `tab.mod`, `tab.pads`, `tab.set` (the site: a tab with a screen goes there) | manual-tabs |
+| | `topbar.words` (the song's name on SONG; track and bar, the BARS stop, on PTRN) | - |
+| | `topbar.playing` (scene and its blocks; only while playing) | - |
+| | `topbar.tempo` | SONG: manual-song-tempo; PTRN: manual-grid-tempo |
+| | `topbar.play` | manual-start |
+| Every screen: the bottom | `hints`, `hints.help` (MENU: HELP, where it fits) | -, manual-help |
+| SONG | `song.heads`, `song.add-track`, `song.master` | manual-song-heads, -add-track, -master |
+| | `song.scenes`, `song.repeats`, `song.song-end`, `song.cells` | -, manual-song-repeats, manual-song-end, manual-song-cells |
+| Drum grid | `grid.step-numbers`, `grid.lane-names`, `grid.steps`, `grid.strip` | -, manual-grid-lanes, manual-grid-steps, - |
+| Piano roll | `roll.keys`, `roll.step-numbers`, `roll.grid`, `roll.strip` | manual-roll-keys, -, manual-roll-grid, - |
+| INST, FX, SET | not yet (batch 5): INST's kit and a synth's MAIN, FX's list and dials, SET's rows | |
+
+59 hot spots on three screens (22 SONG, 19 drum grid, 18 piano roll), 15 clips. A part shared by every screen (the
+tabs, the tempo) has one set of words; `SCREEN:ID` in the words file gives a screen its own (the tempo on PTRN is a
+stop the cursor lands on; on SONG it is SEL + the D-pad).
+
+### The site host's limits
+
+The site builds with Next and deploys to Cloudflare through OpenNext (README, "Deployment"). `public/` is served as
+**Cloudflare Workers static assets**: at most **25 MiB a file** and **20,000 files a version** (100,000 on a paid
+plan); the files do not count against the Worker's own size limit (3 MiB free, 10 MiB paid, compressed), which only
+the code is held to. (From Cloudflare's published limits as known on 2026-12-01; not checked against the owner's
+account.) `public/` was 18 MB in 61 files before; the manual adds **7.9 MB in 48 files** (3 stills, 15 clips in two
+formats and a poster each). Far inside both limits: no object storage needed for v1, nor for ~60 clips.
+
+### The per-clip budget
+
+**3 to 8 seconds, at most 600 KB a format** (1280x1120, the screen doubled and the key band; H.264 CRF 22 + AAC 160k,
+VP9 CRF 36 + Opus 96k). Measured: 120 to 530 KB MP4, 120 to 590 KB WebM (manual-tabs is the biggest: four whole
+screens go by). A still is 24 to 32 KB (PNG, 640x480). Clips load only on a click (`preload="none"`; the poster with
+them).
+
+## Where it stands (2026-12-01)
+
+- **Apotheca**: `ui::tag` / `ui::gHotspots` in `app/ui.hpp` (a null pointer test per tag outside stills, about 22 a
+  frame against the thousands of fills a frame draws: nothing to measure on the handheld), tags in the top bar, the
+  hint bar, SONG, the drum grid and the roll; `--hotspots FILE` in main.cpp; `tests/hotspots_test.cpp` (ctest
+  `hotspots`, `hotspotviews`); the JSON reader moved from chords.cpp to `app/json.hpp`, unchanged.
+- **The words**: `docs/manual-hotspots.json`, checked against the manual's sections (each button the words name is in
+  the section the part links to), the chips as the hint bar draws them, SEL, "delete", no maker's names.
+- **The clips**: `clips/manual-*.clip`; `scripts/make-clips.sh` with `WEB=1` also writes the WebM and the poster.
+- **The pipeline**: `scripts/interactive-manual.sh SITE` (stills, hot spots, clips, `src/data/apotheca-manual.json`).
+- **The site** (branch `apotheca-manual`): `ApothecaExplorer`, the page `/projects/apotheca/manual`, a link from the
+  project page. Desk: the readout beside the screen (the screen as big as the window allows, up to 2x; 1.4x in a
+  1440x900 window). Phone: the readout below. The clip plays in the screen's place.
+
+**Seen only by the tests, the stills and a headless browser; nothing here was heard or tried on a phone or a Mac.**
+
+### Next
+
+- Batch 5: INST (the kit, a synth's MAIN), FX, SET; their tags, words and clips. MOD and PADS in v2.
+- The owner's look at it on his phone and Mac (batch 6). Small parts (a tab is 25x12 CSS pixels on a 390 phone) are
+  hard to tap; the screen buttons above the screen are the way round for now.
+- A ship-step line: remake the manual (`scripts/interactive-manual.sh`) when a screen in it changes (in
+  `docs/dev/stills.md` now).
+
+**MP4 only (owner, 2026-12-01):** the WebM copies were dropped; they saved little and cost 3.5 MB. The owner took the slice as built (the readout beside the screen on a computer, below it on a phone; the small tabs on a phone with the screen buttons above as the way round) and published it.

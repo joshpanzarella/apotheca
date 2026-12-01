@@ -1611,6 +1611,12 @@ void PatternScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts, bool onName, b
         }
     }
 
+    // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+    tag("grid.step-numbers", kGridLeft, kTopBarH + 3, kSteps * kStepW - 2, kGridTop - kTopBarH - 6);
+    tag("grid.lane-names", kNameX, kGridTop, kNameW, kDrumLanes * kLaneH - 3);
+    tag("grid.steps", kGridLeft, kGridTop, kSteps * kStepW - 2, kDrumLanes * kLaneH - 3);
+    tag("grid.strip", kNameX, kStripY - 4, kScreenW - 2 * kNameX, kScreenH - kHintsH - 2 - (kStripY - 4));
+
     drawHits(r, onName, held);
     if (onStep()) {
         outline(r, kGridLeft + step_ * kStepW - 1, kGridTop + lane_ * kLaneH - 1, kCellW + 2, kCellH + 2, cursorColor, 2);

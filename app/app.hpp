@@ -64,11 +64,27 @@ public:
     // help card and the update notice say so. Elsewhere it quits, as it always did.
     void setQuitTurnsOff(bool off) { quitTurnsOff_ = off; }
     bool quitTurnsOff() const { return quitTurnsOff_; }
-    static const char* quitWords(bool turnsOff) { return turnsOff ? "turn off" : "quit Apotheca"; }
+    // Its row on the help card: the job (QUIT, or TURN OFF) and how (the song is saved first, main.cpp).
+    static const char* quitWords(bool turnsOff) { return turnsOff ? "TURN OFF" : "QUIT"; }
+    static const char* quitHow(bool turnsOff) { return turnsOff ? "save the song, turn off" : "save the song, leave Apotheca"; }
+    // THE HELP CARD (owner, 2026-12-01: "function capitalized and then description"): every row one shape, the
+    // button's chip | its JOB (one or two words, upper case, the cursor's colour) | how (short, lower case, dim),
+    // in three columns, each row one line. A held use is a row of its own, its chip a HOLD (drawn HLD-X, as the
+    // bar writes it). Rows 0..kHelpEveryRows-1 are ON EVERY SCREEN, the rest WITH SEL HELD (the last is START's).
+    struct HelpRow { const char* key; const char* job; const char* how; };
+    static constexpr int kHelpEveryRows = 11, kHelpRows = 19;
+    static HelpRow helpRow(int i, bool turnsOff);
+    // Where the jobs and the hows start, from the card's left edge, at the size `fonts` is: right of the widest
+    // chip, and right of the widest job, kHelpGap clear of each. The hows have what is left, to the margin.
+    struct HelpColumns { float job, how; };
+    static HelpColumns helpColumns(const Fonts& fonts, bool turnsOff);
+    static constexpr float kHelpGap = 12.f, kHelpMargin = 18.f, kHelpChipPad = 8.f;
+    // For the stills and the tests: the battery as this, whatever is read (percent -1: none).
+    void pretendBattery(int percent, bool charging) { battery_ = percent, charging_ = charging, batteryPretend_ = true; }
     static const char* updateNowWords(bool turnsOff) {
         return turnsOff ? "To update now: SEL + START turns off; then turn it on." : "To update now: SEL + START quits; then start it again.";
     }
-    static constexpr float kLoadClear = 10.f; // its room on the help card ends this far right of the words to its left
+    static constexpr float kLoadClear = 6.f; // its room on the help card ends this far right of the words to its left (10 missed by half a pixel at XL once BUILD N had wider digits: 2026-12-01)
     const int* loadShown() const { return load_; }
     // For the stills and the tests: the line says these numbers, whatever is measured (-1: none).
     void pretendLoad(int sound, int worst, int all) { pretend_[0] = sound, pretend_[1] = worst, pretend_[2] = all, pretending_ = true; }
@@ -190,6 +206,7 @@ private:
     std::string batteryRoot_;  // where to read it from, if not the usual place (for stills and tests)
     int battery_ = -1;         // percent, or -1 if the device has none to read
     bool charging_ = false;
+    bool batteryPretend_ = false; // pretendBattery: not read
     Uint32 batteryReadAt_ = 0;
     std::string batteryLog_; // the history's file (empty: none kept)
     Uint32 batteryLoggedAt_ = 0;

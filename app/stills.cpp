@@ -1238,7 +1238,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         // The memory line (THE MEMORY GUARD) from a pretended system, so the still is the same on every desk:
         // 300 MB free (as a handheld with a few songs' recordings might be), or (help-load) four figures.
         if (std::strcmp(view, "help") == 0) app.pretendLoad(43, 88, 37);
-        else app.pretendLoad(100, 999, 100);
+        else app.pretendLoad(100, 999, 100), app.pretendBattery(100, true); // (the foot at its longest: CHARGING, 100%)
         const long long free = std::strcmp(view, "help") == 0 ? 300 : 9999;
         memory::pretend([free] { return free * memory::kMegabyte + memory::kMargin; });
     } else if (std::strncmp(view, "next-scene", 10) == 0) {

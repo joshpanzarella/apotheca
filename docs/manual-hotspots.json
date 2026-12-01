@@ -1,0 +1,262 @@
+{
+  "about": "The interactive manual's words (docs/plans/interactive-manual-plan.md): one entry per hot spot the screens tag (ui::tag). A key 'SCREEN:ID' is that screen's own words for a part every screen has. Buttons are written as the hint bar's chips draw them (HLD-A, SEL). Checked by hotspots_test.",
+  "manualBase": "https://github.com/joshpanzarella/apotheca/blob/main/docs/manual.md",
+  "screens": [
+    {"id": "song", "view": "song", "title": "SONG", "tab": "SONG",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.words", "topbar.playing", "topbar.tempo", "topbar.play", "hints", "hints.help", "song.heads", "song.add-track", "song.master", "song.scenes", "song.repeats", "song.song-end", "song.cells"],
+     "about": "Where Apotheca starts. Scenes run down, tracks across: a song is its scenes played in turn, each as many times as its REPEATS box says."},
+    {"id": "drums", "view": "drums", "title": "DRUM GRID", "tab": "PTRN",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.words", "topbar.playing", "topbar.tempo", "topbar.play", "hints", "hints.help", "grid.step-numbers", "grid.lane-names", "grid.steps", "grid.strip"],
+     "about": "A drum track's cell, one bar at a time: eight lanes, sixteen steps. A block is a hit; how tall it is, is how loud."},
+    {"id": "roll", "view": "notes", "title": "PIANO ROLL", "tab": "PTRN",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.words", "topbar.playing", "topbar.tempo", "topbar.play", "hints", "roll.keys", "roll.step-numbers", "roll.grid", "roll.strip"],
+     "about": "A synth track's cell, a piano roll on its side: the keys across the top, the bar running down the screen, step 1 at the top."}
+  ],
+  "parts": {
+    "topbar.l2": {
+      "title": "L2", "shows": "L2",
+      "overview": "The shoulder button for the screen before. The tabs go round: L2 on SONG is SET.",
+      "buttons": [{"key": "L2", "does": "the screen before"}, {"key": "R2", "does": "the screen after"}],
+      "tip": "Leave SONG with the cursor on a cell and L2 or R2 takes that cell along to the other screens.",
+      "manual": "#the-same-on-every-screen", "clip": "manual-tabs"
+    },
+    "topbar.r2": {
+      "title": "R2", "shows": "R2",
+      "overview": "The shoulder button for the screen after: SONG, PTRN, INST, FX, MOD, PADS, SET, and round again.",
+      "buttons": [{"key": "R2", "does": "the screen after"}, {"key": "L2", "does": "the screen before"}],
+      "tip": "On the drum grid R2 with R1 held paints random levels instead; by itself it is always the next screen.",
+      "manual": "#the-same-on-every-screen", "clip": "manual-tabs"
+    },
+    "tab.song": {
+      "title": "SONG", "shows": "SONG",
+      "overview": "The whole song: its scenes, its tracks, the mixer. Apotheca starts here.",
+      "buttons": [{"key": "SEL", "does": "SONG, from any screen"}, {"key": "L2 / R2", "does": "the tabs"}],
+      "tip": "A tap of SEL from anywhere comes back here; on SONG it opens the list of songs.",
+      "manual": "#the-same-on-every-screen", "clip": "manual-tabs"
+    },
+    "tab.ptrn": {
+      "title": "PTRN", "shows": "PTRN",
+      "overview": "The cell being worked on: a drum grid for a drum track, a piano roll for a synth or a sampler.",
+      "buttons": [{"key": "A", "does": "on a SONG cell: opens it here"}, {"key": "L2 / R2", "does": "the tabs"}],
+      "tip": "PTRN is PATTERN, short so the seven tabs fit.",
+      "manual": "#pattern-drums", "clip": "manual-tabs"
+    },
+    "tab.inst": {
+      "title": "INST", "shows": "INST",
+      "overview": "The track's instrument: its synth's pages, its sampler or its drum kit, and their presets.",
+      "buttons": [{"key": "HLD-A", "does": "turns a knob with the stick"}, {"key": "B", "does": "a macro back to the middle"}],
+      "tip": "On FOLDER and PRESET, B with A still held puts back the sound you started from.",
+      "manual": "#inst-a-synth", "clip": "manual-tabs"
+    },
+    "tab.fx": {
+      "title": "FX", "shows": "FX",
+      "overview": "The track's three effects, its sends to ECHO and SPACE, the two buses and the master's effects. Everything in view.",
+      "buttons": [{"key": "HLD-A", "does": "turns a dial, or tries effects on a line"}, {"key": "HLD-Y", "does": "moves a line up or down"}],
+      "tip": "Hold A on a line and step through the effects by ear; B with A still held puts back what was there.",
+      "manual": "#fx", "clip": "manual-tabs"
+    },
+    "tab.mod": {
+      "title": "MOD", "shows": "MOD",
+      "overview": "The track's two MODs: a knob that moves by itself, an LFO or a STEPPER, in time with the song.",
+      "buttons": [{"key": "HLD-X", "does": "on any knob: its MOD"}, {"key": "HLD-A", "does": "turns a setting"}],
+      "tip": "A knob with a MOD wears a brass tick that moves while the song plays.",
+      "manual": "#mod-a-knob-that-moves-by-itself", "clip": "manual-tabs"
+    },
+    "tab.pads": {
+      "title": "PADS", "shows": "PADS",
+      "overview": "The buttons as an instrument: eight pads, the drum lanes or eight notes, to play right on the handheld.",
+      "buttons": [{"key": "L1 / R1", "does": "the track before / after"}, {"key": "START", "does": "play / stop"}],
+      "tip": "With recording on and the song playing, every hit is written into the cell that plays.",
+      "manual": "#pads-playing-on-the-device", "clip": "manual-tabs"
+    },
+    "tab.set": {
+      "title": "SET", "shows": "SET",
+      "overview": "The song's settings and the handheld's: TEMPO, KEY and SCALE, BOUNCE, the look, the volume, WIFI.",
+      "buttons": [{"key": "L1 / R1", "does": "the heading before / after"}, {"key": "B", "does": "a setting back to its usual"}],
+      "tip": "The build number is at the top right of SET.",
+      "manual": "#setup-the-set-tab", "clip": "manual-tabs"
+    },
+    "topbar.words": {
+      "title": "WHAT IS OPEN",
+      "overview": "What this screen is working on. On SONG the song's name; elsewhere the track, its bar and its scene.",
+      "buttons": [{"key": "SEL", "does": "on SONG: the list of songs"}],
+      "tip": "While the song plays the words get shorter, to leave room for where it is.",
+      "manual": "#apotheca-manual"
+    },
+    "song:topbar.words": {
+      "title": "THE SONG'S NAME",
+      "overview": "The song open now. A new song names itself with two words, so nothing has to be typed.",
+      "buttons": [{"key": "SEL", "does": "the list of songs"}],
+      "tip": "Nothing to save: every change is written to the song's file a couple of seconds after it is made.",
+      "manual": "#apotheca-manual"
+    },
+    "drums:topbar.words": {
+      "title": "TRACK AND BAR",
+      "overview": "The track, the bar of its cell on screen and the scene. Left of the tempo it is the BARS stop.",
+      "buttons": [{"key": "HLD-A", "does": "on BARS: the bar before / after, how many bars"}, {"key": "HLD-L1", "does": "up / down: the bar before / after"}],
+      "tip": "A cell can be 1, 2, 4 or 8 bars long; it reads 1/2 on the first of two.",
+      "manual": "#longer-phrases"
+    },
+    "roll:topbar.words": {
+      "title": "TRACK AND BAR",
+      "overview": "The track, the bar of its cell on screen and the scene. Left of the tempo it is the BARS stop.",
+      "buttons": [{"key": "HLD-A", "does": "on BARS: the bar before / after, how many bars"}, {"key": "HLD-L1", "does": "up / down: the bar before / after"}],
+      "tip": "A cell can be 1, 2, 4 or 8 bars long; it reads 1/2 on the first of two.",
+      "manual": "#longer-phrases"
+    },
+    "topbar.playing": {
+      "title": "PLAYING NOW",
+      "overview": "Which scene plays, and how far through it: one block for each time round, filling as the bars go by.",
+      "buttons": [{"key": "START", "does": "play / stop"}],
+      "tip": "Watch the blocks fill to see the change to the next scene coming.",
+      "manual": "#song"
+    },
+    "topbar.tempo": {
+      "title": "TEMPO", "shows": "BPM",
+      "overview": "The song's tempo in beats a minute.",
+      "buttons": [{"key": "SEL + UP DOWN", "does": "a beat a minute"}, {"key": "SEL + LEFT RIGHT", "does": "ten at a time"}],
+      "tip": "On SET's TEMPO row, A tapped in time sets it.",
+      "manual": "#the-same-on-every-screen", "clip": "manual-song-tempo"
+    },
+    "drums:topbar.tempo": {
+      "title": "TEMPO", "shows": "BPM",
+      "overview": "Up from the top lane the cursor stops on the tempo. Tap A in time and the tempo follows.",
+      "buttons": [{"key": "A", "does": "tapped in time: the tempo"}, {"key": "HLD-A", "does": "up / down: a beat a minute"}, {"key": "HLD-Y", "does": "up / down: the song's swing"}],
+      "tip": "From the second tap it takes the beat of the last five; a pause of two seconds starts again.",
+      "manual": "#pattern-drums", "clip": "manual-grid-tempo"
+    },
+    "roll:topbar.tempo": {
+      "title": "TEMPO", "shows": "BPM",
+      "overview": "Up from step 1 the cursor stops on the tempo. Tap A in time and the tempo follows.",
+      "buttons": [{"key": "A", "does": "tapped in time: the tempo"}, {"key": "HLD-A", "does": "up / down: a beat a minute"}, {"key": "HLD-Y", "does": "up / down: the song's swing"}],
+      "tip": "The same stop as the drum grid's, so the tempo is never two screens away.",
+      "manual": "#pattern-a-synth", "clip": "manual-grid-tempo"
+    },
+    "topbar.play": {
+      "title": "PLAY / STOP",
+      "overview": "A triangle while it plays, a red square when stopped.",
+      "buttons": [{"key": "START", "does": "play / stop"}],
+      "tip": "From SONG, START plays the song; from the other screens, the scene being worked on.",
+      "manual": "#the-same-on-every-screen", "clip": "manual-start"
+    },
+    "hints": {
+      "title": "THE HINT BAR",
+      "overview": "What the buttons do here, where the cursor is now. It changes as the cursor moves or a button is held.",
+      "buttons": [{"key": "A", "does": "place, open, pick"}, {"key": "B", "does": "delete, empty, go back"}, {"key": "X", "does": "hear it"}],
+      "tip": "Only what is particular to the spot is listed; the help card has the rest.",
+      "manual": "#the-same-on-every-screen"
+    },
+    "hints.help": {
+      "title": "HELP", "shows": "MENU: HELP",
+      "overview": "Hold MENU and a card comes up: what the buttons do on every screen, and the battery.",
+      "buttons": [{"key": "MENU", "does": "held: the help card"}],
+      "tip": "On a handheld whose MENU button the firmware keeps, hold SEL by itself instead.",
+      "manual": "#apotheca-manual", "clip": "manual-help"
+    },
+    "song.heads": {
+      "title": "TRACK HEADS", "shows": "DRUMS",
+      "overview": "One head per track: its number and its instrument. Up from the top scene the cursor is on a head.",
+      "buttons": [{"key": "Y", "does": "mute"}, {"key": "X", "does": "solo"}, {"key": "HLD-A", "does": "the mixer: level and pan"}, {"key": "A", "does": "another instrument"}, {"key": "R1", "does": "its name"}, {"key": "HLD-B", "does": "delete the track"}],
+      "tip": "Y and X work on any cell of the track too. A head not at its usual level or pan has a small brass square.",
+      "manual": "#song", "clip": "manual-song-heads"
+    },
+    "song.add-track": {
+      "title": "+ TRACK", "shows": "+ TRACK",
+      "overview": "Adds a track: DRUMS, a synth or the SAMPLER, up to twelve.",
+      "buttons": [{"key": "A", "does": "add a track"}, {"key": "B", "does": "cancel"}],
+      "tip": "Hold L1 on a head and press R1 to copy a whole track instead.",
+      "manual": "#song", "clip": "manual-song-add-track"
+    },
+    "song.master": {
+      "title": "MASTER", "shows": "MASTER",
+      "overview": "Everything, after the tracks are mixed: its level and pan, as a track's.",
+      "buttons": [{"key": "HLD-A", "does": "level and pan of everything"}, {"key": "B", "does": "with A held: 0 DB, middle"}],
+      "tip": "Press the stick in (L3) from any screen to land here.",
+      "manual": "#the-mixer-a-tracks-level-and-pan", "clip": "manual-song-master"
+    },
+    "song.scenes": {
+      "title": "SCENE NUMBERS", "shows": "1",
+      "overview": "Each row is a scene. The one playing has its number in purple; a purple line marks where the song ends.",
+      "buttons": [{"key": "SEL + Y", "does": "NEXT SCENE: a copy to add to"}],
+      "tip": "Scenes, not a timeline: up to 64 of them.",
+      "manual": "#next-scene-carry-on-from-a-copy"
+    },
+    "song.repeats": {
+      "title": "REPEATS", "shows": "x2",
+      "overview": "How many times each scene plays before the next. While a scene plays, its blocks fill.",
+      "buttons": [{"key": "A", "does": "1 > 2 > 4 > 8"}, {"key": "HLD-A", "does": "up / down: 1 to 16"}, {"key": "R1", "does": "copy / paste the scene"}, {"key": "HLD-B", "does": "empty the scene"}],
+      "tip": "Hold L1 on the box: up / down is the scene's own tempo, left / right its steps.",
+      "manual": "#song", "clip": "manual-song-repeats"
+    },
+    "song.song-end": {
+      "title": "SONG END",
+      "overview": "Just past the last scene: what the song does at its end. A loop arrow goes round; a square stops.",
+      "buttons": [{"key": "A", "does": "LOOP / STOP"}, {"key": "B", "does": "back to LOOP"}],
+      "tip": "On STOP, echoes and tails still ring out after the last step.",
+      "manual": "#song", "clip": "manual-song-end"
+    },
+    "song.cells": {
+      "title": "CELLS",
+      "overview": "A cell is one track in one scene: its pattern, 1 to 8 bars. The dots and lines are its hits and notes.",
+      "buttons": [{"key": "A", "does": "open it on PTRN"}, {"key": "HLD-A", "does": "left / right: bars; up / down: transpose"}, {"key": "R1", "does": "copy, then paste"}, {"key": "B", "does": "empty"}, {"key": "HLD-B", "does": "delete the track"}],
+      "tip": "A paste spends the copy, so the next R1 copies again. SEL + B undoes it.",
+      "manual": "#song", "clip": "manual-song-cells"
+    },
+    "grid.step-numbers": {
+      "title": "STEPS", "shows": "16",
+      "overview": "The sixteen steps of the bar, counted through the cell: bar 2 reads 17 to 32.",
+      "buttons": [{"key": "SEL + L2 / R2", "does": "the scene a step shorter / longer"}],
+      "tip": "A scene of fewer steps shades the ones it never plays.",
+      "manual": "#a-scene-of-any-length"
+    },
+    "grid.lane-names": {
+      "title": "LANES", "shows": "KICK",
+      "overview": "Eight drums, one lane each. The name's box is also its volume: filled as far as the drum is turned up.",
+      "buttons": [{"key": "X", "does": "hear the drum"}, {"key": "HLD-A", "does": "its volume"}, {"key": "HLD-Y", "does": "up / down: the lane dice"}, {"key": "Y", "does": "roll the lane anew"}, {"key": "HLD-X", "does": "its FEEL"}],
+      "tip": "With Y held, R1 and L1 spread hits evenly over the bar (EVEN).",
+      "manual": "#pattern-drums", "clip": "manual-grid-lanes"
+    },
+    "grid.steps": {
+      "title": "THE GRID",
+      "overview": "A block is a hit: taller is louder, off centre is nudged, faded is a chance. The purple column is the step playing.",
+      "buttons": [{"key": "A", "does": "place a hit"}, {"key": "HLD-A", "does": "level and nudge"}, {"key": "Y", "does": "chance"}, {"key": "B", "does": "delete"}, {"key": "HLD-X", "does": "its step effects"}, {"key": "HLD-R1", "does": "paint"}],
+      "tip": "Y on an empty step places a maybe: a hit at 50%.",
+      "manual": "#pattern-drums", "clip": "manual-grid-steps"
+    },
+    "grid.strip": {
+      "title": "UNDER THE CURSOR", "shows": "LANE",
+      "overview": "What is under the cursor, spelled out: the lane, the step, the hit's level, nudge, chance and start.",
+      "buttons": [{"key": "HLD-X", "does": "on a hit: its step effects here"}],
+      "tip": "With X held each button stands right under the thing it sets.",
+      "manual": "#step-effects"
+    },
+    "roll.keys": {
+      "title": "KEYS", "shows": "OCTAVE 3",
+      "overview": "A keyboard across the top, two octaves at a time. The key under the cursor is lit.",
+      "buttons": [{"key": "L1", "does": "zoom: 1, 2 or 3 octaves"}, {"key": "X", "does": "hear the key"}],
+      "tip": "The stick runs along the keys twice as fast as the D-pad held; the keys scroll.",
+      "manual": "#pattern-a-synth", "clip": "manual-roll-keys"
+    },
+    "roll.step-numbers": {
+      "title": "STEPS", "shows": "16",
+      "overview": "The bar's sixteen steps, running down the screen.",
+      "buttons": [{"key": "HLD-L1", "does": "up / down: the bar before / after; left / right: how many bars"}],
+      "tip": "Up from step 1 of the first bar is the TEMPO stop.",
+      "manual": "#pattern-a-synth"
+    },
+    "roll.grid": {
+      "title": "NOTES",
+      "overview": "A note is as tall as it is long and filled across as far as it is loud.",
+      "buttons": [{"key": "A", "does": "place a note"}, {"key": "HLD-A", "does": "level and length"}, {"key": "HLD-Y", "does": "pick a chord"}, {"key": "B", "does": "delete"}, {"key": "HLD-R1", "does": "carry it anywhere"}, {"key": "HLD-X", "does": "ratchet, glide, throw"}],
+      "tip": "B with R1 still held puts a carried note back where it was.",
+      "manual": "#pattern-a-synth", "clip": "manual-roll-grid"
+    },
+    "roll.strip": {
+      "title": "UNDER THE CURSOR", "shows": "KEY",
+      "overview": "The key, the step, and the note's level and length; then how many notes the cell holds.",
+      "buttons": [{"key": "HLD-X", "does": "on a note: its effects here"}],
+      "tip": "A cell holds up to 64 notes.",
+      "manual": "#note-effects"
+    }
+  }
+}

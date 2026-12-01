@@ -63,7 +63,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   UNDONE, written at 01:57 on 2026-11-14, three and a half hours before effects went into undo; the
   MOD screen's DELETING THIS MOD is the house wording), REPEATS' **HOLD B empty** (it empties the
   scene, a step of undo; it said delete), and the help card's **UNDO the last change (20 deep)** (it
-  said "to the patterns"). `app_test` `testHoldBDeletesAnEffect` takes the deleted effect back with SEL
+  said "to the patterns"; since 2026-12-01 the row reads UNDO | the last change, 20 deep). `app_test` `testHoldBDeletesAnEffect` takes the deleted effect back with SEL
   + B. **Replacing one of the player's own presets says it where it is confirmed** (review of A3,
   2026-11-25): while the name typed is taken, the name keys' title is `kPresetReplacingWords`, **B
   REPLACES THE PRESET: CANNOT BE UNDONE**, in brass (the colour of SONG's words for what goes), on a

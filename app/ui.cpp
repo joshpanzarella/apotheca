@@ -140,6 +140,7 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     arrow(x, true);
     x += 8.f;
     x += chip(x, "L2") + 4.f;
+    tag("topbar.l2", 2, 2, static_cast<int>(x) - 4, kTopBarH - 4); // (the hot spots: ui.hpp's tag)
     const char* const* tabs = kTabNames;
     for (int i = 0; i < static_cast<int>(View::Settings) + 1; ++i) {
         // (4 pixels either side of a tab's word: 5 while six tabs, 3 while the tabs read PATTERN and DEVICE.
@@ -148,11 +149,14 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
         const bool here = static_cast<int>(view) == i;
         if (here) fill(r, static_cast<int>(x), 2, static_cast<int>(w), kTopBarH - 4, tabAccent(view)); // (every tab was teal)
         fonts.small.draw(r, x + kTabPad, textY, tabs[i], here ? kBg : kDim);
+        tag(kTabTags[i], static_cast<int>(x), 2, static_cast<int>(w), kTopBarH - 4);
         x += w + 2.f;
     }
     x += 2.f;
+    const float r2From = x;
     x += chip(x, "R2") + 3.f;
     arrow(x, false);
+    tag("topbar.r2", static_cast<int>(r2From), 2, static_cast<int>(x + 7.f - r2From), kTopBarH - 4);
     x += 5.f + 10.f;
     // Tempo, then a triangle while playing or a square when stopped.
     const int markX = kScreenW - 20;
@@ -162,6 +166,7 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     } else {
         fill(r, markX, 8, 10, 10, kStop);
     }
+    tag("topbar.play", markX - 3, 2, 18, kTopBarH - 4);
     char text[16];
     std::snprintf(text, sizeof text, "%d", static_cast<int>(project.tempo));
     TopBar bar;
@@ -169,6 +174,10 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     bar.tempoNumberRight = bar.tempoRight - fonts.small.width("BPM") - 5.f;
     fonts.small.drawRight(r, bar.tempoRight, textY, "BPM", kDim);
     fonts.small.drawRight(r, bar.tempoNumberRight, textY, text, kText);
+    if (tagging()) {
+        const int from = static_cast<int>(bar.tempoNumberRight - fonts.small.width(text)) - 3;
+        tag("topbar.tempo", from, 2, static_cast<int>(bar.tempoRight) + 3 - from, kTopBarH - 4);
+    }
 
     // While it plays: which scene, and how far through it. One block for
     // each time the scene plays, filling as the bars go by, so the change
@@ -204,6 +213,7 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
         else std::snprintf(scene, sizeof scene, "%d", project.playScene + 1);
         fonts.small.drawRight(r, right - w - 7.f, textY, scene, kPurple);
         room = right - w - 7.f - fonts.small.width(scene) - 8.f;
+        tag("topbar.playing", static_cast<int>(room) + 5, 2, right + 3 - (static_cast<int>(room) + 5), kTopBarH - 4);
     }
     // The screen's own words, cut short if they would run into that.
     char shown[64];
@@ -220,7 +230,30 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     bar.wordsX = x;
     bar.wordsRoom = room - x;
     bar.wordsWidth = fonts.small.width(shown);
+    if (*shown) tag("topbar.words", static_cast<int>(x) - 3, 2, static_cast<int>(bar.wordsWidth) + 6, kTopBarH - 4);
     return bar;
+}
+
+std::string hotspotsJson(const HotspotLog& log, const char* view, const char* tab) {
+    // (The ids and the names are the program's own: letters, digits, dots and hyphens; a quote or a backslash is
+    // written escaped all the same.)
+    const auto quoted = [](const char* s) {
+        std::string out = "\"";
+        for (; *s; ++s) {
+            if (*s == '"' || *s == '\\') out += '\\';
+            out += *s;
+        }
+        return out + "\"";
+    };
+    std::string out = "{\"view\": " + quoted(view) + ", \"tab\": " + quoted(tab) + ", \"width\": " + std::to_string(kScreenW) +
+                      ", \"height\": " + std::to_string(kScreenH) + ", \"hotspots\": [";
+    for (std::size_t i = 0; i < log.spots.size(); ++i) {
+        const HotspotLog::Spot& s = log.spots[i];
+        out += i ? ",\n  " : "\n  ";
+        out += "{\"id\": " + quoted(s.id.c_str()) + ", \"rect\": [" + std::to_string(s.x) + ", " + std::to_string(s.y) + ", " + std::to_string(s.w) + ", " +
+               std::to_string(s.h) + "]}";
+    }
+    return out + (log.spots.empty() ? "]}\n" : "\n]}\n");
 }
 
 void drawPlayhead(SDL_Renderer* r, const Playhead& head, Uint32 nowMs, int x, int y, int w, int h) {
@@ -419,6 +452,7 @@ constexpr float kHintsLimit = kScreenW - 6.f; // nothing in the bar is drawn pas
 float hintsBar(SDL_Renderer* r, const Fonts& fonts) {
     const int y = kScreenH - kHintsH;
     fill(r, 0, y, kScreenW, kHintsH, kPanel);
+    tag("hints", 0, y, kScreenW, kHintsH);
     fill(r, 0, y, kScreenW, 1, kLine);
     return y + (kHintsH - fonts.small.capHeight()) / 2.f + 1.f;
 }
@@ -436,7 +470,13 @@ void hintHelp(SDL_Renderer* r, const Fonts& fonts, float x, float textY) {
         return;
     }
     const char* help = gHelpHint;
-    if (x + 6.f + fonts.small.width(help) <= kHintsLimit) fonts.small.drawRight(r, kHintsLimit, textY, help, faded(kDim, 170));
+    if (x + 6.f + fonts.small.width(help) <= kHintsLimit) {
+        fonts.small.drawRight(r, kHintsLimit, textY, help, faded(kDim, 170));
+        if (tagging()) {
+            const int from = static_cast<int>(kHintsLimit - fonts.small.width(help)) - 4;
+            tag("hints.help", from, kScreenH - kHintsH + 2, static_cast<int>(kHintsLimit) + 4 - from, kHintsH - 4);
+        }
+    }
 }
 // Where the hints must end: the bar's end, or short of the update's words.
 float hintsEnd(const Fonts& fonts) {

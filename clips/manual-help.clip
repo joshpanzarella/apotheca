@@ -1,0 +1,11 @@
+# The interactive manual: the help card, while MENU is held.
+title HELP
+about Hold MENU: the help card, what the buttons do on every screen. Let go and it closes.
+caption HELP
+run --demo --view song
+from 0.3
+length 5.0
+
+0.5 say Hold MENU: the help card.
+0.8 hold MENU 3.0
+4.0 say Let go: it closes.

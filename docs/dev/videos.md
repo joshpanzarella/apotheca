@@ -109,6 +109,10 @@ the chips read on a phone.
 | 12-carry-chord | A chord placed with Y, then hold R1: the D-pad down and right, the stick down and left, L1 + LEFT an octave, up, let go; held again and moved, B puts it back |
 | 13-fx-mod-picture | FX on the drums' CHORUS: hold X on RATE, UP makes an LFO; let go and the dial's brass tick and the wave above it speed up and slow down with the song (2026-11-28) |
 
+**The interactive manual's clips** are `clips/manual-*.clip` (3 to 8 s each, one per part that acts; the words file
+`docs/manual-hotspots.json` names which part plays which). `scripts/interactive-manual.sh` records them with
+`WEB=1`, which also writes `NAME.png` (the first frame, the player's poster).
+
 The web pages (the files page, the sound designer) are a browser's, not the handheld's: no clip.
 
 Every clip is checked by eye before it is kept: a few frames read back from the MP4 (each shows what its name says),

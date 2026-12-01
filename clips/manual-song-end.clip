@@ -1,0 +1,16 @@
+# The interactive manual: the song's end. A switches LOOP and STOP.
+title SONG END
+about Just past the last scene: A switches what the song does at its end, LOOP or STOP.
+caption SONG: END
+run --demo --view song
+# (before 0.9, not recorded: to the box past the last scene)
+0.2 tap LEFT
+0.4 tap DOWN 3 0.15
+from 0.9
+length 6.0
+
+1.1 say Past the last scene: the song's end.
+2.2 say A: STOP. It stops at its end.
+2.2 tap A
+4.2 say A again: LOOP.
+4.2 tap A

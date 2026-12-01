@@ -100,14 +100,42 @@ fourteen a second. Hold a button and the stick shapes the thing under the cursor
 | Y | Chance, on the drum grid. On FX: up / down moves the line under the cursor; on BAND's FREQ, GAIN or Q, across is FREQ and up / down GAIN (or Q) |
 
 **Hold MENU (the small button in the middle) and a help card comes up**: what the buttons do
-on every screen (X hears what is under the cursor, on SONG it solos the track; the stick and D-pad
-move, A, B, START, L2 / R2, SELECT tapped and what SELECT does with other buttons, how to
-stop all sound), and the **battery**. Let go and it closes. On a handheld whose firmware keeps MENU for
+on every screen, one row each, every row the same shape: the button, what it does in a word or
+two, then how. A held button has its own row, its button written HLD (HLD-X is X held):
+
+| Button | Does | How |
+| --- | --- | --- |
+| X | HEAR | what the cursor is on; on SONG, solo |
+| HLD-X | DETAILS | a step's effects, a knob's MOD |
+| STICK or D-PAD | MOVE | stick for big moves, D-pad for exact |
+| A | PICK | place, open or pick |
+| HLD-A + a direction | SHAPE | turn what the cursor is on |
+| B | DELETE | delete, empty or go back |
+| HLD-X + B | EMPTY FX | empty a step's effects |
+| START | PLAY | play / stop |
+| L2 R2 | SCREENS | the screen before / after |
+| SELECT (shown SEL) | SONG | tap: SONG; on SONG, the song list |
+| L1 + L2 + R1 + R2 | PANIC | stop all sound, all four held |
+
+and under **WITH SEL HELD** (SELECT held down with the button):
+
+| Button | Does | How |
+| --- | --- | --- |
+| B | UNDO | the last change, 20 deep |
+| A | REDO | put back what was undone |
+| X | WRITE | record knob moves in play, on / off |
+| L1 R1 | VOLUME | quieter / louder |
+| L2 R2 | SCENE LENGTH | a step shorter / longer |
+| Y | NEXT SCENE | a copy of this scene, to add to |
+| the four directions | TEMPO | a beat a minute / ten at a time |
+| START | QUIT (TURN OFF on our own firmware) | save the song, leave Apotheca (turn off) |
+
+At its foot: how hard the handheld is working, the **battery**, and the build. Let go and it closes. On a handheld whose firmware keeps MENU for
 itself, holding SELECT by itself for a moment does it instead. Press another button with SELECT (SELECT
 + B to undo, the D-pad for the tempo...) and the card stays away until SELECT is let go, so what that
 did can be seen.
 
-**Above the battery the card says how hard the handheld is working**, a new
+**At the left of its foot the card says how hard the handheld is working**, a new
 reading each second while it is open:
 
 | Word | Means |

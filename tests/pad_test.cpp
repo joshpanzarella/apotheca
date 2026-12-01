@@ -404,6 +404,37 @@ void testControllerPadsHintsFit() {
     }
 }
 
+// The PADS tab draws a whole screen of its own (owner, 2026-12-01, BUILD 1119: "it does not highlight the tab, and
+// it shows remanence of the previous screen"): drawn over another tab's picture it is the same to the pixel as
+// drawn on an empty screen, and its top bar is the bar every screen draws, with the PADS tab lit.
+void testPadsDrawsAWholeScreen() {
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    Rig rig(TrackKind::Phazed);
+    rig.app.session().view = View::Mods;
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts); // MOD's picture left behind...
+    rig.app.session().view = View::Pads;
+    rig.frames(1);
+    rig.app.draw(canvas.r, *canvas.fonts); // ...and PADS drawn over it
+    const std::vector<Uint32> over = canvas.all();
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const std::vector<Uint32> fresh = canvas.all();
+    CHECK(over == fresh);
+    // Its top bar is topBar's, with PADS lit.
+    char name[48];
+    ui::trackName(rig.app.project(), rig.app.project().track, name, sizeof name);
+    canvas.clear();
+    ui::topBar(canvas.r, *canvas.fonts, View::Pads, name, rig.app.project());
+    const std::vector<Uint32> bar = canvas.all();
+    bool same = true;
+    for (int i = 0; i < ui::kScreenW * (ui::kTopBarH + 1); ++i) same = same && bar[i] == fresh[i];
+    CHECK(same);
+}
+
 int main() {
     testPadWritesNote();
     testPadHoldLengthens();
@@ -421,6 +452,7 @@ int main() {
     testControllerPadsSilent();
     testControllerPadsReleaseHidden();
     testControllerPadsHintsFit();
+    testPadsDrawsAWholeScreen();
     if (failures == 0) std::printf("pad: all passed\n");
     return failures == 0 ? 0 : 1;
 }

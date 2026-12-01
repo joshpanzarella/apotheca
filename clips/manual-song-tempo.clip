@@ -1,0 +1,15 @@
+# The interactive manual: the tempo from SONG. SEL + up a beat faster, SEL + right ten.
+title TEMPO
+about Hold SEL: up and down change the tempo a beat a minute, left and right ten at a time.
+caption TEMPO
+run --demo --view song
+from 0.3
+length 6.0
+
+0.5 say SEL and up: a beat faster.
+0.8 down SEL
+1.0 tap UP 4 0.25
+2.6 say SEL and right: ten at a time.
+2.8 tap RIGHT 2 0.6
+4.2 tap LEFT 2 0.4
+5.2 up SEL

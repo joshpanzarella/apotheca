@@ -1,0 +1,18 @@
+# The interactive manual (docs/plans/interactive-manual-plan.md): SONG's cells. R1 copies, R1 pastes, hold A sets the bars, A opens.
+title CELLS
+about A cell is one track in one scene: R1 copies it, R1 on another pastes it, hold A and right makes it two bars, A opens it.
+caption SONG: CELLS
+run --demo --view song
+from 0.3
+length 7.6
+
+0.5 say R1 copies the cell.
+0.8 tap R1
+1.6 tap DOWN 3 0.3
+2.8 say R1 on another pastes it.
+3.0 tap R1
+4.2 say Hold A, right: two bars.
+4.2 hold A 1.6
+4.7 tap RIGHT
+6.2 say A opens it.
+6.4 tap A

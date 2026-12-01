@@ -1886,6 +1886,14 @@ void NoteScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
 
     drawKeyboard(r, fonts, cursorColor);
     drawGrid(r, fonts);
+    if (ui::tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        const int keysW = visibleKeys() * keyW() - 2, rowsH = kSteps * kRowH - 2, stripTop = gridTop() + kSteps * kRowH;
+        tag("roll.keys", kGridLeft, kOctaveTop - 3, keysW, kKeysTop + keysH() - (kOctaveTop - 3));
+        tag("roll.step-numbers", 2, gridTop(), kGridLeft - 4, rowsH);
+        tag("roll.grid", kGridLeft, gridTop(), keysW, rowsH);
+        tag("roll.strip", 4, stripTop, kScreenW - 8, kScreenH - kHintsH - 2 - stripTop);
+    }
 
     // ---- notes --------------------------------------------------------------------------
     const NoteEvent* under = noteHere();
