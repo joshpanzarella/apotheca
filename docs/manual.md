@@ -560,8 +560,8 @@ type is called by its own name there. MIX at 0 is always the sound untouched.
 | DUB (a DELAY type) | Time, feedback, tone, mix. **A dark echo that can howl**: each repeat is darker and thinner than the last, and past 100% it rises into a held howl that TONE sweeps: the dub siren. TIME is TAPE's eight choices; it starts at 1/8 DOT. FEEDBACK is 0 to 150%; it starts at 72%. **Past 100% it howls** and holds there, under a ceiling. TONE is where the echoes are kept: each time round they pass a band about two octaves wide, centred on 250 Hz at 0%, 1 kHz at 50% and 4 kHz at 100%; it starts at 45%. Low is dark and boomy, high thin and bright, and the howl rings there, so **turning TONE while it howls sweeps it**. Turn TIME while it sounds and the echoes swoop, half as fast as TAPE's; there is no wobble. The echoes are one for both sides, in the middle. **It does not howl for ever**: as TAPE, but left alone longer than 30 seconds, a FEEDBACK over 85% eases back to 85%. MIX starts at 35%. |
 | REVERSE (a DELAY type) | Time, feedback, mix. **Echoes played backwards**: a hit comes back as a swell that rises into it. TIME (TAPE's eight choices) cuts the sound into pieces that long, and each piece is played back to front during the next; it starts at 1/8 DOT. **The first sound after a silence comes back with its peak exactly one TIME after it**, its tail swelling up first. A later hit comes back anywhere from just after it to two TIMEs after, by where it falls in its piece, and hits in one piece come back in reverse order. FEEDBACK is 0 to 100% and does nine tenths of what it reads; it starts at 30%. Each time round turns the sound round again: backwards, forwards, backwards... Each piece fades in and out over 4 ms, so its edges do not click. A new TIME (or tempo) is taken at the next piece, with no swoop. MIX starts at 40%. |
 | STUTTER (a DELAY type) | Length, repeats, chance, mix. **Now and then, by chance, it catches a slice of the sound and plays it again and again**, in time with the song: a drum break retriggered, a voice's "n-n-n-no". LENGTH is how long a slice is: 1/32, 1/16 TRIP, 1/16, 1/8 TRIP, 1/8, 1/4 TRIP, 1/4 or 1/2; it starts at 1/16. REPEATS is how many times the slice is heard, the first included: 2, 3, 4, 6 or 8 TIMES, and then the sound goes on; it starts at 4 TIMES. Time is cut into places, each REPEATS slices long, counted from the first sound after 4 seconds of none; CHANCE is how likely each place is to stutter (0 never, 100% every one); it starts at 50%. **The dice fall the same way every time it starts**, in a bounce as when played. So a loop that starts on its first beat has its places on the beat. LENGTH and REPEATS are taken at the start of a place. Each repeat comes in by a 4 ms crossfade that ends on the slice's edge, so a hit's attack is heard whole every time. MIX starts at 100%, where the repeats take the sound's place. **On ECHO it gives back only the repeats**: when a place stutters, its slice of what was sent comes back REPEATS less one more times, each as loud as it went in, and then stops. It has no FEEDBACK, so nothing rings on past a place. |
-| ROOM (a REVERB type) | Size, damping, mix. The oldest, plainest reverb. |
-| HALL (a REVERB type) | Size, decay, tone, mix. **A reverb with a dense tail that keeps moving.** SIZE is the room, and the gap before it answers (2 to 30 ms). DECAY is how long the tail lasts, 0.3 S to 20 S; it starts at 2.0 S. TONE: low is dark (the highs die soon); above the middle it is bright and the lows are thinned. MIX is from the sound alone to the room alone; it starts at 30%. Its notes drift a hair all the while, so a long tail is a smooth wash, never the same few notes ringing on; a note held into it swells and dips a little, as in a real room. Turning SIZE while it sounds bends the room's pitch for a moment. |
+| ROOM (a REVERB type) | Size, damping, mix. **A room, from a closet to a large room.** SIZE is the room itself: how far apart its walls are, how soon it answers (0.3 to 3 MS), and how long it rings (0.3 S at none, about 1 S at 60%, 2.4 S at full). It answers almost at once with a dense burst of early echoes, the way a real room does, and the side a sound comes from is heard first on that side. DAMPING is how soon the highs die: none is bright, full is dark and soft. MIX is from the sound alone to the room alone, at equal loudness all the way; it starts at 30%. Its notes drift a hair, so the tail never rings on one note. Turning SIZE while it sounds bends the room's pitch for a moment. |
+| HALL (a REVERB type) | Size, decay, tone, mix. **A concert hall: dense from its first moment, with a smooth tail that keeps moving.** SIZE is the hall: how big it is, how its early echoes are spread, and the gap before it answers (2 to 24 MS). DECAY is how long the tail lasts, 0.3 S to 20 S, at any SIZE; it starts at 2.0 S. TONE: low is dark (the highs die soon); the middle, where it starts, is a real hall's (the highs last about half as long, the lows a little longer); high is bright, and above the middle the lows are thinned. MIX is from the sound alone to the room alone; it starts at 30%. Its notes drift a hair all the while, so a long tail is a smooth wash, never the same few notes ringing on; a note held into it swells and dips a little, as in a real room. Turning SIZE while it sounds bends the room's pitch for a moment. It is what a new song has on SPACE. |
 | SPRING (a REVERB type) | Drip, decay, tone, mix. **A spring tank: the boing.** In a spring the high notes travel slower than the low ones, so a click comes back as a quick sweep, low first, and each time round it is longer. DRIP is how strong that sweep is (at 0%, plain echoes); it starts at 70%. DECAY is 0.4 S to 4.0 S; it starts at 1.6 S. TONE: low is dark (the highs die soon). Like a real one it passes little under 100 Hz or over about 4 kHz, takes the left in at one spring and the right at the other, and gives each side mostly one spring and some of the other. |
 | PLATE (a REVERB type) | Pre, decay, tone, mix. **A plate reverb**: a dense wash from its first moment, with no early echoes to pick out, and an even fall. PRE is a gap before it answers, 0 to 100 MS; it starts at 10 MS. DECAY is 0.3 S to 20 S, as HALL's; it starts at 2.0 S. TONE: low is dark, high is bright; at any setting the lowest notes die a little sooner than the rest. Left and right go in together and come out wide. |
 | BLOOM (a REVERB type) | Bloom, decay, tone, mix. **A reverb that swells in after the sound** instead of starting with it: a hit is heard dry, then its reverb rises out of nothing and falls away. A held chord gathers a cloud under it. BLOOM is how long the swell takes, 0.05 S to 4.0 S; it starts at 0.69 S. Short, the reverb's start is only blurred; long, it fades in under the music. DECAY is how long the tail lasts once it has swelled, 0.3 S to 20 S; it starts at 3.0 S. TONE: low is dark, high is bright. **BLOOM turned while it sounds moves slowly** (0.05 S to 4.0 S takes about 8 seconds), and the sound in the swell bends in pitch on the way, an octave down at most. |
@@ -575,9 +575,8 @@ Effects are kept in the song. They can be changed while it plays. Stopping
 all sound empties their tails.
 
 **The newer types slide their settings** to where they are turned instead of
-jumping, so they can be turned while sounding without a click. The five
-oldest (FILTER, DRIVE, CRUSH, CLEAN and ROOM) do not: they sound exactly as
-they always did. A few settings of the newer ones act at once all the same:
+jumping, so they can be turned while sounding without a click, and so does
+ROOM. Four of the oldest (FILTER, DRIVE, CRUSH and CLEAN) do not. A few settings of the newer ones act at once all the same:
 COMP's THRESHOLD, RATIO and SPEED (its turning down then follows at its own
 speed) and DUCK's SOURCE; REVERSE's TIME and STUTTER's LENGTH and REPEATS
 are taken at the next piece or place. A song that uses a newer type, opened
@@ -1044,8 +1043,8 @@ There is a cap: **a tail is never longer than eight minutes**. One that would
 be is faded out over its last second. No one delay or reverb rings that
 long: at its most extreme settings and the slowest tempo (40 BPM) the longest
 takes seven minutes to die away (TAPE, PING or DELAY at a half note with
-FEEDBACK full), and at 120 BPM a third of that. HALL takes 45 seconds at most, PLATE
-52, REVERB 36, SPRING 19. **Two in a row can**: a TAPE with FEEDBACK full in a track's slot feeding
+FEEDBACK full), and at 120 BPM a third of that. HALL takes 48 seconds at most, PLATE
+52, ROOM 15, SPRING 19. **Two in a row can**: a TAPE with FEEDBACK full in a track's slot feeding
 another on the ECHO bus, at 40 BPM, would ring for about twelve minutes, since
 the first keeps the second fed. That bounce stops at eight minutes, faded.
 
@@ -1203,8 +1202,8 @@ reads FREE.
   for an effect's setting, a send, LEVEL and PAN, but only **94 times a second
   for a macro**. So at 20 Hz a macro gets under five values a cycle: a fast
   free LFO on a macro is a coarse staircase, not a wave. On an effect's setting
-  or a send it is 37 values a cycle. Nine effects also smooth what a MOD gives
-  them over 20 to 30 ms (CHORUS, COMP, DUCK, HALL, PING, PLATE, SATURATE,
+  or a send it is 37 values a cycle. Ten effects also smooth what a MOD gives
+  them over 20 to 30 ms (CHORUS, COMP, DUCK, HALL, PING, PLATE, ROOM, SATURATE,
   SPRING, TAPE): of a SINE's swing they keep about 72 to 84% at 5 Hz, 46 to
   61% at 10 Hz and 25 to 36% at 20 Hz (measured on the rule, not heard).
 
@@ -2010,7 +2009,7 @@ own panel.
 | Top bar | The version and the room left on the card; **SOUND DESIGNER**, **SPEED TEST**, **UPDATE APOTHECA** |
 | Left, the big panel | **RECORDINGS**: the folders down its left side, the folder picked on the right, FIND at the top |
 | Right, top | **SEND TO THE HANDHELD**: CHOOSE FILES, CHOOSE A FOLDER, RECORDINGS GO IN |
-| Right, under it | **BACK UP**: one file of everything that is yours on the card |
+| Right, under it | **BACK UP**: one file of everything that is yours on the card; **RESTORE** puts one back |
 | Right, middle | **SENT AND DONE**: each file sent, moved or deleted, with its bar and result (only while there is something) |
 | Right, bottom | **SONGS**, **BOUNCES** and **CHORD PACKS**, as three tabs |
 
@@ -2054,13 +2053,46 @@ On a phone it is one column: SEND first, then BACK UP, then the recordings (the 
   - **Not in it**: the program and its updates, **`controls.txt`** (the buttons belong to one handheld: put on
     another they would be wrong), the logs, the WiFi's saved networks, the `deleted` songs, hidden files, and any
     file the handheld would not take (a name too long, a folder three deep, a file that is not a recording).
-  - A `.tar` opens with a double click on a Mac, and on Windows 11 and Linux. **Putting it back is by hand for
-    now** (RESTORE on the page is still to come): open the file and copy the folders and the two `.txt` files
-    inside `apotheca-backup` into the card's `apotheca` folder.
+    **Saved WiFi networks are never in a backup** (they hold their passwords), and RESTORE never writes them.
+  - A `.tar` opens with a double click on a Mac, and on Windows 11 and Linux. Put it back with **RESTORE**
+    (below), or by hand: copy the folders and the two `.txt` files inside `apotheca-backup` into the card's
+    `apotheca` folder.
   - A file that changed while it was being sent (a song saved again, a recording deleted from the handheld) is
     named in `CHANGED.txt` at the end of the backup: take that one again.
   - A big backup takes minutes: the card and the WiFi set the pace (a guess of 3 to 8 minutes a GB; not yet timed
     on the handheld).
+- **RESTORE** (in the BACK UP box) puts a backup back. Choose the `.tar` file. The page reads it on your
+  computer (a big file is read a piece at a time, never all at once), compares it with the card, and shows a
+  table before anything is sent:
+
+  | Kind | NEW | SAME | DIFFERENT |
+  | --- | --- | --- | --- |
+  | Recordings, Songs and revs, Presets and kits, Chord packs, Settings, Bounces | not on the card: sent | already on the card: nothing to do | the card has a file of that name that is not the same |
+
+  - **SAME** means the same size and the same bytes: where the sizes match, the handheld reads its own file and
+    the page reads the backup's, and the two checksums are compared. A big card the same as the backup takes a
+    while to check (it says how far it is).
+  - A tick for each kind, all ticked (bounces too, when the backup has them: they are only in it if you asked).
+  - **Where the card has a DIFFERENT file**, you choose, for all of them at once:
+    - **KEEP THE CARD'S** (the first choice): the backup's is not sent.
+    - **REPLACE** (in red): the backup's takes its place. **The card's version is gone: this cannot be undone.**
+    - **KEEP BOTH**: the backup's comes in beside it as `name (2)` (the next free number). A preset comes in as
+      `NAME 2`, the way the handheld names presets; a kit as the next free `KIT N`; a rev as its song's next
+      number. A song kept both takes its revs along under its new name. Every name still fits the handheld's
+      rules (shortened where it must be; the number is kept).
+  - **Settings** ticked: the backup's take the place of the handheld's at once, as if you had set them on SET.
+  - Then **RESTORE** sends only what is new or chosen, one file at a time; the box lists each as it is done.
+    **STOP** ends it: what came in stays, the file being sent is not kept. If the WiFi goes half way, the card
+    is simply part restored: every file either came in whole or did not come in; the card's own file is never
+    left half written. Choose the same backup again to send the rest (what came in is now SAME).
+  - The handheld sees what came in at once: the song list, the recordings, the kits and presets, the chord
+    packs. **The song open on the handheld is never replaced** (KEEP BOTH still brings the backup's in beside it).
+  - **Never restored**, whatever the file holds: `controls.txt` (the buttons belong to one handheld) and saved
+    WiFi networks. Nor `BACKUP.txt`, `CHANGED.txt` or the files `CHANGED.txt` names (they changed while the backup
+    was made), nor anything the handheld would not take. The box lists them under NOT RESTORED.
+  - A recording or a bounce may be bigger than the 30 MB a file sent from the page may be (a frozen track can
+    be): RESTORE takes it, up to 2 GB, if the card has room for it.
+  - A backup re-packed on a computer (its folder opened and made into a `.tar` again) restores the same.
 - **SPEED TEST** (top of the page) times every instrument and effect on the
   device and shows the numbers in a new tab, each row as it is timed (SAVE AS TEXT keeps them), the
   busiest song with 24 MODs running among them. Stop the song first; it takes
@@ -2129,6 +2161,9 @@ For a script, the same things by hand (`ADDRESS` is what the screen shows):
 | Rename or move a recording | `POST` its address with a header `X-To: breaks/808.wav` (spaces as `%20`) |
 | What a backup holds | `GET ADDRESS/backup/plan?bounces=0` (or `1`): the counts and the size, as JSON |
 | A backup | `GET ADDRESS/backup?bounces=0&date=2026-12-01`: the `.tar` (one at a time) |
+| What RESTORE compares with | `GET ADDRESS/restore/card`: every file a backup would hold (bounces too), with its size, as JSON |
+| One file's checksum | `GET ADDRESS/restore/sum?path=samples%2Fkicks%2F808.wav`: its size and CRC-32 |
+| Restore a file | `PUT ADDRESS/restore/samples/kicks/808.wav` with `X-Restore: new` (refused if the name is taken) or `replace`; `X-Time: SECONDS` keeps its date. A folder: `PUT ADDRESS/restore/samples/kicks/` |
 
 **Updating Apotheca the same way.** The page has an UPDATE APOTHECA button at
 the top: it opens a small box; choose the new `apotheca` program file (inside

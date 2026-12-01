@@ -284,7 +284,11 @@ says it).
 
 **BACK UP** (2026-12-01; `docs/plans/backup-restore-plan.md`, batches 0 to 2; owner's calls the same day: a .tar,
 bounces off by default, settings in but never `controls.txt`, the browser's date in the name, one line on the WiFi
-row). RESTORE is not built: a backup goes back by hand.
+row). RESTORE: below.
+- **Saved WiFi networks are never in a backup, and a restore never writes them** (owner, 2026-12-01: `wifi/networks.conf`
+  holds the passwords). The program's part takes `settings.txt` and `volume.txt` only, and no part is `wifi`; pinned by
+  `backup_test never` (the walk, the tar's bytes, and `backupKindOf`) and `transfer_test` (`PUT /restore/wifi/networks.conf` is
+  403 and writes nothing).
 - **The writer is `app/backup.hpp/.cpp`** (no SDL, no Project): `planBackup` walks the parts, `Plan::tarBytes` is
   the exact length (so a `Content-Length`, and the browser shows progress), `writeTar` sends it through a callback,
   64 KB at most at once, from one buffer: **no allocation scales with a file** (`backup_test onebuffer` counts
@@ -322,3 +326,77 @@ row). RESTORE is not built: a backup goes back by hand.
   Playwright (kPage filled from web_look.cpp, `/list` and `/backup/plan` made up, at 1440x900 and 390x844): the
   words, the tick, the file's name with the browser's date, the page still one screen high, no script errors.
   Not tried: Safari, Firefox, a real phone, the handheld's WiFi.
+
+**RESTORE** (2026-12-01; `docs/plans/backup-restore-plan.md`, batches 3 to 5). The page reads the tar, the handheld
+only takes files, one at a time, each checked as its kind is.
+- **The reader is in the page** (the `restore-reader.js` block in `kPage`: pure, tested by `tests/wifi_restore.js`,
+  `wifirestore`): `readTar` reads each 512-byte header through `File.slice` and skips the bytes, so a multi-GB backup
+  is never in the browser's memory; ustar, pax `x` (the handheld's: `path=`, `size=`, `mtime=`), GNU `L` long names
+  and base-256 sizes (a desk's GNU tar), the ustar prefix; a bad checksum is "not a backup"; a file cut short leaves
+  its last entry out and says so (`entries.cut`). `backupPath` takes off `./` and the one top folder, whatever it is
+  called (a copy renamed, or re-packed without it). The test reads tars from the handheld's own writer
+  (`backup_test --write-tar`) and the same backup re-packed by GNU tar as gnu, pax and ustar, with and without the top
+  folder: the same paths and bytes (CRC) every time.
+- **One rule for what may come back: `backupKindOf(path)`** (transfer.cpp): the backup's own parts and their `kindOf`.
+  So a restore writes nothing a backup could not hold: never `controls.txt` (403), never `wifi/` (403), never
+  `BACKUP.txt`, `deleted/`, a third folder level or a name the page could not have sent. The page has a copy of the
+  rules (`restoreKind`) only to show the table; the handheld checks again.
+- **SAME is the same size and the same CRC-32.** Sizes differ: DIFFERENT at once. Sizes match: the page CRCs the
+  backup's bytes (1 MB slices) and asks `GET /restore/sum?path=` for the card's, read on the server's thread in 64 KB
+  blocks (never the app's), `songs.lock` held only to open a song. Weighed: size alone called two takes of a bounce
+  of the same length, or a song edited to the same length, SAME (and then never sent even on REPLACE); dates were
+  rejected because a rename's follower keeps a song's date while changing its bytes. The cost falls only on files of
+  equal size: none on a freshly flashed card (everything NEW), all of them on a restore over the same card (a card
+  read, about what a backup's read costs, without the WiFi: not timed on the handheld). CRC-32 because a browser can
+  carry it a block at a time (SubtleCrypto's SHA-256 wants the whole file) and node's `zlib.crc32` checks it; it
+  guards against an accident, not an attacker.
+- **The table**: a tick per kind (Recordings with their folders, Songs and revs, Presets and kits, Chord packs,
+  Settings, Bounces), every kind the backup has ticked, **bounces too** (Claude's call: they are in a backup only when
+  "include bounces" was ticked, so the player asked for them once; the send is only NEW or chosen anyway). One choice
+  for every DIFFERENT file: KEEP THE CARD'S (the default, owner's call 4), REPLACE (red, the button turns red, "the
+  card's version is gone: this cannot be undone"), KEEP BOTH. **Settings are the exception**: ticked and DIFFERENT
+  they are sent whatever the choice (owner's call 3, settings restored by default; with call 4 on them a fresh card's
+  own settings.txt would always win). Lists under it: what differs, and NOT RESTORED with why.
+- **KEEP BOTH's names** (`restoreJobs`): `name (2)` (the next number free on the card AND in the same restore, any
+  case) for recordings, songs, chord packs, bounces; `NAME 2` for a preset (the handheld's preset names drop
+  parentheses: `presetNameFrom`); the next free `kit N` for a kit; a rev becomes its song's next number; **a song kept
+  both takes all its revs along** under its new name. A name is cut to fit (60 a file, 63 a recording with its
+  folders, 24 a preset's name), never its number. REPLACE writes over the card's own spelling (`Kick.wav` over
+  `kick.wav`).
+- **The endpoints** (all under the PIN; `answerRestore`): `GET /restore/card` (every file `planBackup` would hold,
+  bounces too, the shipped chord packs' copies too, since a name is taken whatever is in it; the folders; the open
+  song; the free MB; the preset endings), `GET /restore/sum`, `PUT /restore/PATH` with `X-Restore: new|replace` and
+  `X-Time` (the backup's date, so the song list keeps its order), `PUT /restore/samples/A/B/` for a folder. **New
+  endpoints rather than the page's upload path**: that path writes in place, holds a file whole, has no "new only"
+  and caps at 30 MB; the restore's runs the same checks (`safeSamplePath` and the rest through `backupKindOf`,
+  `parseWav` read whole for a recording up to the cap with the memory guard's 503 at three times its size,
+  `isSongText`, `parseChordPack`, the presets' and kits' first lines, `MThd` for MIDI, the open song's 409,
+  `songs.lock`).
+- **Written beside its place, then renamed**: `NAME.restore.part`, a 64 KB block at a time, `fsync`, checked, renamed
+  (the folder `fsync`ed). Cut off (the page's STOP aborts the request, WiFi lost, `stop`), the `.part` goes and any
+  folder made for it; the card's own file is untouched. `.part` names are never listed or backed up. NEW is refused
+  (409) if the name is taken in any case, before the body is read and again under the lock just before the rename;
+  the open song likewise.
+- **Past the 30 MB cap** (a frozen track; a bounce): a recording or a bounce up to 2 GB (`kLargestRestore`), streamed,
+  checked from its header (`wavSize`), refused (507) when the card has less than its size and 16 MB free. A request
+  may take `requestMs` plus its size at 64 KB/s (`kSlowestBytesPerSecond`), so a big file has its time and a trickle
+  still cannot hold the door. Other kinds keep 30 MB. While a big file comes the server answers nothing else (one
+  connection at a time, as an upload always was).
+- **Settings are never written by the server**: `settingsTextOk` / `volumeTextOk` (a word and a number a line; 0 to
+  100), then `Transfer::takeSettings`; `Session::update` calls `applySettings` (loadSettings's own reading, through
+  the setters, with the program folder kept so each is owed and written once it stands still, as SET does) and
+  `setVolume`.
+- **The handheld sees it at once**: a recording through `noteChange` (as a file sent: lanes naming it read it), a
+  folder through `foldersReceived` (open lists of recordings read again), presets and kits through
+  `presetsReceived` (`usePresetFolder` again, as saving one does), chord packs through `chordsReceived`, songs and
+  revs through `songsReceived`, which also moves for a song sent or deleted from the page: **an open song list now
+  reads the card again** (`SongScreen::update`, the cursor kept on its song, a held B called off since its row may
+  be another song). The WIFI stir already redraws every pass while the page is on.
+- Tests: `backup_test never` and `sums`; `transfer_test` `testTheRestore` (every kind, every choice, the refusals,
+  cut off half way for NEW and REPLACE, the races, over the cap with 2 MB of memory free, the pace) and
+  `testTheRestoreReachesTheHandheld`; `wifirestore`. 83 mutants, 82 killed, one equivalent (the plan says which). **Tried in Chromium with Playwright** (a `Transfer` started by a
+  scratch program, 2026-12-01) at 1440x900 and 390x844: the table, REPLACE's red, KEEP BOTH, a restore to its end,
+  a 34 MB frozen file through the browser byte for byte, a re-packed tar with `controls.txt` and the networks (NOT
+  RESTORED), a file that is no tar; no script errors (the stand-in serves no lettering: its 404). **Not tried**:
+  Safari, Firefox, a real phone, the handheld, STOP pressed in a browser (the cut is tested on the server), a card
+  that is full.

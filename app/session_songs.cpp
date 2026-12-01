@@ -411,11 +411,20 @@ void Session::loadSettings() {
         settingsOwed_ = false;
         return;
     }
+    const std::string folder = programFolder_;
+    programFolder_.clear(); // reading is not a change worth writing down
+    applySettings(text);
+    programFolder_ = folder;
+    // What is read now is what the card has: the same again is not written. (With no file: what stands
+    // for none; a setting changed is written then.) Anything owed from before it is what was read now.
+    settingsKept_ = settingsText();
+    settingsOwed_ = false;
+}
+
+void Session::applySettings(const std::string& text) {
     std::istringstream lines(text);
     std::string name;
     int value = 0;
-    const std::string folder = programFolder_;
-    programFolder_.clear(); // reading is not a change worth writing down
     while (lines >> name >> value) {
         if (name == "stick" && value >= 25 && value <= 150) setStickSpeed(static_cast<float>(value) / 100.f);
         if (name == "octaves" && value >= 1 && value <= 3) setOctavesShown(value);
@@ -430,11 +439,6 @@ void Session::loadSettings() {
         if (name == "lightcolour" && value >= 0 && value < kLightColours) setLightColour(value); // (none: THEME)
         if (name == "ringlevel" && value >= kBrightLeast && value <= kBrightMost) setRingLevel(value); // (none: 70, as the screen)
     }
-    programFolder_ = folder;
-    // What is read now is what the card has: the same again is not written. (With no file: what stands
-    // for none; a setting changed is written then.) Anything owed from before it is what was read now.
-    settingsKept_ = settingsText();
-    settingsOwed_ = false;
 }
 
 void Session::loadVolume(float ifNone) {

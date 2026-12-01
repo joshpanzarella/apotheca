@@ -115,7 +115,9 @@ def envelope_roughness(x, rt):
     if len(d) < 400:
         return float("nan"), float("nan")
     below = np.where(d < d[:20].mean() - 40)[0]
-    d = d[:below[0]] if len(below) and below[0] > 400 else d[:max(400, len(d))]
+    # (A tail that falls 40 dB in under 400 ms is taken for 400 ms: until 2026-12-01 it was taken whole, silence and
+    # all, and a short room read as lumpy as nothing else: ROOM at SIZE 30% on the 16-line engine, 7.5 dB.)
+    d = d[:below[0]] if len(below) and below[0] > 400 else d[:400]
     k = 101
     slow = np.convolve(np.pad(d, k // 2, mode="edge"), np.ones(k) / k, mode="valid")
     r = d - slow
@@ -328,13 +330,16 @@ def spectrogram_png(l, path, seconds=3.0, title=""):
 
 # ---- the tables -----------------------------------------------------------------------------------------------
 
-SUBJECTS = ["room_default", "room_size30", "room_size100", "hall_default", "hall_size20", "hall_size100", "hall_tone80", "hall_decay6s",
-            "plate_default", "spring_default", "bloom_default", "shimmer_default", "cand_hall16", "cand_room16", "cand_hall8"]
+SUBJECTS = ["room_default", "room_size0", "room_size30", "room_size100", "room_damp0", "room_damp100", "hall_default", "hall_size0", "hall_size20",
+            "hall_size100", "hall_tone0", "hall_tone80", "hall_tone100", "hall_decay6s", "plate_default", "spring_default", "bloom_default",
+            "shimmer_default", "cand_hall16", "cand_room16", "cand_hall8"]
 
 
 def main():
     d = sys.argv[1]
     png = "--png" in sys.argv
+    global SUBJECTS
+    SUBJECTS = [s for s in SUBJECTS if os.path.exists(os.path.join(d, s + "_ir.wav"))]  # (a render of some of them: --render DIR NAME...)
     W = lambda name: read_wav(os.path.join(d, name + ".wav"))
     rows = {}
     ref = reference_ir()

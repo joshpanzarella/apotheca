@@ -497,12 +497,83 @@ void testShippedPacks() {
 
 } // namespace
 
+// The owner's rule (2026-12-01): the WiFi's saved networks (wifi/networks.conf, with their passwords) are never in a
+// backup, and a restore never writes them, whatever a tar holds. Nor controls.txt. Pinned both ways: the walk of the
+// program's folder leaves them out without a word, and the restore's one rule (backupKindOf) takes neither.
+void testNeverTheNetworks() {
+    const std::string root = tempFolder("backup-wifi");
+    for (const char* f : {"wifi", "samples", "songs"}) mkdir((root + "/" + f).c_str(), 0755);
+    writeTextFile(root + "/wifi/networks.conf", "network={\n ssid=\"home\"\n psk=\"secret words\"\n}\n");
+    writeTextFile(root + "/networks.conf", "psk=\"secret words\"\n");
+    writeTextFile(root + "/controls.txt", "apotheca-controls 1\n");
+    writeTextFile(root + "/settings.txt", "theme 2\n");
+    const backup::Plan plan = backup::planBackup(backupParts(root + "/songs", "", "", root, root + "/samples", "", nullptr));
+    bool settings = false;
+    for (const backup::Item& item : plan.items) {
+        CHECK(item.path.find("networks") == std::string::npos && item.path.find("wifi") == std::string::npos);
+        CHECK(item.path != "controls.txt");
+        settings = settings || item.path == "settings.txt";
+    }
+    CHECK(settings);
+    for (const std::string& left : plan.leftOut) CHECK(left.find("networks") == std::string::npos); // not even named
+    std::string tar;
+    backup::writeTar(plan, backup::backupText(plan, "1", "2026-12-01", {}), [&](const char* d, std::size_t n) { tar.append(d, n); return true; });
+    CHECK(tar.find("secret words") == std::string::npos && tar.find("networks.conf") == std::string::npos);
+    // The restore's rule: never these, whatever the tar says.
+    for (const char* never : {"wifi/networks.conf", "networks.conf", "wifi/", "wifi", "controls.txt", "apotheca-backup/wifi/networks.conf", "BACKUP.txt", "CHANGED.txt",
+                              "logs/crash.txt", "apotheca", "apotheca.pending", "power.txt", "songs/deleted/a.song", "samples/a/b/c/x.wav", "samples/.x.wav",
+                              "samples/../x.wav", "songs/a.txt", "presets/a.txt", "chords/a.song", "bounces/a.song", "settings.txt/", "songs/", "presets/x/", "samples/", "samples//", "samples/a//"})
+        CHECK(backupKindOf(never).empty());
+    const struct { const char* path; const char* kind; } kinds[] = {
+        {"samples/808.wav", "recordings"}, {"samples/kicks/808.WAV", "recordings"}, {"samples/drums/kicks/808.wav", "recordings"}, {"samples/kicks/", "folders"},
+        {"samples/drums/kicks/", "folders"}, {"songs/Quiet Road.song", "songs"}, {"songs/Quiet Road.3.rev", "revs"}, {"presets/kit 2.kit", "kits"},
+        {"presets/MY PAD.phazed", "presets"}, {"presets/LOOP.sampler", "presets"}, {"chords/mine.json", "chord packs"}, {"settings.txt", "settings"},
+        {"volume.txt", "settings"}, {"bounces/a take 1.wav", "bounces"}, {"bounces/a 261128.mid", "bounces"}};
+    for (const auto& k : kinds) {
+        CHECK(backupKindOf(k.path) == k.kind);
+        if (backupKindOf(k.path) != k.kind) std::printf("  %s: \"%s\"\n", k.path, backupKindOf(k.path).c_str());
+    }
+    CHECK(backupKindOf("samples/" + std::string(25, 'a') + "/").empty()); // a folder name past 24
+    CHECK(backupKindOf("samples/aaaaaaaaaaaaaaaaaaaaaaaa/" + std::string(40, 'b') + ".wav").empty()); // past 63 with its folder
+    CHECK(backupKindOf("samples/aaaaaaaaaaaaaaaaaaaaaaaa/" + std::string(38, 'b') + ".wav") == "recordings");
+}
+
+// RESTORE's SAME check: the CRC-32 the page works out too (tests/wifi_restore.js holds the page's to zlib's).
+void testRestoreSums() {
+    CHECK(crc32Of("123456789", 9) == 0xCBF43926u); // the standard check value
+    CHECK(crc32Of("", 0) == 0u);
+    CHECK(crc32Of("6789", 4, crc32Of("12345", 5)) == 0xCBF43926u); // carried on, block by block
+    CHECK(crc32Of("123456780", 9) != 0xCBF43926u);
+    // What the page may send back as settings: the handheld's own lines, nothing else.
+    CHECK(settingsTextOk("stick 100\noctaves 2\nmidirec 0\ntext 1\ntheme 3\n"));
+    CHECK(settingsTextOk("theme 3"));
+    CHECK(settingsTextOk("ringlevel -5\n"));
+    for (const char* bad : {"", "theme\n", "theme three\n", "Theme 3\n", "theme 3 4\n", "theme 1234567\n", " theme 3\n", "theme  3\n", "theme 3\r\n",
+                            "aaaaaaaaaaaaaaaaaaaaaaaaa 1\n", "theme -\n", "the-me 3\n", "them~ 3\n", "the{me 3\n"})
+        CHECK(!settingsTextOk(bad));
+    CHECK(settingsTextOk("aaaaaaaaaaaaaaaaaaaaaaaa 1\n")); // 24 letters
+    CHECK(!settingsTextOk(std::string(4097, '\n')));
+    CHECK(volumeTextOk("40\n") && volumeTextOk("0") && volumeTextOk("100\n"));
+    for (const char* bad : {"", "\n", "101\n", "-1\n", "4 0\n", "40\n\n", "1000", "x"}) CHECK(!volumeTextOk(bad));
+}
+
+// For tests/wifi_restore.js: the folder ROOT (the program's folder: samples, songs, presets, chords, bounces and the
+// settings) as a backup's tar, written to OUT by the handheld's own writer.
+int writeTarFor(const std::string& root, const std::string& out) {
+    const backup::Plan plan = backup::planBackup(backupParts(root + "/songs", root + "/presets", root + "/chords", root, root + "/samples", root + "/bounces", nullptr));
+    std::FILE* f = std::fopen(out.c_str(), "wb");
+    if (!f) return 1;
+    const backup::Sent sent = backup::writeTar(plan, backup::backupText(plan, "1", "2026-12-01", {}), [&](const char* d, std::size_t n) { return std::fwrite(d, 1, n, f) == n; });
+    return std::fclose(f) == 0 && sent.whole ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+    if (argc == 4 && std::strcmp(argv[1], "--write-tar") == 0) return writeTarFor(argv[2], argv[3]);
     const struct {
         const char* name;
         void (*run)();
     } tests[] = {{"roundtrip", testRoundTrip}, {"headers", testHeaders}, {"longnames", testLongNames}, {"changed", testChangedWhileSent}, {"onebuffer", testOneBuffer},
-                 {"lock", testTheLock},        {"stopping", testStopping}, {"shipped", testShippedPacks}};
+                 {"lock", testTheLock},        {"stopping", testStopping}, {"shipped", testShippedPacks}, {"never", testNeverTheNetworks}, {"sums", testRestoreSums}};
     for (const auto& t : tests) {
         bool wanted = argc < 2;
         for (int i = 1; i < argc; ++i) wanted = wanted || std::strcmp(argv[i], t.name) == 0;

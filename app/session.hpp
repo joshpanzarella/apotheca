@@ -249,6 +249,7 @@ public:
     void useSampleFolder(const std::string& folder) { sampleFolder_ = folder; }
     std::vector<std::string> sampleNames() const;
     unsigned sampleFiles() const { return sampleFiles_; } // how many times the card's sample lists changed (WiFi): open pickers read them again
+    unsigned songsArrived() const { return transfer_.songsReceived(); } // songs sent, restored or deleted from the page: an open song list reads the card again
     // Delete a recording's file from the samples folder. Lanes that were playing it go back to
     // their built-in drum (a sampler: to none). False if there is no such recording.
     std::vector<std::string> sampleFolders() const; // the folders in the samples folder, two levels, the empty ones too
@@ -631,6 +632,9 @@ public:
     // What the ring shows now (ringPicture with the song's step and the theme's colours).
     RingFrame ringNow() const;
     void loadSettings();
+    // settings.txt's text set as if each line were set on SET (written once it has stood still): what a RESTORE
+    // from the WiFi page sends (the server never sets anything; Session::update hands it here).
+    void applySettings(const std::string& text);
 
     // ---- bouncing (bounce.cpp) ---------------------------------------------------------
     // The song, or its tracks, written out as WAV files (or the song as one MIDI file) in the
@@ -1370,6 +1374,7 @@ private:
     bool updateReady_ = false; // accepted this run; the bar says so until the next start
     float updateMegabytes_ = 0.f;
     unsigned seenChords_ = 0; // Transfer::chordsReceived() when the packs were last read
+    unsigned seenSettings_ = 0, seenPresets_ = 0, seenFolders_ = 0; // Transfer's settingsArrived, presetsReceived, foldersReceived, as last taken
     unsigned sampleFiles_ = 0;
     // A carry the long way (a card that will not rename into another folder), on its own thread: the
     // file written again in its new place and the old one taken away; Session::update does the rest

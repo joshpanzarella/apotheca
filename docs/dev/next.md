@@ -36,12 +36,18 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 
 14. **BACKUP and RESTORE on the WiFi page** (planned 2026-12-01: `docs/plans/backup-restore-plan.md`; owner, 2026-11-28: "for later"; "easy access to a tool that can do all
 of that for them instead of doing it manually and missing something"). **BACK UP is built (batches 0 to 2,
-2026-12-01, branch `backup`: a .tar, wifi-and-bounce.md); RESTORE (batches 3 and 4) is not.** The first idea: one
+2026-12-01, branch `backup`: a .tar, wifi-and-bounce.md); RESTORE too (batches 3 to 5, 2026-12-01, branch `restore`:
+the page reads the tar, NEW / SAME / DIFFERENT, keep the card's, replace or keep both). Left: batch 6, the owner's
+handheld check list; not run on the handheld.** The first idea: one
 button saves the whole `apotheca` folder (songs, samples, presets, bounces, recordings, settings) to the computer as
 one zip with the date in its name; RESTORE takes such a zip back, shows what it holds, and puts it back (all of it,
 or only the songs or only the samples), never overwriting without saying so. It needs the memory guard's care (a
 zip can be bigger than free memory: stream it, never hold it whole) and the same checks as an upload. It would
 also make INSTALL.md's "back up the apotheca folder before a new card image" one click.
+
+15. **An interactive manual on the website** (owner, 2026-12-01: "for the plan for now"): the handheld's screen,
+hover or tap any part for an overview, click it for a short clip of it in use, with sound. Planned:
+`docs/plans/interactive-manual-plan.md`. Not started.
 
 Open: FM-6's banks ROM2A, 3A and 4A (in the same archive; not taken: the job asked for the B sides), more presets, own WiFi hotspot, an automation
 step-editor, a picture of FM-6's ALGORITHM (its wiring; msfa's table says each). **Twin Analog is gone** (owner, 2026-11-11: rethink it; 2026-11-13: it
