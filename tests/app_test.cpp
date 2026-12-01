@@ -23,6 +23,7 @@
 #include "apotheca/engine.hpp"
 #include "presets.hpp"
 #include "app.hpp"
+#include "version.hpp"
 #include "scales.hpp"
 #include "battery.hpp"
 #include "bench_run.hpp"
@@ -3222,8 +3223,9 @@ void testChoicesClick() {
     CHECK(rig.project().tracks[1].patch.value[waveId] == after - 1 || after == spec.settingMin(waveId));
 }
 
-// The help card, looked at: its boxes hold the buttons' names, and SELECT's reads SEL
-// (the card writes "SELECT, tapped" in full and draws it through the bar's rule).
+// The help card, looked at (owner, 2026-12-01: every row chip | JOB | how): its boxes hold the buttons' names,
+// SELECT's reads SEL and a hold reads HLD-X; each row's job is in the cursor's colour and its how dim, in two
+// columns right of the widest chip; and every row ends inside the card's margin.
 void testTheHelpCardDrawsSel() {
     Canvas canvas;
     CHECK(canvas.ok);
@@ -3238,42 +3240,130 @@ void testTheHelpCardDrawsSel() {
     rig.app.draw(canvas.r, fonts);
     rig.key(SDLK_TAB, false);
     // The boxes stand in one column, cream, 17 high. Find each one's top.
-    const int left = 58;
+    const int x = (ui::kScreenW - 560) / 2, left = x + 18;
     std::vector<int> tops;
     for (int y = 1; y < ui::kScreenH; ++y)
         if (canvas.is(left, y, ui::kText) && !canvas.is(left, y - 1, ui::kText) && !canvas.is(left - 1, y, ui::kText)) tops.push_back(y);
-    CHECK(tops.size() == 16); // seven on every screen, eight with it held, one to stop all sound
-    if (tops.size() != 16) return;
-    // (A box's words are drawn one at a time, a space apart, as the bar draws them.)
-    const auto holds = [&](int box, const char* first, const char* second) {
-        const float gap = fonts.small.width(first) + (second ? fonts.small.width(" ") : 0.f);
+    CHECK(tops.size() == static_cast<std::size_t>(App::kHelpRows)); // eleven on every screen, eight with SEL held
+    if (tops.size() != static_cast<std::size_t>(App::kHelpRows)) return;
+    CHECK(App::kHelpEveryRows == 11 && App::kHelpRows == 19);
+    // (A box's words are drawn as the bar draws them.)
+    const auto holds = [&](int box, const char* key) {
         const int top = tops[box], w = canvas.run(left, top, ui::kText);
-        if (w != static_cast<int>(gap + (second ? fonts.small.width(second) : 0.f) + 8.f)) return false; // as wide as its words
+        if (w != static_cast<int>(ui::keyWidth(fonts, key) + App::kHelpChipPad)) return false; // as wide as its words
         const std::vector<Uint32> seen = canvas.part(left, top, w, 17);
         Canvas plain;
         ui::fill(plain.r, left, top, w, 17, ui::kText);
-        plain.fonts->small.draw(plain.r, left + 4.f, top + 3.f, first, ui::kBg);
-        if (second) plain.fonts->small.draw(plain.r, left + 4.f + gap, top + 3.f, second, ui::kBg);
+        ui::drawKey(plain.r, *plain.fonts, left + 4.f, top + 3.f, key, ui::kBg);
         return seen == plain.part(left, top, w, 17);
     };
-    CHECK(holds(0, "X", nullptr) && holds(4, "START", nullptr));
-    CHECK(holds(6, "SEL,", "tapped"));
-    CHECK(!holds(6, "SELECT,", "tapped") && !holds(6, "SEL,", "tappee") && !holds(6, "SEL", "tapped"));
-    // X's line says WHERE held X shows effects (a hit or a note: on SONG it does not) and that on a
-    // knob it is its MOD (owner's call G: said here, on the card, where the bars have no room),
-    // and every line ends inside the card's margin.
-    const auto says = [&](int box, const char* does) {
-        const int top = tops[box] + 3;
+    CHECK(holds(0, "X") && holds(7, "START") && holds(1, "HOLD X") && holds(6, "HOLD X + B"));
+    CHECK(holds(9, "SELECT") && holds(9, "SEL") && !holds(9, "SELECT,") && !holds(9, "B")); // (drawn SEL)
+    CHECK(ui::keyShown("HOLD X + B") == "HLD-X + B");
+    // Each row's job and how, drawn where the columns say, in their colours.
+    const App::HelpColumns columns = App::helpColumns(fonts, false);
+    const auto says = [&](int box, const char* words, float at, SDL_Color colour) {
+        const int top = tops[box] + 3, from = x + static_cast<int>(at) - 2, w = x + 560 - 18 - from;
         Canvas plain;
-        ui::fill(plain.r, 190, top - 3, 410, 17, ui::kPanel);
-        plain.fonts->small.draw(plain.r, 190.f, static_cast<float>(top), does, ui::kText);
-        return canvas.part(190, top - 3, 408, 17) == plain.part(190, top - 3, 408, 17);
+        ui::fill(plain.r, from, top - 3, w, 17, ui::kPanel);
+        plain.fonts->small.draw(plain.r, x + at, static_cast<float>(top), words, colour);
+        return canvas.part(from, top - 3, w, 17) == plain.part(from, top - 3, w, 17);
     };
-    CHECK(says(0, "hear it (SONG: solo). Held: a step's effects, a knob's MOD")); // (SONG: owner, 2026-11-15)
-    CHECK(says(3, "delete, empty, or go back. X held: empty the effects") && !says(0, "delete, empty, or go back. X held: empty the effects")); // (the check can tell)
-    CHECK(!says(3, "delete, empty, or go back")); // (X held + B: on the card, as no strip has room for its chip)
+    // (A job is read alone, up to the how's column; a how from its own column to the margin.)
+    const auto job = [&](int box, const char* words, SDL_Color colour) {
+        const int top = tops[box] + 3, from = x + static_cast<int>(columns.job) - 2, w = static_cast<int>(columns.how - columns.job) - 2;
+        Canvas plain;
+        ui::fill(plain.r, from, top - 3, w, 17, ui::kPanel);
+        plain.fonts->small.draw(plain.r, x + columns.job, static_cast<float>(top), words, colour);
+        return canvas.part(from, top - 3, w, 17) == plain.part(from, top - 3, w, 17);
+    };
+    for (int i = 0; i < App::kHelpRows; ++i) {
+        const App::HelpRow r = App::helpRow(i, false);
+        CHECK(job(i, r.job, ui::kTeal));
+        CHECK(says(i, r.how, columns.how, ui::kDim));
+        CHECK(holds(i, r.key));
+    }
+    CHECK(!job(0, "HEAR", ui::kDim) && !job(1, "HEAR", ui::kTeal) && !says(0, App::helpRow(5, false).how, columns.how, ui::kDim)); // (the checks can tell)
+    // The facts (each from the card as it was): X hears, on SONG it solos; held, a step's effects and a knob's MOD;
+    // X held + B empties the effects; undo is kept 20 deep (Session::kUndoLevels).
+    CHECK(std::string(App::helpRow(0, false).how) == "what the cursor is on; on SONG, solo"); // (SONG: owner, 2026-11-15)
+    CHECK(std::string(App::helpRow(1, false).how) == "a step's effects, a knob's MOD");
+    CHECK(std::string(App::helpRow(6, false).job) == "EMPTY FX" && std::string(App::helpRow(6, false).key) == "HOLD X + B");
+    CHECK(std::string(App::helpRow(11, false).job) == "UNDO" && std::string(App::helpRow(11, false).how).find(std::to_string(Session::kUndoLevels) + " deep") != std::string::npos);
+    CHECK(std::string(App::helpRow(App::kHelpRows - 1, false).job) == "QUIT" && std::string(App::helpRow(App::kHelpRows - 1, true).job) == "TURN OFF");
     for (int top : tops)
         for (Uint32 px : canvas.part(583, top - 3, 15, 17)) CHECK(px == Canvas::colour(ui::kPanel));
+}
+
+// Every row one shape: a chip, a job of one or two words in upper case, a how in lower case with no full stop and
+// no "Held:" inside it; the columns clear of each other at every size, and every row inside the card (a how held at
+// LARGE where the chosen size would not fit: at XL some are). With either START row; and as drawn, at every size.
+void testTheHelpCardRowsAreOneShape() {
+    for (int i = 0; i < App::kHelpRows; ++i)
+        for (bool off : {false, true}) {
+            const App::HelpRow r = App::helpRow(i, off);
+            const std::string key = r.key, job = r.job, how = r.how;
+            CHECK(!key.empty() && !job.empty() && !how.empty());
+            CHECK(std::count(job.begin(), job.end(), ' ') <= 1);
+            for (char c : job) CHECK(!std::islower(static_cast<unsigned char>(c)));
+            CHECK(std::islower(static_cast<unsigned char>(how[0])) && how.back() != '.' && how.find(". ") == std::string::npos);
+            CHECK(how.find("Held") == std::string::npos && how.find("held:") == std::string::npos);
+            CHECK(how.find("SELECT") == std::string::npos && key.find("SELECT,") == std::string::npos);
+        }
+    CHECK(std::string(App::helpRow(-1, false).job) == "QUIT" && std::string(App::helpRow(App::kHelpRows, true).job) == "TURN OFF"); // (out of range: START's)
+    CHECK(std::string(App::helpRow(App::kHelpRows - 2, false).job) == "TEMPO");
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    Rig rig;
+    rig.app.session().view = View::Pattern;
+    rig.frames(2);
+    rig.key(SDLK_TAB, true); // MENU held: the card
+    rig.frames(1);
+    CHECK(rig.app.helpShowing());
+    const std::vector<unsigned char> ttf = loadFontFile();
+    for (int size = 0; size < kTextSizes; ++size) {
+        Fonts fonts;
+        fonts.fixedSet = canvas.fonts.get();
+        CHECK(fonts.load(canvas.r, ttf, size));
+        for (bool off : {false, true}) {
+            const App::HelpColumns c = App::helpColumns(fonts, off);
+            float chips = 0.f, jobs = 0.f;
+            for (int i = 0; i < App::kHelpRows; ++i) {
+                const App::HelpRow r = App::helpRow(i, off);
+                const float chip = App::kHelpMargin + ui::keyWidth(fonts, r.key) + App::kHelpChipPad;
+                const float job = c.job + fonts.small.width(r.job);
+                chips = std::max(chips, chip), jobs = std::max(jobs, job);
+                CHECK(chip + App::kHelpGap <= c.job + 0.01f);
+                CHECK(job + App::kHelpGap <= c.how + 0.01f);
+                const float room = 560.f - App::kHelpMargin - c.how;
+                CHECK(fonts.within(&Fonts::small, r.how, room).width(r.how) <= room); // (inside the margin, held at LARGE if need be)
+                if (size <= kTextLarge) CHECK(fonts.small.width(r.how) <= room); // (at LARGE and under, never held)
+            }
+            CHECK(std::fabs(chips + App::kHelpGap - c.job) < 0.01f && std::fabs(jobs + App::kHelpGap - c.how) < 0.01f); // (no wider than it must be)
+            CHECK(c.how == App::helpColumns(fonts, !off).how); // (TURN OFF moves nothing: the one line differs)
+        }
+        // As drawn: each how at its column, inside the margin, in the chosen size where it fits and at LARGE where not.
+        DrawLog log;
+        gDrawLog = &log;
+        rig.app.draw(canvas.r, fonts);
+        gDrawLog = nullptr;
+        const App::HelpColumns c = App::helpColumns(fonts, false);
+        const float x = (ui::kScreenW - 560) / 2.f, room = 560.f - App::kHelpMargin - c.how;
+        int found = 0;
+        for (int i = 0; i < App::kHelpRows; ++i) {
+            const App::HelpRow r = App::helpRow(i, false);
+            for (const DrawLog::Text& t : log.texts) {
+                if (t.words != r.how) continue;
+                ++found;
+                CHECK(std::fabs(t.x - (x + c.how)) < 0.01f && t.x + t.w <= x + 560.f - App::kHelpMargin + 0.5f);
+                CHECK(t.font == (fonts.small.width(r.how) <= room ? &fonts.small : &canvas.fonts->small));
+            }
+        }
+        CHECK(found == App::kHelpRows);
+        fonts.unload();
+    }
+    rig.key(SDLK_TAB, false);
 }
 
 // Above the battery the card says how hard the program works (owner, 2026-11-15): the sound's share
@@ -3313,7 +3403,7 @@ void testTheHelpCardSaysTheLoad() {
     rig.key(SDLK_TAB, true);
     rig.frames(1);
     CHECK(rig.app.loadShown()[0] >= 0 && rig.app.loadShown()[2] == -1);
-    // As drawn: right of the card's words, above where the battery stands, inside the card's margin.
+    // As drawn: at the left of the card's foot, under the rows (2026-12-01; it stood above the battery).
     Canvas canvas;
     CHECK(canvas.ok);
     if (canvas.ok) {
@@ -3321,13 +3411,52 @@ void testTheHelpCardSaysTheLoad() {
         rig.frames(1);
         rig.app.draw(canvas.r, *canvas.fonts);
         const char* words = "SOUND 43%  CPU 37%";
-        const int x = (ui::kScreenW - 560) / 2, y = ui::kTopBarH + 4, w = 560, h = 440;
-        const int right = x + w - 18, top = y + h - 64, wide = static_cast<int>(canvas.fonts->small.width(words)) + 2;
+        const int x = (ui::kScreenW - 560) / 2, y = ui::kTopBarH + 4, h = 440;
+        const int left = x + 18, top = y + h - 22, wide = static_cast<int>(canvas.fonts->small.width(words)) + 2;
         Canvas plain;
-        ui::fill(plain.r, right - wide, top - 3, wide + 2, 17, ui::kPanel);
-        plain.fonts->small.drawRight(plain.r, static_cast<float>(right), static_cast<float>(top), words, ui::kText);
-        CHECK(canvas.part(right - wide, top - 3, wide + 2, 17) == plain.part(right - wide, top - 3, wide + 2, 17));
-        CHECK(right - wide > x + 150 + static_cast<int>(canvas.fonts->small.width("quit Apotheca")) + 8); // clear of the line to its left
+        ui::fill(plain.r, left - 1, top - 3, wide + 2, 17, ui::kPanel);
+        plain.fonts->small.draw(plain.r, static_cast<float>(left), static_cast<float>(top), words, ui::kText);
+        CHECK(canvas.part(left - 1, top - 3, wide + 2, 17) == plain.part(left - 1, top - 3, wide + 2, 17));
+        // The foot at its longest (the battery charging at 100%, the load at 100%): at every size the load stands
+        // kLoadClear clear of CHARGING (the foot held at LARGE where the chosen size would not keep it so).
+        rig.app.pretendLoad(100, 999, 100);
+        rig.app.pretendBattery(100, true);
+        rig.frames(700); // (past the ten seconds after which the battery is read again: a pretended one is not)
+        Canvas big;
+        const std::vector<unsigned char> ttf = loadFontFile();
+        for (int size = 0; size < kTextSizes; ++size) {
+            Fonts fonts;
+            fonts.fixedSet = big.fonts.get();
+            CHECK(fonts.load(big.r, ttf, size));
+            big.clear();
+            DrawLog log;
+            gDrawLog = &log;
+            rig.app.draw(big.r, fonts);
+            gDrawLog = nullptr;
+            // The foot's words, as drawn on its line: the load, CHARGING, BATTERY 100%, BUILD N, left to right, each
+            // in one font, the load kLoadClear clear of CHARGING, the battery's cell (34) between CHARGING and its
+            // level, and the build inside the margin.
+            const DrawLog::Text* part[4] = {nullptr, nullptr, nullptr, nullptr};
+            const std::string build = std::string("BUILD ") + kVersion;
+            for (const DrawLog::Text& t : log.texts) {
+                if (std::fabs(t.y - top) > 2.f) continue;
+                if (t.words == "SOUND 100%  CPU 100%") part[0] = &t;
+                if (t.words == "CHARGING") part[1] = &t;
+                if (t.words == "BATTERY 100%") part[2] = &t;
+                if (t.words == build) part[3] = &t;
+            }
+            CHECK(part[0] && part[1] && part[2] && part[3]);
+            if (part[0] && part[1] && part[2] && part[3]) {
+                for (const DrawLog::Text* t : part) CHECK(t->font == &fonts.small); // (the chosen size: it fits at XL)
+                CHECK(part[0]->x == left && part[0]->x + part[0]->w + App::kLoadClear <= part[1]->x + 0.5f);
+                CHECK(part[1]->x + part[1]->w + 10.f + 34.f <= part[2]->x + 1.f);
+                CHECK(part[2]->x + part[2]->w + App::kHelpGap <= part[3]->x + 1.f);
+                CHECK(std::fabs(part[3]->x + part[3]->w - (x + 560 - 18)) < 1.f);
+            }
+            fonts.unload();
+        }
+        rig.app.pretendBattery(-1, false);
+        rig.app.pretendLoad(43, 88, 37);
     }
     rig.key(SDLK_TAB, false);
     std::remove(stat.c_str());
@@ -3382,14 +3511,14 @@ void testQuittingTurnsTheHandheldOff() {
     rmdir(folder.c_str());
 
     // The words: the help card's START line and the update notice say what SEL + START does.
-    CHECK(std::string(App::quitWords(false)) == "quit Apotheca" && std::string(App::quitWords(true)) == "turn off");
+    CHECK(std::string(App::quitWords(false)) == "QUIT" && std::string(App::quitWords(true)) == "TURN OFF");
+    CHECK(std::string(App::quitHow(false)) == "save the song, leave Apotheca" && std::string(App::quitHow(true)) == "save the song, turn off");
     CHECK(std::string(App::updateNowWords(false)) == "To update now: SEL + START quits; then start it again.");
     CHECK(std::string(App::updateNowWords(true)) == "To update now: SEL + START turns off; then turn it on.");
     Canvas canvas;
     CHECK(canvas.ok);
     if (canvas.ok) {
-        // No longer than what it replaces: the load line beside it keeps its room, and the notice its width.
-        CHECK(canvas.fonts->small.width(App::quitWords(true)) <= canvas.fonts->small.width(App::quitWords(false)));
+        // The notice keeps its width.
         CHECK(canvas.fonts->small.width(App::updateNowWords(true)) <= canvas.fonts->small.width(App::updateNowWords(false)));
         // Drawn: the card with the firmware's words differs from the port's, and only in the START line's words.
         Rig rig;
@@ -15132,6 +15261,15 @@ int main(int argc, char** argv) {
     // adds (and any track sound it gives a built-in) are presets_test's.
     for (TrackKind kind : {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Physic, TrackKind::Acid}) useBuiltInDataForTests(kind, PresetData());
     ui::gStickSpeed = 1.f; // the checks below are of each screen's own speeds; the overall scale has its own check
+    if (argc > 1 && std::string(argv[1]) == "--help-card") { // just the help card (for trying a change; ctest runs everything)
+        testTheHelpCard();
+        testTheHelpCardDrawsSel();
+        testTheHelpCardSaysTheLoad();
+        testTheHelpCardRowsAreOneShape();
+        testQuittingTurnsTheHandheldOff();
+        std::printf(failures ? "%d check(s) failed\n" : "help card tests passed\n", failures);
+        return failures ? 1 : 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--bounce") { // just the bouncing (for trying a change; ctest runs everything)
         testBouncing();
         testBounceTakes();
@@ -15398,6 +15536,7 @@ int main(int argc, char** argv) {
     testSettingsWaitToStandStill();
     testTheHelpCardDrawsSel();
     testTheHelpCardSaysTheLoad();
+    testTheHelpCardRowsAreOneShape();
     testQuittingTurnsTheHandheldOff();
     testUndoAndRedo();
     testHoldBErasesDrumHits();

@@ -115,8 +115,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     `endOwnUndoStep`, as a paste): a turn just before it is a step by itself. Nothing to empty
     (ORDER alone counts, the strip shows it): nothing happens, no step. Plain B deletes once X is let
     go, as ever. **No chip**: the held strips put each chip under the field it sets (owner,
-    2026-11-12, `screens.md`) and an "empty all" has no field; the help card's B line says it
-    ("X held: empty the effects") and the manual. On a knob, X + hold B still DELETES the MOD (a
+    2026-11-12, `screens.md`) and an "empty all" has no field; the help card says it
+    (its HLD-X + B row, EMPTY FX: empty a step's effects) and the manual. On a knob, X + hold B still DELETES the MOD (a
     hold: it deletes, it does not empty). `easy_test xempty`.
   - **Y held, L2 / R2: the chord in hand half or twice as long** (gesture audit G27, 2026-11-24;
     `NoteScreen::doubleHand`). Along 1, 2, 4, 8, 16 steps; a length between two (the stick sets any)
@@ -333,7 +333,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     for as long as it is held".
   - **"HOLD X: mod" is in a bar only where it fits at `gHintsOver` 0** (call G): DEVICE MAIN on a
     macro that takes one (FM-6's, every one); FX on SENDS, not on a setting (22
-    pixels over). The help card's X line says it everywhere.
+    pixels over). The help card's HLD-X row (DETAILS) says it everywhere.
   - `Session::setMod` sends only the fields and steps that changed while a MOD stays on (a turn is
     one command, not 26); from or to OFF, the whole MOD as before.
   - The fields move by themselves only while X is held, which the redraw already counts (a button
