@@ -594,3 +594,60 @@ Looked at and left:
 - **Heaviest first and the third helper** are in (`setHeaviestFirst`, `helpersFor` gives 3 on four cores); SPEED
   TEST times both. **The handheld's last SPEED TEST was 2026-11-15**, before FM-6, the reverbs and the drive family:
   the next device figures decide what is left.
+
+### 16-bit lines (2026-12-01): tried, not kept
+
+**The reverbs' delay lines as half floats cut the busiest song's L2 misses by 14%, but added 9% desk
+instructions: no gain on the desk's measure, so main keeps float lines.** The work is on branch
+`lines16-experiment` (313651b), not for merge as it stands (below).
+
+What was built there: `fx/line16.hpp` (`_Float16`, times 2^10 on the way in, so a line holds 6e-8 to 64 in
+the sound's terms: exact zeros under that, held at the top, never an infinity); ROOM, HALL, BLOOM and SHIMMER's
+sixteen lines, gap, early-echo ring and smearing stages; PLATE's two loops. The loops are worked in the lines'
+own terms (no multiply on or off), sixteen at a time where the code runs in stretches, with NEON's FCVTN/FCVTL
+(desk: F16C). PRE and PLATE's eight smearing stages, SHIMMER's grains and BLOOM's swell stayed floats.
+
+Callgrind, one second, desk g++ -O3, 256 KB L2 model, **both builds with `-mf16c`** (which turns on AVX for the
+whole desk engine: the busiest song 1,447 M before anything else changed, 1,326 M with it):
+
+| | Busiest: before | after | Typical: before | after |
+| --- | --- | --- | --- | --- |
+| Instructions | 1,326 M | 1,449 M (+9.3%) | 384.9 M | 394.0 M (+2.4%) |
+| L2 read misses (data and code) | 4.84 M | 4.34 M (-10%) | 1.44 M | 1.32 M |
+| ...data alone | 4.11 M | 3.48 M (-15%) | 1.01 M | 0.91 M |
+| L2 write misses | 1.40 M | 1.04 M (-26%) | 0.21 M | 0.16 M |
+| PLATE x8: instructions, read / write misses | 195 M, 0.91 / 0.39 M | 259 M, 0.67 / 0.30 M | | |
+| ROOM and HALL x6 | 155 M, 1.07 / 0.65 M | 209 M, 0.71 / 0.46 M | 24.0 M, 0.13 / 0.10 M | 32.3 M, 0.07 / 0.07 M |
+
+- **Misses-weighted** (instructions plus 140 a miss: 100 ns at 1.4 GHz): the busiest song 2,200 M before,
+  2,202 M after. The two only break even at 143 a miss. Code misses rose 0.13 M (the conversions are more code).
+- **On the A53 the conversions are cheaper than on the desk** (one FCVT each; the desk's F16C takes two or three
+  instructions a scalar). llvm-mca, `-mcpu=cortex-a53`, clang: the sixteen lines' loop 325 to 391 cycles a
+  sample (+20%); a smearing stage 3.9 to 5.6 cycles a sample (16.8 when done four at a time: the in-order core
+  waits on each conversion; sixteen at a time hides it); PLATE about +12% (estimated, not modelled). Put in place
+  of the desk's instructions, **the gain is 2 to 4% of the busiest song if every miss stalls 100 ns, under 2% if
+  a write miss costs half that or the A53's prefetcher hides some.** Neither is measured: only SPEED TEST on the
+  handheld can say.
+- **The sound**: every tail within 0.005 dB of its float lines down to -110 dBFS (testLines16 on the branch;
+  0.05 dB allowed), and it ends at -144 dBFS instead of -240: HALL at 2 s is exact zeros 4.3 s after a burst
+  (8.4 s with floats), at 20 s 34.6 s (78.7); PLATE 4.6 s (9.9) and 37.1 s (85.3). Six mutants of line16.hpp
+  each fail the test. Pins that move: ROOM's 5, HALL's 3, BLOOM's 3, SHIMMER's 3 and `kSongSum`; every other pin
+  the same to the bit (AVX on included).
+- **Not done on the branch**: the pins are not remade, and about 15 measured checks in effects_test still hold the
+  float lines' figures (sleep times, SIZE landing within 2e-6 (8.2e-6 with halves), a click of 20 as twenty of 1
+  (8e-4 apart, 1e-4 allowed), PLATE's rows). The full suite was not run on it.
+
+Learned on the way:
+
+- **"Short lines are in L1 already" does not hold in this engine.** Every effect runs a chunk at a time and twelve
+  tracks' effects run between two chunks of the same one, so even a 2 KB smearing ring is gone by its next
+  chunk: every ring costs misses by the bytes it moves a sample, short or long. The 16-line engine moves about
+  156 bytes a sample in halves (lines 64, gap and early taps 44, smearing 48); 6 of them at 48 kHz are 0.7 M
+  lines a second, what callgrind counted.
+- **GCC 13 does not turn four floats into four halves in one instruction** (x86 or aarch64; it does them one at a
+  time); clang does. Intrinsics (`vcvt_f16_f32`, `_mm_cvtps_ph`) do it on both.
+- **A line that holds exact zeros no longer carries the engine's floor (1e-18)** to the filters that read it, so
+  they fade into numbers too small to hold unless they are cleared on a tick (as svf.hpp) or fed the floor.
+
+If SPEED TEST shows the handheld waiting on memory, this is the first thing to time there: build the branch for
+the handheld and compare the busiest song.

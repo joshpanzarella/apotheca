@@ -919,6 +919,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     pointers between the bends' ticks; a stretch ends where any ring would go round. The older of each line's two
     read samples is the newer one of the sample before (one read a line a sample). The bend's `floor` is a cast and
     a compare (`floor` is a call on the desk's x86-64). Before these: 42.6 M instructions a second; after: 29.2 M.
+    **The lines are floats on purpose**: half floats (16 bits) were tried on 2026-12-01 for them and PLATE's loops
+    (speed-plan.md, "16-bit lines"; branch `lines16-experiment`): 14% fewer L2 misses on the busiest song, 9% more desk
+    instructions, no gain on the desk's measure. Not kept until the handheld can time it.
   - **The same however it is cut** (testRoom: 60 s four ways, three rooms; testHall's 150 s four ways), asleep with
     no work and exact zeros (0.14 us a block), no number too small to hold (TooSmall), the same with flush-to-zero on
     or off (`sameFlushed`; the old ROOM made about 11,800 denormals in 30 s).
