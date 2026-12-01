@@ -1,0 +1,18 @@
+# The interactive manual: PADS' RECORD. Hold START half a second: RECORD on or off; a tap stops.
+title RECORD
+about Hold START half a second: RECORD on or off, the bar under the word filling. With RECORD on, what you play is written.
+caption PADS: RECORD
+run --demo --view pads-chords
+from 0.3
+length 8.6
+
+0.5 say Hold START: PLAY ONLY.
+0.8 hold START 0.8
+2.2 say Hold it again: RECORD.
+2.4 hold START 0.8
+3.8 say Play: it is written.
+4.0 press A 0.5
+4.8 press X 0.5
+5.6 press Y 0.5
+6.6 say A tap of START: stop.
+7.0 tap START

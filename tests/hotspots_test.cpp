@@ -123,8 +123,8 @@ std::map<std::string, std::string> manualSections(const std::string& manual) {
     return out;
 }
 
-// Does the manual's section say the button? A letter key (A, B, X, Y) in capitals as a word, a direction in any
-// case, SEL as SEL or SELECT; a held one as "hold K" or "K held".
+// Does the manual's section say the button? A letter key (A, B, X, Y) in capitals as a word, a direction or the
+// stick in any case, SEL as SEL or SELECT; a held one as "hold K" or "K held".
 bool saysWord(const std::string& text, const std::string& word, bool anyCase) {
     const auto low = [](std::string s) {
         for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -150,7 +150,8 @@ std::vector<std::string> buttonFaults(const std::string& chip, const std::string
         if (word == "+" || word == "/") continue;
         const bool held = word.compare(0, 4, "HLD-") == 0;
         const std::string key = held ? word.substr(4) : word;
-        const bool direction = key == "UP" || key == "DOWN" || key == "LEFT" || key == "RIGHT";
+        // A direction, and the stick, are said in any case ("push the stick left").
+        const bool direction = key == "UP" || key == "DOWN" || key == "LEFT" || key == "RIGHT" || key == "STICK";
         std::vector<std::string> names{key};
         if (key == "SEL") names.push_back("SELECT");
         bool said = false;
@@ -330,6 +331,8 @@ void testTheChecksCatchEachFault() {
     CHECK(!buttonFaults("HLD-B", sections.at("song")).empty());
     CHECK(!buttonFaults("A", "a word, not the button\n").empty()); // (a letter key in capitals only)
     CHECK(buttonFaults("SEL", "SELECT + B\n").empty());
+    CHECK(buttonFaults("STICK LEFT RIGHT", "Push the stick left or right.\n").empty()); // (the stick in any case)
+    CHECK(!buttonFaults("STICK UP", "Push the D-pad up.\n").empty());
     CHECK(!wordFaults("B removes it").empty() && !wordFaults("after a Yamaha").empty() && wordFaults("B deletes it").empty());
     // The words file: a whole small one passes; each fault planted in it is caught.
     const std::string good =

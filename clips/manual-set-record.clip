@@ -1,0 +1,15 @@
+# The interactive manual: SET's RECORD row. Right turns it on; B puts it back to OFF.
+title RECORD
+about On SET's RECORD row right turns it on: what you play while the song plays is written. B puts it back to OFF.
+caption SET: RECORD
+run --demo --view setup-scale
+# (before 1.2, not recorded: down from SCALE to RECORD)
+0.2 tap DOWN 6 0.15
+from 1.2
+length 5.4
+
+1.4 say RECORD: OFF.
+2.0 say Right: ON.
+2.2 tap RIGHT
+3.6 say B: back to OFF.
+4.0 tap B

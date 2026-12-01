@@ -1,0 +1,16 @@
+# The interactive manual: FX's list. Hold A on a line: up / down tries effects by ear, left / right the TYPE; let go and it goes in.
+title TRY AN EFFECT
+about Hold A on a line: up and down try the effects by ear, left and right the TYPE; let go and the one you are on goes in.
+caption FX: TRY
+run --demo --view fx
+from 0.3
+length 8.6
+
+0.5 say Hold A: the list of effects.
+0.6 hold A 6.6
+1.4 say Up: each one tried, heard.
+1.4 tap UP 2 1.0
+3.6 tap DOWN 2 0.5
+4.8 say Right: the next TYPE.
+5.0 tap RIGHT 2 0.9
+7.2 say Let go: it goes in.

@@ -1,0 +1,21 @@
+# The interactive manual: SOURCE. Hold A and down: the lane's own synth drum; hold A and up: built in again.
+title SOURCE
+about On SOURCE, hold A and down makes the lane a SYNTH drum; hold A and up goes back to BUILT IN.
+caption INST: SOURCE
+run --demo --view kit
+# (before 1.6, not recorded: stopped, up to the snare, right to SOURCE)
+0.2 tap START
+0.4 tap UP 4 0.15
+1.1 tap RIGHT 3 0.15
+from 1.6
+length 8.0
+
+1.8 say SOURCE: BUILT IN.
+2.4 say Hold A, down: SYNTH.
+2.4 hold A 1.2
+2.8 tap DOWN
+4.0 tap X
+5.0 say Hold A, up: BUILT IN.
+5.0 hold A 1.2
+5.4 tap UP
+6.6 tap X

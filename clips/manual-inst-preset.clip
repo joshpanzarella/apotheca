@@ -1,0 +1,15 @@
+# The interactive manual: PRESET. Hold A and down steps through the presets, each heard; B with A held puts back the first.
+title PRESET
+about On PRESET, hold A and down steps through the presets, each played at once; B with A still held puts back the one you began on.
+caption INST: PRESET
+run --demo --view page
+# (before 0.6, not recorded: the song stopped, so each preset is heard by itself)
+0.2 tap START
+from 0.6
+length 8.4
+
+0.8 say Hold A, down: the next preset.
+1.0 hold A 6.0
+1.4 tap DOWN 4 1.1
+6.0 say B, A still held: the first again.
+6.2 tap B

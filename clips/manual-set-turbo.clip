@@ -1,0 +1,13 @@
+# The interactive manual: SET's TURBO row. Left turns it off, right on again: the clock beside it.
+title TURBO
+about On SET's TURBO row, left turns it off and right on again; the clock it runs at is beside it.
+caption SET: TURBO
+run --demo --view setup-turbo
+from 0.3
+length 4.6
+
+0.5 say TURBO: ON.
+1.2 say Left: OFF.
+1.4 tap LEFT
+2.8 say Right: ON again.
+3.0 tap RIGHT

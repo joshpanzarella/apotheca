@@ -295,6 +295,22 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         }
         fonts.small.drawCentered(r, rc.x + rc.w / 2.f, rc.y + rc.h - 20.f, kPadKeys[pad], held ? kBg : kDim);
     }
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        const SDL_Rect first = padRect(0), last = padRect(kPads - 1);
+        tag("pads.face", first.x, first.y, last.x + last.w - first.x, first.h);
+        tag("pads.dpad", first.x, last.y, last.x + last.w - first.x, last.h);
+        const int lineY = kTopBarH + 4, lineH = static_cast<int>(fonts.small.capHeight()) + 10;
+        if (*arm) {
+            const int w = static_cast<int>(fonts.small.width(arm)) + 8;
+            tag("pads.record", kScreenW - 8 - w + 4, lineY, w, lineH);
+        }
+        if (melodic) {
+            char head[64];
+            padHeadLine(setup, head, sizeof head);
+            tag("pads.mode", 4, lineY, static_cast<int>(fonts.small.width(head)) + 8, lineH);
+        }
+    }
     // Hints.
     Hint list[5];
     int count = 0;

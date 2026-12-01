@@ -1,8 +1,8 @@
 # An interactive manual for Apotheca (on the website)
 
 Planned 2026-12-01. **Started 2026-12-01** (owner: "start the interactive manual", the six calls below not answered:
-every recommendation is **taken by default, open to the owner**). A vertical slice is built: the pipeline end to end
-for SONG, the drum grid and the piano roll (see "Where it stands"). Two repositories: this one (Apotheca makes the pictures, the hot spots and the clips) and the website
+every recommendation is **taken by default, open to the owner**). v1 was a vertical slice (SONG, the drum grid, the
+piano roll); **v2 adds INST (the kit, a synth's MAIN), FX, MOD, PADS and SET** (see "Where it stands"). Two repositories: this one (Apotheca makes the pictures, the hot spots and the clips) and the website
 (`shapetaker-site`, which already has interactive manuals for the VCV Rack modules: `src/components/ModuleExplorer.tsx`,
 the data in `src/data/modules.ts`, a page per module at `src/app/modules/[slug]/page.tsx`).
 
@@ -131,11 +131,26 @@ clip script it plays (`clips/NAME.clip`).
 | | `song.scenes`, `song.repeats`, `song.song-end`, `song.cells` | -, manual-song-repeats, manual-song-end, manual-song-cells |
 | Drum grid | `grid.step-numbers`, `grid.lane-names`, `grid.steps`, `grid.strip` | -, manual-grid-lanes, manual-grid-steps, - |
 | Piano roll | `roll.keys`, `roll.step-numbers`, `roll.grid`, `roll.strip` | manual-roll-keys, -, manual-roll-grid, - |
-| INST, FX, SET | not yet (batch 5): INST's kit and a synth's MAIN, FX's list and dials, SET's rows | |
+| INST, the kit (`--view kit`) | `kit.kit`, `kit.sound`, `kit.source`, `kit.fit`, `kit.choke`, `kit.edit` | manual-kit-kits, manual-kit-sound, manual-kit-source, -, -, - |
+| INST, a synth's MAIN (`--view page`: Phazed) | `inst.folder`, `inst.preset`, `inst.macros`, `inst.advanced` | manual-inst-preset (both), manual-inst-macro, - |
+| INST, both | `signal` (SIGNAL: the strip under the kit, the scope beside ADVANCED) | - |
+| FX (`--view fx`) | `fx.track`, `fx.sends`, `fx.buses`, `fx.master` (the list, a block each with its heading) | manual-fx-pick, -, -, - |
+| | `fx.heading`, `fx.type`, `fx.picture`, `fx.dials` (the line picked) | -, manual-fx-pick, manual-fx-dial (both) |
+| MOD (`--view mod`) | `mod.mod1`, `mod.mod2` (each with its STEPS line), `mod.heading` | - |
+| | `mod.target`, `mod.shape`, `mod.depth`, `mod.rate`, `mod.phase` | manual-mod-target (TARGET and DEPTH), -, -, - |
+| PADS (`--view pads-chords`) | `pads.mode`, `pads.record`, `pads.face` (A B X Y), `pads.dpad` | manual-pads-mode, manual-pads-record, manual-pads-play (both) |
+| SET (`--view setup-scale`) | `set.build`, a part a row: `set.tempo` ... `set.text-size` (the eleven rows in view) | `set.record`: manual-set-record |
+| SET, further down (`--view setup-turbo`: the HANDHELD rows, pretended as on Apotheca's own system) | `set.record` ... `set.turbo` (eleven rows) | `set.turbo`: manual-set-turbo |
 
-59 hot spots on three screens (22 SONG, 19 drum grid, 18 piano roll), 15 clips. A part shared by every screen (the
-tabs, the tempo) has one set of words; `SCREEN:ID` in the words file gives a screen its own (the tempo on PTRN is a
-stop the cursor lands on; on SONG it is SEL + the D-pad).
+**v2 (2026-12-01, BUILD 1154): 218 hot spots on ten screens, 28 clips.** SONG 22, drum grid 19, piano roll 18, kit 22,
+synth 20, FX 23, MOD 23, PADS 19, SET 26, SET's HANDHELD rows 26 (the top bar's and the hints' parts on each). Words:
+92 entries. A part shared by every screen (the tabs, the tempo) has one set of words; `SCREEN:ID` in the words file
+gives a screen its own (the tempo on PTRN is a stop the cursor lands on; on SONG it is SEL + the D-pad; the top bar's
+words on FX, MOD and PADS say L1 / R1). A screen's `kind` (drums, synth) makes the site's INST tab go from the drum
+grid to the kit and from the roll to the synth. SET's last five rows (WIFI PAGE, NETWORK, HOTSPOT, BUTTONS,
+CONTROLS) are not shown: no screen in the manual scrolls to them.
+
+v1 (the same day) was 59 hot spots on the first three screens, 15 clips.
 
 ### The site host's limits
 
@@ -143,38 +158,52 @@ The site builds with Next and deploys to Cloudflare through OpenNext (README, "D
 **Cloudflare Workers static assets**: at most **25 MiB a file** and **20,000 files a version** (100,000 on a paid
 plan); the files do not count against the Worker's own size limit (3 MiB free, 10 MiB paid, compressed), which only
 the code is held to. (From Cloudflare's published limits as known on 2026-12-01; not checked against the owner's
-account.) `public/` was 18 MB in 61 files before; the manual adds **7.9 MB in 48 files** (3 stills, 15 clips in two
-formats and a poster each). Far inside both limits: no object storage needed for v1, nor for ~60 clips.
+account.) `public/` was 18 MB in 61 files before; v1 added 7.9 MB in 48 files (3 stills, 15 clips in two formats
+and a poster each), cut to 4.3 MB in 33 when the WebM went. **v2's manual is 8.4 MB in 66 files** (10 stills 360 KB;
+28 clips 7.1 MB MP4 and 0.9 MB posters): 4.1 MB more than v1 as published, `public/` 26 MB in 127 files. Far inside
+both limits: no object storage needed, nor for ~60 clips.
 
 ### The per-clip budget
 
 **3 to 8 seconds, at most 600 KB a format** (1280x1120, the screen doubled and the key band; H.264 CRF 22 + AAC 160k,
 VP9 CRF 36 + Opus 96k). Measured: 120 to 530 KB MP4, 120 to 590 KB WebM (manual-tabs is the biggest: four whole
-screens go by). A still is 24 to 32 KB (PNG, 640x480). Clips load only on a click (`preload="none"`; the poster with
+screens go by). v2 (MP4 only): 120 to 520 KB, manual-tabs still the biggest, manual-kit-kits next (460 KB: a kit's
+eight pictures redrawn at each change). A still is 24 to 52 KB (PNG, 640x480; SET's rows the biggest). Clips load only on a click (`preload="none"`; the poster with
 them).
 
 ## Where it stands (2026-12-01)
 
 - **Apotheca**: `ui::tag` / `ui::gHotspots` in `app/ui.hpp` (a null pointer test per tag outside stills, about 22 a
   frame against the thousands of fills a frame draws: nothing to measure on the handheld), tags in the top bar, the
-  hint bar, SONG, the drum grid and the roll; `--hotspots FILE` in main.cpp; `tests/hotspots_test.cpp` (ctest
+  hint bar, SONG, the drum grid and the roll; v2: the kit (`kit_screen.cpp`), a synth's MAIN (`synth_screen.cpp`),
+  SIGNAL (`ui.cpp`'s `scopeStrip` and `scopeBox`), FX, MOD, PADS and every SET row (`settings_screen.cpp`: a row's
+  tag is one test of the pointer, as the rest; the screens that build more than a rectangle do it inside
+  `if (tagging())`); `--hotspots FILE` in main.cpp; `tests/hotspots_test.cpp` (ctest
   `hotspots`, `hotspotviews`); the JSON reader moved from chords.cpp to `app/json.hpp`, unchanged.
 - **The words**: `docs/manual-hotspots.json`, checked against the manual's sections (each button the words name is in
-  the section the part links to), the chips as the hint bar draws them, SEL, "delete", no maker's names.
-- **The clips**: `clips/manual-*.clip`; `scripts/make-clips.sh` with `WEB=1` also writes the WebM and the poster.
+  the section the part links to; the stick, as a direction, in any case), the chips as the hint bar draws them, SEL,
+  "delete", no maker's names.
+- **The clips**: `clips/manual-*.clip` (28); `scripts/make-clips.sh` with `WEB=1` also writes the poster.
 - **The pipeline**: `scripts/interactive-manual.sh SITE` (stills, hot spots, clips, `src/data/apotheca-manual.json`).
-- **The site** (branch `apotheca-manual`): `ApothecaExplorer`, the page `/projects/apotheca/manual`, a link from the
+- **The site** (v1 published from branch `apotheca-manual`; v2 written into the site's checkout for the owner to
+  review and publish): `ApothecaExplorer`, the page `/projects/apotheca/manual`, a link from the
   project page. Desk: the readout beside the screen (the screen as big as the window allows, up to 2x; 1.4x in a
-  1440x900 window). Phone: the readout below. The clip plays in the screen's place.
+  1440x900 window). Phone: the readout below. The clip plays in the screen's place. v2: ten screen buttons (two
+  rows on a desk, four on a 390 phone); a screen's `kind` sends INST from the drum grid to the kit and from the roll
+  to the synth.
+- **Checked (v2, headless Chromium, desk 1440x900 and a 390 phone)**: every screen's button and still, every one of the
+  218 parts answers a hover (desk) or a tap (phone) with its own words, one clip a screen plays (ready, 1280 wide),
+  no sideways overflow, no console errors or failed requests; `npm run build` and `eslint` pass.
 
 **Seen only by the tests, the stills and a headless browser; nothing here was heard or tried on a phone or a Mac.**
 
 ### Next
 
-- Batch 5: INST (the kit, a synth's MAIN), FX, SET; their tags, words and clips. MOD and PADS in v2.
+- Batch 5 is done (v2): INST (the kit, a synth's MAIN), FX, MOD, PADS and SET, their tags, words and clips; the
+  first three screens remade against BUILD 1154. Not in it: the sampler's INST, a synth's ADVANCED pages, the drum
+  grid's slices and EDIT views, SET's last five rows.
 - The owner's look at it on his phone and Mac (batch 6). Small parts (a tab is 25x12 CSS pixels on a 390 phone) are
   hard to tap; the screen buttons above the screen are the way round for now.
-- A ship-step line: remake the manual (`scripts/interactive-manual.sh`) when a screen in it changes (in
-  `docs/dev/stills.md` now).
+- The ship-step line is in `docs/dev/layout.md` ("Shipping: the interactive manual") and `docs/dev/stills.md`.
 
 **MP4 only (owner, 2026-12-01):** the WebM copies were dropped; they saved little and cost 3.5 MB. The owner took the slice as built (the readout beside the screen on a computer, below it on a phone; the small tabs on a phone with the screen buttons above as the way round) and published it.

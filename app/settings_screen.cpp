@@ -533,6 +533,10 @@ void SettingsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     if (image.empty()) std::snprintf(text, sizeof text, "APOTHECA BUILD %s", kVersion);
     else std::snprintf(text, sizeof text, "APOTHECA BUILD %s   IMAGE %s", kVersion, image.c_str());
     fonts.small.drawRight(r, kScreenW - 16.f, static_cast<float>(kHeadingY), text, kDim);
+    if (tagging()) {
+        const int from = static_cast<int>(kScreenW - 16.f - fonts.small.width(text)) - 4;
+        tag("set.build", from, kHeadingY - 4, kScreenW - 12 - from, static_cast<int>(fonts.small.capHeight()) + 8);
+    }
     float lastHeadingY = static_cast<float>(kHeadingY);
     const char* lastHeading = topHeading;
     for (int place = first_; place < places() && fits(place, first_); ++place) {
@@ -635,6 +639,12 @@ void SettingsScreen::drawRow(SDL_Renderer* r, const Fonts& fonts, int row, int y
     bool lock = false, twoAddresses = false;
     rowValue(row, text, said, note, part, lock, twoAddresses);
     box(r, kRowX, y, w, rowH - 6, kPanel, kLine);
+    // (The row, for the interactive manual's hot spots: ui.hpp's tag; docs/manual-hotspots.json has their words.)
+    static const char* const ids[kRows] = {"set.tempo", "set.chord-pack", "set.key", "set.scale", "set.track-name", "set.bounce", "set.click", "set.count-in",
+                                           "set.mutes", "set.record", "set.text-size", "set.theme", "set.piano-roll", "set.volume", "set.brightness",
+                                           "set.stick-light", "set.light-colour", "set.ring-level", "set.stick-speed", "set.turbo", "set.wifi-page",
+                                           "set.network", "set.hotspot", "set.buttons", "set.controls"};
+    tag(ids[row], kRowX, y, w, rowH - 6);
     fonts.small.draw(r, kNameX, y + (rowH - 6 - fonts.small.capHeight()) / 2.f, names[row], kDim);
     // A value and what is said about it share the row. Where the two would meet at XL (a track's
     // name of ten wide letters), both are held at LARGE (Fonts::within).
