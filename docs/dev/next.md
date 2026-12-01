@@ -35,7 +35,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 13. **More scenes: 64** (owner, 2026-11-17: "would it be possible to push the max scenes past 16?"; `docs/plans/scenes-plan.md`): built on branch `scenes` (batches 0 to 5): a scene's patterns are made when something is first written there, in the app and in the engine, so the 48 more cost nothing until used. Not joined, not run on the handheld; the owner's four calls are at the plan's picks.
 
 14. **BACKUP and RESTORE on the WiFi page** (planned 2026-12-01: `docs/plans/backup-restore-plan.md`; owner, 2026-11-28: "for later"; "easy access to a tool that can do all
-of that for them instead of doing it manually and missing something"). Not built, not planned yet. The idea: one
+of that for them instead of doing it manually and missing something"). **BACK UP is built (batches 0 to 2,
+2026-12-01, branch `backup`: a .tar, wifi-and-bounce.md); RESTORE (batches 3 and 4) is not.** The first idea: one
 button saves the whole `apotheca` folder (songs, samples, presets, bounces, recordings, settings) to the computer as
 one zip with the date in its name; RESTORE takes such a zip back, shows what it holds, and puts it back (all of it,
 or only the songs or only the samples), never overwriting without saying so. It needs the memory guard's care (a

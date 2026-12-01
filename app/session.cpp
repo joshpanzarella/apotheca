@@ -487,6 +487,16 @@ void Session::update(Uint32 nowMs) {
         toldOpenSong_ = songName_;
         transfer_.setOpenSong(songName_);
     }
+    // BACK UP on the page asks for what is owed before it reads the card: the open song (and what a
+    // rename still owes the shut ones), and the settings. Written here, the thread that has them; the
+    // server waits for the answer (Transfer::saveWaitMs).
+    if (const unsigned asked = transfer_.saveAsked(); asked != saveAnswered_) {
+        followNow();
+        saveNow();
+        keepSettingsNow();
+        saveAnswered_ = asked;
+        transfer_.savedFor(asked);
+    }
     // A new program has arrived: ask whoever is holding the handheld.
     if (transfer_.updatesArrived() != seenUpdates_) {
         seenUpdates_ = transfer_.updatesArrived();

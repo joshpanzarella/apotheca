@@ -2010,10 +2010,11 @@ own panel.
 | Top bar | The version and the room left on the card; **SOUND DESIGNER**, **SPEED TEST**, **UPDATE APOTHECA** |
 | Left, the big panel | **RECORDINGS**: the folders down its left side, the folder picked on the right, FIND at the top |
 | Right, top | **SEND TO THE HANDHELD**: CHOOSE FILES, CHOOSE A FOLDER, RECORDINGS GO IN |
+| Right, under it | **BACK UP**: one file of everything that is yours on the card |
 | Right, middle | **SENT AND DONE**: each file sent, moved or deleted, with its bar and result (only while there is something) |
 | Right, bottom | **SONGS**, **BOUNCES** and **CHORD PACKS**, as three tabs |
 
-On a phone it is one column: SEND first, then the recordings (the folders a row to swipe along), then the tabs.
+On a phone it is one column: SEND first, then BACK UP, then the recordings (the folders a row to swipe along), then the tabs.
 
 - **Send files**: CHOOSE FILES, or drop them on the page: recordings
   (`.wav`), chord packs (`.json`), songs (`.song`). Many at once is fine;
@@ -2041,6 +2042,25 @@ On a phone it is one column: SEND first, then the recordings (the folders a row 
   on the card, which folders, which names change. Other files in the folder
   are left out. While it runs there is one row with a count and a STOP; only
   what is refused gets a row of its own.
+- **BACK UP** saves everything that is yours on the card as one file on the computer,
+  `apotheca-backup-2026-12-01-build1104.tar` (the computer's date, the build). Before you press it the box says
+  what is in it and how big (`412 recordings, 23 songs, 61 presets: 1.8 GB`). Your browser shows it as a
+  download; the handheld's WIFI PAGE row says `SENDING BACKUP 40%` meanwhile. Keep playing if you like: the
+  handheld saves the open song and the settings first, and goes on while it sends.
+  - **In it**: the recordings (`samples`, every folder, empty ones too), the songs and their revs, your presets
+    and kits, your own chord packs (not the ones that come with Apotheca), `settings.txt` and `volume.txt`.
+    Bounces only if **include bounces** is ticked (they can be the biggest part). A `BACKUP.txt` first says what
+    is in it and what was left out.
+  - **Not in it**: the program and its updates, **`controls.txt`** (the buttons belong to one handheld: put on
+    another they would be wrong), the logs, the WiFi's saved networks, the `deleted` songs, hidden files, and any
+    file the handheld would not take (a name too long, a folder three deep, a file that is not a recording).
+  - A `.tar` opens with a double click on a Mac, and on Windows 11 and Linux. **Putting it back is by hand for
+    now** (RESTORE on the page is still to come): open the file and copy the folders and the two `.txt` files
+    inside `apotheca-backup` into the card's `apotheca` folder.
+  - A file that changed while it was being sent (a song saved again, a recording deleted from the handheld) is
+    named in `CHANGED.txt` at the end of the backup: take that one again.
+  - A big backup takes minutes: the card and the WiFi set the pace (a guess of 3 to 8 minutes a GB; not yet timed
+    on the handheld).
 - **SPEED TEST** (top of the page) times every instrument and effect on the
   device and shows the numbers in a new tab, each row as it is timed (SAVE AS TEXT keeps them), the
   busiest song with 24 MODs running among them. Stop the song first; it takes
@@ -2107,6 +2127,8 @@ For a script, the same things by hand (`ADDRESS` is what the screen shows):
 | Send | `PUT` to the same kind of address, the file as the body (not `bounces`) |
 | Delete | `DELETE` the same address |
 | Rename or move a recording | `POST` its address with a header `X-To: breaks/808.wav` (spaces as `%20`) |
+| What a backup holds | `GET ADDRESS/backup/plan?bounces=0` (or `1`): the counts and the size, as JSON |
+| A backup | `GET ADDRESS/backup?bounces=0&date=2026-12-01`: the `.tar` (one at a time) |
 
 **Updating Apotheca the same way.** The page has an UPDATE APOTHECA button at
 the top: it opens a small box; choose the new `apotheca` program file (inside

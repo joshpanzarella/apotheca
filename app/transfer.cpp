@@ -27,7 +27,9 @@
 #include <memory>
 #include <new>
 
+#include "backup.hpp"
 #include "chords.hpp"
+#include "instruments.hpp"
 #include "memory.hpp"
 #include "samples.hpp"
 #include "song_file.hpp"
@@ -127,6 +129,11 @@ input.pick{width:18px;height:18px;margin:0;cursor:pointer;flex:none}
 .bar{grid-column:1/-1;height:4px;background:var(--well);border-radius:2px;overflow:hidden;box-shadow:inset 0 1px 1px #000}
 .bar i{display:block;height:4px;width:0;background:linear-gradient(90deg,var(--teal2),var(--teal))}
 .no .bar i{background:var(--warn)}
+/* BACK UP: one file of all that is the player's */
+#backup .say{margin:0 0 8px}
+#backupSays{font-family:var(--data);letter-spacing:0;color:var(--text)}
+#backup label.tick{display:flex;align-items:center;gap:7px;cursor:pointer}
+#bounceSize{font-family:var(--data);letter-spacing:0;text-transform:none}
 /* songs, bounces, chord packs */
 .lib{display:flex;flex-direction:column}
 .lib .tabs{border-bottom:1px solid var(--edge);margin:-2px 0 10px}
@@ -164,7 +171,7 @@ box-shadow:0 0 0 100vmax rgba(6,5,4,.74),0 12px 40px #000;padding:18px 20px}
 @media (max-width:959px){
  .desk{display:flex;flex-direction:column;padding:10px}
  .side{display:contents}
- #drop{order:1}#activity{order:2}.recs{order:3}.lib{order:4}
+ #drop{order:1}#backup{order:2}#activity{order:3}.recs{order:4}.lib{order:5}
  .browser{grid-template-columns:1fr}
  #folders{flex-direction:row;flex-wrap:wrap;gap:6px;border-right:0;padding:0 0 8px;border-bottom:1px solid rgba(110,88,56,.45)}
  .fold{width:auto;flex:none;border-color:var(--line)}
@@ -206,6 +213,12 @@ box-shadow:0 0 0 100vmax rgba(6,5,4,.74),0 12px 40px #000;padding:18px 20px}
  <p class="say small" style="margin:10px 0 0">Recordings (.wav), chord packs (.json), songs (.song). 30 MB at most each. Every file is checked before it is kept.</p>
  <input id="files" class="hid" type="file" multiple accept=".wav,.json,.song,audio/wav,audio/x-wav">
  <input id="dir" class="hid" type="file" webkitdirectory multiple>
+</section>
+<section class="plate" id="backup" data-section="Back up">
+ <div class="head"><h2>Back up</h2></div>
+ <p class="say small">One file (.tar) of all that is yours on the card: recordings, songs and their revs, presets and kits, your chord packs, settings. Not the program, not the buttons' setup (controls.txt).</p>
+ <p class="say" id="backupSays">Looking at the card...</p>
+ <div class="line"><label class="tick"><input type="checkbox" id="withBounces"> include bounces <span id="bounceSize"></span></label><span class="grow"></span><button class="main" id="backupGo" disabled>Back up</button></div>
 </section>
 <section class="plate hid" id="activity" data-section="Activity">
  <div class="head"><h2>Sent and done</h2><span class="grow"></span><button id="clear">Clear the list</button></div>
@@ -311,7 +324,30 @@ async function list() {
   $('free').textContent = all.free >= 0 ? (all.free >= 1024 ? (all.free / 1024).toFixed(1) + ' GB' : all.free + ' MB') + ' free on the card' : '';
   $('free').classList.toggle('hid', !(all.free >= 0));
   draw();
+  backupLook(); // (what a backup holds moves with what was sent or deleted)
 }
+// ---- BACK UP: what it holds, and the file ----
+const ONE = {recordings: 'recording', songs: 'song', revs: 'rev', presets: 'preset', kits: 'kit', 'chord packs': 'chord pack', bounces: 'bounce'};
+function bigSize(n) { return n >= 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : sizeText(n); }
+async function backupLook() {
+  const b = $('withBounces').checked ? 1 : 0;
+  let p;
+  try { const r = await fetch(base + '/backup/plan?bounces=' + b, {cache: 'no-store'}); if (!r.ok) throw 0; p = await r.json(); } catch (e) { $('backupSays').textContent = 'The handheld is not answering.'; $('backupGo').disabled = true; return; }
+  if (b != ($('withBounces').checked ? 1 : 0)) return; // (ticked again meanwhile: that answer is on its way)
+  const words = p.kinds.filter(k => k.kind != 'settings').map(k => k.files + ' ' + (k.files == 1 ? ONE[k.kind] || k.kind : k.kind));
+  $('backupSays').textContent = (words.length ? words.join(', ') : 'Nothing of yours yet but the settings') + ': ' + bigSize(p.bytes);
+  $('bounceSize').textContent = !b && p.bouncesLeft.files ? '(' + p.bouncesLeft.files + ', ' + bigSize(p.bouncesLeft.bytes) + ' more)' : '';
+  $('backupGo').disabled = false;
+}
+$('withBounces').onchange = backupLook;
+$('backupGo').onclick = () => {
+  const d = new Date(), two = n => String(n).padStart(2, '0'); // the date is this computer's: the handheld's clock may be wrong
+  const a = el('a');
+  a.href = base + '/backup?bounces=' + ($('withBounces').checked ? 1 : 0) + '&date=' + d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+  document.body.append(a); a.click(); a.remove();
+  $('backupSays').textContent = 'On its way: your browser shows it as a download. Keep the WiFi page on until it is done.';
+  setTimeout(backupLook, 15000);
+};
 function draw() {
   folderSelect($('into'), $('intoNew').classList.contains('hid') ? into : NEW);
   drawRecordings();
@@ -1056,6 +1092,26 @@ std::string headerValue(const std::string& head, const std::string& name) {
     return head.substr(from, to - from);
 }
 
+// A value in an address's query ("bounces=1&date=2026-12-01"), as written: "" if it is not there.
+std::string queryValue(const std::string& query, const std::string& name) {
+    for (std::size_t from = 0; from <= query.size();) {
+        const std::size_t end = std::min(query.find('&', from), query.size());
+        const std::string pair = query.substr(from, end - from);
+        if (pair.compare(0, name.size() + 1, name + "=") == 0) return pair.substr(name.size() + 1);
+        from = end + 1;
+    }
+    return "";
+}
+
+// "2026-12-01": four digits, two, two, with a month and a day that can be.
+bool dateOk(const std::string& d) {
+    if (d.size() != 10 || d[4] != '-' || d[7] != '-') return false;
+    for (std::size_t i : {0, 1, 2, 3, 5, 6, 8, 9})
+        if (d[i] < '0' || d[i] > '9') return false;
+    const int month = std::atoi(d.substr(5, 2).c_str()), day = std::atoi(d.substr(8, 2).c_str());
+    return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
 } // namespace
 
 bool isProgramForThisMachine(const std::string& b) {
@@ -1145,6 +1201,154 @@ std::vector<std::string> recordingsIn(const std::string& folder) {
     return names;
 }
 
+// A chord pack on the card that is a shipped one's copy (the card image and the port put them there):
+// its JSON with the spaces between its parts taken out, as tools/chord_packs.py compiles it in, is a
+// shipped one's text. Not the player's, so not in a backup (a later build's own pack is not put back
+// over by an old copy).
+bool isShippedPackCopy(const std::string& text) {
+    std::string tight;
+    bool inside = false, escaped = false;
+    for (char c : text) {
+        if (inside) {
+            tight += c;
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') inside = false;
+        } else if (c != ' ' && c != '\t' && c != '\r' && c != '\n') {
+            tight += c;
+            if (c == '"') inside = true;
+        }
+    }
+    for (const std::string& shipped : shippedPackTexts())
+        if (tight == shipped) return true;
+    return false;
+}
+
+namespace {
+bool endsWithCase(const std::string& s, const std::string& end) {
+    if (s.size() < end.size()) return false;
+    for (std::size_t i = 0; i < end.size(); ++i) {
+        char c = s[s.size() - end.size() + i];
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c + 32);
+        if (c != end[i]) return false;
+    }
+    return true;
+}
+} // namespace
+
+// BACK UP's parts, in the order sent: the small files first (the songs, a moment after the save
+// asked for), then the recordings, then the bounces. The rules are the page's own: only what the
+// page could have sent or fetched by that name.
+std::vector<backup::Part> backupParts(const std::string& songs, const std::string& presets, const std::string& chords, const std::string& program,
+                                      const std::string& samples, const std::string& bounces, std::mutex* songLock) {
+    std::vector<backup::Part> parts;
+    backup::Part p;
+    p.folder = songs, p.as = "songs", p.lock = songLock;
+    p.kindOf = [](const std::string& f) { return safeFileName(f, ".song") == f ? "songs" : safeFileName(f, ".rev") == f ? "revs" : ""; };
+    parts.push_back(p);
+    p = backup::Part();
+    p.folder = presets, p.as = "presets";
+    p.kindOf = [](const std::string& f) -> std::string {
+        if (safeFileName(f, ".kit") == f) return "kits";
+        if (safeFileName(f, ".sampler") == f) return "presets";
+        for (int i = 0; i < kInstrumentCount; ++i)
+            if (kInstruments[i].presetEnding && safeFileName(f, kInstruments[i].presetEnding) == f) return "presets";
+        return "";
+    };
+    parts.push_back(p);
+    p = backup::Part();
+    p.folder = chords, p.as = "chords";
+    p.kindOf = [](const std::string& f) { return safeFileName(f, ".json") == f ? "chord packs" : ""; };
+    p.quietlyOut = [](const std::string&, const std::string& onCard) {
+        struct stat info;
+        if (stat(onCard.c_str(), &info) != 0 || info.st_size > 1024 * 1024) return false; // (no shipped pack is near a megabyte)
+        std::string text;
+        return readTextFile(onCard, text) && isShippedPackCopy(text);
+    };
+    parts.push_back(p);
+    p = backup::Part();
+    p.folder = program, p.quiet = true; // the program's own folder: only these two, never controls.txt
+    p.kindOf = [](const std::string& f) { return f == "settings.txt" || f == "volume.txt" ? "settings" : ""; };
+    parts.push_back(p);
+    p = backup::Part();
+    p.folder = samples, p.as = "samples", p.depth = 2, p.folders = true;
+    p.kindOf = [](const std::string& f) { return endsWithCase(f, ".wav") && safeSamplePath(f) == f ? "recordings" : ""; };
+    p.folderOk = [](const std::string& f) {
+        const std::size_t slash = f.rfind('/');
+        return plainName(slash == std::string::npos ? f : f.substr(slash + 1), 24);
+    };
+    parts.push_back(p);
+    p = backup::Part();
+    p.folder = bounces, p.as = "bounces"; // ("" when not asked for: a part with no folder gives nothing)
+    p.kindOf = [](const std::string& f) { return safeFileName(f, ".wav") == f || safeFileName(f, ".mid") == f ? "bounces" : ""; };
+    parts.push_back(p);
+    return parts;
+}
+
+int Transfer::saveWaitMs = 10000;
+
+float Transfer::backupPart() const {
+    if (!backingUp_.load()) return -1.f;
+    const unsigned long long total = backupTotal_.load();
+    return total == 0 ? 0.f : static_cast<float>(static_cast<double>(backupSent_.load()) / static_cast<double>(total));
+}
+
+std::string Transfer::backupPlanJson(bool bounces) {
+    std::vector<backup::Part> parts = backupParts(songs_, presets_, chords_, program_, samples_, bounces_, &songFiles_);
+    backup::Plan left; // what ticking "include bounces" would add, when it is not ticked
+    if (!bounces && !bounces_.empty()) left = backup::planBackup({parts.back()}), parts.pop_back();
+    const backup::Plan plan = backup::planBackup(parts);
+    std::string out = "{\"kinds\":[";
+    for (std::size_t i = 0; i < plan.counts.size(); ++i)
+        out += (i ? "," : "") + std::string("{\"kind\":\"") + plan.counts[i].kind + "\",\"files\":" + std::to_string(plan.counts[i].files) + ",\"bytes\":" + std::to_string(plan.counts[i].bytes) + "}";
+    // "bytes": the tar's length near enough (BACKUP.txt's own text changes it by a few bytes).
+    const std::string said = backup::backupText(plan, kVersion, "0000-00-00", {});
+    out += "],\"folders\":" + std::to_string(plan.folders) + ",\"leftOut\":" + std::to_string(plan.leftOut.size()) + ",\"bytes\":" + std::to_string(plan.tarBytes(said)) +
+           ",\"build\":\"" + std::string(kVersion) + "\",\"bouncesLeft\":{\"files\":" + std::to_string(left.items.size()) + ",\"bytes\":" + std::to_string(left.fileBytes()) + "}}";
+    return out;
+}
+
+void Transfer::sendBackup(int fd, bool bounces, std::string date) {
+    // What is owed first: the open song and the settings, written by the app thread (it is the one that
+    // has them). Asked, and waited for a while; a handheld that does not answer is said in BACKUP.txt.
+    const unsigned asked = saveAsked_.fetch_add(1) + 1;
+    const auto from = std::chrono::steady_clock::now();
+    bool answered = false;
+    while (!stopped()) {
+        if (static_cast<int>(saveDone_.load() - asked) >= 0) {
+            answered = true;
+            break;
+        }
+        if (std::chrono::steady_clock::now() - from >= std::chrono::milliseconds(saveWaitMs)) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    std::vector<std::string> notes;
+    if (!bounces) notes.push_back("Bounces were left out (the box was not ticked).");
+    if (!answered) notes.push_back("The handheld did not answer in time when asked to save: the open song may be missing its last few seconds.");
+    const backup::Plan plan = backup::planBackup(backupParts(songs_, presets_, chords_, program_, samples_, bounces ? bounces_ : "", &songFiles_));
+    const std::string said = backup::backupText(plan, kVersion, date, notes);
+    const unsigned long long total = plan.tarBytes(said);
+    backupTotal_.store(total);
+    char head[512];
+    const int n = std::snprintf(head, sizeof head,
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/x-tar\r\nContent-Length: %llu\r\nContent-Disposition: attachment; filename=\"apotheca-backup-%s-build%s.tar\"\r\n"
+                                "Connection: close\r\nCache-Control: no-store\r\n\r\n",
+                                total, date.c_str(), kVersion);
+    if (!stopped() && sendAll(fd, head, static_cast<std::size_t>(n)))
+        backup::writeTar(plan, said, [fd](const char* data, std::size_t size) { return sendAll(fd, data, size); }, &stopping_, &backupSent_);
+    shutdown(fd, SHUT_WR);
+    timeval brief = {0, 200000};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &brief, sizeof brief);
+    char rest[512];
+    for (int i = 0; i < 5 && !stopped() && recv(fd, rest, sizeof rest, 0) > 0; ++i) {}
+    {
+        std::lock_guard<std::mutex> lock(servingMutex_);
+        backupConnection_ = -1;
+        close(fd);
+    }
+    backingUp_.store(false);
+}
+
 bool Transfer::renameBroken = false;
 std::string Transfer::benchCommand;
 
@@ -1227,9 +1431,11 @@ void Transfer::stop() {
         // is ended. (The server looks at `stopping_` five times a second besides.)
         std::lock_guard<std::mutex> lock(servingMutex_);
         if (serving_ >= 0) shutdown(serving_, SHUT_RDWR);
+        if (backupConnection_ >= 0) shutdown(backupConnection_, SHUT_RDWR); // (a backup going out ends at its next block)
         if (const int group = benchGroup_.load()) kill(-group, SIGTERM);
     }
     if (thread_.joinable()) thread_.join();
+    if (backupThread_.joinable()) backupThread_.join();
     close(listening_);
     listening_ = -1;
 }
@@ -1266,10 +1472,16 @@ void Transfer::serve() {
             serving_ = connection;
             if (stopped()) shutdown(connection, SHUT_RDWR); // `stop` came between: nothing to wait for
         }
+        handedOff_ = -1;
         try {
             answer(connection);
         } catch (const std::bad_alloc&) { // out of RAM mid-request: the door shuts, the song plays on
         } catch (...) {
+        }
+        if (handedOff_ == connection) { // a backup: its own thread sends it, and shuts it
+            std::lock_guard<std::mutex> lock(servingMutex_);
+            serving_ = -1;
+            continue;
         }
         shutdown(connection, SHUT_WR);
         // Let the browser finish reading before the door shuts: a second at most and 64 KB at most,
@@ -1316,8 +1528,8 @@ void Transfer::answer(int fd) {
     const std::size_t space = head.find(' '), space2 = head.find(' ', space + 1);
     if (space == std::string::npos || space2 == std::string::npos) return reply(fd, "400 Bad Request", "text/plain", "not a request\n");
     const std::string method = head.substr(0, space);
-    std::string path = head.substr(space + 1, space2 - space - 1);
-    if (const std::size_t query = path.find('?'); query != std::string::npos) path.resize(query);
+    std::string path = head.substr(space + 1, space2 - space - 1), query;
+    if (const std::size_t ask = path.find('?'); ask != std::string::npos) query = path.substr(ask + 1), path.resize(ask);
 
     // The number from the device's screen comes first, or nothing is said. Too many wrong ones
     // (from anyone: guessing is guessing) and nothing is said to anyone for a minute.
@@ -1367,6 +1579,30 @@ void Transfer::answer(int fd) {
                          ",\"folders\":" + jsonList(foldersIn(samples_)) + ",\"sizes\":{\"samples\":" + jsonSizes(samples_, samples) + ",\"songs\":" + jsonSizes(songs_, songs) +
                          ",\"chords\":" + jsonSizes(chords_, chords) + ",\"bounces\":" + jsonSizes(bounces_, bounces) + "},\"samples\":" + jsonList(samples) + ",\"songs\":" + jsonList(songs) +
                          ",\"chords\":" + jsonList(chords) + ",\"bounces\":" + jsonList(bounces) + "}");
+    }
+
+    // BACK UP: what is in it, and the tar itself (on a thread of its own: it takes minutes on the handheld).
+    if (path == "/backup/plan" || path == "/backup") {
+        if (method != "GET") return reply(fd, "405 Not Allowed", "text/plain", "only GET\n");
+        const std::string bounces = queryValue(query, "bounces");
+        if (bounces != "0" && bounces != "1") return reply(fd, "400 Bad Request", "text/plain", "bounces=0 or bounces=1\n");
+        if (path == "/backup/plan") return reply(fd, "200 OK", "application/json", backupPlanJson(bounces == "1"));
+        const std::string date = queryValue(query, "date");
+        if (!dateOk(date)) return reply(fd, "400 Bad Request", "text/plain", "date=YYYY-MM-DD\n");
+        if (backingUp_.load()) return reply(fd, "409 Busy", "text/plain", "a backup is going out already: wait for it to finish\n");
+        if (backupThread_.joinable()) backupThread_.join(); // the one before, finished
+        timeval patience = {60, 0}; // a browser may stop reading a while (a save-as box): a minute, not five seconds
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &patience, sizeof patience);
+        {
+            std::lock_guard<std::mutex> lock(servingMutex_);
+            backupConnection_ = fd;
+            if (stopped()) shutdown(fd, SHUT_RDWR);
+        }
+        backingUp_.store(true);
+        backupSent_.store(0), backupTotal_.store(0);
+        handedOff_ = fd;
+        backupThread_ = std::thread([this, fd, b = bounces == "1", date] { sendBackup(fd, b, date); });
+        return;
     }
 
     // The sound-designer page and what it says to the program.

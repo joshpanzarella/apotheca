@@ -518,6 +518,9 @@ public:
     // For a still: the WIFI PAGE as if on at this address, and our firmware's WiFi saying this.
     void pretendWifi(const Wifi::Now& now, const std::string& address) { wifi_.pretend(now), pretendAddress_ = address; }
     std::mutex& songFiles() { return transfer_.songFiles(); } // held while a song file is written (saveNow) or sent
+    // BACK UP going out from the page: how far, 0 to 1; -1 when none is (the WIFI PAGE row's line).
+    float backupPart() const { return pretendBackup_ >= 0.f ? pretendBackup_ : transfer_.backupPart(); }
+    void pretendBackup(float part) { pretendBackup_ = part; } // a still
 
     // ---- updating Apotheca over WiFi ----------------------------------------------------
     // A new program sent to the page is only set aside. It is installed
@@ -1361,6 +1364,8 @@ private:
     bool hotspotOwnsTransfer_ = false; // HOTSPOT turned the page on: turning it off turns it off again
     std::string programFolder_;
     unsigned seenUpdates_ = 0;
+    unsigned saveAnswered_ = 0; // the last BACK UP's ask to save that was answered (Transfer::saveAsked)
+    float pretendBackup_ = -1.f; // a still: a backup going out, this far
     bool updateWaiting_ = false;
     bool updateReady_ = false; // accepted this run; the bar says so until the next start
     float updateMegabytes_ = 0.f;

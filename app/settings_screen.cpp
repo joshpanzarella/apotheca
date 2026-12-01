@@ -807,6 +807,12 @@ void SettingsScreen::rowValue(int row, char (&text)[96], char (&said)[96], const
                 twoAddresses = true;
             }
         }
+        // BACK UP going out from the page: said in place of what is said of the row (the address beside the
+        // name comes back when it is done). Words only: a bar between two addresses had no room (a dot at XL).
+        if (session_.transferOn() && session_.backupPart() >= 0.f) {
+            std::snprintf(said, sizeof said, "SENDING BACKUP %d%%", static_cast<int>(session_.backupPart() * 100.f));
+            note = said;
+        }
         break;
     case kNetwork: {
         const Wifi::Now now = session_.wifi().now();
