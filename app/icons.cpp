@@ -100,7 +100,7 @@ const Rule kRules[] = {
     {"DENSITY", "dots"}, {"GRAIN", "dots"}, {"SPRAY", "dots"},
     {"DICE", "die"}, {"CHANCE", "die"},
     {"BITS", "crush"},
-    {"THRESHOLD", "knee"}, {"RATIO", "knee"}, {"CEILING", "knee"},
+    {"THRESHOLD", "knee"}, {"RATIO", "knee"}, {"CEILING", "knee"}, {"GLUE", "knee"}, {"PUNCH", "rise"}, {"LOUD", "level"}, // (the last three: MASTER)
     {"KEY", "keys"}, {"SCALING", "keys"},
     {"REVERSE", "backwards"},
     {"GATE", "gate"}, {"LENGTH", "gate"},

@@ -568,12 +568,18 @@ void meterCells(SDL_Renderer* r, int x, int y, int w, int h, float dB) {
     on.draw(r);
 }
 
-void levelPicture(SDL_Renderer* r, const Plot& p, const Settings& s, float meterDb) {
+void levelPicture(SDL_Renderer* r, const Plot& p, const Settings& s, float meterDb, float secondDb) {
     const bool meter = effectMeterParam(s.kind) >= 0;
     const int meterW = 22;
     Plot left{p.x, p.y, p.w - (meter ? meterW + 14 : 0), p.h};
-    if (meter) meterCells(r, p.x + p.w - meterW, p.y, meterW, p.h, meterDb);
-    if (s.kind == EffectKind::Comp || s.kind == EffectKind::Limiter) {
+    if (meter && effectSecondMeterParam(s.kind) >= 0) {
+        // MASTER: two columns, the compressor's and the limiter's.
+        meterCells(r, p.x + p.w - meterW, p.y, 10, p.h, meterDb);
+        meterCells(r, p.x + p.w - 10, p.y, 10, p.h, secondDb);
+    } else if (meter) {
+        meterCells(r, p.x + p.w - meterW, p.y, meterW, p.h, meterDb);
+    }
+    if (s.kind == EffectKind::Comp || s.kind == EffectKind::Limiter || s.kind == EffectKind::Master) {
         // In and out, -60 to 0 dB each way, on a square.
         const int side = left.h;
         const Plot sq{left.x + (left.w - side) / 2, left.y, side, side};
@@ -584,8 +590,12 @@ void levelPicture(SDL_Renderer* r, const Plot& p, const Settings& s, float meter
         }
         lines.draw(r);
         curve(r, sq, [](float t) { return t; }, kLine); // nothing done
-        float thr, ratio, gain = 0.f;
-        if (s.kind == EffectKind::Comp) {
+        float thr, ratio, gain = 0.f, top = 1000.f;
+        if (s.kind == EffectKind::Master) {
+            // The compressor's curve (its make-up follows the music, so it is left out), then LOUD and the CEILING.
+            masterShape(s.shown, &thr, &ratio, &gain, &top);
+            if (top > 0.f) top = 1000.f; // (OFF: no top)
+        } else if (s.kind == EffectKind::Comp) {
             thr = readNumber(s.kind, 0, s.shown);
             ratio = readNumber(s.kind, 1, s.shown);
         } else {
@@ -595,10 +605,18 @@ void levelPicture(SDL_Renderer* r, const Plot& p, const Settings& s, float meter
         }
         if (ratio < 1.f) ratio = 1.f;
         const float mix = s("MIX", 1.f);
-        const auto out = [=](float in) { const float g = in + gain, done = g < thr ? g : thr + (g - thr) / ratio; return mix * done + (1.f - mix) * in; };
+        const bool master = s.kind == EffectKind::Master;
+        const auto out = [=](float in) {
+            if (master) {
+                const float c = in < thr ? in : thr + (in - thr) / ratio, g = c + gain;
+                return g < top ? g : top;
+            }
+            const float g = in + gain, done = g < thr ? g : thr + (g - thr) / ratio;
+            return mix * done + (1.f - mix) * in;
+        };
         curve(r, sq, [&](float t) { return (out(-60.f + 60.f * t) + 60.f) / 60.f; }, kTeal);
-        const float knee = thr - gain;
-        if (knee > -60.f && knee < 0.f) fill(r, sq.xOf((knee + 60.f) / 60.f) - 2, sq.yOf((thr + 60.f) / 60.f) - 2, 6, 6, kLine);
+        const float knee = master ? (ratio > 1.f ? thr : -100.f) : thr - gain;
+        if (knee > -60.f && knee < 0.f) fill(r, sq.xOf((knee + 60.f) / 60.f) - 2, sq.yOf(((master ? knee + gain : thr) + 60.f) / 60.f) - 2, 6, 6, kLine);
         if (playing() && gLive->level > 0.001f) {
             // Where the track's sound is on the curve just now: in at its level, out where the curve takes it.
             float in = 20.f * std::log10(gLive->level);
@@ -642,7 +660,7 @@ FxStyle fxStyle() {
     return FxStyle::Clean;
 }
 
-void drawEffectPicture(SDL_Renderer* r, int x, int y, int w, int h, EffectKind kind, const float* shown, float meterDb, const FxLive& live) {
+void drawEffectPicture(SDL_Renderer* r, int x, int y, int w, int h, EffectKind kind, const float* shown, float meterDb, const FxLive& live, float secondDb) {
     box(r, x, y, w, h, kPanel, kLine);
     if (kind == EffectKind::None) return;
     gLive = &live;
@@ -656,7 +674,7 @@ void drawEffectPicture(SDL_Renderer* r, int x, int y, int w, int h, EffectKind k
     case EffectFamily::Mod: movePicture(r, p, s); break;
     case EffectFamily::Delay: echoPicture(r, p, s); break;
     case EffectFamily::Reverb: tailPicture(r, p, s); break;
-    case EffectFamily::Level: levelPicture(r, p, s, meterDb); break;
+    case EffectFamily::Level: levelPicture(r, p, s, meterDb, secondDb); break;
     default: break;
     }
 }

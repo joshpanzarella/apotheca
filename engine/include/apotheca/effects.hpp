@@ -52,13 +52,16 @@
 //            TONE, MIX: a reverb that swells in after the sound
 //   SHIMMER  SHIMMER, DECAY (0.3 to 20 seconds), TONE, MIX: a reverb whose
 //            tail goes round an octave up, rising
+//   MASTER   GLUE (OFF, then a glue compressor's amount), PUNCH (its attack, 0.3 to 30 ms), LOUD (the limiter's
+//            drive, 0 to +12 dB), CEILING (OFF, -3, -2, -1, -0.5, -0.3 dB): a compressor into a limiter in one
+//            slot, either side off; always 3 ms late
 //
 // MIX at 0 is the sound untouched.
 //
 // FAMILIES AND TYPES (owner, 2026-11-13). A player picks from seven families,
 // in this order, each with a TYPE: FILTER (FILTER, COMB, VOWEL, EQ), DRIVE (DRIVE, SATURATE,
 // FOLD, FUZZ), CRUSH (CRUSH, RING, WEAR), MOD (CHORUS, FLANGER, ENSEMBLE, PHASER, TREMOLO), DELAY (CLEAN, TAPE, PING, DUB, REVERSE, STUTTER), REVERB (ROOM, HALL,
-// SPRING, PLATE, BLOOM, SHIMMER), LEVEL (COMP, DUCK, LIMITER, SNAP). Underneath each type is its own effect,
+// SPRING, PLATE, BLOOM, SHIMMER), LEVEL (COMP, DUCK, LIMITER, SNAP, MASTER). Underneath each type is its own effect,
 // with its own number and its own word in a song file, as it always was: a
 // family is only how the list is shown. A new type is a new effect
 // (fx/unit.hpp) whose row names its family and its type: nothing else is
@@ -78,7 +81,7 @@ namespace apotheca {
 
 // An effect's number: what a song in memory and a command call it. NEVER
 // reordered, never reused: new ones go at the end, before Count.
-enum class EffectKind { None, Filter, Drive, Delay, Reverb, Crush, Tape /* 6 */, Hall /* 7 */, Chorus /* 8 */, Comp /* 9 */, Saturate /* 10 */, Duck /* 11 */, Ping /* 12 */, Spring /* 13 */, Plate /* 14 */, Comb /* 15 */, Vowel /* 16 */, Eq /* 17 */, Fold /* 18 */, Fuzz /* 19 */, Ring /* 20 */, Wear /* 21 */, Limiter /* 22 */, Snap /* 23 */, Flanger /* 24 */, Ensemble /* 25 */, Phaser /* 26 */, Tremolo /* 27 */, Dub /* 28 */, Reverse /* 29 */, Stutter /* 30 */, Bloom /* 31 */, Shimmer /* 32 */, Wah /* 33 */, Pitch /* 34 */, Band /* 35 */, Count };
+enum class EffectKind { None, Filter, Drive, Delay, Reverb, Crush, Tape /* 6 */, Hall /* 7 */, Chorus /* 8 */, Comp /* 9 */, Saturate /* 10 */, Duck /* 11 */, Ping /* 12 */, Spring /* 13 */, Plate /* 14 */, Comb /* 15 */, Vowel /* 16 */, Eq /* 17 */, Fold /* 18 */, Fuzz /* 19 */, Ring /* 20 */, Wear /* 21 */, Limiter /* 22 */, Snap /* 23 */, Flanger /* 24 */, Ensemble /* 25 */, Phaser /* 26 */, Tremolo /* 27 */, Dub /* 28 */, Reverse /* 29 */, Stutter /* 30 */, Bloom /* 31 */, Shimmer /* 32 */, Wah /* 33 */, Pitch /* 34 */, Band /* 35 */, Master /* 36 */, Count };
 constexpr int kEffectKinds = static_cast<int>(EffectKind::Count);
 constexpr int kEffectParams = 4;
 
@@ -143,7 +146,13 @@ void effectParamText(EffectKind kind, int index, float value, char* out, int siz
 // COMP: how many dB it is turning the sound down, on its THRESHOLD box.
 // DUCK: how many dB it is dipping, on its AMOUNT box.
 // LIMITER: how many dB it is turning the sound down, on its GAIN box.
+// MASTER: how many dB its compressor is turning down, on its GLUE box.
 int effectMeterParam(EffectKind kind);
+// MASTER's curve, for the FX screen's picture: from its four settings, the compressor's threshold and ratio (ratio 1
+// with GLUE OFF), LOUD in dB and the CEILING in dB (above 0, +1: OFF; LOUD is then 0).
+void masterShape(const float* settings, float* thresholdDb, float* ratio, float* loudDbOut, float* ceilingDbOut);
+// The box that draws an effect's second meter (Effect::secondMeter), or -1: MASTER's limiter, on its LOUD box.
+int effectSecondMeterParam(EffectKind kind);
 constexpr float kMeterFullDb = 24.f; // what fills the box's width
 
 // ---- families and types ----

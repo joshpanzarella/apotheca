@@ -233,8 +233,10 @@ sounds may ship, which matters only if Apotheca is ever sold), 5 and 6 (10 is do
     ENVELOPE (section 10). **The ALGORITHM's picture is done** (2026-12-02, owner: "let's do the FM-6's
     algorithm"): VOICE AND LFO's free twelfth box draws it (`app/fm6_wiring.*`), worked out from msfa's
     own table (`FmCore::algorithm_flags`, `fm6::wiring`). It showed that msfa plays no feedback loop of
-    more than one operator: on ALGORITHMS 4 and 6 FEEDBACK does nothing (`fm6_test testFeedbackOfALoop`).
-    Left as it is: making it play would change the sound of every patch on those two (an owner's call).
+    more than one operator: on ALGORITHMS 4 and 6 FEEDBACK did nothing. **Done** (2026-12-02, owner: "never
+    consider all old songs"): the loop is played as the original plays it, OP4 (or OP5) fed back into OP6's
+    phase, a sample at a time (`FmCore::compute`, `compute_loop`; `fm6_test testFeedbackOfALoop`; the other
+    30 ALGORITHMS unchanged to the bit). The patches on 4 and 6 with FEEDBACK above 0 sound new.
 
 ## 10. The app side (built 2026-11-15)
 

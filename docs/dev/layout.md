@@ -57,6 +57,7 @@ Where effects are, in the engine:
 | `engine/src/fx/echo.hpp` | what DELAY's newer types share (DUB, REVERSE, STUTTER): TAPE's eight TIMEs, a crossfade's curve, the 4 s rest |
 | `engine/src/fx/fdn.hpp` | REVERB's 16-line engine (2026-12-01): sixteen lines mixed 16 x 16, a voice (`FdnVoice`) per type. ROOM and HALL (gap, smearing, early echoes); BLOOM (its 64-tap swell in place of the gap and early echoes) and SHIMMER (an octave shifter on four of the lines), whose settings glide a tick at a time. `fx/tank.hpp`, the 8-line tank BLOOM and SHIMMER were built on, is gone |
 | `engine/src/fx/bend.hpp` | what the newer DRIVE types share (FOLD, FUZZ): a side bent at twice the rate (`BendSide`, FUZZ's, by the curve's average from one point to the next: its `Curve` gives the area; FOLD at four, `BendSide4`) a sample at a time (so the TICK holds), back on centre, the plain sound made as late; `bendLevel` |
+| `engine/src/fx/top.hpp` | `TopTurn`: a top that sees ahead, its need held, let go and smoothed along an S (two boxes); LIMITER's and MASTER's limiter |
 | `engine/src/fx/most.hpp` | `SlidingMost`: the most of the last N, in a fixed array (LIMITER's hold, SNAP's 14 ms window) |
 | `engine/include/apotheca/denormals.hpp` | flush-to-zero |
 | `tests/effects_test.cpp` | the pinned sound of the old five, and the tools that drive an effect |

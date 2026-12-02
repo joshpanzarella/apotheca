@@ -1,9 +1,10 @@
 // LIMITER: a hard top, a TYPE of LEVEL. Nothing comes out louder than the
 // CEILING: it sees each peak 3 ms before it plays and has already turned the
 // sound down to fit by the time it gets there, so there is no overshoot and no
-// clipped corner. Meant for the master (it sits before the engine's soft
-// ceiling, which starts to round off at 0.8: at CEILING -2 dB that never acts),
-// and as good on a drum track that must not poke out.
+// clipped corner. Meant for the master (last there, the engine's soft ceiling,
+// a tanh from 0.8, is left out after it: topsOut, so its CEILING is the top up
+// to 0 dB, and the master LEVEL is before it), and as good on a drum track that
+// must not poke out.
 //
 //   GAIN     how hard it is pushed: 0 to +20 dB before it (each D-pad push
 //            1 dB). Louder, and the peaks are held down: the whole sounds
@@ -21,15 +22,23 @@
 // later.
 //
 // How it works. The turn-down each sample needs, in dB (how far the louder of
-// left and right is over the CEILING), is held at its most for the 3 ms ahead
-// plus one sample and 10 ms more (kHoldSeconds); then it lets go at the
-// RELEASE speed (in dB, with a least speed so it ARRIVES at 0 and does not
-// creep for ever); then it is averaged over the 3 ms, so the turn-down sets
-// off 3 ms before a peak and slides, never jumps. A peak is in every average
-// that reaches it, at its full need, so the average is never less than it
-// needs. Last, anything still over the CEILING by a rounding is put on it (the
-// ceiling each sample was given with). Left and right are turned down
-// together, so the picture does not lean.
+// left and right is over the CEILING), goes to a TopTurn (top.hpp, shared with
+// MASTER's limiter side): held at its most for the 3 ms ahead plus one sample
+// and 10 ms more (kHoldSeconds); let go at the RELEASE speed (in dB, with a
+// least speed so it ARRIVES at 0 and does not creep for ever); then averaged
+// twice over half the 3 ms each, so the turn-down sets off 3 ms before a peak
+// and slides there along an S, never jumps and never turns a corner. A peak is
+// in every average that reaches it, at its full need, so the average is never
+// less than it needs. Last, anything still over the CEILING by a rounding is
+// put on it (the ceiling each sample was given with). Left and right are turned
+// down together, so the picture does not lean.
+//
+// THE S (2026-12-02, owner: "master comp would be cool"): until then the
+// turn-down was averaged ONCE over the whole 3 ms, a straight ramp with a
+// corner at each end. Each corner is a step in how fast the gain moves, and a
+// step there is heard as a faint tick on every hard hit; two boxes of 1.5 ms
+// make the ramp an S over the same 3 ms. A sound change on purpose:
+// testLimiter has the numbers (the corners' harmonics, the loudness).
 //
 // THE HOLD (2026-11-25, effect-quality.md): the turn-down stays where a peak
 // put it for 10 ms after the peak has played, and only then lets go. A low
@@ -51,8 +60,8 @@
 // waking is exact.
 
 #include "glide.hpp"
-#include "most.hpp"
 #include "svf.hpp"
+#include "top.hpp"
 #include "unit.hpp"
 
 namespace apotheca {
@@ -78,11 +87,9 @@ public:
     void prepare(float sampleRate) override {
         sr_ = sampleRate;
         look_ = static_cast<int>(std::round(kLookSeconds * sr_));
-        if (look_ < 1) look_ = 1;
+        if (look_ < 2) look_ = 2; // (TopTurn's least: two boxes of one)
         if (look_ > kRing - 2) look_ = kRing - 2;
-        invLook_ = 1.f / static_cast<float>(look_);
-        hold_ = static_cast<int>(std::round(kHoldSeconds * sr_));
-        if (look_ + hold_ > kHoldRing - 2) hold_ = kHoldRing - 2 - look_; // SlidingMost's most
+        turn_.setup(look_, static_cast<int>(std::round(kHoldSeconds * sr_)));
         changed();
         reset();
     }
@@ -119,20 +126,10 @@ public:
             const float s0 = x[0] * gain, s1 = x[1] * gain;
             const int at = at_, out = (at_ - look_) & (kRing - 1);
             line_[0][at] = s0, line_[1][at] = s1, top_[at] = ceiling;
-            // What this sample needs, held at its most over the look ahead, one more and the hold.
+            // What this sample needs; held, let go and smoothed (top.hpp).
             const float peak = std::fmax(std::fabs(s0), std::fabs(s1));
             const float need = peak > ceiling ? kDbPerLog * std::log(peak / ceiling) : 0.f;
-            const float held = held_.push(need, static_cast<unsigned>(look_ + hold_));
-            // Let go at the RELEASE speed, arriving at 0.
-            const float fallen = down_ * release_ - least_;
-            down_ = held > fallen ? held : (fallen > 0.f ? fallen : 0.f);
-            // Averaged over the look ahead.
-            const float leaving = avg_[out]; // what was put in look_ samples ago leaves the average
-            avg_[at] = down_;
-            sum_ += static_cast<double>(down_) - static_cast<double>(leaving);
-            busy_ += (down_ > 0.f ? 1 : 0) - (leaving > 0.f ? 1 : 0);
-            if (busy_ == 0) sum_ = 0.0; // exactly nothing to turn down: no rounding left over from before
-            const float turn = static_cast<float>(sum_) * invLook_;
+            const float turn = turn_.step(need);
             most = turn > most ? turn : most;
             const float g = turn > 0.f ? std::exp(-turn / kDbPerLog) : 1.f;
             const float top = top_[out];
@@ -147,6 +144,7 @@ public:
         meter_ = most;
     }
     float meter() const override { return meter_; }
+    bool topsOut() const override { return true; } // nothing over the CEILING, and the CEILING is at most 0 dB
 
 protected:
     void changed() override {
@@ -171,23 +169,20 @@ private:
         // Asleep once nothing has come in for the look ahead (what is in the line is silence), and it has let
         // go entirely (so the hold holds nothing: what is held is never more than down_): everything it holds is
         // then as a fresh one's.
-        if (quietIn_ > look_ && down_ == 0.f && busy_ == 0) {
+        if (quietIn_ > look_ && turn_.still()) {
             clear();
             asleep_ = true;
         }
     }
     void speed() {
         const float seconds = releaseSeconds(releaseNow_.now) * sr_;
-        release_ = std::exp(-1.f / seconds);
-        least_ = kLeastDb / seconds;
+        turn_.speed(std::exp(-1.f / seconds), kLeastDb / seconds);
     }
     void clear() {
         for (int c = 0; c < 2; ++c)
             for (float& v : line_[c]) v = 0.f;
-        for (float& v : avg_) v = 0.f;
         for (float& v : top_) v = 1.f;
-        sum_ = 0.0, busy_ = 0, down_ = 0.f;
-        held_.clear(), at_ = 0;
+        turn_.clear(), at_ = 0;
     }
     void wake() {
         asleep_ = false;
@@ -200,12 +195,10 @@ private:
         speed();
     }
 
-    float line_[2][kRing] = {}, avg_[kRing] = {}, top_[kRing] = {};
-    SlidingMost<kHoldRing> held_; // the need, at its most over the look ahead, one more and the hold
-    double sum_ = 0.0;
-    int busy_ = 0, at_ = 0, look_ = 144, hold_ = 480;
-    float down_ = 0.f, release_ = 0.f, least_ = 0.f, meter_ = 0.f;
-    float invLook_ = 1.f / 144.f;
+    float line_[2][kRing] = {}, top_[kRing] = {};
+    TopTurn<kRing, kHoldRing> turn_; // the need, held, let go and smoothed
+    int at_ = 0, look_ = 144;
+    float meter_ = 0.f;
     Glide gain_, ceiling_, releaseNow_;
     struct To {
         float to = 0.f;

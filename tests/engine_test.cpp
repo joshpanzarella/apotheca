@@ -2808,6 +2808,20 @@ static void testEffectsOneByOne() {
             CHECK(late && out != in);
             continue;
         }
+        if (kind == EffectKind::Master) {
+            // No MIX: GLUE and CEILING both OFF is the sound as it came in, 144 samples later, to the bit; as it comes
+            // it is not (effects_test, testMaster, has the rest).
+            std::unique_ptr<Effect> master = makeEffect(kind, 48000.f, 120.f);
+            const std::vector<float> in = sine(330.f, 48000);
+            CHECK(through(*master, in) != in);
+            master = makeEffect(kind, 48000.f, 120.f);
+            master->setParam(0, 0.f), master->setParam(3, 0.f);
+            const std::vector<float> out = through(*master, in);
+            bool late = true;
+            for (std::size_t i = 144; i < in.size(); ++i) late = late && out[i] == in[i - 144];
+            CHECK(late);
+            continue;
+        }
         if (kind == EffectKind::Wear) {
             // No MIX: every setting at 0 is the sound untouched, to the bit; as it comes it is not (testWear has the rest).
             std::unique_ptr<Effect> wear = makeEffect(kind, 48000.f, 120.f);
@@ -3112,6 +3126,62 @@ static void testEffectsOneByOne() {
         for (std::size_t i = 1; i < held.size(); ++i) changes += held[i] != held[i - 1];
         CHECK(changes > 200 && changes < 250); // 9600 / 40
     }
+}
+
+// A LIMITER last on the master has the last word (2026-12-02): the master LEVEL is before the slots, and no soft
+// ceiling (the tanh from 0.8) bends what it lets out. Before, LEVEL x4 pushed its peaks back up into the tanh, and
+// a peak of 0.9 under a 0 dB CEILING came out at 0.89.
+static void testMasterLimiterIsTheTop() {
+    const auto peakWith = [](float level, float ceilingSetting, float trackLevel) {
+        std::unique_ptr<Engine> engine(new Engine);
+        CHECK(engine->setLaneSample(0, 0, twoHalves(4000, 0.9f, 0.9f)));
+        CHECK(engine->setEffect(kMasterTrack, 0, EffectKind::Limiter));
+        engine->send(effectParam(kMasterTrack, 0, 0, 0.f));            // GAIN 0 dB
+        engine->send(effectParam(kMasterTrack, 0, 1, ceilingSetting)); // CEILING
+        engine->send(make(Command::SetTrackLevel, kMasterTrack, 0, 0, level));
+        engine->send(make(Command::SetTrackLevel, 0, 0, 0, trackLevel)); // (a track plays at 0.65 usually)
+        renderFrames(*engine, 20000); // (the settings glide in)
+        engine->send(trigger(0));
+        return peakOf(renderFrames(*engine, 8000));
+    };
+    const float under = peakWith(1.f, 1.f, 1.f); // 0.9 under a 0 dB CEILING: untouched
+    CHECK(std::fabs(under - 0.9f) < 1e-4f);
+    const float pushed = peakWith(4.f, 0.9f, 0.5f); // 0.45, LEVEL x4 into a -1 dB CEILING: held on it (LEVEL heard)
+    CHECK(pushed <= 0.8913f + 1e-4f && pushed > 0.88f);
+    // No LIMITER: the soft ceiling still rounds what is over 0.8.
+    std::unique_ptr<Engine> plain(new Engine);
+    CHECK(plain->setLaneSample(0, 0, twoHalves(4000, 0.9f, 0.9f)));
+    plain->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+    renderFrames(*plain, 20000);
+    plain->send(trigger(0));
+    const float rounded = peakOf(renderFrames(*plain, 8000));
+    CHECK(rounded < 0.895f && rounded > 0.85f);
+    // MASTER (2026-12-02) is the top as LIMITER is while its CEILING is on, and not while it is OFF; the engine keeps
+    // both its meters (the compressor's, the limiter's).
+    const auto masterWith = [](float glueSetting, float ceilingSetting, float* glue, float* limit) {
+        std::unique_ptr<Engine> engine(new Engine);
+        CHECK(engine->setLaneSample(0, 0, twoHalves(4000, 0.9f, 0.9f)));
+        CHECK(engine->setEffect(kMasterTrack, 1, EffectKind::Master));
+        engine->send(effectParam(kMasterTrack, 1, 0, glueSetting));    // GLUE
+        engine->send(effectParam(kMasterTrack, 1, 2, 0.5f));           // LOUD +6 dB
+        engine->send(effectParam(kMasterTrack, 1, 3, ceilingSetting)); // CEILING
+        engine->send(make(Command::SetTrackLevel, kMasterTrack, 0, 0, 4.f));
+        engine->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+        renderFrames(*engine, 20000);
+        engine->send(trigger(0));
+        const float peak = peakOf(renderFrames(*engine, 2000));
+        *glue = engine->effectMeter(kMasterTrack, 1), *limit = engine->effectMeter(kMasterTrack, 1, 1);
+        CHECK(engine->effectMeter(kMasterTrack, 1, 2) == 0.f && engine->effectMeter(kMasterTrack, 0, 1) == 0.f);
+        return peak;
+    };
+    float glue = 0.f, limit = 0.f;
+    const float topped = masterWith(0.f, 4.5f / 6.f, &glue, &limit); // GLUE OFF, CEILING -0.5 dB
+    CHECK(topped <= 0.9441f + 1e-4f && topped > 0.93f && glue == 0.f && limit > 1.f);
+    const float squeezed = masterWith(1.f, 4.5f / 6.f, &glue, &limit); // GLUE 100%: the compressor at work, the top still the top
+    CHECK(squeezed <= 0.9441f + 1e-4f && glue > 3.f);
+    const float soft = masterWith(0.f, 0.f, &glue, &limit); // both OFF: the soft ceiling rounds it
+    std::printf("  MASTER on the master: %.4f with CEILING -0.5 dB, %.4f OFF (glue %.1f dB, limit %.1f)\n", topped, soft, glue, limit);
+    CHECK(soft <= 1.f && soft > 0.99f && glue == 0.f && limit == 0.f); // (3.6 into the tanh: on its 1.0)
 }
 
 static void testEffectsInTheEngine() {
@@ -3789,6 +3859,163 @@ static void testTheSamplersGlideInAnyBlocks() {
     }
 }
 
+// 4-POINT READS (hermite.hpp, 2026-12-02). A 9 kHz sine (a sample rate of 48 kHz: five and a third samples a
+// cycle) played by the SAMPLER and by a drum hit an octave down, and a fifth up: what comes out is compared with
+// the true sine at the places read (its level fitted, the attack left out). A straight line between two samples
+// misses it by 0.065 (an octave down) and 0.043 (a fifth up), RMS on a sine of 1; the 4-point read must miss by
+// under half that (it misses by 0.015 and 0.018).
+static double missOfTheSine(const std::vector<float>& out, int from, int to, double step, double hz) {
+    double xy = 0.0, yy = 0.0;
+    const auto truth = [&](int i) { return std::sin(2.0 * M_PI * hz * (static_cast<double>(i) * step) / 48000.0); };
+    for (int i = from; i < to; ++i) xy += out[i] * truth(i), yy += truth(i) * truth(i);
+    const double k = xy / yy; // the level it came out at
+    double e = 0.0;
+    for (int i = from; i < to; ++i) e += (out[i] / k - truth(i)) * (out[i] / k - truth(i));
+    return std::sqrt(e / (to - from));
+}
+// The same places read by a straight line, as the read was before: the figure to beat.
+static double missOfALine(const std::vector<float>& sine, int from, int to, double step, double hz) {
+    std::vector<float> out(to);
+    for (int i = 0; i < to; ++i) {
+        const double at = static_cast<double>(i) * step;
+        const int w = static_cast<int>(at);
+        const float part = static_cast<float>(at - w);
+        out[i] = sine[w] + part * (sine[w + 1] - sine[w]);
+    }
+    return missOfTheSine(out, from, to, step, hz);
+}
+
+static void testPitchedReadsAreFourPoint() {
+    const double hz = 9000.0;
+    std::vector<float> sine(96000);
+    for (int i = 0; i < static_cast<int>(sine.size()); ++i) sine[i] = static_cast<float>(std::sin(2.0 * M_PI * hz * i / 48000.0));
+    for (int semitones : {-12, 7}) {
+        const double step = std::pow(2.0, semitones / 12.0 + 0 / 1200.0);
+        const double line = missOfALine(sine, 2000, 20000, step, hz);
+        // The SAMPLER.
+        {
+            std::unique_ptr<Sampler> s(new Sampler);
+            s->prepare(48000.f);
+            s->setSample(sine.data(), static_cast<int>(sine.size()));
+            s->setSetting(sampler::Attack, 0);
+            s->noteOn(60 + semitones, 1.f);
+            std::vector<float> out(20000), right(20000);
+            s->render(out.data(), right.data(), 20000);
+            const double miss = missOfTheSine(out, 2000, 20000, step, hz);
+            if (!(miss < line / 2.0)) std::printf("  the sampler %+d: misses the sine by %.4f, a line %.4f\n", semitones, miss, line);
+            CHECK(line > 0.03 && miss < line / 2.0);
+        }
+        // A drum hit (a lane's own recording).
+        {
+            std::unique_ptr<DrumMachine> m(new DrumMachine);
+            m->prepare(48000.f);
+            m->setKit(&DrumKit::builtIn(48000.f));
+            m->setLaneSample(0, sine.data(), static_cast<int>(sine.size()));
+            HitPlay how;
+            how.rate = static_cast<float>(step);
+            m->trigger(0, 1.f, 0.f, -1.f, how);
+            std::vector<float> out(20000), right(20000);
+            m->render(out.data(), right.data(), 20000);
+            const double miss = missOfTheSine(out, 2000, 20000, static_cast<double>(how.rate), hz);
+            const double itsLine = missOfALine(sine, 2000, 20000, static_cast<double>(how.rate), hz);
+            if (!(miss < itsLine / 2.0)) std::printf("  a drum hit %+d: misses the sine by %.4f, a line %.4f\n", semitones, miss, itsLine);
+            CHECK(itsLine > 0.03 && miss < itsLine / 2.0);
+        }
+    }
+}
+
+// At its own pitch a recording comes out as the file, to the bit: the SAMPLER at its ROOT from the top, a drum
+// hit at speed 1 (the plain runs and the long way alike).
+static void testAReadAtItsOwnPitchIsTheFile() {
+    std::vector<float> noise(48000);
+    std::uint32_t x = 7;
+    for (float& v : noise) x = x * 1664525u + 1013904223u, v = (static_cast<float>(x >> 8) / 8388608.f - 1.f) * 0.7f;
+    {
+        std::unique_ptr<Sampler> s(new Sampler);
+        s->prepare(48000.f);
+        s->setSample(noise.data(), static_cast<int>(noise.size()));
+        s->setSetting(sampler::Attack, 0);
+        s->setSetting(sampler::Level, 100);
+        s->noteOn(60, 1.f);
+        std::vector<float> out(30000), right(30000);
+        s->render(out.data(), right.data(), 30000);
+        int differ = 0;
+        for (int i = 1000; i < 30000; ++i) differ += out[i] != noise[i] * sampler::kVoiceGain;
+        if (differ) std::printf("  the sampler at its root: %d samples are not the file's\n", differ);
+        CHECK(differ == 0);
+    }
+    for (bool runs : {true, false}) {
+        DrumMachine::setRunsForTests(runs);
+        std::unique_ptr<DrumMachine> m(new DrumMachine);
+        m->prepare(48000.f);
+        m->setKit(&DrumKit::builtIn(48000.f));
+        m->setLaneSample(0, noise.data(), static_cast<int>(noise.size()));
+        m->trigger(0, 1.f);
+        std::vector<float> out(30000), right(30000);
+        m->render(out.data(), right.data(), 30000);
+        int differ = 0;
+        for (int i = 0; i < 30000; ++i) differ += out[i] != noise[i] * 1.f * 1.f * 1.f * 1.f;
+        if (differ) std::printf("  a drum hit at speed 1 (runs %d): %d samples are not the file's\n", runs, differ);
+        CHECK(differ == 0);
+    }
+    DrumMachine::setRunsForTests(true);
+}
+
+// The 4-point read takes a sample either side of the line and two after: at a recording's ends it must read
+// silence, never what lies past them. Each recording here sits between NaNs, so one read past an end comes out
+// as NaN: notes and hits at every speed, START and END at the ends, LOOP round a short part, slices, backwards,
+// a recording of one, two and three samples.
+static void testFourPointReadsStayInside() {
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    for (int length : {1, 2, 3, 5, 4800}) {
+        std::vector<float> padded(length + 8, nan);
+        std::uint32_t x = 3;
+        for (int i = 0; i < length; ++i) x = x * 1664525u + 1013904223u, padded[4 + i] = (static_cast<float>(x >> 8) / 8388608.f - 1.f) * 0.5f;
+        const float* d = padded.data() + 4;
+        std::vector<float> l(4096), r(4096);
+        const auto clean = [&] {
+            for (int i = 0; i < 4096; ++i)
+                if (!std::isfinite(l[i]) || !std::isfinite(r[i])) return false;
+            return true;
+        };
+        // The SAMPLER: plain, START near the end, a short LOOP, END near the start, chopped; up and down.
+        for (int how = 0; how < 5; ++how)
+            for (int note : {12, 47, 59, 61, 72, 96, 127}) {
+                std::unique_ptr<Sampler> s(new Sampler);
+                s->prepare(48000.f);
+                s->setSample(d, length);
+                s->setSetting(sampler::Attack, 0);
+                s->setSetting(sampler::Tune, 37);
+                if (how == 1) s->setSetting(sampler::Start, 99);
+                if (how == 2) s->setSetting(sampler::Loop, 1), s->setSetting(sampler::Start, 50), s->setSetting(sampler::LoopStart, 60), s->setSetting(sampler::End, 70);
+                if (how == 3) s->setSetting(sampler::End, 2);
+                int key = note;
+                if (how == 4) s->setChopped(true), key = sampler::kChopBase + (note % sampler::kChopSlices);
+                s->noteOn(key, 1.f);
+                bool ok = true;
+                for (int b = 0; b < 4; ++b) s->render(l.data(), r.data(), 4096), ok = ok && clean();
+                if (!ok) std::printf("  the sampler read past a recording of %d: way %d, key %d\n", length, how, key);
+                CHECK(ok);
+            }
+        // Drum hits: up, down, backwards, from near the end, a slice.
+        for (float rate : {0.37f, 0.5f, 1.f, 1.9f, 3.7f})
+            for (int how = 0; how < 4; ++how) {
+                std::unique_ptr<DrumMachine> m(new DrumMachine);
+                m->prepare(48000.f);
+                m->setKit(&DrumKit::builtIn(48000.f));
+                m->setLaneSample(0, d, length);
+                HitPlay play;
+                play.rate = rate;
+                play.reverse = how == 1 || how == 3;
+                m->trigger(0, 1.f, how == 2 ? 0.97f : 0.f, how == 3 ? 0.25f : -1.f, play);
+                bool ok = true;
+                for (int b = 0; b < 4; ++b) m->render(l.data(), r.data(), 4096), ok = ok && clean();
+                if (!ok) std::printf("  a drum hit read past a recording of %d: speed %.2f, way %d\n", length, rate, how);
+                CHECK(ok);
+            }
+    }
+}
+
 static void testTheSamplerTakesTheOldest() {
     Sampler s;
     s.prepare(48000.f);
@@ -4064,7 +4291,8 @@ static void testBadPrepareFallsBack() {
 // S4 (2026-11-25): LOOP START, the blend at the jump back, the fade at END.
 // A note that never reaches its last kEndFadeMs is the same to the bit as before S4: the sums of three
 // setups (glides, TUNE, START and END, a key let go, blocks of every size), taken with the sampler as it
-// was before (engine/src/sampler.cpp at d1b8d3b's line of fx-upgrades, built beside this one).
+// was before (engine/src/sampler.cpp at d1b8d3b's line of fx-upgrades, built beside this one). Remade
+// 2026-12-02 for the 4-point read (hermite.hpp), on purpose: every note here but the one at its ROOT is pitched.
 static void testTheSamplerIsAsItWasBeforeItsEnd() {
     std::vector<float> rec(2 * 48000);
     std::uint32_t x = 7;
@@ -4097,10 +4325,14 @@ static void testTheSamplerIsAsItWasBeforeItsEnd() {
 #if defined(__aarch64__) || defined(__ARM_ARCH)
     // ARM builds contract multiply-adds into one rounding (x86 does not), so the same render
     // ends a few ULPs away: the same anchor, taken on ARM.
-    CHECK(h == 0x50d68418946c6acfull);
+    // (Taken 2026-12-02 with clang --target=aarch64-linux-gnu -mcpu=cortex-a53 under qemu-aarch64, which gave
+    // the old anchor for the old read.)
+    const std::uint64_t want = 0x33fba138ede34f56ull;
 #else
-    CHECK(h == 0x311c90e3fc5a7c37ull);
+    const std::uint64_t want = 0x763f5b62d053e52dull;
 #endif
+    if (h != want) std::printf("  the sampler's sum is 0x%016llxull\n", static_cast<unsigned long long>(h));
+    CHECK(h == want);
 }
 
 static void testTheSamplersLoopStart() {
@@ -4526,6 +4758,7 @@ int main(int argc, char** argv) {
     testTheSamplersGlideInAnyBlocks();
     testTheSamplerTakesTheOldest();
     testEffectsOneByOne();
+    testMasterLimiterIsTheTop();
     testEffectsInTheEngine();
     testCatchingTheLastBar();
     testCatchingSeveralBars();
@@ -4598,6 +4831,9 @@ int main(int argc, char** argv) {
     testFrozenHearsNoSoundingChange();
     testFrozenSendsAreSilent();
     testFrozenTakeGoesWithItsTrack();
+    testPitchedReadsAreFourPoint();
+    testAReadAtItsOwnPitchIsTheFile();
+    testFourPointReadsStayInside();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
         return 1;

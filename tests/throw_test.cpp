@@ -288,7 +288,9 @@ static void testDrumMachine() {
         m.drums.setLaneLevel(1, 0.25f);
         m.drums.trigger(1, 0.9f, 0.f, -1.f, thrown(kThrowSpace, 0.5f));
         m.render(9600);
-        CHECK(m.space == m.out && peakOf(m.out) > 0.1f && peakOf(m.out) < 0.26f);
+        // (0.274 since 2026-12-02: the 4-point read finds peaks between the snare's samples, over the samples' own; a
+        // straight line never went past them: under 0.26.)
+        CHECK(m.space == m.out && peakOf(m.out) > 0.1f && peakOf(m.out) < 0.3f);
     }
     // A hit that carries the lane's sound on (slices in order) hands on its own THROW: the sound
     // slides into the bus over a millisecond, and out of it again, with no step. The sound

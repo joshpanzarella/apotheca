@@ -477,7 +477,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   `meter()` after each chunk and keeps it in an atomic; the screen asks the
   engine. **Nothing on the app thread may hold or call an `Effect` that is in
   a slot**: the audio thread can swap it out at any chunk. The FX screen draws
-  it three ways: on the row `effectMeterParam(kind)` names (COMP: THRESHOLD; DUCK: AMOUNT; LIMITER: GAIN), as a
+  it three ways (MASTER: two meters, `secondMeter`, on GLUE and LOUD; its section below): on the row `effectMeterParam(kind)` names (COMP: THRESHOLD; DUCK: AMOUNT; LIMITER: GAIN), as a
   strip under the bar from the right, full at `kMeterFullDb` (24); in words in
   the heading (`FxScreen::meterWords`: TURNING DOWN 7 DB, DIPPING 3 DB); and
   as a brass mark on the effect's line of the list.
@@ -1000,3 +1000,71 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     count is a clock). At rest the old CRUSH to the bit.
   - **Checksums**: FILTER's 16, DRIVE's 6, "delay, moving", "crush, moving" and the whole song remade on purpose; the
     other 19 and the maths line the same.
+
+## The master's order and its top (2026-12-02)
+
+- **The master LEVEL and pan run BEFORE the master's slots** (`Engine::runMaster`, called ahead of the slot loop).
+  After them, LEVEL up to x4 pushed a LIMITER's held peaks back over its CEILING into the soft ceiling.
+- **`Effect::topsOut()`**: true promises nothing out of `process()` is ever over 1.0. LIMITER says so (its CEILING is
+  at most 0 dB). When the master's last slot tops out (an empty slot passes on what came before; during a swap's
+  fade both sides must top out), the output takes `hardTop` (a 1.0 guard and NaN to 0) in place of `ceiling()`'s
+  tanh from 0.8, so a LIMITER's CEILING is the real top. `engine_test testMasterLimiterIsTheTop`.
+- **A frozen file is 32-bit float** (`app/freeze_file.hpp`): nothing clipped at 1.0, nothing rounded to 16 bits. 16-bit
+  ones from before still read. `app_test testFrozenFileKeepsEverySample`.
+- **Bounces are dithered** (`WavFile::write`, TPDF of one step, the same dice every bounce so a take bounced twice is
+  the same file), only on what is sound (one step or more, `kBounceFloor`): under it a sample rounds as before, so a
+  file still ends on its last sound and its quiet end stays as quiet (`app_test testBouncing`, `throwapp_test`).
+
+## MASTER: a glue compressor into a limiter in one slot (2026-12-02)
+
+Owner: "master comp would be cool, but would be nice to turn either side on or off." `fx/master.cpp`, kind 36, song
+word `mastercomp` ("master" is a song-file line's own word), a TYPE of LEVEL after SNAP. **Nothing here has been heard
+or run on the handheld.**
+
+| Setting | Reads | Does |
+| --- | --- | --- |
+| GLUE | OFF, 5% to 100% (starts 30%) | the compressor's amount: threshold -4 to -24 dB and slope 0.75 x GLUE^0.6 (1:1 to 4:1) on one curve, a 10 dB knee. **OFF is the compressor out, to the bit** (once what it was turning down has let go and the make-up is back at 0 dB) |
+| PUNCH | 0.3 MS to 30 MS (starts 3.0 MS) | the attack; the release is the music's (below) |
+| LOUD | 0 DB to +12 DB, **half a dB a push** (`pushes` 24; starts +3 DB) | the limiter's drive, the only setting meant to make it louder. Reads OFF with CEILING OFF (it is the limiter's) |
+| CEILING | OFF, -3, -2, -1, -0.5, -0.3 DB (a choice; starts -1 DB) | the limiter's top. **OFF is the limiter out, to the bit** |
+
+- **Always exactly 3 ms late**, whichever side is on, so switching a side never moves the timing. Both OFF: the sound
+  3 ms later, to the bit (`testMaster`, `engine_test`).
+- **The compressor uses the limiter's look ahead**: it reads the sound as it comes in and turns down what goes out
+  3 ms later. So at a short PUNCH a hit is caught before it plays. Its level is COMP's (louder side, 60 Hz high-pass,
+  dB); a top's turn-down is **held 15 ms** (COMP holds 12; 15 also covers a 33 Hz C1: at 12 a 40 Hz sine read -67 dB
+  of harmonics, at 15 -159), then two followers, the larger wins: FAST (in at PUNCH, out in 60 ms) and SLOW (in over
+  1.5 s, out over 1 s). A 50 ms hit lets go in 160 ms; three loud seconds in 2.3 s. Each lets its last half dB go in
+  at most one release, so it arrives.
+- **Level matched**: the loudness into and out of the compressor (mean squares over 1.5 s, read only while there is
+  sound, so a rest is not quiet music) give the make-up, which glides there (1 s, at least 1 dB a second, so it lands;
+  12 dB at most). GLUE 30% / 60% on a steady mix peaking at -1 dB: 2.6 / 7.2 dB turned down, out within 0.02 dB as
+  loud. At 100% it turns that mix down 15.8 dB and the cap gives back 12: 3.1 dB quieter. **The make-up survives a
+  rest and a sleep, on purpose** (a break in a song should not come back un-made-up and swell): `holdsTheRules` skips
+  its "a setting turned while it slept is simply there" check for MASTER, and waking is otherwise a fresh one's.
+- **The limiter is LIMITER's `TopTurn`** (`fx/top.hpp`): need held 10 ms after a peak, let go in 100 ms, two boxes.
+  Its need for a sample is worked out as it comes in, **minus the least the compressor can be turning it down by when it
+  goes out** (`surely`: each follower let go at its fastest for the 3 ms), so it never counts on a turn-down that is not
+  there; while the compressor lets go it turns down a hair more than it must, never less. The last clip at the ceiling
+  catches only roundings. One `exp` a sample for the two (their dB add).
+- **`topsOut()` only while the limiter is on**, and only once the sound put in while it was off has come out (3 ms);
+  CEILING turned OFF says false at once (the engine asks before the block).
+- **Two meters** (`Effect::secondMeter`, `Engine::effectMeter(track, slot, 1)`: each slot keeps two atomics,
+  `showMeters`). The FX heading says GLUE n DB  LIMIT n DB while either is half a dB or more; GLUE's dial has the
+  compressor's strip, LOUD's the limiter's (`effectSecondMeterParam`); the list's mark is the two added; the picture
+  has two columns of cells and the in/out curve (`masterShape`: the compressor's static curve, LOUD, the ceiling).
+- **TYPE carries nothing**: CEILING is a choice here and an amount in LIMITER (`effectCarryFrom` needs both alike).
+  LEVEL's five types no longer fit the TYPE row with its key at LARGE: "..." as MOD, DELAY, REVERB and FILTER.
+- Cost (`bench`, a desk, two runs): 0.13 to 0.14% at its usual settings, 0.14% at GLUE 100%, 0.20 to 0.22% at LOUD
+  +12 dB (the limiter's log every sample), 0.11 to 0.12% with CEILING OFF, 0.18% with GLUE turning. COMP 0.08%,
+  LIMITER 0.05% (+20 dB 0.13 to 0.14%) in the same runs: MASTER is about the two together.
+
+**And the two it is built from, sound changes on purpose (2026-12-02):**
+- **LIMITER turns down along an S**: two boxes of half the look ahead one after the other (`TopTurn`), in place of one
+  box of all of it, reaching back as far (a + b - 1 = look). The sharpest bend in the gain before a click is 0.027 of
+  the one box's corner (`testLimiter`); its hold now reads 482 samples flat to a millionth (it sets off so gently);
+  every other number in `testLimiter` (loudness, harmonics, release) is as it was to 0.01 dB.
+- **COMP holds a top 12 ms before it lets go** (effect-quality.md option A: a counter, no cost). The hold is inside
+  the release SPEED reads (the release after it is 12 ms shorter), so the pinned 51 / 119 / 431 ms still hold. A steady
+  100 Hz at SPEED 0% moved its gain 0.251 dB and made a -48 dB third harmonic; now 0.000 dB and -168. 40 Hz at SPEED
+  0%: -123 dB of harmonics.

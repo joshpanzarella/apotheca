@@ -1466,6 +1466,10 @@ int apotheca::runBench() {
         if (kind == EffectKind::Wear) effect("WEAR, WOW TURNING", kind, 0, 0.f, true);
         if (kind == EffectKind::Limiter) effect("LIMITER, +20 DB", kind, 0, 1.f);
         if (kind == EffectKind::Snap) effect("SNAP, ATTACK TURNING", kind, 0, 0.f, true);
+        if (kind == EffectKind::Master) effect("MASTER, GLUE 100%", kind, 0, 1.f);
+        if (kind == EffectKind::Master) effect("MASTER, LOUD +12 DB", kind, 2, 1.f);
+        if (kind == EffectKind::Master) effect("MASTER, GLUE TURNING", kind, 0, 0.f, true);
+        if (kind == EffectKind::Master) effect("MASTER, LIMITER OFF", kind, 3, 0.f);
         if (kind == EffectKind::Flanger) effect("FLANGER, DEPTH TURNING", kind, 1, 0.f, true);
         if (kind == EffectKind::Ensemble) effect("ENSEMBLE, DEPTH TURNING", kind, 1, 0.f, true);
         if (kind == EffectKind::Phaser) effect("PHASER, DEPTH TURNING", kind, 1, 0.f, true);

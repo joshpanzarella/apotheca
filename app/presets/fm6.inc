@@ -468,7 +468,7 @@ new FX & ATMOS / Train Dub
 base ROM 1A / TRAIN
 fx 1 filter 0.55 0.5 0.1 1         # LOW 12 at 1.1 KHZ, RESONANCE 50%
 fx 2 dub 0.6875 0.5 0.4 0.4        # 1/4
-fx 3 comp 0.3 0.4167 0.4 1         # -33 DB, 3:1: the far-off train brought near
+fx 3 comp 0.33 0.4167 0.4 1        # -32.2 DB, 3:1: the far-off train brought near (from -33 DB, 2026-12-02: COMP's new hold left it 0.1 dB under the quietest a preset may be)
 mod 1 1 8 0.75 10 1 0 0            # the CUTOFF +50%, a TRIANGLE over 4 BARS
 mod 2 1 13 0.7 11 0 0 0            # the DUB's FEEDBACK +40%, 8 BARS
 

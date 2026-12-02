@@ -229,7 +229,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   - **A slot's settings are DIALS under a PICTURE** (owner, 2026-11-24, design B of two mock-ups: "A was
     feeling a bit too clinical"). Under the heading, `drawEffectPicture` (`app/fx_picture.cpp`) draws what the
     effect does from its settings as shown (a filter's curve, a drive's bent sine, a delay's echoes, a reverb's
-    tail, a MOD's sweep, COMP and LIMITER's in/out curve with the meter as brass cells): theme colours only, no
+    tail, a MOD's sweep, COMP, LIMITER and MASTER's in/out curve with the meter as brass cells, MASTER's in two columns): theme colours only, no
     blending, no words, rectangles gathered by colour. Then four dials (`dialX`, `kDialCY`, `kDialR`; an
     effect with three settings leaves the fourth place empty): an amount a ring lit as far round, a choice a dot
     each, the MOD's brass tick across the ring, COMP's strip at the dial's foot, automation a purple name and

@@ -7,7 +7,8 @@
 // on while it is made; take 0, the live song's own rolls, so its dice are the dice playing.
 // No tail: the loop wraps at the body's end.
 //
-// The file is 16-bit stereo WAV at the engine's rate (48 kHz) in the samples folder's "frozen"
+// The file is 32-bit FLOAT stereo WAV at the engine's rate (48 kHz; 16-bit before 2026-12-02, still read: a 16-bit file
+// clipped a hot track at 1.0 and cut a quiet tail to 16 bits, so a frozen track did not sound as it played) in the samples folder's "frozen"
 // folder, kept with the song (undo and a song opened play it again). Past the sound it carries a `frzt` chunk:
 // every bar line of the run, which bar begins there and on which frame, the frozen voice's
 // table (FrozenTake, engine.hpp).
@@ -21,6 +22,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
+#include "freeze_file.hpp"
 #include "instruments.hpp"
 #include "memory.hpp"
 #include "session.hpp"
@@ -62,27 +64,29 @@ bool get16(std::FILE* file, std::uint32_t& v) {
     return true;
 }
 
+} // namespace
+
 // The take's sound and lines written whole (a freeze's is in memory already): a WAV file with
 // its `frzt` chunk between the format and the sound. Under a ".part" name until whole, as a
 // bounce is (a killed freeze leaves nothing half-named).
 bool writeFrozenWav(const std::string& path, const std::vector<float>& left, const std::vector<float>& right, const std::vector<FrozenLine>& lines, int rate, long long songFrames, int scaleKey, int scaleKind, int swing) {
     const std::uint64_t frames = left.size() < right.size() ? left.size() : right.size();
-    if (frames == 0 || frames > 0xffffffffu / 4u || rate <= 0) return false;
+    if (frames == 0 || frames > 0xffffffffu / 8u || rate <= 0) return false;
     const std::uint64_t table = 32 + 20 * lines.size();
     if (table > 0xffffffffu) return false;
     std::FILE* file = std::fopen((path + ".part").c_str(), "wb");
     if (!file) return false;
     bool ok = true;
     std::fputs("RIFF", file);
-    put32(file, static_cast<std::uint32_t>(36 + table + 8 + frames * 4));
+    put32(file, static_cast<std::uint32_t>(36 + table + 8 + frames * 8));
     std::fputs("WAVEfmt ", file);
     put32(file, 16);
-    put16(file, 1); // plain numbers
+    put16(file, 3); // floating point
     put16(file, 2); // two channels
     put32(file, static_cast<std::uint32_t>(rate));
-    put32(file, static_cast<std::uint32_t>(rate) * 4);
-    put16(file, 4);
-    put16(file, 16);
+    put32(file, static_cast<std::uint32_t>(rate) * 8);
+    put16(file, 8);
+    put16(file, 32);
     std::fputs("frzt", file);
     put32(file, static_cast<std::uint32_t>(table));
     put32(file, kFrozenChunkVersion);
@@ -100,12 +104,16 @@ bool writeFrozenWav(const std::string& path, const std::vector<float>& left, con
     }
     if (table & 1) std::fputc(0, file);
     std::fputs("data", file);
-    put32(file, static_cast<std::uint32_t>(frames * 4));
-    for (std::uint64_t i = 0; i < frames; ++i) {
-        const float l = left[i] < -1.f ? -1.f : (left[i] > 1.f ? 1.f : left[i]);
-        const float r = right[i] < -1.f ? -1.f : (right[i] > 1.f ? 1.f : right[i]);
-        put16(file, static_cast<std::uint32_t>(static_cast<std::int16_t>(std::lround(l * 32767.f))) & 0xffffu);
-        put16(file, static_cast<std::uint32_t>(static_cast<std::int16_t>(std::lround(r * 32767.f))) & 0xffffu);
+    put32(file, static_cast<std::uint32_t>(frames * 8));
+    const auto putFloat = [&](float v) {
+        if (!std::isfinite(v)) v = 0.f; // never a number that is not one: silence
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &v, 4);
+        put32(file, bits);
+    };
+    for (std::uint64_t i = 0; i < frames; ++i) { // as it played: nothing clipped, nothing rounded
+        putFloat(left[i]);
+        putFloat(right[i]);
     }
     const bool wrote = std::ferror(file) == 0;
     ok = std::fclose(file) == 0 && wrote; // a card gone in the middle: nothing kept
@@ -115,7 +123,7 @@ bool writeFrozenWav(const std::string& path, const std::vector<float>& left, con
 }
 
 // ...and read back: the sound as floats, the lines as logged. Anything not a frozen file (not
-// 16-bit stereo, no `frzt` chunk, a line past the sound) is refused: never a file half-understood.
+// 16-bit or 32-bit float stereo, no `frzt` chunk, a line past the sound) is refused: never a file half-understood.
 bool readFrozenWav(const std::string& path, std::vector<float>& left, std::vector<float>& right, std::vector<FrozenLine>& lines, int& rate, long long& songFrames, int& scaleKey, int& scaleKind, int& swing) {
     left.clear();
     right.clear();
@@ -141,6 +149,7 @@ bool readFrozenWav(const std::string& path, std::vector<float>& left, std::vecto
     bool format = false, sound = false, table = false;
     long long frames = 0;
     std::uint32_t fmtRate = 0;
+    bool floats = false; // 32-bit float (since 2026-12-02); else 16-bit
     for (;;) {
         if (std::fread(tag, 1, 4, file) != 4) break;
         std::uint32_t size = 0;
@@ -148,7 +157,9 @@ bool readFrozenWav(const std::string& path, std::vector<float>& left, std::vecto
         if (std::memcmp(tag, "fmt ", 4) == 0) {
             std::uint32_t kind = 0, channels = 0, hz = 0, bits = 0, ignored = 0;
             if (!get16(file, kind) || !get16(file, channels) || !get32(file, hz) || !get32(file, ignored) || !get16(file, ignored) || !get16(file, bits)) break;
-            if (kind != 1 || channels != 2 || hz < 4000 || hz > 192000 || bits != 16) break;
+            const bool asFloat = kind == 3 && bits == 32, asShort = kind == 1 && bits == 16;
+            if (!(asFloat || asShort) || channels != 2 || hz < 4000 || hz > 192000) break;
+            floats = asFloat;
             if (std::fseek(file, size > 16 ? size - 16 : 0, SEEK_CUR) != 0) break;
             fmtRate = hz;
             format = true;
@@ -175,13 +186,23 @@ bool readFrozenWav(const std::string& path, std::vector<float>& left, std::vecto
             if (std::fseek(file, static_cast<long>(size) - static_cast<long>(32 + 20 * count), SEEK_CUR) != 0) break;
             table = true;
         } else if (std::memcmp(tag, "data", 4) == 0) {
-            frames = size / 4;
+            if (!format) break; // (the format says how to read it: it comes first)
+            frames = size / (floats ? 8 : 4);
             // THE MEMORY GUARD: a corrupt length must not reserve gigabytes (what is really there is read below).
             if (frames > 0 && memory::room() >= 0 && frames * 8 > memory::room()) break;
             left.reserve(static_cast<std::size_t>(frames));
             right.reserve(static_cast<std::size_t>(frames));
             for (long long i = 0; i < frames; ++i) {
                 std::uint32_t l = 0, r = 0;
+                if (floats) {
+                    if (!get32(file, l) || !get32(file, r)) break;
+                    float lf = 0.f, rf = 0.f;
+                    std::memcpy(&lf, &l, 4);
+                    std::memcpy(&rf, &r, 4);
+                    left.push_back(std::isfinite(lf) ? lf : 0.f);
+                    right.push_back(std::isfinite(rf) ? rf : 0.f);
+                    continue;
+                }
                 if (!get16(file, l) || !get16(file, r)) break;
                 left.push_back(static_cast<float>(static_cast<std::int16_t>(l)) / 32768.f);
                 right.push_back(static_cast<float>(static_cast<std::int16_t>(r)) / 32768.f);
@@ -211,7 +232,6 @@ bool readFrozenWav(const std::string& path, std::vector<float>& left, std::vecto
     return true;
 }
 
-} // namespace
 
 bool Session::toggleFreeze(int track) {
     if (track < 0 || track >= kNumTracks) return false;

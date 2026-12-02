@@ -468,6 +468,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         //   fx-comp     COMP on the track, on its THRESHOLD, with its meter
         //   fx-switch   COMP on the track, on its second setting: with --hold-a, A held, RIGHT switches its TYPE (the key in the heading; LEFT stops, COMP is LEVEL's first)
         //   fx-master   COMP on the master, on its THRESHOLD
+        //   fx-mastercomp  MASTER on the master, on its GLUE, at work; fx-mastercomp-off with its CEILING OFF
         //   fx-duck     DUCK on the track, on its SOURCE (a choice: one piece for each)
         //   fx-choice   FILTER's TYPE (a choice)
         //   fx-auto     a setting that moves with the pattern
@@ -521,6 +522,13 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             s.setEffect(0, 2, EffectKind::Duck);
             s.setEffectParam(0, 2, 1, 0.9f);
             fx.goTo(2, 3);
+        } else if (std::strcmp(view, "fx-mastercomp") == 0 || std::strcmp(view, "fx-mastercomp-off") == 0) {
+            // MASTER on the master at work (its compressor on GLUE, its limiter on LOUD, both in the heading); -off: CEILING OFF.
+            s.setEffect(kMasterTrack, 0, EffectKind::Master);
+            s.setEffectParam(kMasterTrack, 0, 0, 0.6f);
+            s.setEffectParam(kMasterTrack, 0, 2, 0.75f);
+            if (std::strcmp(view, "fx-mastercomp-off") == 0) s.setEffectParam(kMasterTrack, 0, 3, 0.f);
+            fx.goTo(FxScreen::kMasterRow, 1);
         } else if (std::strcmp(view, "fx-ping") == 0) {
             s.setEffect(0, 0, EffectKind::Ping);
             fx.goTo(0, 0);

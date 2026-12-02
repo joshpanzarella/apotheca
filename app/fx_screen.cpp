@@ -419,9 +419,9 @@ void FxScreen::cursorWords(char* out, int size) const {
     std::snprintf(out, static_cast<std::size_t>(size), ", FX track %d line %s %s, dial %d %s%s", project_.track + 1, tags[row_], what, column_, dial, holding_ ? ", A held" : "");
 }
 
-float FxScreen::meterOf(int row) const {
+float FxScreen::meterOf(int row, int which) const {
     if (row < 0 || row >= kRows || sends(row)) return 0.f;
-    return session_.engine.effectMeter(trackOf(row), slotOf(row));
+    return session_.engine.effectMeter(trackOf(row), slotOf(row), which);
 }
 
 int FxScreen::meterPixels(float dB, int width) {
@@ -431,9 +431,17 @@ int FxScreen::meterPixels(float dB, int width) {
     return px < 1 && dB >= 0.1f ? 1 : px; // a tenth of a dB and up is seen
 }
 
-void FxScreen::meterWords(EffectKind kind, float dB, char* out, int size) {
+void FxScreen::meterWords(EffectKind kind, float dB, char* out, int size, float second) {
     if (!out || size <= 0) return;
     out[0] = 0;
+    if (kind == EffectKind::Master) {
+        // Both sides, while either is turning down half a dB or more: what the compressor does and what the limiter does.
+        const bool first = dB >= 0.5f, other = second >= 0.5f;
+        if (!first && !other) return;
+        const int a = first ? static_cast<int>(std::round(dB > 99.f ? 99.f : dB)) : 0, b = other ? static_cast<int>(std::round(second > 99.f ? 99.f : second)) : 0;
+        std::snprintf(out, static_cast<std::size_t>(size), "GLUE %d DB  LIMIT %d DB", a, b);
+        return;
+    }
     if (effectMeterParam(kind) < 0 || !(dB >= 0.5f)) return;
     const int whole = static_cast<int>(std::round(dB > 99.f ? 99.f : dB));
     std::snprintf(out, static_cast<std::size_t>(size), kind == EffectKind::Duck ? "DIPPING %d DB" : "TURNING DOWN %d DB", whole);
@@ -916,7 +924,7 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
                 }
                 if (effectMeterParam(kind) >= 0) {
                     fill(r, kMarkX - 7, top, 4, mh, kLine);
-                    fill(r, kMarkX - 7, top, 4, meterPixels(meterOf(row), mh), kBrass);
+                    fill(r, kMarkX - 7, top, 4, meterPixels(meterOf(row) + meterOf(row, 1), mh), kBrass); // (MASTER: both sides together)
                 }
                 for (int p = 0; p < effectInfo(kind).params && track >= 0 && !tryingOn(row); ++p) moves = moves || session_.hasAutomation(track, project_.scene, autoLaneOfEffect(slotOf(row), p));
             }
@@ -1009,7 +1017,7 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
             fonts.small.draw(r, kPaneX + 12.f, kPaneY + 10.f, text, kDim);
         }
         fonts.large.draw(r, kPaneX + 12.f, kPaneY + 30.f, empty ? "EMPTY" : effectFamily(kind), list ? kBrass : (empty ? kDim : kText));
-        meterWords(kind, meterOf(row_), text, sizeof text);
+        meterWords(kind, meterOf(row_), text, sizeof text, meterOf(row_, 1));
         fonts.small.drawRight(r, kPaneX + kPaneW - 12.f, kPaneY + 36.f, text, kBrass);
         if (const int types = effectTypes(kind); effectFamilyNamesTypes(kind)) {
             // Its types in a row; the one it is stands out. (MOD has one, CHORUS: it is named all the same.)
@@ -1089,7 +1097,7 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
         marks[p] = track >= 0 && p < info.params ? modMarkAt(session_, track, autoLaneOfEffect(slot, p), shown[p]) : std::nanf("");
         pictured[p] = std::isnan(marks[p]) ? shown[p] : marks[p];
     }
-    drawEffectPicture(r, kPaneX, kPicY, kPaneW, kPicH, kind, pictured, effectMeterParam(kind) >= 0 ? meterOf(row_) : 0.f, live);
+    drawEffectPicture(r, kPaneX, kPicY, kPaneW, kPicH, kind, pictured, effectMeterParam(kind) >= 0 ? meterOf(row_) : 0.f, live, meterOf(row_, 1));
     for (int p = 0; p < kEffectParams; ++p) {
         const int x = dialX(p), cx = dialCX(p);
         if (p >= info.params) {
@@ -1108,10 +1116,11 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
         fonts.fit(text, static_cast<float>(kValueRoom)).drawCentered(r, static_cast<float>(cx), static_cast<float>(kDialValueY), text, cursor ? accent : kText);
         // Its icon (every setting has one: icons.hpp), under the value.
         if (const Icon* icon = iconFor(named)) drawIcon(r, *icon, cx - kIconW / 2, kDialIconY, cursor || automated || std::fabs(shown[p] - effectDefault(kind, p, bus >= 0)) > 0.005f);
-        if (p == effectMeterParam(kind)) {
-            // What the effect is doing to the sound just now (COMP: how far it is turning it down): a strip growing
-            // from the right, as a meter of this kind does; the picture has it as cells.
-            const int px = meterPixels(meterOf(row_), kMeterW);
+        if (p == effectMeterParam(kind) || p == effectSecondMeterParam(kind)) {
+            // What the effect is doing to the sound just now (COMP: how far it is turning it down; MASTER: its
+            // compressor on GLUE, its limiter on LOUD): a strip growing from the right, as a meter of this kind does;
+            // the picture has it as cells.
+            const int px = meterPixels(meterOf(row_, p == effectMeterParam(kind) ? 0 : 1), kMeterW);
             if (px > 0) fill(r, x + kMeterX + kMeterW - px, kMeterY, px, kMeterH, kBrass);
         }
         if (automated) fill(r, x + 6, kAutoY, kDialW - 12, 2, kPurple);

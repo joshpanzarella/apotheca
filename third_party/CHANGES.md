@@ -96,5 +96,12 @@ cartridge's 32 that have neither (a scratch harness built both side by side,
   samples start at 0 on a fresh note (the original never set them). The pitch
   is held to Freqlut's range (-11 to 20 octaves). The helpers (`osc_freq`,
   `ScaleVelocity`...) are the original's, given internal linkage.
+- **A feedback loop through more than one operator is played** (`fm_core.cc`, `compute_loop`, 2026-12-02):
+  ALGORITHMS 4 and 6 (OP4 or OP5 back into OP6), whose table marks FB_IN and FB_OUT on different operators,
+  were the original's "todo: more than one op in a feedback loop", and FEEDBACK did nothing on them. Now the
+  loop's operators are worked out a sample at a time, the last one's two latest outputs summed and scaled by
+  `fb_gain` (as `compute_fb`) into the first one's phase, as the DX7 plays them. Only with `fb_gain` above 0
+  and both ends sounding; every other algorithm, and these at FEEDBACK 0, makes the numbers it did, to the
+  bit (`fm6_test testFeedbackOfALoop`). Why: the owner asked for the original's sound (2026-12-02).
 - Built with `-fwrapv` (CMake and `scripts/build-handheld.sh`): its phases wrap
   round on purpose, which C++ calls undefined for a signed number.

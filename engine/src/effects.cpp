@@ -56,6 +56,7 @@ const EffectInfo* const kTable[kEffectKinds] = {
     &fx::kWahInfo,     // 33
     &fx::kPitchInfo,   // 34
     &fx::kBandInfo,    // 35
+    &fx::kMasterInfo,  // 36
 };
 
 // The order a player meets them in: the families in EffectFamily's order, and
@@ -99,6 +100,7 @@ const EffectKind kList[] = {
     EffectKind::Duck,     //         DUCK
     EffectKind::Limiter,  //         LIMITER
     EffectKind::Snap,     //         SNAP
+    EffectKind::Master,   //         MASTER
 };
 constexpr int kListSize = static_cast<int>(sizeof kList / sizeof kList[0]);
 
@@ -316,7 +318,11 @@ int effectBus(EffectKind kind) {
     return family == EffectFamily::Delay ? 0 : (family == EffectFamily::Reverb ? 1 : -1);
 }
 
-int effectMeterParam(EffectKind kind) { return kind == EffectKind::Comp || kind == EffectKind::Duck || kind == EffectKind::Limiter ? 0 : -1; }
+int effectMeterParam(EffectKind kind) {
+    return kind == EffectKind::Comp || kind == EffectKind::Duck || kind == EffectKind::Limiter || kind == EffectKind::Master ? 0 : -1;
+}
+
+int effectSecondMeterParam(EffectKind kind) { return kind == EffectKind::Master ? 2 : -1; }
 
 int effectMixParam(EffectKind kind) {
     const EffectInfo& info = effectInfo(kind);

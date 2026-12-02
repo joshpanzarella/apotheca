@@ -46,6 +46,18 @@ bool validScene(int scene) { return scene >= 0 && scene < kMaxScenes; }
 int slotFor(const Command& c) { return validScene(c.scene) && c.bar >= 0 && c.bar < kMaxBars ? c.scene * kMaxBars + c.bar : -1; }
 bool validCell(int lane, int step) { return lane >= 0 && lane < kDrumLanes && step >= 0 && step < kSteps; }
 
+// What an effect shows, kept where the screen can ask (Engine::effectMeter): nothing for none.
+void showMeters(std::atomic<float>* meters, const Effect* effect) {
+    meters[0].store(effect ? effect->meter() : 0.f, std::memory_order_relaxed);
+    meters[1].store(effect ? effect->secondMeter() : 0.f, std::memory_order_relaxed);
+}
+
+// The top after a master LIMITER (Effect::topsOut): already under 1.0, so only a guard, never a bend.
+float hardTop(float x) {
+    if (x != x) return 0.f; // not a number: silence, never handed to the sound card
+    return x > 1.f ? 1.f : (x < -1.f ? -1.f : x);
+}
+
 // The ceiling: untouched up to 0.8, then rounded off toward 1.0.
 float ceiling(float x) {
     const float knee = 0.8f;
@@ -77,14 +89,14 @@ Engine::Engine() {
     for (auto& n : lineSteps_) n.store(kSteps, std::memory_order_relaxed);
     for (auto& s : scope_) s.store(0.f, std::memory_order_relaxed);
     for (Track& track : tracks_) {
-        for (auto& m : track.meters) m.store(0.f, std::memory_order_relaxed);
+        for (auto& m : track.meters) m[0].store(0.f, std::memory_order_relaxed), m[1].store(0.f, std::memory_order_relaxed);
         for (auto& m : track.modShown) m.store(0.f, std::memory_order_relaxed);
         for (auto& m : track.modPlace) m.store(-1, std::memory_order_relaxed);
         for (auto& m : track.modAt) m.store(kModNotRunning, std::memory_order_relaxed);
     }
     for (Track& track : tracks_)
         for (auto& k : track.kinds) k.store(0, std::memory_order_relaxed);
-    for (auto& m : masterMeters_) m.store(0.f, std::memory_order_relaxed);
+    for (auto& m : masterMeters_) m[0].store(0.f, std::memory_order_relaxed), m[1].store(0.f, std::memory_order_relaxed);
     for (auto& k : masterKinds_) k.store(0, std::memory_order_relaxed);
     for (auto& k : busKinds_) k.store(0, std::memory_order_relaxed);
     tracks_[0].hasDrums = true;
@@ -822,9 +834,9 @@ int Engine::grainPlaces(int track, float* places, int most) const {
     return count;
 }
 
-float Engine::effectMeter(int track, int slot) const {
-    if (slot < 0 || slot >= slotsOf(track) || busOfTrack(track) >= 0) return 0.f; // a bus holds a delay or a reverb: nothing to show
-    return (track == kMasterTrack ? masterMeters_[slot] : tracks_[track].meters[slot]).load(std::memory_order_relaxed);
+float Engine::effectMeter(int track, int slot, int which) const {
+    if (slot < 0 || slot >= slotsOf(track) || busOfTrack(track) >= 0 || which < 0 || which > 1) return 0.f; // a bus holds a delay or a reverb: nothing to show
+    return (track == kMasterTrack ? masterMeters_[slot][which] : tracks_[track].meters[slot][which]).load(std::memory_order_relaxed);
 }
 
 int Engine::effectKindIn(int track, int slot) const {
@@ -3297,11 +3309,11 @@ void Engine::renderTrack(int t) {
         // mix (adding a zero changes no sum: the mix starts at +0, so it is never -0).
         for (int slot = 0; slot < kTrackSlots; ++slot) {
             if (froze) {
-                track.meters[slot].store(0.f, std::memory_order_relaxed);
+                showMeters(track.meters[slot], nullptr);
                 continue;
             }
             if (track.effects[slot]) track.effects[slot]->restFor(frames);
-            track.meters[slot].store(track.effects[slot] ? track.effects[slot]->meter() : 0.f, std::memory_order_relaxed);
+            showMeters(track.meters[slot], track.effects[slot].get());
             track.kinds[slot].store(track.effects[slot] ? track.effects[slot]->madeAs : 0, std::memory_order_relaxed);
         }
         skipped_[t] = true;
@@ -3310,11 +3322,11 @@ void Engine::renderTrack(int t) {
     }
     for (int slot = 0; slot < kTrackSlots; ++slot) {
         if (froze) { // its effects are in its file: the live ones rest, their meters dark
-            track.meters[slot].store(0.f, std::memory_order_relaxed);
+            showMeters(track.meters[slot], nullptr);
             continue;
         }
         runSlot(track.effects[slot], track.fades[slot], left, right, frames, false, chunkHits_);
-        track.meters[slot].store(track.effects[slot] ? track.effects[slot]->meter() : 0.f, std::memory_order_relaxed);
+        showMeters(track.meters[slot], track.effects[slot].get());
         track.kinds[slot].store(track.effects[slot] ? track.effects[slot]->madeAs : 0, std::memory_order_relaxed);
     }
     if (t == chunkScope_) {
@@ -3604,7 +3616,7 @@ void Engine::runBuses(int frames, float busL[][kMaxBlock], float busR[][kMaxBloc
     }
 }
 
-// The master's level and pan, after its slots. At its usual (1, the middle) and still, it is not run.
+// The master's level and pan, before its slots. At its usual (1, the middle) and still, it is not run.
 void Engine::runMaster(float* mixL, float* mixR, int frames) {
     if (masterLevel_ == 1.f && masterLevelNow_ == 1.f && masterPanL_ == 1.f && masterPanR_ == 1.f && masterPanLNow_ == 1.f && masterPanRNow_ == 1.f) return;
     const float glide = 1.f / (kSendGlideSeconds * sampleRate_);
@@ -3637,7 +3649,7 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
     for (int t = 0; t < kNumTracks; ++t)
         if (tracks_[t].hasInstrument()) active_[count++] = t; // an empty track costs nothing
         else
-            for (auto& m : tracks_[t].meters) m.store(0.f, std::memory_order_relaxed); // and its effects, not run, show nothing
+            for (auto& m : tracks_[t].meters) showMeters(m, nullptr); // and its effects, not run, show nothing
     chunkFrames_ = frames;
     chunkPeaks_ = peaks;
     // DUCK's key: what was hit on the first drum track, on this chunk's first
@@ -3707,12 +3719,20 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
         if (!(std::fabs(mixL[f]) <= kBusLoudest)) mixL[f] = 0.f;
         if (!(std::fabs(mixR[f]) <= kBusLoudest)) mixR[f] = 0.f;
     }
+    // The master's LEVEL and pan go BEFORE its slots (2026-12-02): after them, LEVEL up to x4 pushed a LIMITER's
+    // held peaks back over its CEILING, into the soft ceiling's tanh. A LIMITER there now has the last word.
+    runMaster(mixL, mixR, frames);
+    bool topped = false; // what leaves the slots is never over 1.0 (topsOut): no soft ceiling after it
     for (int slot = 0; slot < kMasterSlots; ++slot) {
+        const Effect* in = masterEffects_[slot].get();
+        const Effect* leaving = masterFades_[slot].left > 0 ? masterFades_[slot].leaving.get() : nullptr;
+        const bool inTops = in ? in->topsOut() : topped; // (an empty slot passes on what came in)
+        topped = masterFades_[slot].left > 0 ? inTops && (leaving ? leaving->topsOut() : topped) : inTops;
         runSlot(masterEffects_[slot], masterFades_[slot], mixL, mixR, frames, false, chunkHits_);
-        masterMeters_[slot].store(masterEffects_[slot] ? masterEffects_[slot]->meter() : 0.f, std::memory_order_relaxed);
+        showMeters(masterMeters_[slot], masterEffects_[slot].get());
         masterKinds_[slot].store(masterEffects_[slot] ? masterEffects_[slot]->madeAs : 0, std::memory_order_relaxed);
     }
-    runMaster(mixL, mixR, frames);
+    masterTopped_ = topped;
     // Effects whose fade out has ended go to the trash. Here, not in
     // renderTrack: the helpers are done, and the trash takes from this thread alone.
     for (int i = 0; i < count; ++i)
@@ -3757,8 +3777,8 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
     };
     if (gate_ == Gate::Open) {
         for (int i = 0; i < frames; ++i) {
-            interleaved[2 * i] = ceilingOn_ ? ceiling(mixL[i]) : mixL[i];
-            interleaved[2 * i + 1] = ceilingOn_ ? ceiling(mixR[i]) : mixR[i];
+            interleaved[2 * i] = ceilingOn_ ? (masterTopped_ ? hardTop(mixL[i]) : ceiling(mixL[i])) : mixL[i];
+            interleaved[2 * i + 1] = ceilingOn_ ? (masterTopped_ ? hardTop(mixR[i]) : ceiling(mixR[i])) : mixR[i];
         }
         remember();
         addClick(interleaved, frames); // after Catch, before the volume
@@ -3792,8 +3812,8 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
                 silenced_.store(false, std::memory_order_relaxed);
             }
         }
-        interleaved[2 * i] = (ceilingOn_ ? ceiling(mixL[i]) : mixL[i]) * gateGain_;
-        interleaved[2 * i + 1] = (ceilingOn_ ? ceiling(mixR[i]) : mixR[i]) * gateGain_;
+        interleaved[2 * i] = (ceilingOn_ ? (masterTopped_ ? hardTop(mixL[i]) : ceiling(mixL[i])) : mixL[i]) * gateGain_;
+        interleaved[2 * i + 1] = (ceilingOn_ ? (masterTopped_ ? hardTop(mixR[i]) : ceiling(mixR[i])) : mixR[i]) * gateGain_;
     }
     remember();
     addClick(interleaved, frames);

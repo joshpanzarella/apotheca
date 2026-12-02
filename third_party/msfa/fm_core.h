@@ -18,7 +18,8 @@
 // samples starting `from` samples into the period (the gains ramp as over the
 // whole period), so a voice can be cut anywhere and make the same numbers;
 // the feedback is a gain (fm_op_kernel.h); is_carrier() says which operators
-// are heard; algorithm_flags() reads the table out (2026-12-02). See
+// are heard; algorithm_flags() reads the table out (2026-12-02); a feedback
+// loop through more than one operator is played (2026-12-02). See
 // third_party/CHANGES.md.
 
 #ifndef __FM_CORE_H

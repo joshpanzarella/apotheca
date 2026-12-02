@@ -36,6 +36,13 @@ public:
     // keeps it where the screen can ask (Engine::effectMeter): nothing else
     // may call it while the effect is in a slot.
     virtual float meter() const { return 0.f; }
+    // A second thing it shows, for an effect of two stages (MASTER: meter() is its compressor's dB, this its
+    // limiter's). The same rules as meter(); Engine::effectMeter(track, slot, 1).
+    virtual float secondMeter() const { return 0.f; }
+    // true promises: nothing process() puts out is ever over 1.0 (0 dB) either way (a LIMITER: its CEILING is
+    // at most 0 dB). Last on the master, the engine then puts no soft ceiling after it (a tanh from 0.8 that
+    // rounded every peak over -1.9 dB, so the CEILING was not the top): only a hard 1.0 for safety.
+    virtual bool topsOut() const { return false; }
     // A SILENT TRACK COSTS NOTHING (speed plan #13; engine.md says when a track is skipped). true
     // promises: process() given a block of EXACT ZEROS would put out zeros (of either sign) and
     // change nothing in this effect but what restFor() changes. The engine then calls restFor(frames)

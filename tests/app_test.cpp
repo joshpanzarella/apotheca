@@ -30,6 +30,8 @@
 #include "canvas.hpp"
 #include "controls.hpp"
 #include "instruments.hpp"
+#include "dither.hpp"
+#include "freeze_file.hpp"
 #include "mod_knob.hpp"
 #include "mods.hpp"
 #include "power_off.hpp"
@@ -2151,7 +2153,7 @@ void testBatteryLog() {
 }
 
 // ---- bouncing: tools ---------------------------------------------------------------------
-struct Wav { int rate = 0, channels = 0, bits = 0; std::vector<float> left, right; };
+struct Wav { int rate = 0, channels = 0, bits = 0; bool floats = false; std::vector<float> left, right; };
 static std::vector<std::string> filesEnding(const std::string& folder, const std::string& ending) {
     std::vector<std::string> names;
     if (DIR* dir = opendir(folder.c_str())) {
@@ -2179,7 +2181,8 @@ static Wav readWav(const std::string& path) {
     for (std::size_t at = 12; at + 8 <= bytes.size();) {
         const std::size_t size = u(at + 4, 4), body = at + 8;
         if (bytes.compare(at, 4, "fmt ") == 0 && size >= 16 && body + 16 <= bytes.size()) {
-            if (u(body, 2) != 1) return w; // plain numbers only, as the files read here are
+            w.floats = u(body, 2) == 3; // (a frozen file: 32-bit float since 2026-12-02)
+            if (u(body, 2) != 1 && !w.floats) return w; // plain numbers or floats, as the files read here are
             w.channels = static_cast<int>(u(body + 2, 2));
             w.rate = static_cast<int>(u(body + 4, 4));
             w.bits = static_cast<int>(u(body + 14, 2));
@@ -2190,7 +2193,19 @@ static Wav readWav(const std::string& path) {
         }
         at = body + size + (size & 1);
     }
-    if (!sound || w.channels != 2 || w.bits != 16 || sound + soundSize > bytes.size()) return w;
+    if (!sound || w.channels != 2 || sound + soundSize > bytes.size()) return w;
+    if (w.floats && w.bits == 32) {
+        for (std::size_t at = sound; at + 7 < sound + soundSize; at += 8) {
+            const unsigned l = u(at, 4), r = u(at + 4, 4);
+            float lf = 0.f, rf = 0.f;
+            std::memcpy(&lf, &l, 4);
+            std::memcpy(&rf, &r, 4);
+            w.left.push_back(lf);
+            w.right.push_back(rf);
+        }
+        return w;
+    }
+    if (w.bits != 16) return w;
     for (std::size_t at = sound; at + 3 < sound + soundSize; at += 4) {
         w.left.push_back(static_cast<float>(static_cast<std::int16_t>(u(at, 2))) / 32767.f);
         w.right.push_back(static_cast<float>(static_cast<std::int16_t>(u(at + 2, 2))) / 32767.f);
@@ -2751,7 +2766,8 @@ void testABounceRunsUntilTheTailEnds() {
     const std::size_t slowBar = 3 * static_cast<std::size_t>(kBar), every = 3 * second; // a bar at 40 BPM is 6 seconds
     CHECK(echoes.left.size() > slowBar + 8 * every && endsOnItsLastSound(echoes, slowBar));
     const std::size_t last = (echoes.left.size() - kAfter) / every * every; // where the last echo that was kept began
-    CHECK(wavPeak(echoes, last, last + 2400) >= kWavStep && wavPeak(echoes, last - every, last - every + 2400) > 1.5f * wavPeak(echoes, last, last + 2400));
+    // (each echo about half the last: the dither adds up to a step either way, so the last is taken a step lower)
+    CHECK(wavPeak(echoes, last, last + 2400) >= kWavStep && wavPeak(echoes, last - every, last - every + 2400) > 1.5f * (wavPeak(echoes, last, last + 2400) - kWavStep));
     CHECK(wavPeak(echoes, last - every + second, last - 4800) <= kWavStep); // and between two echoes there is nothing: the gap did not end it
     // EACH TRACK: one track has a long tail and the other none. Both files are as long as the longer.
     rig.project().tempo = 120.f;
@@ -2780,6 +2796,75 @@ void testABounceRunsUntilTheTailEnds() {
     CHECK(session.bouncing() && session.bounceProgress() == 1.f && session.bounceTail() == 12.4f);
     session.cancelBounce();
     for (const std::string& n : filesEnding(folder, ".wav")) std::remove((folder + "/" + n).c_str()); // (minutes of sound: not left lying about)
+    rmdir(folder.c_str());
+}
+
+// The frozen file is 32-bit float (2026-12-02): a hot track is kept over 1.0, a quiet tail keeps its smallest
+// numbers, a number that is not one is silence; a 16-bit file from before still reads.
+// A bounce's DITHER (dither.hpp): a level between two steps of the file is kept on average (plain rounding puts it on
+// one step for good: the buzz); under one step nothing is added; a loud sample is moved a step at most; the same dice
+// every start.
+void testBounceDither() {
+    Dither16 d(kBounceFloor);
+    const float level = 2.3f / 32767.f;
+    long sum = 0;
+    int low = 99, high = -99;
+    for (int i = 0; i < 20000; ++i) {
+        const int v = d(level);
+        sum += v;
+        low = v < low ? v : low;
+        high = v > high ? v : high;
+    }
+    CHECK(std::fabs(static_cast<float>(sum) / 20000.f - 2.3f) < 0.03f && low >= 1 && high <= 4 && low < high);
+    for (int i = 0; i < 1000; ++i) CHECK(d(0.6f / 32767.f) == 1 && d(0.f) == 0 && d(-0.4f / 32767.f) == 0);
+    for (int i = 0; i < 1000; ++i) {
+        const int v = d(0.5f);
+        CHECK(v >= 16382 && v <= 16385);
+    }
+    CHECK(d(2.f) == 32767 && d(-2.f) == -32768 && d(std::nanf("")) == 0);
+    Dither16 a(kBounceFloor), b(kBounceFloor);
+    for (int i = 0; i < 50; ++i) a(level);
+    a.restart();
+    for (int i = 0; i < 100; ++i) CHECK(a(level) == b(level));
+}
+
+void testFrozenFileKeepsEverySample() {
+    const std::string folder = tempFolder("frozenfile");
+    const std::string path = folder + "/take.wav";
+    const std::vector<float> left = {1.7f, -2.5f, 1e-6f, std::nanf(""), 0.25f}, right = {-1.7f, 3e-7f, 0.f, 1.f, -0.25f};
+    std::vector<FrozenLine> lines(1);
+    lines[0].at = 0;
+    CHECK(writeFrozenWav(path, left, right, lines, 48000, 5, 0, 0, 0));
+    std::vector<float> l, r;
+    std::vector<FrozenLine> back;
+    int rate = 0, key = 0, kind = 0, swing = 0;
+    long long frames = 0;
+    CHECK(readFrozenWav(path, l, r, back, rate, frames, key, kind, swing));
+    CHECK(rate == 48000 && frames == 5 && back.size() == 1 && l.size() == 5 && r.size() == 5);
+    CHECK(l.size() == 5 && l[0] == 1.7f && l[1] == -2.5f && l[2] == 1e-6f && l[3] == 0.f && l[4] == 0.25f);
+    CHECK(r.size() == 5 && r[0] == -1.7f && r[1] == 3e-7f && r[3] == 1.f);
+    const Wav file = readWav(path);
+    CHECK(file.floats && file.bits == 32 && file.left.size() == 5 && file.left[3] == 0.f && file.left[0] == 1.7f); // (on the card)
+    // A 16-bit one (as written before): the same chunks, plain numbers.
+    std::string bytes;
+    CHECK(readTextFile(path, bytes));
+    const std::size_t fmt = bytes.find("fmt "), data = bytes.find("data");
+    CHECK(fmt != std::string::npos && data != std::string::npos);
+    std::string old = bytes.substr(0, data);
+    const auto put = [](std::string& b, std::size_t at, unsigned v, int n) { for (int i = 0; i < n; ++i) b[at + i] = static_cast<char>((v >> (8 * i)) & 0xff); };
+    put(old, fmt + 8, 1, 2);          // plain numbers
+    put(old, fmt + 16, 48000 * 4, 4); // bytes a second
+    put(old, fmt + 20, 4, 2);         // a frame
+    put(old, fmt + 22, 16, 2);        // bits
+    old += "data";
+    old += std::string("\x14\0\0\0", 4); // 5 frames of 4 bytes
+    const short shorts[10] = {16384, -16384, 0, 0, 0, 0, 0, 0, 0, 0};
+    old.append(reinterpret_cast<const char*>(shorts), sizeof shorts);
+    put(old, 4, static_cast<unsigned>(old.size() - 8), 4);
+    CHECK(writeTextFile(path, old));
+    CHECK(readFrozenWav(path, l, r, back, rate, frames, key, kind, swing));
+    CHECK(l.size() == 5 && l[0] == 0.5f && r[0] == -0.5f);
+    std::remove(path.c_str());
     rmdir(folder.c_str());
 }
 
@@ -2917,7 +3002,7 @@ void testFreezing() {
     rig.frames(3);
     CHECK(rig.project().tracks[0].frozen);
     const Wav fileWav = readWav(samples + "/" + rig.project().tracks[0].frozenFile + ".wav");
-    CHECK(fileWav.channels == 2 && fileWav.rate == 48000 && fileWav.bits == 16);
+    CHECK(fileWav.channels == 2 && fileWav.rate == 48000 && fileWav.bits == 32 && fileWav.floats);
     float tail = 0.f;
     for (std::size_t i = fileWav.left.size() > 8000 ? fileWav.left.size() - 8000 : 0; i < fileWav.left.size(); ++i)
         tail = std::fmax(tail, std::fabs(fileWav.left[i]));
@@ -6187,7 +6272,23 @@ void testTheFxPictureFollowsTheSettings() {
 void testTheFxScreenShowsCompAtWork() {
     CHECK(effectMeterParam(EffectKind::Comp) == 0 && std::string(effectInfo(EffectKind::Comp).paramNames[0]) == "THRESHOLD");
     for (int k = 0; k < kEffectKinds; ++k)
-        if (static_cast<EffectKind>(k) != EffectKind::Comp && static_cast<EffectKind>(k) != EffectKind::Duck && static_cast<EffectKind>(k) != EffectKind::Limiter) CHECK(effectMeterParam(static_cast<EffectKind>(k)) == -1);
+        if (static_cast<EffectKind>(k) != EffectKind::Comp && static_cast<EffectKind>(k) != EffectKind::Duck && static_cast<EffectKind>(k) != EffectKind::Limiter && static_cast<EffectKind>(k) != EffectKind::Master)
+            CHECK(effectMeterParam(static_cast<EffectKind>(k)) == -1 && effectSecondMeterParam(static_cast<EffectKind>(k)) == -1);
+    // MASTER: its compressor on GLUE, its limiter on LOUD, and both in the heading.
+    CHECK(effectMeterParam(EffectKind::Master) == 0 && effectSecondMeterParam(EffectKind::Master) == 2 && std::string(effectInfo(EffectKind::Master).paramNames[2]) == "LOUD");
+    {
+        char words[64];
+        FxScreen::meterWords(EffectKind::Master, 3.2f, words, sizeof words, 0.6f);
+        CHECK(std::string(words) == "GLUE 3 DB  LIMIT 1 DB");
+        FxScreen::meterWords(EffectKind::Master, 0.2f, words, sizeof words, 1.6f);
+        CHECK(std::string(words) == "GLUE 0 DB  LIMIT 2 DB");
+        FxScreen::meterWords(EffectKind::Master, 0.4f, words, sizeof words, 0.4f);
+        CHECK(std::string(words).empty());
+        FxScreen::meterWords(EffectKind::Master, std::nanf(""), words, sizeof words, 1e9f);
+        CHECK(std::string(words) == "GLUE 0 DB  LIMIT 99 DB");
+        FxScreen::meterWords(EffectKind::Comp, 3.2f, words, sizeof words, 9.f);
+        CHECK(std::string(words) == "TURNING DOWN 3 DB"); // (a second meter only MASTER has)
+    }
     CHECK(effectMeterParam(EffectKind::Limiter) == 0 && std::string(effectInfo(EffectKind::Limiter).paramNames[0]) == "GAIN"); // LIMITER: how far it is turning down, on GAIN
     CHECK(effectMeterParam(EffectKind::Duck) == 0 && std::string(effectInfo(EffectKind::Duck).paramNames[0]) == "AMOUNT"); // DUCK: how far it is dipping, on AMOUNT
     CHECK(kMeterFullDb == 24.f);
@@ -6908,9 +7009,9 @@ void testTheFxScreensList() {
     rig.tap(DOWN);
     rig.tap(LEFT); // (COMP is LEVEL's first type: that end too)
     CHECK(kindNow() == EffectKind::Comp);
-    rig.tap(RIGHT, 4); // DUCK, LIMITER, SNAP, and at the other end it stops
-    CHECK(kindNow() == EffectKind::Snap);
-    rig.tap(LEFT);
+    rig.tap(RIGHT, 5); // DUCK, LIMITER, SNAP, MASTER, and at the other end it stops
+    CHECK(kindNow() == EffectKind::Master && fx.onLine(0).param[3] == effectDefault(EffectKind::Master, 3)); // (CEILING: a choice here, not carried)
+    rig.tap(LEFT, 2);
     CHECK(kindNow() == EffectKind::Limiter && fx.onLine(0).param[0] == effectDefault(EffectKind::Limiter, 0)); // (nothing shared with COMP: its usual values)
     rig.tap(LEFT, 2);
     CHECK(kindNow() == EffectKind::Comp && fx.onLine(0).param[0] == effectDefault(EffectKind::Comp, 0));
@@ -7645,7 +7746,7 @@ void testFxTextsFit() {
         bool familySmall = false;
         bool typeAlone = true;
         CHECK(&F::lineFonts(fonts, kind, &gap, &familySmall, &typeAlone) == &fonts && gap == 7.f);
-        CHECK(familySmall == (kind == EffectKind::Spring || kind == EffectKind::Saturate || kind == EffectKind::Limiter || kind == EffectKind::Reverse || kind == EffectKind::Stutter || kind == EffectKind::Bloom || kind == EffectKind::Shimmer)); // the others as they were (LEVEL LIMITER: its meter's mark keeps 7 more; DELAY REVERSE, DELAY STUTTER and REVERB BLOOM as REVERB SPRING)
+        CHECK(familySmall == (kind == EffectKind::Spring || kind == EffectKind::Saturate || kind == EffectKind::Limiter || kind == EffectKind::Master || kind == EffectKind::Reverse || kind == EffectKind::Stutter || kind == EffectKind::Bloom || kind == EffectKind::Shimmer)); // the others as they were (LEVEL LIMITER and LEVEL MASTER: the meter's mark keeps 7 more; DELAY REVERSE, DELAY STUTTER and REVERB BLOOM as REVERB SPRING)
         CHECK(typeAlone == (kind == EffectKind::Saturate || kind == EffectKind::Shimmer)); // DRIVE SATURATE and REVERB SHIMMER, both small, are too long: SATURATE, SHIMMER alone
         const float nameEnds = typeAlone ? F::kNameX + fonts.medium.width(effectTypeShown(kind))
                                          : F::kNameX + (familySmall ? fonts.small : fonts.medium).width(effectFamily(kind)) + (effectTypeShown(kind)[0] ? gap + fonts.small.width(effectTypeShown(kind)) : 0.f);
@@ -7658,9 +7759,10 @@ void testFxTextsFit() {
         float types = fonts.small.width("TYPE") + 12.f;
         std::vector<std::string> typeNames;
         for (int t = 0; t < effectTypes(kind); ++t) types += fonts.small.width(effectTypeName(effectTypeAt(kind, t))) + 20.f, typeNames.push_back(effectTypeName(effectTypeAt(kind, t)));
-        // (MOD's, DELAY's, REVERB's and, since BAND, FILTER's six do not all fit: its row shows as many as fit at LARGE, "..." for the rest; textsize_test has it.)
+        // (MOD's, DELAY's, REVERB's and, since BAND, FILTER's six do not all fit, nor since MASTER LEVEL's five: its row shows as many as fit at
+        // LARGE, "..." for the rest; textsize_test has it.)
         const bool crowded = effectInfo(kind).family == EffectFamily::Mod || effectInfo(kind).family == EffectFamily::Delay || effectInfo(kind).family == EffectFamily::Reverb ||
-                             effectInfo(kind).family == EffectFamily::Filter;
+                             effectInfo(kind).family == EffectFamily::Filter || effectInfo(kind).family == EffectFamily::Level;
         if (!crowded) CHECK(types + ui::keyWidth(fonts, "LEFT / RIGHT") <= headRoom);
         {
             int from = -1, to = -1; // today's types are all in view, but MOD's, DELAY's and REVERB's
@@ -15280,6 +15382,8 @@ void testSongOpensOnTheCellWorkedOn() {
 }
 
 int main(int argc, char** argv) {
+    testBounceDither();
+    testFrozenFileKeepsEverySample();
     // The engine's own presets only: the tests here are of their tables. The presets the app's data
     // adds (and any track sound it gives a built-in) are presets_test's.
     for (TrackKind kind : {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Physic, TrackKind::Acid}) useBuiltInDataForTests(kind, PresetData());

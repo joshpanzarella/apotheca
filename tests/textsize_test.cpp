@@ -2480,7 +2480,7 @@ void testTheFxScreen() {
             const float ends = typeAlone ? FxScreen::kNameX + set.medium.width(effectTypeShown(kind))
                                          : FxScreen::kNameX + (familySmall ? set.small : set.medium).width(effectFamily(kind)) + gap + set.small.width(effectTypeShown(kind));
             CHECK(gap == 7.f && ends <= FxScreen::nameEnd(kind) - (familySmall ? FxScreen::kNameClear : 0) + 0.01f);
-            CHECK(familySmall == (kind == EffectKind::Spring || kind == EffectKind::Saturate || kind == EffectKind::Limiter || kind == EffectKind::Reverse || kind == EffectKind::Stutter || kind == EffectKind::Bloom || kind == EffectKind::Shimmer)); // small only where it must be at LARGE, and then at every size (a bigger setting never draws it smaller)
+            CHECK(familySmall == (kind == EffectKind::Spring || kind == EffectKind::Saturate || kind == EffectKind::Limiter || kind == EffectKind::Master || kind == EffectKind::Reverse || kind == EffectKind::Stutter || kind == EffectKind::Bloom || kind == EffectKind::Shimmer)); // small only where it must be at LARGE, and then at every size (a bigger setting never draws it smaller)
             CHECK(typeAlone == (kind == EffectKind::Saturate || kind == EffectKind::Shimmer));
             if (kind == EffectKind::Spring) CHECK((&set == &chosen) == (size <= kTextLarge)); // REVERB SPRING: as chosen to LARGE, held at LARGE at XL
             CHECK(&set == &chosen || &set == &chosen.fixed());
@@ -2552,7 +2552,7 @@ void testTheListOfEffectsHoldsTheLaterTypes() {
         {"chorus", "flanger", "ensemble", "phaser", "tremolo", "pitch"},
         {"clean", "tape", "ping", "dub", "reverse", "stutter"},
         {"room", "hall", "spring", "plate", "bloom", "shimmer"},
-        {"comp", "duck", "limiter", "snap"},
+        {"comp", "duck", "limiter", "snap", "master"},
     };
     // Today's types are the first of each family's planned ones, in their order.
     CHECK(familyListSize() == 1 + static_cast<int>(later.size()));
