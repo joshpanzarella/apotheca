@@ -783,7 +783,15 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
         foot.drawRight(renderer, right, footY, version, kDim);
         if (battery_ >= 0) {
             // The battery: a small cell that empties, and the number; CHARGING before it.
-            const float levelRight = right - foot.width(version) - kHelpGap;
+            // The build's room is held to four of the widest digit, whatever N is now, so the battery and CHARGING do
+            // not move as N grows (2026-12-02: 0.04 px short of kLoadClear at XL at one N and not at the next).
+            float widestDigit = 0.f;
+            for (char d = '0'; d <= '9'; ++d) {
+                const char one[2] = {d, 0};
+                widestDigit = std::max(widestDigit, foot.width(one));
+            }
+            const float buildRoom = std::max(foot.width(version), foot.width("BUILD ") + 4.f * widestDigit);
+            const float levelRight = right - buildRoom - kFootGap;
             // CHARGING and its cell in the theme's "on" colour (owner, 2026-12-02: "make the charging text green ... and
             // the battery icon green as well"): teal, green in BROWN and most of the dark themes; low and not charging, stop.
             const SDL_Color color = charging_ ? kTeal : battery_ <= 15 ? kStop : kText;

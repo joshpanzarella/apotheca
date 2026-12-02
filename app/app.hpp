@@ -83,6 +83,7 @@ public:
     struct HelpColumns { float job, how; };
     static HelpColumns helpColumns(const Fonts& fonts, bool turnsOff);
     static constexpr float kHelpGap = 12.f, kHelpMargin = 18.f, kHelpChipPad = 8.f;
+    static constexpr float kFootGap = 10.f; // the help card's foot: between the battery and BUILD N (room for N's widest digits at XL)
     // For the stills and the tests: the battery as this, whatever is read (percent -1: none).
     void pretendBattery(int percent, bool charging) { battery_ = percent, charging_ = charging, batteryPretend_ = true; }
     static const char* updateNowWords(bool turnsOff) {
