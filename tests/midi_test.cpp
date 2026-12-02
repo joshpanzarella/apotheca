@@ -320,7 +320,7 @@ void testRecordingASynth() {
     Session& session = rig.app.session();
     const NotePattern& bar = rig.project().tracks[1].notes[0][0];
     rig.tap(SDLK_RETURN); // play this scene, round and round
-    rig.render(2 * kStep + kStep / 2);
+    rig.render(2 * kStep + kStep / 4); // (a quarter into step 2: a key in a step's second half goes on the next, 2026-12-02)
     rig.frames(1);
     CHECK(rig.project().playStep == 2);
 
@@ -356,7 +356,7 @@ void testRecordingASynth() {
         float third = 0.f;
         for (int i = 2 * (4 * kStep + kStep / 2); i < 2 * 5 * kStep; ++i) third = std::fmax(third, std::fabs(out[i]));
         CHECK(third > 0.02f);
-        rig.render(kStep / 2);
+        rig.render(kStep / 4); // (a quarter into step 5: the chord below is on it)
         rig.frames(1);
         CHECK(rig.project().playStep == 5);
     }
@@ -417,7 +417,7 @@ void testAKeyHeldThroughNextScene() {
     rig.app.session().setMidiRecording(true);
     const TrackData& track = rig.project().tracks[1];
     rig.tap(SDLK_RETURN);
-    rig.render(2 * kStep + kStep / 2);
+    rig.render(2 * kStep + kStep / 4);
     rig.frames(1);
     rig.keys.on(67, 64);
     CHECK(rig.heard([&] { return !track.notes[0][0].empty(); }));
@@ -442,7 +442,7 @@ void testRecordingDrums() {
     session.setMidiRecording(true);
     rig.frames(1);
     rig.tap(SDLK_RETURN);
-    rig.render(6 * kStep + kStep / 2);
+    rig.render(6 * kStep + kStep / 4);
     rig.frames(1);
     CHECK(rig.project().playStep == 6);
     PatternScreen& drums = rig.app.drums();
@@ -485,7 +485,7 @@ void testRecordingIntoTheFill() {
     session.setMidiRecording(true);
     rig.frames(1);
     rig.tap(SDLK_RETURN);
-    rig.render(6 * kStep + kStep / 2);
+    rig.render(6 * kStep + kStep / 4);
     rig.frames(1);
     CHECK(rig.project().playStep == 6 && rig.project().cellBarPlaying(0) == kFillSlot);
     rig.keys.on(38, 90); // the third drum
@@ -527,7 +527,7 @@ void testRecordingDrumsIntoABusyCell() {
     rig.frames(40);
     const unsigned dropped = rig.engine->dropped();
     rig.tap(SDLK_RETURN);
-    rig.render(kStep + kStep / 2); // into step 1, which is empty on every lane
+    rig.render(kStep + kStep / 4); // into step 1, which is empty on every lane
     rig.frames(1);
     CHECK(rig.project().playing && rig.project().playStep == 1);
     std::vector<unsigned char> pads;
