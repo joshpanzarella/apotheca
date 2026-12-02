@@ -645,6 +645,19 @@ void testFxMixLines() {
     rig.frames(1);
     const float expected = kMixPanPerSecond * ui::gStickSpeed * 16.f * 0.016f; // (times STICK SPEED, as every stick pace)
     CHECK(std::fabs(static_cast<float>(session.mixPan(t)) - expected) <= 2.f);
+    // The part of a step the stick has not yet given is let go with the stick (and with another track): two pushes
+    // of most of a step each, the stick let go between, turn nothing; held on, the same two give a step.
+    const float frame = kMixPanPerSecond * ui::gStickSpeed * 0.016f; // (what a frame of the stick gives)
+    CHECK(frame > 0.5f && frame < 1.f);
+    const int panWas = session.mixPan(t);
+    rig.key(A, true);
+    rig.key(SDLK_i, true), rig.frames(1), rig.key(SDLK_i, false), rig.frames(1);
+    rig.key(SDLK_i, true), rig.frames(1), rig.key(SDLK_i, false), rig.frames(1);
+    CHECK(session.mixPan(t) == panWas);
+    rig.key(SDLK_i, true), rig.frames(2), rig.key(SDLK_i, false), rig.frames(1);
+    CHECK(session.mixPan(t) == panWas + 1);
+    rig.key(A, false);
+    rig.frames(1);
     // The master's: hold A + UP on its LEVEL, DOWN on its PAN.
     fx.goTo(M, 1);
     rig.key(A, true);
@@ -704,9 +717,11 @@ void testFxMixLines() {
     rig.tap(B);
     CHECK(project.tracks[t].send[0] == 0.f && session.mixDb(t) == -3 && session.mixPan(t) == 5);
     session.setMix(kMasterTrack, -3, 5);
+    session.setSend(t, 0, 0.4f);
     fx.goTo(M, 0);
     rig.tap(B);
-    CHECK(session.mixDb(kMasterTrack) == -3 && session.mixPan(kMasterTrack) == 5);
+    CHECK(session.mixDb(kMasterTrack) == -3 && session.mixPan(kMasterTrack) == 5 && project.tracks[t].send[0] == 0.4f);
+    session.setSend(t, 0, 0.f);
     session.setMix(t, 0, 0);
     session.setMix(kMasterTrack, 0, 0);
 
@@ -789,6 +804,7 @@ void testFxMixLines() {
         fx.goTo(S, 4);
         draw();
         const int lowY = FxScreen::littleBarY(*canvas.fonts, S, false) + 2;
+        CHECK(FxScreen::littleBarY(*canvas.fonts, S, true) + 8 <= FxScreen::littleBarY(*canvas.fonts, S, false)); // E S over L P
         const int lx = FxScreen::kNameX + FxScreen::kLittleBarX, px = lx + FxScreen::kLittleStep, w = FxScreen::kLittleW;
         CHECK(canvas.run(lx, lowY, ui::kText) == 0 && canvas.run(px, lowY, ui::kText) == w / 2 + 1); // (PAN: the left half lit, up to its tick)
         session.setMix(t, kMixMostDb, kPanMost);
@@ -814,7 +830,27 @@ void testFxMixLines() {
         draw();
         CHECK(inked(canvas, scratch, 2, FxScreen::kPaneX + 12.f, FxScreen::mixRowY(S, 2) + static_cast<float>(FxScreen::sendValueY(FxScreen::kMixH)), "0 DB", ui::kTeal));
         session.clearLane(level, 0);
+        // ...and PAN the pattern's (R 20 written on step 2; the knob the middle).
+        session.setLaneStep(pan, 0, 2, panLaneOf(20.f / kPanMost));
+        rig.playTo(2);
+        fx.goTo(S, 4);
+        draw();
+        CHECK(inked(canvas, scratch, 2, FxScreen::kPaneX + 12.f, FxScreen::mixRowY(S, 3) + static_cast<float>(FxScreen::sendValueY(FxScreen::kMixH)), "R 20", ui::kTeal));
+        rig.stop();
+        session.clearLane(pan, 0);
     }
+    // WRITE on, playing: B on LEVEL empties its lane in the cell, and the 0 DB it gives is not written back.
+    session.setWriting(true);
+    rig.playTo(4);
+    fx.goTo(S, 3);
+    rig.key(A, true);
+    rig.tap(UP);
+    rig.key(A, false);
+    CHECK(writtenOn(project, level) == 1);
+    rig.tap(B);
+    CHECK(writtenOn(project, level) == 0 && session.mixDb(t) == 0 && session.writing());
+    rig.stop();
+    session.setWriting(false);
     // A held on a MIX line in the list opens no list of effects and tries nothing (the master's too: it is no slot).
     for (int row : {S, M}) {
         fx.goTo(row, 0);
@@ -871,6 +907,21 @@ void testFxMixLines() {
     rig.tap(UP);
     rig.key(A, false);
     CHECK(project.track == 1 && session.mixDb(1) == before + 1 && at(S, 3));
+    // ...and the part of a step the stick had on one track is not carried to the next: most of a step of PAN on
+    // track 2 (the stick held), R1, one frame more on track 1's... nothing there yet.
+    project.track = 0;
+    rig.frames(1);
+    fx.goTo(S, 4);
+    const int pan0 = session.mixPan(0), pan1 = session.mixPan(1);
+    rig.key(A, true);
+    rig.key(SDLK_i, true);
+    rig.frames(1);
+    rig.tap(SDLK_w); // R1, the stick still held
+    rig.frames(1);
+    rig.key(SDLK_i, false);
+    rig.key(A, false);
+    rig.frames(1);
+    CHECK(project.track == 1 && session.mixPan(0) == pan0 && session.mixPan(1) == pan1);
 }
 
 int main() {

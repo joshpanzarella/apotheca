@@ -520,13 +520,11 @@ void FxScreen::mixUsual() {
         emptySend(m == Mix::Echo ? 0 : 1);
         return;
     }
-    // 0 DB or the middle, and whatever automation it had in this cell (the master's: this scene) goes.
+    // 0 DB or the middle, and whatever automation it had in this cell (the master's: this scene) goes. (Nothing here is
+    // written by WRITE: setMix never records, only a turn does, mixPush. So no setWriting round it, as a send needs.)
     const int track = trackOf(row_);
-    const bool writing = session_.writing();
-    session_.setWriting(false);
     session_.clearLane(mixLane(m), project_.scene);
     session_.setMix(track, m == Mix::Level ? 0 : session_.mixDb(track), m == Mix::Pan ? 0 : session_.mixPan(track));
-    session_.setWriting(writing);
 }
 
 // A direction. Without A: the cursor. With A held: change the thing under it by one notch.
@@ -657,7 +655,7 @@ AutoLane FxScreen::laneHere() const {
 }
 
 int FxScreen::knobHere() const {
-    if (column_ < 1 || row_ == kMasterMixRow) return -1; // (the master's LEVEL and PAN take no MOD: a MOD is a track's)
+    if (column_ < 1) return -1; // (the master's MIX line falls to the -1 below: its LEVEL and PAN take no MOD, a MOD is a track's)
     if (sends(row_)) {
         const Mix m = mixStop(row_, column_);
         return m == Mix::Level ? kModTargetLevel : m == Mix::Pan ? kModTargetPan : kModFirstSend + (m == Mix::Echo ? 0 : 1);
