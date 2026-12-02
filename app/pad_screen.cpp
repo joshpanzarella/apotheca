@@ -233,9 +233,10 @@ void PadsScreen::onButton(const ButtonEvent& event, const Input& input) {
     if (b == Button::Start) {
         // (SELECT + START turns the handheld off, elsewhere: never seen here, above.) The let-go is update()'s.
         if (event.down && !startDown_) {
+            // Stopped, nothing starts on the press (owner, 2026-12-02: it "starts then stops, then takes another
+            // start to count in"): a hold arms RECORD and then plays, so COUNT IN counts it in; a tap plays on its
+            // let-go. Playing, the press waits too: a tap stops, a hold arms or disarms (watchStart).
             startDown_ = true, startActed_ = false, startTimed_ = false;
-            startPlayed_ = !project_.playing;
-            if (startPlayed_) session_.togglePlay(true); // stopped: it plays at once
         }
         return;
     }
@@ -265,11 +266,16 @@ void PadsScreen::watchStart(const Input& input, Uint32 nowMs) {
     if (input.held(Button::Start)) {
         if (!startActed_ && nowMs - startAt_ >= kRecordHoldMs) {
             startActed_ = true;
-            session_.setMidiRecording(!session_.midiRecording());
+            if (project_.playing) {
+                session_.setMidiRecording(!session_.midiRecording()); // playing: armed or disarmed, playing on
+            } else {
+                session_.setMidiRecording(true); // stopped: RECORD, then play (COUNT IN counts it in)
+                session_.togglePlay(true);
+            }
         }
         return;
     }
-    if (!startActed_ && !startPlayed_ && project_.playing) session_.togglePlay(true); // a tap while playing: stop
+    if (!startActed_) session_.togglePlay(true); // a tap: play from stopped, stop while playing
     startDown_ = false;
 }
 

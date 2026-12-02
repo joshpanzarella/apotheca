@@ -1843,10 +1843,10 @@ keyboard: a take is a take, whatever played it.)
     played in, as a USB keyboard's chord is. Two pads that share a note
     sound it once, and it lasts until the last of them is let go.
 - **L1 / R1** play the track before / after. **START** plays and stops the
-  song. **Hold START half a second: RECORD on or off** (a bar fills under the
-  word top right, which reads RECORD or PLAY ONLY). From stopped, the press
-  starts the song at once, so holding on is play and record; while playing, a
-  hold arms or disarms without stopping (a quick tap stops, on its let-go). Holding one pad does not cut the others.
+  song. **Hold START half a second: RECORD.** From stopped, holding it turns RECORD on and *then* starts the song,
+  so COUNT IN (SET) counts you in: one hold, and you are recording from the top. A bar fills under the word top
+  right while you hold. A tap plays (on its let-go). While the song plays, a hold turns RECORD on or off and the
+  song plays on; a tap stops it. Holding one pad does not cut the others.
 - A frozen track's pads say UNFREEZE FIRST instead of writing; they still
   sound while stopped, as X does.
 

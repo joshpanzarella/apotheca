@@ -914,16 +914,17 @@ void testPadsStartHoldRecords() {
     CHECK(rig.project().playing && !session.midiRecording());
     rig.tap(START);
     CHECK(!rig.project().playing && !session.midiRecording());
-    // Held from stopped: plays on the press; armed at half a second, not before, the bar filling meanwhile.
+    // Held from stopped (owner, 2026-12-02: it "starts then stops, then takes another start to count in"): nothing
+    // plays on the press; at half a second RECORD goes on and THEN the song plays, so COUNT IN counts it in.
     rig.key(START, true);
     rig.frames(1);
-    CHECK(rig.project().playing && !session.midiRecording());
+    CHECK(!rig.project().playing && !session.midiRecording());
     rig.frames(15);
-    CHECK(!session.midiRecording() && rig.app.pads().recordHoldPart() > 0.4f && rig.app.pads().recordHoldPart() < 0.6f);
+    CHECK(!rig.project().playing && !session.midiRecording() && rig.app.pads().recordHoldPart() > 0.4f && rig.app.pads().recordHoldPart() < 0.6f);
     rig.frames(15);
-    CHECK(!session.midiRecording()); // (496 ms)
+    CHECK(!rig.project().playing && !session.midiRecording()); // (496 ms)
     rig.frames(2);
-    CHECK(session.midiRecording() && rig.app.pads().recordHoldPart() == 0.f);
+    CHECK(rig.project().playing && session.midiRecording() && rig.app.pads().recordHoldPart() == 0.f);
     rig.frames(40); // held on: once only
     CHECK(session.midiRecording());
     rig.key(START, false);
@@ -949,6 +950,7 @@ void testPadsStartHoldRecords() {
     rig.key(START, false);
     rig.frames(2);
     CHECK(rig.project().playing && session.midiRecording());
+    rig.frames(40); // (past the take's first steps)
     int before = 0, after = 0;
     for (int s = 0; s < kSteps; ++s) before += rig.drums().level[0][s] > 0.f ? 1 : 0;
     rig.tap(B);
@@ -1101,6 +1103,30 @@ void testPadsNearestStep() {
     CHECK(at >= 0 && synth.notes().notes[at].step == 8 && synth.notes().notes[at].length == 1.f);
 }
 
+// Held from stopped with COUNT IN on: RECORD first, so the song is counted in (a bar of clicks before it plays).
+void testPadsHoldCountsIn() {
+    Rig rig(TrackKind::Drums);
+    rig.app.session().view = View::Pads;
+    rig.session().setCountIn(true);
+    rig.frames(1);
+    rig.key(START, true);
+    rig.frames(34);
+    rig.key(START, false);
+    rig.frames(2);
+    CHECK(rig.session().midiRecording() && rig.project().playing && rig.engine->countingIn() > 0);
+    // A tap from stopped with RECORD off: no count, it plays (on the let-go).
+    Rig plain(TrackKind::Drums);
+    plain.app.session().view = View::Pads;
+    plain.session().setCountIn(true);
+    plain.frames(1);
+    plain.key(START, true);
+    plain.frames(2);
+    CHECK(!plain.project().playing);
+    plain.key(START, false);
+    plain.frames(2);
+    CHECK(plain.project().playing && plain.engine->countingIn() == 0);
+}
+
 int main() {
     testPadWritesNote();
     testPadHoldLengthens();
@@ -1135,6 +1161,7 @@ int main() {
     testPadsRecordLine();
     testPadsTakeUndoesWhole();
     testPadsNearestStep();
+    testPadsHoldCountsIn();
     if (failures == 0) std::printf("pad: all passed\n");
     return failures == 0 ? 0 : 1;
 }
