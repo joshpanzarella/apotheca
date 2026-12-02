@@ -729,6 +729,8 @@ void putTrack(std::string& out, const TrackData& track) {
 }
 
 // The song's own lines, before its tracks.
+void putSceneLanes(std::string& out, const ProjectHead& project); // (below)
+
 void putHead(std::string& out, const ProjectHead& project) {
     out += "apotheca-song 1\n";
     put(out, "tempo %.6g\n", project.tempo);
@@ -819,6 +821,26 @@ void putHead(std::string& out, const ProjectHead& project) {
         for (int i = 0; i < effectInfo(kind).params; ++i) put(out, " %.6g", project.busEffects[bus].param[i]);
         out += "\n";
     }
+    putSceneLanes(out, project);
+}
+
+// sceneauto SCENE LANE then pairs INDEX VALUE: THE SCENE'S LANES (auto-reach: the master's effects, its LEVEL and
+// PAN, ECHO's and SPACE's), as a track's `auto`, the index the scene's bar * 16 + step. None: no line, so a song
+// without them is written as it always was; a program from before skips the line.
+void putSceneLanes(std::string& out, const ProjectHead& project) {
+    for (int scene = 0; scene < kMaxScenes; ++scene)
+        for (int lane = 0; lane < kSceneLanes && project.sceneAuto.has(scene); ++lane) {
+            if (laneEmpty(project.sceneAuto[scene][lane])) continue;
+            put(out, "sceneauto %.0f", scene + 1);
+            put(out, " %.0f", lane);
+            for (int i = 0; i < kAutoSteps; ++i) {
+                const float v = project.sceneAuto[scene][lane][i];
+                if (v < 0.f) continue;
+                put(out, " %.0f", i);
+                put(out, " %.4g", v);
+            }
+            out += "\n";
+        }
 }
 
 void markUsed(const TrackData& track, TextUsed& used) {
@@ -870,6 +892,12 @@ std::string patternText(const TrackData& track) {
 std::string trackText(const TrackData& track) {
     std::string out;
     putTrack(out, track);
+    return out;
+}
+
+std::string sceneLanesText(const ProjectHead& head) {
+    std::string out;
+    putSceneLanes(out, head);
     return out;
 }
 
@@ -1064,6 +1092,16 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             if (kind == EffectKind::None ? name != "none" : effectBus(kind) != b) continue;
             head.setBusEffect(b, kind);
             for (int i = 0; i < effectInfo(kind).params && (in >> value); ++i) head.busEffects[b].param[i] = fractionIn(value, 0.f, 1.f);
+        } else if (word == "sceneauto") {
+            // THE SCENE'S LANES (auto-reach), read as `auto` is. A lane this version does not have is passed over.
+            double sceneNumber = 0, lane = -1, index = 0, value = 0;
+            if (!(in >> sceneNumber >> lane) || !(sceneNumber >= 1) || sceneNumber > kMaxScenes || !isWhole(sceneNumber) || !(lane >= 0) ||
+                lane >= kSceneLanes || !isWhole(lane))
+                continue;
+            while (in >> index >> value) {
+                if (!(index >= 0) || index >= kAutoSteps || !isWhole(index) || !(value >= 0.0)) continue;
+                head.sceneAuto[static_cast<int>(sceneNumber) - 1][static_cast<int>(lane)][static_cast<int>(index)] = static_cast<float>(value > 1.0 ? 1.0 : value);
+            }
         } else if (word == "track") {
             std::string kind;
             in >> kind;
@@ -1513,7 +1551,7 @@ bool cutSongAt(const std::string& text, std::vector<std::size_t>& starts) {
     starts.clear();
     if (!hasHead(text, "apotheca-song")) return false;
     bool inTrack = false;
-    static const char* const songsOwn[] = {"tempo", "songswing", "length", "steps", "repeats", "stempi", "meter", "pack", "busfx", "master", "songend", "scale", "takes"};
+    static const char* const songsOwn[] = {"tempo", "songswing", "length", "steps", "repeats", "stempi", "meter", "pack", "busfx", "master", "songend", "scale", "takes", "sceneauto"};
     for (std::size_t at = 0; at < text.size();) {
         std::size_t end = text.find('\n', at);
         end = end == std::string::npos ? text.size() : end + 1;

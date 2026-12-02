@@ -30,6 +30,13 @@ void panGains(float pan, float& left, float& right) {
     if (pan == 1.f) left = 0.f;
 }
 
+float mixLaneOfGain(float gain, float usual) {
+    if (!(gain > 0.f) || !(usual > 0.f)) return 0.f; // silence (and not a number): the lane's floor
+    return mixLaneOfDb(static_cast<float>(20.0 * std::log10(static_cast<double>(gain) / usual)));
+}
+
+float mixGainOfLane(float v, float usual) { return static_cast<float>(usual * std::pow(10.0, mixDbOfLane(v) / 20.0)); }
+
 namespace {
 constexpr float kGoneQuiet = 1e-5f; // a track taken away that made nothing louder in its last block (-100 dB) goes at once
 constexpr float kPresetMacro = 0.5f; // where Instrument::selectPreset puts every macro: "as the patch says"
@@ -105,8 +112,18 @@ Engine::Engine() {
             // Macros start in the middle and sends at nothing; an effect says when it arrives.
             // A MOD's DEPTH lane (22, 23) at no depth until a MOD says (batch 7).
             track.autoBase[lane] = lane < 8 ? 0.5f : (lane >= kAutoSendLane && lane < kAutoSendLane + kBuses ? 0.f : (lane >= kModDepthLane ? modDepthToLane(0.f) : kAutoNone));
+            // LEVEL and PAN (auto-reach): the usual level and the middle, as a track starts.
+            if (lane == kAutoLevelLane) track.autoBase[lane] = mixLaneOfGain(kUsualTrackLevel, kUsualTrackLevel);
+            if (lane == kAutoPanLane) track.autoBase[lane] = panLaneOf(0.f);
             track.autoNow[lane] = track.autoFrom[lane] = track.autoTo[lane] = track.autoBase[lane];
         }
+    }
+    // THE SCENE'S LANES: no scene has any; the master's LEVEL at 1 and the middle, the slots' settings not known
+    // until their effects say (as a track's).
+    for (SceneLaneStore*& lanes : sceneLanes_) lanes = blankLanes();
+    for (int lane = 0; lane < kSceneLanes; ++lane) {
+        sceneBase_[lane] = lane == kSceneLevelLane ? mixLaneOfGain(1.f, 1.f) : (lane == kScenePanLane ? panLaneOf(0.f) : kAutoNone);
+        sceneNow_[lane] = sceneFrom_[lane] = sceneTo_[lane] = sceneBase_[lane];
     }
     claimed_[0] = true;
     claimedDrums_[0] = true;
@@ -128,6 +145,8 @@ Engine::~Engine() {
         if (command.type == Command::SetTrackZones) delete static_cast<sampler::SampleZoneSet*>(command.pointer);
         if (command.type == Command::SetTrackFrozen) delete static_cast<FrozenTake*>(command.pointer);
         if (command.type == Command::ScenesMoved) delete static_cast<SceneMove*>(command.pointer);
+        if (command.type == Command::GiveSceneLanes) delete static_cast<SceneLaneStore*>(command.pointer);
+        if (command.type == Command::SetSceneLanes) delete static_cast<SceneLaneSet*>(command.pointer);
     }
     if (holding_.load(std::memory_order_relaxed)) { // a command waiting for a fade that never ended
         if (held_.type == Command::InstallSynth) delete static_cast<Instrument*>(held_.pointer);
@@ -138,6 +157,8 @@ Engine::~Engine() {
         if (held_.type == Command::SetTrackZones) delete static_cast<sampler::SampleZoneSet*>(held_.pointer);
         if (held_.type == Command::SetTrackFrozen) delete static_cast<FrozenTake*>(held_.pointer);
         if (held_.type == Command::ScenesMoved) delete static_cast<SceneMove*>(held_.pointer);
+        if (held_.type == Command::GiveSceneLanes) delete static_cast<SceneLaneStore*>(held_.pointer);
+        if (held_.type == Command::SetSceneLanes) delete static_cast<SceneLaneSet*>(held_.pointer);
     }
     collectGarbage();
     freeBig((1LL << 62)); // a set freed in slices: the rest of it now (no frames to come)
@@ -147,6 +168,7 @@ Engine::~Engine() {
     for (Track& track : tracks_) delete track.trackSample;
     for (Track& track : tracks_) delete track.trackZones;
     for (Track& track : tracks_) delete track.frozen_;
+    for (SceneLaneStore* lanes : sceneLanes_) delete writtenLanes(lanes);
 }
 
 void Engine::destroy(const Trash& trash) {
@@ -170,6 +192,8 @@ void Engine::destroy(const Trash& trash) {
     else if (trash.isImage) delete static_cast<SceneSet*>(trash.pointer); // and the stores in it
     else if (trash.isStore) delete static_cast<SceneStore*>(trash.pointer);
     else if (trash.isMove) delete static_cast<SceneMove*>(trash.pointer); // and the scenes in it
+    else if (trash.isLanes) delete static_cast<SceneLaneStore*>(trash.pointer);
+    else if (trash.isLaneSet) delete static_cast<SceneLaneSet*>(trash.pointer); // and the stores in it
     else delete static_cast<Instrument*>(trash.pointer);
 }
 
@@ -438,6 +462,20 @@ Engine::SceneStore* Engine::blankScene() {
     return &blank;
 }
 
+Engine::SceneLaneStore* Engine::blankLanes() {
+    static SceneLaneStore blank;
+    return &blank;
+}
+
+Engine::SceneMove::~SceneMove() {
+    for (SceneStore* scene : scenes) delete scene;
+    delete lanes;
+}
+
+Engine::SceneLaneSet::~SceneLaneSet() {
+    for (SceneLaneStore* lanes : scenes) delete lanes;
+}
+
 bool Engine::blankStillBlank() {
     static const SceneStore fresh;
     const SceneStore& blank = *blankScene();
@@ -529,6 +567,26 @@ bool Engine::send(const Command& command) {
         if (validTrack(c.track)) given_[c.track] = 0;
         return true;
     }
+    case Command::SetSceneAutomation: {
+        // THE SCENE'S LANES: as a track's scene, the store first, then the write into it: both go, or neither.
+        const int scene = command.scene;
+        if (validScene(scene) && !((lanesGiven_ >> scene) & 1) && command.value >= 0.f) {
+            if (!commands_.hasRoom(2)) {
+                dropped_.fetch_add(1, std::memory_order_relaxed);
+                return false;
+            }
+            Command give;
+            give.type = Command::GiveSceneLanes;
+            give.scene = scene;
+            give.pointer = new SceneLaneStore;
+            if (!push(give)) {
+                delete static_cast<SceneLaneStore*>(give.pointer);
+                return false;
+            }
+            lanesGiven_ |= std::uint64_t(1) << scene;
+        }
+        return push(command);
+    }
     case Command::SetTrackImage: {
         // The image made into the engine's stores here, a store for each scene that holds something
         // (or whose cell is longer than a bar): the audio thread only swaps them in.
@@ -566,12 +624,39 @@ bool Engine::send(const Command& command) {
     }
 }
 
+bool Engine::setSceneLanes(const float* const* lanes) {
+    std::unique_ptr<SceneLaneSet> set(new SceneLaneSet);
+    std::uint64_t has = 0;
+    for (int scene = 0; lanes && scene < kMaxScenes; ++scene) {
+        if (!lanes[scene]) continue;
+        SceneLaneStore* store = new SceneLaneStore;
+        set->scenes[scene] = store;
+        for (int i = 0; i < kSceneLanes * kAutoSteps; ++i) {
+            const float v = lanes[scene][i];
+            store->automation[i] = v >= 0.f ? (v > 1.f ? 1.f : v) : kAutoNone; // (not a number: nothing there)
+        }
+        has |= std::uint64_t(1) << scene;
+    }
+    Command c;
+    c.type = Command::SetSceneLanes;
+    c.pointer = set.get();
+    if (!send(c)) return false;
+    set.release();
+    lanesGiven_ = has;
+    return true;
+}
+
 // The bits of given_ moved as ScenesMoved moves the stores (apply): the same scenes, the same way.
-void Engine::moveGiven(int from, int by, const std::unique_ptr<SceneImage>* scenes) {
+void Engine::moveGiven(int from, int by, const std::unique_ptr<SceneImage>* scenes, bool lanes) {
     const int last = kMaxScenes - 1;
     const bool in = by == 1 && validScene(from), out = by == -1 && from >= 1 && validScene(from);
     if (!in && !out) return;
     const int gone = in ? last : from - 1, made = in ? from : last;
+    for (int scene = gone; scene != made; scene -= by) { // the scene's lanes, as a track's stores
+        const std::uint64_t bit = std::uint64_t(1) << scene;
+        lanesGiven_ = ((lanesGiven_ >> (scene - by)) & 1) ? (lanesGiven_ | bit) : (lanesGiven_ & ~bit);
+    }
+    lanesGiven_ = lanes ? (lanesGiven_ | (std::uint64_t(1) << made)) : (lanesGiven_ & ~(std::uint64_t(1) << made));
     for (int t = 0; t < kNumTracks; ++t) {
         std::uint64_t& bits = given_[t];
         for (int scene = gone; scene != made; scene -= by) {
@@ -583,8 +668,15 @@ void Engine::moveGiven(int from, int by, const std::unique_ptr<SceneImage>* scen
     }
 }
 
-bool Engine::moveScenes(int from, int by, const std::unique_ptr<SceneImage>* scenes, int sceneCount, int repeats, int steps) {
+bool Engine::moveScenes(int from, int by, const std::unique_ptr<SceneImage>* scenes, int sceneCount, int repeats, int steps, const float* sceneLanes) {
     std::unique_ptr<SceneMove> move(new SceneMove);
+    if (sceneLanes) {
+        move->lanes = new SceneLaneStore;
+        for (int i = 0; i < kSceneLanes * kAutoSteps; ++i) {
+            const float v = sceneLanes[i];
+            move->lanes->automation[i] = v >= 0.f ? (v > 1.f ? 1.f : v) : kAutoNone;
+        }
+    }
     for (int t = 0; scenes && t < kNumTracks; ++t) {
         if (!scenes[t]) continue;
         const SceneImage& image = *scenes[t];
@@ -601,7 +693,7 @@ bool Engine::moveScenes(int from, int by, const std::unique_ptr<SceneImage>* sce
     c.pointer = move.get();
     if (!send(c)) return false;
     move.release(); // the audio thread hands it back through the trash, with the scenes that went
-    moveGiven(from, by, scenes);
+    moveGiven(from, by, scenes, sceneLanes != nullptr);
     return true;
 }
 
@@ -1363,8 +1455,10 @@ bool Engine::frozenDrops(const Command& c) const {
     case Command::SetNote:
     case Command::SetNoteChance:
     case Command::SetNoteCond:
-    case Command::SetAutomation:
+    case Command::SetAutomation: // (but LEVEL and PAN: the frozen file plays through them live, as a MOD on them)
+        return c.a != kAutoLevelLane && c.a != kAutoPanLane;
     case Command::ClearAutomation:
+        return c.a != kAutoLevelLane && c.a != kAutoPanLane;
     case Command::HoldEffectAutomation: // its held automation is of the sound in the file
     case Command::SetSend:
     case Command::SetLaneLevel:
@@ -1722,6 +1816,12 @@ bool Engine::applySong(const Command& c) {
                         else if (at == gone) arp.look = true;
                     }
                 }
+                { // THE SCENE'S LANES go with their scenes too: the new one's in, the one the song lost back in the move
+                    SceneLaneStore* const leaving = sceneLanes_[gone];
+                    for (int scene = gone; scene != made; scene -= c.b) sceneLanes_[scene] = sceneLanes_[scene - c.b];
+                    sceneLanes_[made] = move.lanes ? move.lanes : blankLanes();
+                    move.lanes = writtenLanes(leaving);
+                }
                 for (int scene = gone; scene != made; scene -= c.b) {
                     repeats_[scene] = repeats_[scene - c.b];
                     steps_[scene] = steps_[scene - c.b];
@@ -1915,6 +2015,33 @@ bool Engine::applySong(const Command& c) {
             }
         }
         break;
+    case Command::GiveSceneLanes:
+        if (c.pointer) { // as GiveScene: a scene with no lanes gets its own store; one there already keeps its own
+            SceneLaneStore* const given = static_cast<SceneLaneStore*>(c.pointer);
+            if (validScene(c.scene) && sceneLanes_[c.scene] == blankLanes()) {
+                sceneLanes_[c.scene] = given;
+            } else {
+                Trash trash;
+                trash.isLanes = true;
+                trash.pointer = given;
+                bin(trash);
+            }
+        }
+        break;
+    case Command::SetSceneLanes:
+        if (c.pointer) { // every scene's lanes: pointers swapped, the old ones back in the set
+            SceneLaneSet& set = *static_cast<SceneLaneSet*>(c.pointer);
+            for (int scene = 0; scene < kMaxScenes; ++scene) {
+                SceneLaneStore* const leaving = sceneLanes_[scene];
+                sceneLanes_[scene] = set.scenes[scene] ? set.scenes[scene] : blankLanes();
+                set.scenes[scene] = writtenLanes(leaving);
+            }
+            Trash trash;
+            trash.isLaneSet = true;
+            trash.pointer = c.pointer;
+            bin(trash);
+        }
+        break;
     case Command::SetTrackImage:
         if (c.pointer) {
             // Pointers swapped, nothing copied: the stores were made from the image by send().
@@ -1972,6 +2099,18 @@ bool Engine::applyMix(const Command& c) {
                 tracks_[c.track].modOffset[lane] = 0.f;
             }
             tracks_[c.track].slotChoices[c.a] = static_cast<std::uint8_t>(c.c & 15);
+        } else {
+            // The master's or a bus's slot (auto-reach): its scene lanes rest where the new effect starts, its
+            // usual settings (a bus's LEVEL at full: Engine::setEffect set them so), until a knob says otherwise.
+            // (A track's are said out loud by setEffect's commands; here no command is added, so no sound moves.)
+            const Effect* in = static_cast<const Effect*>(c.pointer);
+            const EffectKind kind = in && in->madeAs > 0 && in->madeAs < kEffectKinds ? static_cast<EffectKind>(in->madeAs) : EffectKind::None;
+            for (int i = 0; i < 4; ++i) {
+                const int lane = sceneLaneOfEffect(c.track, c.a, i);
+                if (lane < 0) continue;
+                sceneBase_[lane] = sceneNow_[lane] = kind != EffectKind::None && i < effectInfo(kind).params ? effectDefault(kind, i, busOfTrack(c.track) >= 0) : kAutoNone;
+                sceneGliding_[lane] = false;
+            }
         }
         swapEffect(place, *fade, static_cast<Effect*>(c.pointer));
         // On a bus at rest there is no sound to fade: the new one is simply there, and the old one goes.
@@ -1995,6 +2134,12 @@ bool Engine::applyMix(const Command& c) {
                 track.autoGliding[autoLaneOfEffect(c.a, i)] = false; // a glide under way stops where it is
                 stillLane(track, autoLaneOfEffect(c.a, i));          // and a MOD on it waits too (runMods passes it by)
             }
+        } else if (sceneLaneOfEffect(c.track, c.a, 0) >= 0) {
+            // The master's slots (bits 0, 1) and the buses' (2, 3): their scene lanes wait the same way (auto-reach).
+            const int bit = c.track == kMasterTrack ? c.a : 2 + busOfTrack(c.track);
+            if (c.b) sceneHeld_ = static_cast<std::uint8_t>(sceneHeld_ | (1 << bit));
+            else sceneHeld_ = static_cast<std::uint8_t>(sceneHeld_ & ~(1 << bit));
+            for (int i = 0; i < 4 && c.b; ++i) sceneGliding_[sceneLaneOfEffect(c.track, c.a, i)] = false; // a glide under way stops where it is
         }
         break;
     case Command::SetMod:
@@ -2049,17 +2194,31 @@ bool Engine::applyMix(const Command& c) {
         if (!std::isfinite(c.value)) break;
         if (validTrack(c.track)) {
             Track& track = tracks_[c.track];
-            track.levelSet = c.value < 0.f ? 0.f : (c.value > 4.f ? 4.f : c.value);
+            track.levelSet = track.levelKnob = c.value < 0.f ? 0.f : (c.value > 4.f ? 4.f : c.value);
+            // The knob is the LEVEL lane's rest (auto-reach), and where it is now, as SetSend sets a send's.
+            track.autoBase[kAutoLevelLane] = track.autoNow[kAutoLevelLane] = mixLaneOfGain(track.levelKnob, kUsualTrackLevel);
+            track.autoGliding[kAutoLevelLane] = false;
             giveMix(track); // (a MOD on LEVEL moves about it; with none, the level is this exactly)
-        } else if (c.track == kMasterTrack) masterLevel_ = c.value < 0.f ? 0.f : (c.value > 4.f ? 4.f : c.value);
+        } else if (c.track == kMasterTrack) {
+            masterLevel_ = masterLevelKnob_ = c.value < 0.f ? 0.f : (c.value > 4.f ? 4.f : c.value);
+            sceneBase_[kSceneLevelLane] = sceneNow_[kSceneLevelLane] = mixLaneOfGain(masterLevelKnob_, 1.f); // (the scene's LEVEL lane rests here)
+            sceneGliding_[kSceneLevelLane] = false;
+        }
         break;
     case Command::SetTrackPan:
         if (!std::isfinite(c.value)) break;
         if (validTrack(c.track)) {
             Track& track = tracks_[c.track];
-            track.panSet = c.value < -1.f ? -1.f : (c.value > 1.f ? 1.f : c.value); // (panGains holds it the same)
+            track.panSet = track.panKnob = c.value < -1.f ? -1.f : (c.value > 1.f ? 1.f : c.value); // (panGains holds it the same)
+            track.autoBase[kAutoPanLane] = track.autoNow[kAutoPanLane] = panLaneOf(track.panKnob);
+            track.autoGliding[kAutoPanLane] = false;
             giveMix(track);
-        } else if (c.track == kMasterTrack) panGains(c.value, masterPanL_, masterPanR_);
+        } else if (c.track == kMasterTrack) {
+            panGains(c.value, masterPanL_, masterPanR_);
+            masterPanKnob_ = c.value < -1.f ? -1.f : (c.value > 1.f ? 1.f : c.value);
+            sceneBase_[kScenePanLane] = sceneNow_[kScenePanLane] = panLaneOf(masterPanKnob_);
+            sceneGliding_[kScenePanLane] = false;
+        }
         break;
     case Command::SetTrackHeard:
         if (validTrack(c.track)) {
@@ -2071,6 +2230,18 @@ bool Engine::applyMix(const Command& c) {
         }
         if (c.c > 0) heardAsked_ = c.c;
         tellHeardDone();
+        break;
+    case Command::SetSceneAutomation:
+        if (validScene(c.scene) && c.a >= 0 && c.a < kSceneLanes && c.b >= 0 && c.b < kAutoSteps && c.value == c.value) {
+            SceneLaneStore* const store = writtenLanes(sceneLanes_[c.scene]);
+            if (store) store->automation[c.a * kAutoSteps + c.b] = c.value < 0.f ? kAutoNone : (c.value > 1.f ? 1.f : c.value);
+        }
+        break;
+    case Command::ClearSceneAutomation:
+        if (SceneLaneStore* store = validScene(c.scene) ? writtenLanes(sceneLanes_[c.scene]) : nullptr)
+            for (int lane = 0; lane < kSceneLanes; ++lane)
+                if (c.a < 0 || c.a == lane)
+                    for (int i = 0; i < kAutoSteps; ++i) store->automation[lane * kAutoSteps + i] = kAutoNone;
         break;
     case Command::SetAutomation:
         if (c.a >= 0 && c.a < kAutoLanes && c.b >= 0 && c.b < kAutoSteps && c.value == c.value && writable(c))
@@ -2090,6 +2261,7 @@ bool Engine::applyMix(const Command& c) {
         if (bus >= 0 && busMix_[bus] >= 0 && c.b == busMix_[bus]) {
             // A bus's LEVEL: kept here and applied after the rest rule has listened (runBuses).
             if (c.value == c.value) busLevel_[bus] = c.value < 0.f ? 0.f : (c.value > 1.f ? 1.f : c.value);
+            sceneKnob(sceneLaneOfEffect(c.track, c.a, c.b), busLevel_[bus]); // (its lane rests here: auto-reach)
             break;
         }
         if (validTrack(c.track) && c.b >= 0 && c.b < 4) {
@@ -2099,7 +2271,8 @@ bool Engine::applyMix(const Command& c) {
             track.autoGliding[lane] = false;
             giveLane(track, lane);
         } else if (*place) {
-            (*place)->setParam(c.b, c.value); // the master's, or a setting no lane has
+            (*place)->setParam(c.b, c.value); // the master's, or a bus's (or a setting no lane has)
+            sceneKnob(sceneLaneOfEffect(c.track, c.a, c.b), c.value); // ...whose scene lane rests here (auto-reach)
         }
         break;
     }
@@ -2752,6 +2925,24 @@ void Engine::fireStep() {
             track.autoGliding[lane] = true;
         }
     }
+    // THE SCENE'S LANES (auto-reach): by the scene's own bar and step, never a cell's (no FILL, no divide).
+    const float* const sceneAuto = sceneLanes_[scene_]->automation;
+    const int sceneAt = bar_ * kSteps + nextStep_;
+    for (int lane = 0; lane < kSceneLanes; ++lane) {
+        if (sceneWaits(lane)) { // the FX screen is trying another effect in the slot
+            sceneGliding_[lane] = false;
+            continue;
+        }
+        const float written = sceneAt >= 0 && sceneAt < kAutoSteps ? sceneAuto[lane * kAutoSteps + sceneAt] : kAutoNone;
+        const float to = written >= 0.f ? written : sceneBase_[lane];
+        if (to < 0.f || to == sceneNow_[lane]) {
+            sceneGliding_[lane] = false;
+            continue;
+        }
+        sceneFrom_[lane] = sceneNow_[lane] < 0.f ? to : sceneNow_[lane];
+        sceneTo_[lane] = to;
+        sceneGliding_[lane] = true;
+    }
     askedFollowing_ = following;
     playStep_.store(nextStep_, std::memory_order_relaxed);
     tellScene(scene_);
@@ -2815,6 +3006,10 @@ void Engine::takeAway(int t) {
     track.level = track.levelNow = track.levelSet = kUsualTrackLevel; // a track that comes back starts at its usual level and pan
     track.panL = track.panR = track.panLNow = track.panRNow = 1.f;
     track.panSet = track.modMix[0] = track.modMix[1] = 0.f;
+    track.levelKnob = kUsualTrackLevel, track.panKnob = 0.f; // ...and its LEVEL and PAN lanes rest there
+    track.autoBase[kAutoLevelLane] = track.autoNow[kAutoLevelLane] = mixLaneOfGain(kUsualTrackLevel, kUsualTrackLevel);
+    track.autoBase[kAutoPanLane] = track.autoNow[kAutoPanLane] = panLaneOf(0.f);
+    track.autoGliding[kAutoLevelLane] = track.autoGliding[kAutoPanLane] = false;
     track.drums.reset();
     for (int lane = 0; lane < kDrumLanes; ++lane) {
         if (!track.laneSamples[lane]) continue;
@@ -3056,7 +3251,52 @@ void Engine::giveLane(Track& track, int lane) {
         if (track.effects[(lane - 8) / 4]) track.effects[(lane - 8) / 4]->setParam((lane - 8) % 4, value);
     } else if (lane < kAutoSendLane + kBuses) {
         track.send[lane - kAutoSendLane] = value < 0.f ? 0.f : (value > 1.f ? 1.f : value); // it glides from there by itself (feedBuses)
-    } // (the last two lanes are the MODs' DEPTH: runMods reads them at each tick, nothing is given)
+    } else if (lane == kAutoLevelLane) {
+        // LEVEL (auto-reach): at its knob exactly the knob's gain, else the lane's dB; a MOD on LEVEL moves about it (giveMix).
+        track.levelSet = centre == track.autoBase[lane] ? track.levelKnob : mixGainOfLane(centre, kUsualTrackLevel);
+        giveMix(track);
+    } else if (lane == kAutoPanLane) {
+        track.panSet = centre == track.autoBase[lane] ? track.panKnob : panOfLane(centre);
+        giveMix(track);
+    } // (lanes 22, 23 are the MODs' DEPTH: runMods reads them at each tick, nothing is given)
+}
+
+// THE SCENE'S LANES (auto-reach): a lane's centre given to what it belongs to. The master's LEVEL and PAN (at
+// their knob, exactly the knob), a bus's LEVEL (its effect's MIX: the engine's own, busLevel_), or a setting of
+// the master's or a bus's effect. No MOD reaches these: the centre is what is given.
+void Engine::giveSceneLane(int lane) {
+    const float v = sceneNow_[lane];
+    if (!(v >= 0.f)) return; // not known yet (an effect not told its settings)
+    const bool atKnob = v == sceneBase_[lane];
+    if (lane == kSceneLevelLane) {
+        const float level = atKnob ? masterLevelKnob_ : mixGainOfLane(v, 1.f);
+        masterLevel_ = level > 4.f ? 4.f : level;
+        return;
+    }
+    if (lane == kScenePanLane) {
+        panGains(atKnob ? masterPanKnob_ : panOfLane(v), masterPanL_, masterPanR_);
+        return;
+    }
+    const int track = sceneLaneTrack(lane), setting = sceneLaneSetting(lane), bus = busOfTrack(track);
+    if (bus >= 0 && busMix_[bus] >= 0 && setting == busMix_[bus]) {
+        busLevel_[bus] = v > 1.f ? 1.f : v;
+        return;
+    }
+    std::unique_ptr<Effect>* place = effectPlace(track, sceneLaneSlot(lane));
+    if (place && *place) (*place)->setParam(setting, v);
+}
+
+// A knob of the master or a bus turned (SetEffectParam, a bus's LEVEL): its scene lane rests there, and is there now.
+void Engine::sceneKnob(int lane, float value) {
+    if (lane < 0 || lane >= kSceneLanes) return;
+    sceneBase_[lane] = sceneNow_[lane] = value;
+    sceneGliding_[lane] = false;
+}
+
+bool Engine::sceneWaits(int lane) const {
+    if (!sceneLaneIsEffect(lane)) return false;
+    const int bit = lane < kSceneLevelLane ? lane / 4 : 2 + (lane - kSceneBusLane) / 4;
+    return ((sceneHeld_ >> bit) & 1) != 0;
 }
 
 // LEVEL and PAN given (batch 8): the mixer's own (levelSet, panSet), with what the MODs on them add
@@ -3205,6 +3445,11 @@ void Engine::glideAutomation(int frames) {
             if (part >= 1.f) track.autoGliding[lane] = false;
         }
     }
+    for (int lane = 0; lane < kSceneLanes; ++lane) {
+        if (!sceneGliding_[lane]) continue;
+        applySceneAuto(lane, sceneFrom_[lane] + (sceneTo_[lane] - sceneFrom_[lane]) * part);
+        if (part >= 1.f) sceneGliding_[lane] = false;
+    }
 }
 
 // Stopped: every setting that automation had moved goes back to its knob.
@@ -3214,6 +3459,10 @@ void Engine::settleAutomation() {
             track.autoGliding[lane] = false;
             if (track.autoBase[lane] >= 0.f && track.autoNow[lane] != track.autoBase[lane] && !track.autoWaits(lane)) applyAuto(track, lane, track.autoBase[lane]);
         }
+    for (int lane = 0; lane < kSceneLanes; ++lane) {
+        sceneGliding_[lane] = false;
+        if (sceneBase_[lane] >= 0.f && sceneNow_[lane] != sceneBase_[lane] && !sceneWaits(lane)) applySceneAuto(lane, sceneBase_[lane]);
+    }
 }
 
 // One track's part of the chunk: its instrument, its effects, its level and its mute, into the

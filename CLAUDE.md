@@ -58,7 +58,7 @@ New screens and gestures keep these; do not invent a variant.
 | Job | Command |
 | --- | --- |
 | Build | `cmake -S . -B build && cmake --build build -j8` |
-| All tests (105) | `cd build && ctest -j8` (about 10 min at -j3 on a busy desk; use the FULL path to `build`: a bare `cd build` once landed in another checkout; `nextscene` is the longest; `effects_test` runs as `effects1` and `effects2`, `idle_test` as `idle1` to `idle5`; `textsize`, `textviews` and `themeviews` each run by themselves) |
+| All tests (108) | `cd build && ctest -j8` (about 10 min at -j3 on a busy desk; use the FULL path to `build`: a bare `cd build` once landed in another checkout; `nextscene` is the longest; `effects_test` runs as `effects1` and `effects2`, `idle_test` as `idle1` to `idle5`; `textsize`, `textviews` and `themeviews` each run by themselves) |
 | Timings | `./build/bench`, or `apotheca --bench`. On the handheld: SPEED TEST on the WiFi page (the timings are in the program, `app/bench_run.cpp`, so an update over WiFi brings them). `./build/bench --profile NAME [SECONDS]` renders one setup with no clock for callgrind (`--toggle-collect='*profiledRender*'`; NAME empty lists them; `docs/plans/speed-plan.md`) |
 | A still of a screen | `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy ./build/apotheca --demo --view NAME --shot out.bmp` (every NAME: `docs/dev/stills.md`; `--text-size xl`, `--theme solarized`, `--hold-a`, `--frames DIR` to keep every frame) |
 | Handheld build | `scripts/build-handheld.sh` (clang cross-build against an Ubuntu 20.04 arm64 sysroot) |
@@ -119,6 +119,9 @@ file gets only a new hard rule.**
 - **A new roll in the engine goes through `takeSeed(seed, take_)`** (the dice start from `setTake`): a bounce is a
   TAKE, and a roll that skips it bounces the same in every take. Take 0 is the live song, to the bit. (`wifi-and-bounce.md`)
 - **Nothing on the app thread holds an `Effect` in a slot**; the WiFi server's thread never touches the `Project`.
+- **What has no track (the master's effects, LEVEL and PAN; ECHO's and SPACE's) is automated by the SCENE**
+  (`kSceneLanes`, `ProjectHead::sceneAuto`, read by the scene's bar and step), and any lane, a track's or the scene's,
+  is named one way: `AutoLane` (`app/auto_lane.hpp`). (`notes-and-mods.md`, "Automation's reach")
 - **Anything below zero is not a track** (-1 master, -2 and -3 the buses): test `track >= 0`. (`screens.md`)
 - **Which bar of a cell plays goes through `fill_rule.hpp`** (`Engine::slotOf`, `Project::cellBarPlaying`),
   never `bar % bars`: a cell's FILL plays in place of its own bar. (`songs-and-undo.md`)

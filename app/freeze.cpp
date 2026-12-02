@@ -289,6 +289,16 @@ bool Session::toggleFreeze(int track) {
         // MOD on them would be in it twice (they move the live knobs too): OFF in the copy.
         for (int m = 0; m < kModsPerTrack; ++m)
             if (modTargetIsMix(song.tracks[track].mods[m].target)) song.tracks[track].mods[m].kind = kModOff;
+        // ...and their automation (auto-reach): the track's LEVEL and PAN lanes, and the master's (the scene's lanes
+        // 0..9: its slots, LEVEL and PAN). The buses' lanes stay: the bus is in the file, as it is live.
+        for (int s = 0; s < kMaxScenes; ++s) {
+            if (song.tracks[track].automation.has(s))
+                for (const int lane : {kAutoLevelLane, kAutoPanLane})
+                    for (float& v : song.tracks[track].automation[s][lane]) v = kAutoNone;
+            if (song.sceneAuto.has(s))
+                for (int lane = 0; lane < kSceneBusLane; ++lane)
+                    for (float& v : song.sceneAuto[s][lane]) v = kAutoNone;
+        }
         const float rate = job->rate;
         const long long body = songFrames(song, rate);
         std::unique_ptr<Engine> engine(new Engine);

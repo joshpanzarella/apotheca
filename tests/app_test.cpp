@@ -5498,9 +5498,9 @@ void testTheEffectsScreen() {
     CHECK(fx.cursorColumn() == 0 && fx.cursorRow() == 0);
     rig.tap(RIGHT);
     CHECK(fx.cursorColumn() == 4);
-    // A dial used on the way out (anything but LEFT pressed on it: here A, which turns nothing by itself) is the one.
+    // A dial used on the way out (anything but LEFT pressed on it: here A held, which turns nothing by itself) is the one.
     rig.tap(LEFT, 2);
-    rig.tap(A);
+    rig.key(A, true), rig.frames(30), rig.key(A, false), rig.frames(1); // (held past a tap: a tap opens the dial's lane)
     CHECK(fx.cursorColumn() == 2 && fx.remembered(0) == 2);
     rig.tap(LEFT, 2);
     CHECK(fx.cursorColumn() == 0 && fx.remembered(0) == 2);
@@ -5963,12 +5963,12 @@ void testSendsThroughTheSession() {
         CHECK(song->tracks[0].send[0] == 1.f && song->tracks[0].send[1] == 0.125f && song->tracks[1].send[0] == 0.f && song->tracks[1].send[1] == 1.f);
         // A bus line after the tracks is still the song's (an older program wrote none; a hand-edited file may put it anywhere).
         CHECK(parseSong("apotheca-song 1\ntrack drums\nbusfx 2 reverb 0.75\n", *song) && song->busEffects[1].param[0] == 0.75f);
-        // Automation on the new lanes loads and is written back: slot 3's (16 to 19), the sends' (20, 21), the spare two.
-        CHECK(parseSong("apotheca-song 1\ntrack drums\nauto 1 16 0 0.5\nauto 1 19 3 0.25\nauto 2 20 1 0.75\nauto 1 21 2 1\nauto 1 23 0 0.5\nauto 1 24 0 0.5\n", *song));
+        // Automation on the new lanes loads and is written back: slot 3's (16 to 19), the sends' (20, 21), the MODs' DEPTH (22, 23); 26 is past the last (24, 25 are LEVEL and PAN since auto-reach).
+        CHECK(parseSong("apotheca-song 1\ntrack drums\nauto 1 16 0 0.5\nauto 1 19 3 0.25\nauto 2 20 1 0.75\nauto 1 21 2 1\nauto 1 23 0 0.5\nauto 1 26 0 0.5\n", *song));
         const TrackData& t = song->tracks[0];
         CHECK(t.automation[0][16][0] == 0.5f && t.automation[0][19][3] == 0.25f && t.automation[1][20][1] == 0.75f && t.automation[0][21][2] == 1.f && t.automation[0][23][0] == 0.5f);
         const std::string again = songText(*song);
-        CHECK(again.find("auto 1 16 0 0.5\n") != std::string::npos && again.find("auto 2 20 1 0.75\n") != std::string::npos && again.find("auto 1 24") == std::string::npos);
+        CHECK(again.find("auto 1 16 0 0.5\n") != std::string::npos && again.find("auto 2 20 1 0.75\n") != std::string::npos && again.find("auto 1 26") == std::string::npos);
     }
 
     // WRITE: a send moved while the song plays is written on its lane (20 ECHO, 21 SPACE), and the pattern then moves it.
@@ -7289,7 +7289,7 @@ void testTheFxScreenAsDrawn() {
     rig.key(A, true);
     draw();
     CHECK(ring(0, 0.f, kBrass) && canvas.is(F::dialX(0) - 1, F::kDialY + 20, kBrass) && !pickName(1, "FILTER", kText));
-    rig.key(A, false);
+    rig.frames(30), rig.key(A, false); // (held past a tap: a tap of A on a dial opens its lane)
     rig.frames(1);
     // On a bus the MIX reads LEVEL; on a track it reads MIX.
     fx.goTo(F::kBusRow, 4);
@@ -9774,7 +9774,7 @@ void testJaxepsHintsFit() {
                         std::printf("FAIL JAX-EP's hints: page %d stop %d, A %s: %.0f pixels over\n", page, cursor, held ? "held" : "up", static_cast<double>(ui::gHintsOver));
                         ++failures;
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
             }
@@ -9813,7 +9813,7 @@ void testFm6sHintsFit() {
                         std::printf("FAIL FM-6's hints: page %d stop %d, A %s: %.0f pixels over\n", page, cursor, held ? "held" : "up", static_cast<double>(ui::gHintsOver));
                         ++failures;
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
             }
@@ -12712,7 +12712,7 @@ void testFxStepsTheTrack() {
                 if (!draw()) std::printf("    row %d column %d: %.0f pixels over\n", row, column, static_cast<double>(ui::gHintsOver));
                 rig.key(A, true);
                 CHECK(draw());
-                rig.key(A, false);
+                rig.frames(30), rig.key(A, false); // (held past a tap: a tap of A on a dial opens its lane)
             }
         fx.goTo(1, 0);
         rig.key(A, true);
@@ -13584,7 +13584,7 @@ void testPhysicsHintsFit() {
                         CHECK(hintKeyed(canvas, scratch, "Y", "new sound") == !macro);
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod") == (cursor - SynthScreen::kFirstMacro != physic::MacroOctave));
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
             }
@@ -14047,7 +14047,7 @@ void testCloudsHintsFit() {
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
                     if (!held && page == 1 && cursor == 0) CHECK(hintKeyed(canvas, scratch, "A", "list") && hintKeyed(canvas, scratch, "R1", "record") && hintKeyed(canvas, scratch, "Y", "catch"));
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
         }
@@ -14290,7 +14290,7 @@ void testMorphsHintsAndPicture() {
                         CHECK(hintKeyed(canvas, scratch, "Y", "new sound") == !macro);
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
         }
@@ -14380,7 +14380,7 @@ void testAcidsHintsFit() {
                         CHECK(!hintKeyed(canvas, scratch, "Y", "new sound"));
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
         }

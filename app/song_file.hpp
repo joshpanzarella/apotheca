@@ -39,6 +39,9 @@ void appendNumber(std::string& out, double v, char conversion, int precision);
 std::string songText(const Project& project);
 // The song's own lines as the song file writes them (songText is these, then its tracks).
 std::string songHeadText(const ProjectHead& head);
+// THE SCENE'S LANES as the song file writes them (its `sceneauto` lines, among the song's own: auto-reach). Undo
+// compares these to see the lanes need putting back.
+std::string sceneLanesText(const ProjectHead& head);
 // One track as the song file writes it (songText is these, after the song's own lines).
 std::string trackText(const TrackData& track);
 // A track's patterns as trackText writes them, and nothing else: its `auto` lines, then its scenes

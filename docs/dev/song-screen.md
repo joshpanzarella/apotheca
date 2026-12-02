@@ -185,7 +185,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`runMaster`), so a song left alone is the same to the bit (`effects_test
   --print` the same before and after). The thrown copy of a drum hit takes
   the level's glide but not the pan (it is one sound for both sides of a bus).
-  Not automated. MASTER takes a column, so with 11 or 12 tracks the heads are
+  Automated since auto-reach (2026-12-02, notes-and-mods.md "Automation's reach": `recordMix`, `resetMix`, the card's
+  purple). **Y with A held opens LEVEL's lane in the step editor** (PAN's if PAN was the last turned; auto-join:
+  notes-and-mods.md, "On every lane kind"): the mixer's one new key; a tap of A still names the track. Stills
+  `mixer-auto` (a written LEVEL's purple), `auto-lane-level`. MASTER takes a column, so with 11 or 12 tracks the heads are
   42 px, their numbers held at LARGE, and DRUMS reads DRUM. Tests:
   `tests/mixer_test.cpp`; stills `song-mixer`, `song-mixer-master`, each also
   `-12`.

@@ -9,7 +9,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`slotsOf(track)` bounds the slot). Test `track >= 0` before touching
   `project.tracks[track]` or automation, never `track != kMasterTrack`: a bus
   would then index the array at -2. A bus takes only its own kind
-  (`effectBus`), and nothing on a bus or the master is automated.
+  (`effectBus`). A bus's and the master's settings are automated by the SCENE (auto-reach, 2026-12-02:
+  `effectLane`, notes-and-mods.md "Automation's reach"), never through `project.tracks`.
 - **The FX screen is two columns: a list of eight lines, always all in view,
   and the line picked drawn large** (owner, 2026-11-12; the EVERYTHING page
   was never found, so there is no second page and Y does nothing there).
@@ -81,6 +82,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     The bar (`sendWalkKeyFor`): ECHO says DOWN "SPACE", SPACE says UP "ECHO", then LEFT "list", HOLD A "turn",
     B "none", L1 / R1 "track", START; it fits (`gHintsOver` 0; the bar is the same at every text size).
     `app_test` `testFxSendsWalkUpAndDown` pins it, with `testTheEffectsScreen` and `modknob`'s send bar.
+  - **A TAP of A on a dial or a send opens its automation lane** (a track's, or on the master's and the buses'
+    lines the scene's: auto-join; owner, 2026-12-02; the step editor,
+    `app/auto_editor.*`: every key and why in `notes-and-mods.md`). A held still turns, and A + LEFT / RIGHT is
+    still the TYPE; a tap is A down and up within 400 ms with nothing else pressed or turned. The dial's and the
+    send's bars say `A lane` and give START's room to it.
   - **A slot remembers each type's own settings** (`Session::rememberType` /
     `rememberedType`, `switchEffectType` in fx_screen.cpp): a switch goes through
     `changeEffectType` (lanes moved as always: **a remembered type's automation is not

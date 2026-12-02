@@ -506,6 +506,12 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         } else if (std::strcmp(view, "fx-comp") == 0) fx.goTo(2, 1);
         else if (std::strcmp(view, "fx-switch") == 0) fx.goTo(2, 2);
         else if (std::strcmp(view, "fx-master") == 0) fx.goTo(FxScreen::kMasterRow, 1);
+        else if (std::strcmp(view, "fx-master-auto") == 0) {
+            // (auto-join) MASTER's GLUE written in the scene: its box purple, and the master's line in the list marked.
+            s.setEffect(kMasterTrack, 0, EffectKind::Master);
+            for (int step = 0; step < kSteps; ++step) s.setLaneStep(effectLane(kMasterTrack, 0, 0), 0, step, 0.3f + 0.04f * static_cast<float>(step));
+            fx.goTo(FxScreen::kMasterRow, 1);
+        }
         else if (std::strcmp(view, "fx-bus") == 0) fx.goTo(FxScreen::kBusRow + 1, 0);
         else if (std::strcmp(view, "fx-level") == 0) fx.goTo(FxScreen::kBusRow, 4);
         else if (std::strcmp(view, "fx-choice") == 0) fx.goTo(1, 3);
@@ -637,7 +643,8 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         tapKey(SDLK_UP);
         tapKey(SDLK_w);
         tapKey(SDLK_DOWN);
-    } else if (std::strncmp(view, "song-mixer", 10) == 0) {
+    } else if (std::strncmp(view, "song-mixer", 10) == 0 || std::strcmp(view, "mixer-auto") == 0) {
+        // mixer-auto (auto-join): track 2's LEVEL written in its cell (a purple mark under LEVEL, the song stopped).
         // The mixer, on four tracks: A held on track 2's head (-6 DB, L 30), or on MASTER (-3 DB); "-12" with twelve tracks.
         app.session().view = View::Song;
         const bool master = std::strstr(view, "-master") != nullptr;
@@ -650,6 +657,8 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             app.session().addTrack(TrackKind::Fm6); // four tracks
         }
         app.session().setMix(1, -6, -30);
+        if (std::strcmp(view, "mixer-auto") == 0)
+            for (int step = 0; step < kSteps; step += 2) app.session().setLaneStep(trackLane(1, kAutoLevelLane), 0, step, mixLaneOfDb(-12.f));
         if (master) {
             app.session().setMix(kMasterTrack, -3, 0);
             app.song().moveToMaster();
@@ -822,6 +831,62 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             if (stillMs > 300) stillMs = 300; // (the picture is taken before the half second is up: G29)
         } else {
             mods.goTo(0, 0);
+        }
+    } else if (std::strncmp(view, "auto-lane", 9) == 0) {
+        // THE AUTOMATION STEP EDITOR (auto_editor.hpp), opened as a tap of A on the knob opens it. auto-lane: Phazed's
+        // TONE (track 2), a two-bar cell, bar 1 a ramp with a gap and a rest, bar 2 a few steps; the demo plays, so the
+        // step playing is marked. auto-lane-drawing: A held (the pen down, the cursor brass, the bar's A-held hints).
+        // auto-lane-deleting: B held, its bar filling (stopped). auto-lane-fx: the FX screen's TAPE FEEDBACK in the
+        // first slot of the drum track, its cell one bar. auto-lane-choice: DELAY TIME, a choice.
+        Session& s = app.session();
+        // auto-lane-master (auto-join): a SCENE's lane, MASTER's GLUE on the master's line of FX, the scene two bars,
+        // bar 1 a fall. auto-lane-level: a track's LEVEL from the mixer (Y with A held on track 2's head on SONG).
+        const bool fx = std::strcmp(view, "auto-lane-fx") == 0 || std::strcmp(view, "auto-lane-choice") == 0;
+        if (std::strcmp(view, "auto-lane-master") == 0) {
+            app.project().track = 0;
+            s.view = View::Effects;
+            s.setEffect(kMasterTrack, 0, EffectKind::Master);
+            s.setCellBars(0, 0, 2); // (the scene: its longest cell)
+            const AutoLane glue = effectLane(kMasterTrack, 0, 0);
+            for (int step = 0; step < kSteps; ++step)
+                if (step != 9) s.setLaneStep(glue, 0, step, 0.95f - 0.05f * static_cast<float>(step));
+            for (int step = 0; step < kSteps; step += 4) s.setLaneStep(glue, 0, kSteps + step, 0.4f);
+            app.fx().goTo(FxScreen::kMasterRow, 1);
+            app.fx().lane().open(glue, 0, 0, View::Effects, &app.fx());
+            app.fx().lane().goTo(0, 9);
+        } else if (std::strcmp(view, "auto-lane-level") == 0) {
+            s.view = View::Song;
+            for (int step = 0; step < kSteps; ++step) s.setLaneStep(trackLane(1, kAutoLevelLane), 0, step, mixLaneOfDb(static_cast<float>(-(step % 8) * 3)));
+            app.song().moveCursorTo(0, 1);
+            tapKey(SDLK_UP);       // onto its head
+            pushKey(SDLK_x, true); // A, held
+            tapKey(SDLK_a);        // Y: LEVEL's lane
+            pushKey(SDLK_x, false);
+        } else if (fx) {
+            app.project().track = 0;
+            s.view = View::Effects;
+            const bool choice = std::strcmp(view, "auto-lane-choice") == 0;
+            const int slot = choice ? 1 : 0, setting = choice ? 0 : 1; // (DELAY's TIME; TAPE's FEEDBACK)
+            s.setEffect(0, slot, choice ? EffectKind::Delay : EffectKind::Tape);
+            for (int step = 0; step < 12; ++step) s.setAutomation(0, 0, autoLaneOfEffect(slot, setting), step, choice ? (static_cast<float>(step % 4) + 0.5f) / 8.f : 0.2f + 0.05f * static_cast<float>(step));
+            app.fx().goTo(slot, setting + 1);
+            app.fx().lane().open(trackLane(0, autoLaneOfEffect(slot, setting)), 0, 0, View::Effects, &app.fx());
+            app.fx().lane().goTo(0, 5);
+        } else {
+            app.project().track = 1;
+            s.view = View::Device;
+            s.setCellBars(1, 0, 2);
+            for (int step = 0; step < kSteps; ++step)
+                if (step != 6 && step != 13) s.setAutomation(1, 0, 0, step, 0.15f + 0.05f * static_cast<float>(step));
+            for (int step = 0; step < kSteps; step += 3) s.setAutomation(1, 0, 0, kSteps + step, step % 2 ? 0.9f : 0.3f);
+            app.phazed().goTo(0, SynthScreen::kFirstMacro);
+            app.phazed().lane().open(trackLane(1, 0), 0, 1, View::Device, &app.phazed());
+            app.phazed().lane().goTo(0, 6);
+        }
+        if (std::strcmp(view, "auto-lane-drawing") == 0) pushKey(SDLK_x, true); // A held: the pen
+        if (std::strcmp(view, "auto-lane-deleting") == 0) {
+            pushKey(SDLK_z, true); // B held
+            if (stillMs > 300) stillMs = 300; // (before the half second: G29)
         }
     } else if (std::strncmp(view, "device-mod", 10) == 0) {
         // X held on a macro of a Phazed track (TONE): its MOD's fields in SIGNAL's place, each button's

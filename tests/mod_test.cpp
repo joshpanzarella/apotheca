@@ -49,7 +49,8 @@ static void testTheNumbers() {
     CHECK(kRollMod == 6); // appended to ChordRoll after GLIDE FROM's 5
     CHECK(kModTick == 64 && kModMacroTicks == 8);
     // Targets: the automation lanes, but 22 and 23 (the MODs' DEPTH: batch 7); LEVEL and PAN (batch 8).
-    CHECK(kModFirstEffect == 8 && kModFirstSend == kAutoSendLane && kModTargetLanes == 22 && kAutoLanes == 24);
+    // (kAutoLanes 26 since auto-reach: 24 and 25 are the mixer's LEVEL and PAN as lanes; still not MOD targets by those numbers.)
+    CHECK(kModFirstEffect == 8 && kModFirstSend == kAutoSendLane && kModTargetLanes == 22 && kAutoLanes == 26 && kAutoLevelLane == 24 && kAutoPanLane == 25);
     for (int t = -1; t < 40; ++t) CHECK(modTargetKnown(t) == ((t >= 0 && t <= 21) || t == 32 || t == 33));
     for (int t = -1; t < 40; ++t) CHECK(modTargetIsMix(t) == (t == 32 || t == 33));
     CHECK(modTargetIsMacro(0) && modTargetIsMacro(7) && !modTargetIsMacro(8));

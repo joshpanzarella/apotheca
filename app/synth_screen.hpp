@@ -45,6 +45,7 @@
 #include <string>
 #include <vector>
 
+#include "auto_editor.hpp"
 #include "catch_key.hpp"
 #include "input.hpp"
 #include "mod_knob.hpp"
@@ -58,7 +59,7 @@ namespace apotheca {
 
 class SynthScreen : public Screen {
 public:
-    SynthScreen(Session& session, const SynthSpec& spec) : session_(session), project_(session.project), spec_(spec), modKnob_(session, this) {}
+    SynthScreen(Session& session, const SynthSpec& spec) : session_(session), project_(session.project), spec_(spec), modKnob_(session, this), lane_(session, session.project) {}
 
     void choosePreset(int index); // any preset, the player's own included; it comes round at the ends
     void onButton(const ButtonEvent& event, const Input& input) override;
@@ -179,6 +180,11 @@ public:
     // A hold of B that never saw its let go (L2 / R2 turned the tab, SELECT went to SONG): called off, so the
     // bar does not come back full (App::update, for every screen not shown).
     void callOffDelete();
+    // The automation step editor (auto_editor.hpp), opened by a tap of A on a macro on MAIN. Shut when another
+    // screen is up (App::update) or another track or scene is picked.
+    const AutoEditor& lane() const { return lane_; }
+    AutoEditor& lane() { return lane_; }
+    void closeLane() { lane_.close(); }
     float presetDeletePart() const { return presetDeletePart_; }
     bool onOwnPreset() const; // the track is on one of the player's own presets (USER)
 
@@ -234,6 +240,10 @@ private:
     float stickX_ = 0.f, stickY_ = 0.f;
     bool stickWasX_ = false, stickWasY_ = false;
     ModKnob modKnob_;
+    AutoEditor lane_;
+    bool aTap_ = false; // A down on a macro, nothing else pressed or turned since: its let go opens the lane
+    Uint32 aDownAt_ = 0;
+    bool onMacro() const { return page_ == 0 && cursor_ >= kFirstMacro && cursor_ < kAdvanced; }
     bool stickWait_ = false; // X let go off a MOD with the stick still pushed: it moves nothing until it comes back
     void endMod(const Input& input);
 

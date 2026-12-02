@@ -565,7 +565,8 @@ void testOtherButtonsWithA() {
     rig.frames(150);
     rig.key(B, false);
     CHECK(rig.project().trackCount() == 2);
-    // Y, X, L1 with A held on a head: no mute, no solo, and A let go is no tap (no instrument list).
+    // Y, X, L1 with A held on a head: no mute, no solo, and A let go is no tap (no instrument list). Y opens LEVEL's
+    // lane in the step editor (auto-join); a tap of A comes back from it.
     song.moveCursorTo(0, 1);
     rig.tap(UP);
     for (SDL_Keycode other : {Y, X, L1}) {
@@ -573,7 +574,9 @@ void testOtherButtonsWithA() {
         rig.tap(other);
         rig.key(A, false);
         rig.frames(1);
-        CHECK(session.view == View::Song && !rig.project().tracks[1].muted && !rig.project().tracks[1].solo);
+        CHECK(song.lane().isOpen() == (other == Y));
+        if (other == Y) rig.tap(A);
+        CHECK(session.view == View::Song && !song.lane().isOpen() && !song.choosing() && !rig.project().tracks[1].muted && !rig.project().tracks[1].solo);
     }
     // ...and on MASTER too.
     song.moveCursorTo(0, rig.project().trackCount());
@@ -583,7 +586,9 @@ void testOtherButtonsWithA() {
     rig.tap(Y);
     rig.key(A, false);
     rig.frames(1);
-    CHECK(session.view == View::Song && song.cursorOnMaster());
+    CHECK(song.lane().isOpen() && song.lane().lane() == sceneLane(kSceneLevelLane));
+    rig.tap(A);
+    CHECK(session.view == View::Song && song.cursorOnMaster() && !song.lane().isOpen());
     // Away from the card they do as they did: Y on the head mutes.
     song.moveCursorTo(0, 1);
     rig.tap(UP);

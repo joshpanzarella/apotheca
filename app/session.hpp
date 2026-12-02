@@ -25,6 +25,7 @@
 #include "lights.hpp"
 #include "turbo.hpp"
 #include "project.hpp"
+#include "auto_lane.hpp"
 #include "tap_tempo.hpp"
 
 namespace apotheca {
@@ -731,6 +732,21 @@ public:
     bool hasAutomation(int track, int scene, int lane) const;
     // What the lane's setting is just now: the value written on the step that is playing, or `resting`.
     float automated(int track, int lane, float resting) const;
+    // THE SCENE'S LANES (auto-reach; the engine's kSceneLanes): the master's effects, LEVEL and PAN, ECHO's and
+    // SPACE's effect, automated by the scene. A step is the scene's bar * 16 + step. As a track's, each a step of undo.
+    void setSceneAutomation(int scene, int lane, int index, float value); // below 0: nothing there
+    void clearSceneAutomation(int scene, int lane);                       // -1: every lane of the scene
+    bool hasSceneAutomation(int scene, int lane) const;
+    float sceneAutomated(int lane, float resting) const;
+    // THE LANE ADDRESS (auto_lane.hpp): any lane, a track's or the scene's, one way. For the step editor and LOCK.
+    float laneStep(const AutoLane& lane, int scene, int index) const { return laneStepIn(project, lane, scene, index); }
+    void setLaneStep(const AutoLane& lane, int scene, int index, float value); // a step of undo; below 0: nothing there
+    void clearLane(const AutoLane& lane, int scene);                           // its every step in the scene
+    bool laneWritten(const AutoLane& lane, int scene) const { return laneWrittenIn(project, lane, scene); }
+    float laneKnobNow(const AutoLane& lane) const { return laneKnob(project, lane); }
+    float laneNow(const AutoLane& lane, float resting) const; // as `automated`: the playing step's value, or `resting`
+    int lanePlaying(const AutoLane& lane) const;               // the step of it playing now (-1: none)
+    void recordLane(const AutoLane& lane, float value);       // WRITE: with it on and the song playing, into the lane where it plays
 
     // ---- undo ---------------------------------------------------------------------------
     // What is in the patterns (hits, notes, chords, how long each cell is,
@@ -762,6 +778,12 @@ public:
     // edited just before ends here, and nothing after it joins the step (as pasteBar's inline).
     void beginOwnUndoStep();
     void endOwnUndoStep();
+    // A gesture held down that writes as it goes (the automation step editor's pen, A held; its hold of B): what was
+    // being edited before it ends here, and everything it writes until endHeldUndoStep is ONE step of undo, however
+    // long it rests between moves (a burst otherwise ends after 0.7 s still). Nothing written: no step at all.
+    void beginHeldUndoStep();
+    void endHeldUndoStep();
+    bool undoStepHeld() const { return heldStep_; }
     void readUndoWhole(bool on) { readUndoWhole_ = on; } // the tests: every step of undo read back whole, as it was before (to hold the two the same)
 
     // ---- next scene ---------------------------------------------------------------------
@@ -818,6 +840,11 @@ public:
     // (-kPanMost..kPanMost); `track` may be kMasterTrack. Held to their limits; a step of undo.
     // Nothing else below zero is a track: a bus or a number past the tracks does nothing.
     void setMix(int track, int db, int pan);
+    // WRITE from the mixer card (auto-reach): LEVEL (`level`) or PAN turned to db / pan, written into its lane where
+    // the song plays (a track's LEVEL / PAN lane; the master's, the scene's). Nothing unless WRITE is on and the song
+    // plays. resetMix is B on the card: 0 DB and the middle, and their automation in the cell worked on cleared.
+    void recordMix(int track, bool level, int db, int pan);
+    void resetMix(int track);
     // AT END (kSongLoop, kSongStop): what the song does at its end, played as a song. A step of
     // undo; the engine is told by syncSong. The engine says when a song stopped by itself, and
     // update() then takes project.playing down (songEnded, playsSent_).
@@ -1055,6 +1082,7 @@ public:
         int meter = kSteps;
         float barTempo[kMaxBars] = {}; // ...and its bars' (0: the scene's)
         int barMeter[kMaxBars] = {};
+        float lanes[kSceneLanes][kAutoSteps]; // THE SCENE'S LANES (auto-reach): the master's and the buses' automation
     };
     SceneCopy copyScene(int scene);
     SceneCopy pasteScene(int scene);
@@ -1331,6 +1359,7 @@ private:
     std::string settled_;                            // the patterns when things were last still
     bool editing_ = false, restoring_ = false, undoReady_ = false;
     bool browsing_ = false; // a list of recordings is open on the screen shown
+    bool heldStep_ = false; // beginHeldUndoStep: the burst is not ended by a rest
     Uint32 editedAt_ = 0;
     bool taking_ = false;      // a TAKE: RECORD on and the song playing (its edits are one step of undo)
     bool takeToUndo_ = false;  // the last take wrote something, and SEL + B would take back exactly it
@@ -1374,6 +1403,8 @@ private:
     bool designListed_ = false;
 
     void recordAutomation(int track, int lane, float value);
+    void recordSceneAutomation(int lane, float value); // WRITE into the scene playing (the master's and the buses' knobs)
+    void sendSceneLanes();                             // every scene's lanes to the engine, at once (Engine::setSceneLanes)
     void hearMidi();
     MidiInput midi_;
     bool midiRecord_ = false;

@@ -422,7 +422,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`testTheDepthLanes`: WRITE, undo, the file, NEXT SCENE), `modtab_test`, `modknob_test`. Still
   `mod-depth`.
 - **LEVEL and PAN are MOD targets 32 and 33** (batch 8, 2026-11-15, call 14; **TREMOLO stays**, the
-  owner: an effect taken out would break the songs that use it). Not lanes, not automated, every
+  owner: an effect taken out would break the songs that use it). Not lanes themselves (since auto-reach, 2026-12-02,
+  LEVEL and PAN are ALSO lanes 24 and 25, which the MOD moves about: "Automation's reach" below), every
   track. The engine keeps the mixer's own (`Track::levelSet`, `panSet`, what `SetTrackLevel` /
   `SetTrackPan` say) apart from what is given (`level`, `panL`, `panR`: `Engine::giveMix`):
   `modLevelGiven` (gain times 1 + added, held to 0..2) and `modPanGiven` (place plus added, held to
@@ -434,6 +435,104 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   and no brass mark on the mixer's card. `mod_test` (`testTheMixRule`, `testLevelAndPan`,
   `testLevelAndPanHeard`: silence at -100%, hard left, the same in any blocks and helpers),
   `mixer_test` `testAModOnLevelAndPan`. Still `mod-mixer`.
+- **THE AUTOMATION STEP EDITOR: a tap of A on a knob opens its LANE** (owner, 2026-12-02: "an automation step
+  editor, opened from the knob"; `app/auto_editor.*`, `app/auto_lane.*`; manual "The lane: every step of one
+  knob"). On INST a synth's macro on MAIN, on FX a track effect's setting or a send: the lane of that knob in the
+  cell worked on (`project.track`, `project.scene`), full screen. **Not heard on the handheld; seen only in
+  stills and tests.**
+  - **Why A's tap and not Y's** (the brief's "likely fit"): Y on MAIN rolls a new sound on PHYSIC, CLOUD and MORPH
+    from any stop, the macros included (`spec_.roll`; the bar leaves it unsaid on a macro for room), and CLOUD's
+    first page catches with it; on FX hold Y on BAND's dials moves the band. A **tap** of A did nothing on a knob
+    (A held turns it), and the standard says "A places, OPENS, picks". So: A down on the knob and up within
+    `AutoEditor::kTapMs` (400 ms), nothing else pressed and nothing turned meanwhile (a D-pad push, the stick, A +
+    LEFT / RIGHT's TYPE all spoil it; SET's BOUNCE is the same "acts on the let go"). Held longer with nothing
+    done, A's let go is no tap: A held is "grab and turn", and a player who grabbed and thought better of it gets
+    no editor. Not on the list (A there is the list of effects), not with X held (the MOD has every button).
+    Since auto-join (2026-12-02) a bus's and the master's settings open their SCENE lane (`FxScreen::laneHere`:
+    `effectLane`), an empty master slot none (`laneOpens`: `laneFits`).
+    **The cost**: a quick press of A meant as "grab" with nothing turned now opens the lane; A again goes back.
+    app_test's loops that held A for one frame to read the held bar now hold it past a tap.
+  - **Going back is the same tap of A**, not B: the brief allowed "B or the same one", and B is the step's
+    empty (the standard's "B empties"). L2 / R2, SELECT and L3 leave too (the screen not shown shuts it,
+    `App::update` `closeLane()`), and so does another track or scene picked (`SynthScreen::update`,
+    `FxScreen::update`, `SongScreen::update`: the screen's track or scene when it opened, `AutoEditor::track()` /
+    `scene()`) or the knob going (`laneFits` false: an effect deleted, an undo).
+  - **One bar at a time, 16 columns of 38 pixels**, with every bar of the cell drawn small above it (`kMap...`,
+    72 pixels a bar, the cursor's outlined, a purple tick under the step playing). All 128 steps of an
+    eight-bar cell at once would be 4.75 pixels a step, too thin to aim at with a D-pad or to read a value
+    from; one bar is the grids' own shape (16 steps), and the small row still shows the whole cell. The cursor
+    runs over the bar lines (RIGHT from step 16 is the next bar's 1); the cell's ends stop (a cursor in a cell,
+    not a list). L1 / R1 jump a bar. A cell with its FILL on shows it after its own bars (`laneBars`: the
+    eighth bar, `kFillSlot`), named FILL. It opens on the grids' bar (`project.bar`) at step 1. Steps past the
+    scene's meter (`meterOf`) are drawn on the screen's background in `kLine`: kept, never heard.
+  - **What a step shows**: written, a purple bar from the foot; empty, a dim 3-pixel line at the knob's own
+    value ("rests at the knob"). The top line is the knob's name (`laneName`, the one LOCK's `lockName` calls) and
+    BAR n OF m / FILL; the next STEP n, its value in the knob's own reading (`laneValueText`: a macro's
+    `macroText`, an effect's `effectParamText`, a send's percent, LEVEL and PAN as the mixer card says them) or REST and the knob's value dim beside it, and KNOB value at
+    the right. The cursor's column is outlined teal, brass with A held (a held cursor is brass).
+  - **The keys**: LEFT / RIGHT the step; UP / DOWN the value a twentieth, landing on them (as a macro's or an
+    effect amount's own D-pad step: LOCK's tenth was too coarse for a line, a percent too slow held; **LEVEL a
+    whole dB**, as the mixer's UP / DOWN: `laneNotches`, 46, since a twentieth of -40..+6 is 2.3 dB), a choice
+    (DELAY's TIME) its next choice; **the first push on an empty step starts from the knob's value**. Held, at
+    the cursor's pace (a value turned is a cursor: `screens.md`), a choice at the list's. The stick: across the
+    cursor at twice that pace, up / down turns the step at 0.9 a second (`kTurnPerSecond`, FX's), a choice a
+    click a push. B empties the step; **hold B deletes the lane in this cell** (`ui::kHoldUndoneMs`, a red bar
+    along the steps' foot; the step its press emptied and the lane are one step of undo, so SEL + B brings all
+    of it back). Y the dice on the bar shown (as LOCK's X on the bar; a choice rolls a choice). X hears the
+    track the screen was on as long as held (from MASTER's head on SONG, nothing: no track). START plays. **B with A held puts the lane back as A found it** (the standard's "B
+    during a held pick puts back what the press found"), and A is spent.
+  - **The pen: hold A + the stick moves the cursor and writes as it goes** (the brief's two options: stick x
+    picking the step and y the value, or the stick moving the cursor while painting). **Chosen: the stick moves
+    the cursor and every step it reaches gets the pen's value; up / down turns the pen.** The stick springs back
+    to the middle, so as an absolute place it would paint the middle step at the middle value every time it is
+    let go, and every step it passed on the way; and it cannot be held still at one of 16 places. Moving the
+    cursor is how the stick works on every grid, so the hand knows it: across draws a flat line at the value it
+    started on (the step under the cursor, or the knob's where empty), and **on the slant draws a ramp in one
+    push** (up and across: rising). Hold A + LEFT / RIGHT carries the pen one step at a time (exact), A + UP /
+    DOWN turns the step and the pen. A pass writes nothing until something moves.
+  - **What it writes is ordinary automation** (`Session::setLaneStep`: a track's `setAutomation` or the scene's
+    `setSceneAutomation`, the same stores WRITE and LOCK write; a frozen track refuses all but LEVEL and PAN).
+    **There is no lock flag to keep**: big-features-plan B's `auto_rule.hpp` (a lock stored as v + 2) was never
+    built, and LOCK mode writes plain glide steps ("Locks are automation, so they glide": manual). So a step
+    written by LOCK is edited as any step. When a flag is built, `AutoEditor::write` is the one place to keep it.
+  - **One step of undo a gesture** (`Session::beginHeldUndoStep` / `endHeldUndoStep`): a burst begun before is
+    ended where the gesture starts, and everything written until it is let go is one step however long it rests
+    (a burst otherwise ends after 0.7 s still: `heldStep_` keeps it open). A's pass and B's hold use it; the
+    dice an own step; a D-pad push or a run of them the usual burst. Nothing written, no step at all:
+    `autolane_test` holds "only looking" to the same undo count and the same song text.
+  - **The lane interface is reach's `AutoLane`** (auto-join, 2026-12-02: the two branches were built in
+    parallel, the editor with its own `LaneAddress {store, track, scene, lane}` and eleven switch-on-store
+    functions; CLAUDE.md names `AutoLane` THE one way to name a lane, so `LaneAddress` was deleted). The editor
+    keeps an `AutoLane` and a scene (the address has no scene: a lane is the same in every scene) and the track
+    the screen was on, and asks: `laneFits` (is it there), `laneName`, `laneKnob`, `laneStepIn`, and four extras
+    in `auto_lane.cpp` (`laneChoices`, `laneNotches`, `laneValueText`, `laneBars(song, lane, scene, ...)`: a
+    track's cell bars and its FILL, or the scene's bars); it writes through `Session::setLaneStep` / `clearLane`
+    and reads the step playing from `Session::lanePlaying` (only in its own scene). The meter is
+    `project.meterOf(scene)`. A new kind of lane is plugged in in `auto_lane.*` and the Session's lane calls;
+    nothing in the editor changes.
+  - **On every lane kind** (auto-join): INST's macros and FX's track settings and sends as before; **FX's master
+    and bus lines open their SCENE lane** (the top bar says SCENE n / LANE; the bars are the scene's
+    `sceneBars`, no FILL, L1 / R1 and the cursor walk them; what is written goes to `sceneAuto`; the step
+    playing is the scene's bar's); **SONG's mixer: Y with A held on a head opens LEVEL's lane**, or PAN's if PAN
+    was the last turned in that hold (`mixPanLast_`), a track's in its cell, MASTER's the scene's. **Why Y, not
+    a tap of A**: a tap of A on a track's head names the track (the instrument list, owner 2026-11-14), the
+    mixer has no knob cursor (UP / DOWN is LEVEL, LEFT / RIGHT PAN, both at once), and with A held every other
+    button did nothing; Y is the standards' "screen's special" and was the one free key that is not hear (X),
+    copy (R1) or the bar key (L1). The card's bar says `Y level's lane` / `Y pan's lane`. A's let go after Y
+    goes to the editor and is no tap (it never saw A go down), so the editor stays; a tap of A goes back to
+    SONG with the cursor on the head. Not heard on the handheld.
+  - Tests: `autolane_test` (the interface, what opens it and what does not on INST and FX, looking writes
+    nothing, UP / DOWN from the knob, a choice, the two-bar cell and its FILL, the pen's line and ramp and a rest
+    inside one pass, A + RIGHT carrying, B with A held, hold B and SEL + B, undo a gesture at a time, the dice,
+    the step playing drawn and moving, what is drawn, every bar it touches fitting), `idle_test`'s part, the
+    stills `auto-lane`, `-drawing`, `-deleting`, `-fx`, `-choice`, `-master`, `-level` in `textviews` and
+    `themeviews`, hot spots `auto-lane`; auto-join's `testTheJoinedInterface`, `testASceneLaneOnFx` (L1 / R1
+    through the scene's four bars, writes in `sceneAuto` and no track's, the pen across them, hold B, undo),
+    `testLevelAndPanFromTheMixer` (Y opens LEVEL / PAN / MASTER's, a dB a push, undo, another scene or tab
+    shuts it), `testFrozenLevelAndPan` (reach's surviving mutant: the frozen guard's LEVEL / PAN exceptions in
+    `setAutomation` and `clearAutomation`). **The bars that changed for it**: MAIN's macro says `A lane` after `HOLD A turn`; an FX dial
+    and a send say `A lane` and give up `START` (the top bar shows playing; START still plays), as a filled
+    track line gives START to the move.
 - **GLIDE FROM is the track's choice of which key of the moment before**
   (owner, 2026-11-13: "I always like the option"; `glideFromKey` in
   `glide_rule.hpp`). The numbers are in songs, appended: 0 TOP (the highest,
@@ -501,3 +600,108 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`GLIDE_PRINT=1 ./build/glideapp_test`; not timed on the handheld). `glideapp_test`
   reads the lines and the strip **off the drawn screen**
   (`testTheLinesOnTheScreen`, a software renderer and the real lettering).
+
+## Automation's reach: LEVEL, PAN, the master and the buses (auto-reach, 2026-12-02)
+
+Owner: make a track's LEVEL and PAN, the master's effects (and its LEVEL and PAN) and what ECHO and SPACE hold
+automatable, the same way as the lanes before. **Nothing here has been heard or run on the handheld.**
+
+**Where the lanes live.**
+- **A track's LEVEL and PAN are lanes 24 and 25 of the track** (`kAutoLevelLane`, `kAutoPanLane`; `kAutoLanes` 24 to
+  26, appended). They are the track's own, so they are in its cell like every other lane: WRITE, undo, COPY A BAR, a
+  cell copied, NEXT SCENE, a FILL's own bar and the song file (`auto SCENE 24 ...`) carry them with nothing new. The
+  lane is LEVEL in dB from the usual on the mixer's range (`mixLaneOfDb`: 0 is -40 dB, 1 is +6), so a glide is even
+  to the ear; PAN's 0 is hard left, 1 hard right (`panLaneOf`).
+- **What has no track is automated by the SCENE** (`kSceneLanes` 18: the master's two slots' settings 0..7, its LEVEL
+  8 and PAN 9, ECHO's effect 10..13, SPACE's 14..17; numbers appended, never reordered). One set a scene, read by
+  **the scene's own bar and step** (`bar * 16 + step`, the scene's longest cell, at most 8 bars: the same 128 steps
+  as a cell), whichever cell plays.
+- **Why the scene, not a chosen track or cell** (the brief's two options):
+  - It is what the player means: "I turn the master's GLUE while the song plays with WRITE on, and it comes back every
+    time that scene plays". With a track's cell, the master would follow that cell's length and FILL, stop when that
+    track is deleted or given another instrument, and a one-bar drum cell under a four-bar scene would repeat the
+    master's move four times.
+  - Every scene-wide gesture already exists: NEXT SCENE, a scene put in or taken out (`moveScenesHere`, the engine's
+    `ScenesMoved`), a scene copied and pasted (`copyScene` / `pasteScene`), REPEATS' hold B (`clearScene`). Each
+    carries the scene lanes the way it carries a scene's repeats and tempo.
+  - A FILL is a cell's: the scene's lanes play their own bar under it (`Engine::fireStep` reads `bar_`, never
+    `slotOf`). Clock divide is a track's: the scene's lanes run on the song's clock.
+  - **COPY A BAR does not carry them**: it copies a cell's bar, and the scene's lanes are not the cell's (another
+    track's copy would otherwise move the master). Said in the manual.
+- **No MOD reaches the scene's lanes** (a MOD is a track's). LEVEL and PAN keep their MODs (targets 32, 33), which now
+  move about the lane's value: `giveLane` sets `levelSet` / `panSet` and `giveMix` adds the MOD as before.
+
+**The engine** (`engine.hpp`, `engine.cpp`):
+- A track's LEVEL lane gives `levelSet`; **at its knob it gives the knob's own gain exactly** (`Track::levelKnob`,
+  what `SetTrackLevel` said; `panKnob` likewise), not the lane's dB worked out again, so a song with no LEVEL lane
+  gives what it gave to the bit. `SetTrackLevel` / `SetTrackPan` set the lane's rest (`autoBase`), as `SetSend` does.
+- The scene's lanes: `SceneLaneStore` (18 x 128 floats, 9 KB) a scene, only where one is written; the rest read
+  ONE blank store (`blankLanes`), as a track's scenes do. `SetSceneAutomation` / `ClearSceneAutomation` /
+  `GiveSceneLanes` (made by `send()`, counted in `lanesGiven_`) / `SetSceneLanes` (every scene at once, from
+  `Session::sendSong`: `Engine::setSceneLanes` builds the stores on the app thread; the audio thread swaps pointers
+  and hands the old ones back in the trash). `moveScenes` takes the new scene's lanes and the move swaps pointers.
+  Nothing allocates or frees on the audio thread.
+- Each scene lane has a rest, a centre and a glide as a track's (`sceneBase_`, `sceneNow_`...), given by
+  `giveSceneLane`: the master's LEVEL and PAN (at the knob, the knob exactly), a bus's LEVEL (its effect's MIX: the
+  engine's `busLevel_`), or `setParam` on the master's or bus's effect. **The rest is the knob**: `SetEffectParam` on
+  the master or a bus sets it (after the same `setParam` call as before, so no sound moved), and an effect put in
+  the slot rests at its usual settings (read off its `madeAs`: no command added). Stop puts every lane back
+  (`settleAutomation`). `HoldEffectAutomation` now holds the master's slots and the buses' too (`sceneHeld_`), so
+  the FX screen trying effects there is not moved by the lanes.
+- `frozenDrops` lets a frozen track's LEVEL and PAN lanes through (the file plays through the live level and pan,
+  as through a MOD on them); a freeze run takes those lanes and the master's out of its copy of the song (the
+  buses' stay: the bus is in the file, as live). **Known limit**: a frozen track's patterns are not sent
+  (`SetTrackImage` is dropped), so undo putting back a frozen track's LEVEL lane reaches the engine only at the next
+  song send.
+- **Glide timing and block cutting**: as every lane before, the eight glide moves land on the chunk after each
+  sixteenth of the step, so WHERE in the first half they fall follows how render() is called; WHERE they land by the
+  step's middle never does (`autoreach_test testBlocks`; a track effect's lane was the same before, checked).
+
+**The app**:
+- `ProjectHead::sceneAuto` (`SceneCells<SceneAutoLanes>`, a piece a scene where written), with the song's own lines,
+  so undo reads it with them (`restorePatterns` compares `sceneLanesText` and sends all of them once when they
+  differ) and `moveScenesHere` carries it (`take`, and the made scene's from `last->head`).
+- The song file: `sceneauto SCENE LANE INDEX VALUE ...`, among the song's own lines (`cutSongAt` knows it), the shape
+  of `auto`; none written, no line, so an old song is written as it was. `auto` keeps its meaning; lanes 24 and 25
+  are new numbers on it (a program from before skips them: it reads up to its own `kAutoLanes`).
+- Session: `setSceneAutomation`, `clearSceneAutomation`, `hasSceneAutomation`, `sceneAutomated`,
+  `recordSceneAutomation` (WRITE: the playing scene, `playBar * 16 + playStep`); `setEffectParam` on the master or
+  a bus records into it; `setEffect` there clears the slot's lanes in every scene; `changeEffectType` carries them by
+  name. The mixer card: `recordMix` (each press, at its end too, writes the one turned) and `resetMix` (B: both back
+  and their lanes in the cell worked on, the master's in the scene worked on, cleared). The card shows the pattern's
+  value while playing and a purple LEVEL / PAN where automated; the head keeps the mixer's own.
+- LOCK: a pick is a number, below `kLockScenePicks` (100) the track's lane, from it the scene's (`lockAddress`);
+  the list has the track's LEVEL and PAN after its sends, then the scene's lanes that fit (no choices, as MOD's
+  rule). A lock on a scene lane lands on **the scene's bar the grid's bar stands in** (`lockIndex`: a FILL's is the
+  scene's last bar), so the scene's other bars are reached from a longer cell or WRITE.
+
+**THE LANE ADDRESS, for the step editor and everything else** (`app/auto_lane.hpp`; the editor's extras are in
+`auto_lane.cpp`, above): `AutoLane {owner, lane}`, `owner` a track
+(0..11) or `kSceneOwner` (-4); `trackLane(t, l)`, `sceneLane(l)`, `effectLane(track, slot, setting)` (a track's own,
+or the master's / a bus's scene lane). Read with no Session: `laneKnown`, `laneFits(song, lane, choices)`,
+`laneName` ("CUTOFF, FX 1", "LEVEL", "GLUE, MASTER 2", "MASTER PAN", "SIZE, SPACE"), `laneKnob` (0..1),
+`laneSteps(song, lane, scene)` (a cell's bars or the scene's, x 16), `laneStepIn`, `laneWrittenIn`. Through the
+Session (a step of undo, the engine told): `setLaneStep`, `clearLane`, `laneStep`, `laneWritten`, `laneKnobNow`,
+`laneNow` (the playing value), `lanePlaying` (the step playing, -1), `recordLane`. A track lane's index is the
+CELL's (its FILL's bar is `kFillSlot`), a scene lane's the SCENE's.
+
+**Memory**: an Engine grows by about 1.4 KB (64 pointers, the scene lanes' rests and glides, two lanes' state on
+each track); each scene store and each app automation piece by 1 KB (two lanes of 128 steps: 12 to 13 KB); each scene
+with scene lanes written 9 KB in the engine and 9 KB in the song; the scene copy (and its undo copy) 9 KB each, always;
+a `Project` 512 bytes. A song of 64 scenes, every one with scene lanes: 1.2 MB, the desk's largest bench song with every
+track lane: +0.8 MB.
+
+Tests: `autoreach_test` (the engine: each lane glides, rests at its knob exactly, Stop, a MOD on LEVEL about the lane,
+a FILL's own LEVEL lane, the scene's own bars, a scene move with the new scene's lanes and while playing, a held master
+slot, a bus's LEVEL, the master's FILTER heard, every scene sent whole, block cutting, nothing written as it was) and
+`autoreachapp_test` (the lane address, WRITE from the mixer card and from FX's master and bus lines, the card's
+purple and B, undo, COPY A BAR, NEXT SCENE and its undo, a scene pasted and emptied, LOCK through the list, the song
+file and an old song). `effects_test` (both parts: every checksum the same), `engine_test`, `mixer_test`, `nextscene_test`, `save_test`,
+`copybar_test`, `copyscene_test`, `fillapp_test`, `modapp_test`, `app_test` pass unchanged; `mod_test`, `effects_test`
+and `app_test` had `kAutoLanes == 24` / lane 24 as "past the last" pinned (now 26), and `lock_test` the list ending on
+SPACE SEND (now the scene's lanes follow): updated. **Mutants**: 36 (16 engine, 20 app), all killed after three tests
+were sharpened (a scene's store after a move, the copy's lanes played at its own place, the card's purple name apart
+from its line, an unknown `sceneauto` lane making no piece), but two: the master PAN's knob given exactly (`panOfLane`
+there and back gave the knob's own float for every value tried: equivalent so far), and `setAutomation`'s frozen guard
+letting LEVEL and PAN through (no test freezes a track). CPU: `autoreach_test --measure`, within the noise (measured.md).
+The other 90-odd ctest entries were not run.
