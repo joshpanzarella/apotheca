@@ -235,6 +235,12 @@ public:
         return kListTop + row * (kLineH + kLineGap) + (row >= kBusRow ? 5 + 19 : 0) + (row >= kMasterRow ? 5 + 19 : 0);
     }
     static constexpr int kNameX = kListX + 62, kMarkX = kListX + kListW - 12; // in a line: the effect's name; its level mark
+    // A MIX line's little bars in the list (a letter, then a bar kLittleW long from kLittleBarX after it; the second a
+    // kLittleStep along): the track's ECHO and SPACE over its LEVEL and PAN (`upper` the first row), the master's LEVEL
+    // and PAN in one row. Where a row's letters stand (their top), and its bars (4 high). Held at LARGE (tight rows).
+    static constexpr int kLittleW = 38, kLittleBarX = 14, kLittleStep = 62;
+    static float littleTy(const Fonts& fonts, int row, bool upper);
+    static int littleBarY(const Fonts& fonts, int row, bool upper) { return static_cast<int>(littleTy(fonts, row, upper) + fonts.fixed().small.capHeight() / 2.f) - 2; }
     // In a line the type stands kTypeGap after its family. One that would then run into the mark at LARGE
     // (REVERB SPRING) keeps that gap and draws its family in the type's smaller lettering, at every size, to
     // end kNameClear short of the mark or sooner; where it does not fit (XL), the two are held at LARGE. (It

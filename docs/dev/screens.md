@@ -21,9 +21,32 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (2026-11-25): CLAUDE.md's "hold Y + a direction moves a line where R1 is taken" (below, "The buttons'
   standards, as the gesture batches left them").
   The lines (`FxScreen::goTo(row, column)`): 0 to 2 the track's slots, 3 its
-  SENDS (`kSendsRow`: not a slot, so `data(row)` is not for it), 4 and 5 the
-  buses (`kBusRow`), 6 and 7 the master (`kMasterRow`). **Column 0 is the line
-  in the list; 1 and up are its settings** (SENDS: 1 ECHO, 2 SPACE).
+  MIX (`kSendsRow`: not a slot, so `data(row)` is not for it; it was SENDS until fx-mix), 4 and 5 the
+  buses (`kBusRow`), 6 and 7 the master (`kMasterRow`), 8 the master's MIX (`kMasterMixRow`). **Column 0 is the line
+  in the list; 1 and up are its settings** (the track's MIX: 1 ECHO, 2 SPACE, 3 LEVEL, 4 PAN; the master's: 1 LEVEL,
+  2 PAN; `mixLine`, `mixStop`).
+  - **A track's LEVEL and PAN and the master's are on FX's MIX lines** (fx-mix; owner, 2026-12-02: the mixer's "hold A
+    on a head + Y opens LEVEL's lane" was an odd combo; "put a track's LEVEL and PAN on the FX screen ... so a tap of A
+    on LEVEL or PAN opens its lane in the step editor, exactly as a tap of A on any knob does", one rule everywhere).
+    The track's SENDS line became its **MIX** line: ECHO, SPACE, LEVEL, PAN, stacked on the right (`kMixH` 92 a row,
+    four to the page's foot), and in the list two rows of little bars, E S over L P (`littleTy`, held at LARGE: a
+    tight row). The master got a ninth line, its own **MIX** (LEVEL, PAN, the two rows `kSendH` tall as the sends'
+    were), so **every line is 36 now, not 41** (`kLineH`; nine lines reach the page's foot; the brief asked to keep
+    every row's place "if possible": the master's MIX had no room among eight lines, and the pane of a master slot is
+    the effect's). They behave as the sends: UP / DOWN walk them (`mixWalkKeyFor`: DOWN on the first, UP on the
+    last, UP / DOWN "mix" between), hold A + UP / DOWN turns (`mixPush`: **LEVEL a whole dB, PAN a step of 50, UP to
+    the right**, the stick at the card's own `kMixDbPerSecond` / `kMixPanPerSecond`), B the usual (0 DB, the middle;
+    `mixUsual` empties its lane in the cell, the master's in the scene), a tap of A the lane (`mixLane`: a track's 24
+    and 25, the master's `kSceneLevelLane` / `kScenePanLane`), WRITE records (`Session::recordMix`, as the card),
+    purple where written, X held a track's LEVEL / PAN MOD (`kModTargetLevel` / `kModTargetPan`, the fields in its
+    pair's row: `modPanelY`; the master's take no MOD: a MOD is a track's). **The values are the SONG mixer's**
+    (`Session::setMix`, `mixDb`, `mixPan`): the card and FX show one value, playing the pattern's (`mixShown`). No
+    brass MOD mark on LEVEL / PAN (the card has none). B on the track's MIX line in the list still empties the sends
+    only ("send nothing"); on the master's, nothing. **The buses' LEVEL was already there**: a bus's MIX is its LEVEL
+    dial, and a tap of A on it opens its scene lane (auto-join), so the bus lines did not change. Tests:
+    `autoreachapp_test` `testFxMixLines`, `autolane_test` `testLevelAndPanFromFx`, `app_test`
+    `testFxSendsWalkUpAndDown`, `mixer_test` (A + Y does nothing). Stills `fx-mix`, `fx-master-mix`,
+    `fx-mix-mod-held`. **Not seen or heard on the handheld.**
   - Up / down in the list goes round; right goes to the setting the line
     last used (`last_`, kept through a change of track); left comes back. **"Last used" is a dial the cursor
     came to by RIGHT (or `goTo`), or one anything but LEFT was pressed on** (A, B, X, Y, the shoulders,
@@ -79,11 +102,13 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     dials, so RIGHT from the list lands on the send last used. Hold A + UP / DOWN turns the send under the cursor
     and hold A + LEFT / RIGHT does nothing there, both as before. The stick follows (it presses through `press`:
     up / down walks the two, to the left is the list). The effects' and the buses' own dials keep LEFT / RIGHT.
-    The bar (`sendWalkKeyFor`): ECHO says DOWN "SPACE", SPACE says UP "ECHO", then LEFT "list", HOLD A "turn",
-    B "none", L1 / R1 "track", START; it fits (`gHintsOver` 0; the bar is the same at every text size).
+    The bar (`sendWalkKeyFor`, now `mixWalkKeyFor`): ECHO says DOWN "SPACE", SPACE says UP "ECHO", then LEFT "list", HOLD A "turn",
+    B "none", L1 / R1 "track", START; it fits (`gHintsOver` 0; the bar is the same at every text size). (Since
+    fx-mix the MIX line has four: SPACE and LEVEL say UP / DOWN "mix", PAN UP "LEVEL"; LEVEL's B "0 DB", PAN's
+    "middle".)
     `app_test` `testFxSendsWalkUpAndDown` pins it, with `testTheEffectsScreen` and `modknob`'s send bar.
-  - **A TAP of A on a dial or a send opens its automation lane** (a track's, or on the master's and the buses'
-    lines the scene's: auto-join; owner, 2026-12-02; the step editor,
+  - **A TAP of A on a dial, a send, a LEVEL or a PAN opens its automation lane** (a track's, or on the master's and the buses'
+    lines the scene's: auto-join; owner, 2026-12-02; LEVEL and PAN since fx-mix, the same day; the step editor,
     `app/auto_editor.*`: every key and why in `notes-and-mods.md`). A held still turns, and A + LEFT / RIGHT is
     still the TYPE; a tap is A down and up within 400 ms with nothing else pressed or turned. The dial's and the
     send's bars say `A lane` and give START's room to it.
@@ -225,7 +250,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     function. A new type's name is checked there at every size.
   - **The page goes down to `kPageBottom`** (449: 7 above the hints bar, as
     its top is 7 under the top bar; owner, 2026-11-13: it stopped 40 short).
-    The same layout, taller: a line of the list is `kLineH` 41 (was 36), the
+    The same layout, taller: a line of the list is `kLineH` 41 (was 36; 36 again since fx-mix's ninth line), the
     picture `kPicH` 140 and the dials `kDialH` 168, the heading `kHeadH` 93 (was 92), a
     send's row `kSendH` 193 (was 128; its value, bar and purple line at
     `kSendValueY`, `kSendBarY`, `kSendLineY`, the last two from its foot), a

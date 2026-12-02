@@ -957,6 +957,14 @@ int whichChoice(float value, int count) {
 
 } // namespace
 
+float FxScreen::littleTy(const Fonts& fonts, int row, bool upper) {
+    const Fonts& tight = fonts.fixed();
+    const float cap = tight.small.capHeight(), gap = 4.f, y = static_cast<float>(lineY(row));
+    if (row != kSendsRow) return y + (kLineH - cap) / 2.f - 1.f; // one row, in the middle
+    const float top = y + (kLineH - (2.f * cap + gap)) / 2.f - 1.f;
+    return upper ? top : top + cap + gap;
+}
+
 // The list down the left: always all of it.
 void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
     char name[24];
@@ -982,7 +990,7 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
     // at the usual (0 DB), PAN from the middle out with a tick at the middle (as the mixer card draws them).
     const Fonts& tight = fonts.fixed(); // (a tight line: its letters held at LARGE, as CLAUDE.md asks of tight rows)
     const auto little = [&](int x, float ty, const char* letter, float part, bool fromMiddle, float usual, bool here) {
-        const int by = static_cast<int>(ty + tight.small.capHeight() / 2.f) - 2, bx = x + 14, bw = 38;
+        const int by = static_cast<int>(ty + tight.small.capHeight() / 2.f) - 2, bx = x + kLittleBarX, bw = kLittleW;
         tight.small.draw(r, static_cast<float>(x), ty, letter, kDim);
         fill(r, bx, by, bw, 4, kLine);
         const SDL_Color lit = here ? kText : kDim;
@@ -1006,17 +1014,16 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
             const int track = row == kSendsRow ? project_.track : kMasterTrack;
             const AutoLane levelLane = row == kSendsRow ? trackLane(track, kAutoLevelLane) : sceneLane(kSceneLevelLane);
             const AutoLane panLane = row == kSendsRow ? trackLane(track, kAutoPanLane) : sceneLane(kScenePanLane);
-            const float gap = 4.f, two = tight.small.capHeight() * 2.f + gap;
-            const float lowTy = row == kSendsRow ? y + (kLineH - two) / 2.f - 1.f + tight.small.capHeight() + gap : y + (kLineH - tight.small.capHeight()) / 2.f - 1.f;
+            const float lowTy = littleTy(fonts, row, false);
             if (row == kSendsRow)
                 for (int b = 0; b < kBuses; ++b) {
                     const float shown = session_.automated(project_.track, autoLaneOfSend(b), send(b));
-                    little(kNameX + b * 62, lowTy - tight.small.capHeight() - gap, b == 0 ? "E" : "S", shown, false, -1.f, here);
+                    little(kNameX + b * kLittleStep, littleTy(fonts, row, true), b == 0 ? "E" : "S", shown, false, -1.f, here);
                     moves = moves || session_.hasAutomation(project_.track, project_.scene, autoLaneOfSend(b));
                 }
             const float usualLevel = mixLaneOfDb(0.f);
             little(kNameX, lowTy, "L", session_.laneNow(levelLane, mixLaneOfDb(static_cast<float>(session_.mixDb(track)))), false, usualLevel, here);
-            little(kNameX + 62, lowTy, "P", session_.laneNow(panLane, panLaneOf(panAmount(session_.mixPan(track)))), true, 0.5f, here);
+            little(kNameX + kLittleStep, lowTy, "P", session_.laneNow(panLane, panLaneOf(panAmount(session_.mixPan(track)))), true, 0.5f, here);
             moves = moves || session_.laneWritten(levelLane, project_.scene) || session_.laneWritten(panLane, project_.scene);
         } else {
             const EffectData& d = data(row);

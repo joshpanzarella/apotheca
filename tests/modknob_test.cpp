@@ -1155,8 +1155,8 @@ void testDrawnOnFx() {
     fx.goTo(FxScreen::kSendsRow, 1);
     rig.key(X, true);
     rig.draw();
-    const float other = static_cast<float>(FxScreen::kSendY + FxScreen::kSendH + FxScreen::kSendGap);
-    CHECK(fx.modPanelY() == static_cast<int>(other) && fx.modPanelH() == FxScreen::kSendH);
+    const float other = static_cast<float>(FxScreen::mixRowY(FxScreen::kSendsRow, 1));
+    CHECK(fx.modPanelY() == static_cast<int>(other) && fx.modPanelH() == FxScreen::kMixH);
     CHECK(rig.drawn(p.lead, other + p.leadY, "ECHO") && rig.drawn(p.lead, other + p.leadY + kModValueDrop, "MOD 2", true, ui::kText));
     CHECK(rig.drawn(FxScreen::kPaneX + 12.f, FxScreen::kSendY + 12.f, "ECHO")); // ECHO's own row is there still
     rig.key(X, false);
@@ -1167,8 +1167,9 @@ void testDrawnOnFx() {
     CHECK(rig.chips().empty());
     rig.key(X, false);
     rig.draw();
-    // (No HOLD X: MOD on a send since the walk took its room, 2026-11-25; the sends walk UP / DOWN since 2026-11-28.)
-    const ui::Hint sendsBar[] = {{"UP", "ECHO"}, {"LEFT", "list"}, {"HOLD A", "turn"}, {"A", "lane"}, {"B", "none"}, {"L1 / R1", "track"}};
+    // (No HOLD X: MOD on a send since the walk took its room, 2026-11-25; the sends walk UP / DOWN since 2026-11-28, and
+    // SPACE is between ECHO and LEVEL since fx-mix: UP / DOWN "mix".)
+    const ui::Hint sendsBar[] = {{"UP / DOWN", "mix"}, {"LEFT", "list"}, {"HOLD A", "turn"}, {"A", "lane"}, {"B", "none"}, {"L1 / R1", "track"}};
     if (printing) std::printf("FX, a send: %.1f over\n", static_cast<double>(ui::gHintsOver));
     CHECK(rig.plainBar(sendsBar, 6) && ui::gHintsOver == 0.f);
     // A bus's setting: no HOLD X: MOD; A's tap is its scene lane (auto-join), so START yields as on a track's dial.
@@ -1317,14 +1318,14 @@ void testTheBrassMark() {
     rig.app.fx().goTo(FxScreen::kSendsRow, 1);
     rig.draw();
     const float echoAt = rig.session().project.tracks[d].send[0] + 0.5f;
-    CHECK(markAt(rig, FxScreen::kPaneX + 12, FxScreen::kSendY + FxScreen::kSendBarY, FxScreen::kPaneW - 24, 14, echoAt > 1.f ? 1.f : echoAt));
-    const int spaceY = FxScreen::kSendY + FxScreen::kSendH + FxScreen::kSendGap + FxScreen::kSendBarY;
+    CHECK(markAt(rig, FxScreen::kPaneX + 12, FxScreen::kSendY + FxScreen::sendBarY(FxScreen::kMixH), FxScreen::kPaneW - 24, 14, echoAt > 1.f ? 1.f : echoAt));
+    const int spaceY = FxScreen::mixRowY(FxScreen::kSendsRow, 1) + FxScreen::sendBarY(FxScreen::kMixH);
     CHECK(noMark(rig, FxScreen::kPaneX + 12, spaceY, FxScreen::kPaneW - 24)); // SPACE: nothing aimed
     // In PAPER too: the mark is the theme's brass.
     ui::useTheme(kThemeSolarized);
     rig.session().setTheme(kThemeSolarized);
     rig.draw();
-    CHECK(markAt(rig, FxScreen::kPaneX + 12, FxScreen::kSendY + FxScreen::kSendBarY, FxScreen::kPaneW - 24, 14, echoAt > 1.f ? 1.f : echoAt));
+    CHECK(markAt(rig, FxScreen::kPaneX + 12, FxScreen::kSendY + FxScreen::sendBarY(FxScreen::kMixH), FxScreen::kPaneW - 24, 14, echoAt > 1.f ? 1.f : echoAt));
     rig.session().setTheme(kThemeBrown);
     ui::useTheme(kThemeBrown);
 }

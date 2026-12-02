@@ -156,16 +156,19 @@
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "picker.top", "picker.left", "picker.middle", "picker.right", "hints", "hints.help"],
      "about": "Tap A on SOUND: the list of recordings, open on the one that is on."},
     {"id": "fx", "view": "fx", "title": "FX", "tab": "FX", "group": "FX",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.sends", "fx.buses", "fx.master", "fx.heading", "fx.type", "fx.picture", "fx.dials", "hints", "hints.help"],
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.mix", "fx.buses", "fx.master", "fx.heading", "fx.type", "fx.picture", "fx.dials", "hints", "hints.help"],
      "about": "Every effect the track goes through, in view: its own three, its sends, the two buses and the master. The line picked is large on the right."},
-    {"id": "fx-sends", "view": "fx-sends", "title": "SENDS", "tab": "FX", "group": "FX",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.sends", "fx.buses", "fx.master", "fx.send-echo", "fx.send-space", "hints", "hints.help"],
-     "about": "The track's two sends: how much of it goes to ECHO and to SPACE."},
+    {"id": "fx-sends", "view": "fx-sends", "title": "MIX", "tab": "FX", "group": "FX",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.mix", "fx.buses", "fx.master", "fx.send-echo", "fx.send-space", "fx.level", "fx.pan", "hints", "hints.help"],
+     "about": "The track's MIX: how much of it goes to ECHO and to SPACE, its LEVEL and its PAN."},
+    {"id": "fx-master-mix", "view": "fx-master-mix", "title": "MASTER MIX", "tab": "FX", "group": "FX",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.mix", "fx.buses", "fx.master", "fx.level", "fx.pan", "hints", "hints.help"],
+     "about": "The master's MIX: the LEVEL and PAN of everything, the same as MASTER's on SONG."},
     {"id": "fx-bus", "view": "fx-bus", "title": "A BUS", "tab": "FX", "group": "FX",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.sends", "fx.buses", "fx.master", "fx.heading", "fx.type", "fx.picture", "fx.dials", "hints", "hints.help"],
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.mix", "fx.buses", "fx.master", "fx.heading", "fx.type", "fx.picture", "fx.dials", "hints", "hints.help"],
      "about": "ECHO's effect, shared by every track that sends to it."},
     {"id": "fx-master", "view": "fx-mastercomp", "title": "MASTER", "tab": "FX", "group": "FX",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.sends", "fx.buses", "fx.master", "fx.heading", "fx.type", "fx.picture", "fx.dials", "hints", "hints.help"],
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.mix", "fx.buses", "fx.master", "fx.heading", "fx.type", "fx.picture", "fx.dials", "hints", "hints.help"],
      "about": "The master's effects: on everything, after the mix and the master LEVEL. Here MASTER, a glue compressor into a limiter in one slot: GLUE and CEILING each switch their side OFF."},
     {"id": "auto-lane", "view": "auto-lane", "title": "LANE", "tab": "INST", "group": "LANE",
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "lane.name", "lane.value", "lane.bars", "lane.steps", "hints", "hints.help"],
@@ -574,12 +577,40 @@
       "tip": "Let go of A on the effect you started on and it is back exactly as it was.",
       "manual": "#fx", "clip": "manual-fx-pick"
     },
-    "fx.sends": {
-      "title": "SENDS", "shows": "SENDS",
-      "overview": "How much of the track goes to the ECHO bus and to the SPACE bus.",
-      "buttons": [{"key": "RIGHT", "does": "into the two sends"}, {"key": "HLD-A", "does": "up / down: turn a send"}, {"key": "B", "does": "send nothing"}],
-      "tip": "ECHO and SPACE are shared, so one delay and one reverb serve the whole song.",
+    "fx.mix": {
+      "title": "MIX", "shows": "MIX",
+      "overview": "How much of the track goes to the ECHO bus (E) and to the SPACE bus (S), over its LEVEL (L) and PAN (P).",
+      "buttons": [{"key": "RIGHT", "does": "into the four"}, {"key": "UP DOWN", "does": "there: the next one"}, {"key": "B", "does": "send nothing"}],
+      "tip": "LEVEL and PAN are the SONG mixer's: turn them here or there, it is one value.",
       "manual": "#fx"
+    },
+    "fx.level": {
+      "title": "LEVEL", "shows": "LEVEL",
+      "overview": "How loud it is, in dB from the usual: the same LEVEL as the SONG mixer's.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: a dB a push"}, {"key": "A", "does": "a tap: its lane"}, {"key": "B", "does": "back to 0 DB"}, {"key": "HLD-X", "does": "its MOD"}],
+      "tip": "A tap of A opens its lane: every step of it, as on any knob.",
+      "manual": "#the-mixer-a-tracks-level-and-pan"
+    },
+    "fx.pan": {
+      "title": "PAN", "shows": "PAN",
+      "overview": "Where it stands, left to right: the same PAN as the SONG mixer's.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: right / left"}, {"key": "A", "does": "a tap: its lane"}, {"key": "B", "does": "the middle"}, {"key": "HLD-X", "does": "its MOD"}],
+      "tip": "Written with WRITE on, it moves with the pattern: the purple line says so.",
+      "manual": "#the-mixer-a-tracks-level-and-pan"
+    },
+    "fx-master-mix:fx.level": {
+      "title": "MASTER LEVEL", "shows": "LEVEL",
+      "overview": "How loud everything is: MASTER's LEVEL on SONG, the same value.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: a dB a push"}, {"key": "A", "does": "a tap: its lane"}, {"key": "B", "does": "back to 0 DB"}],
+      "tip": "Its lane is the scene's: it comes back every time the scene plays.",
+      "manual": "#the-mixer-a-tracks-level-and-pan"
+    },
+    "fx-master-mix:fx.pan": {
+      "title": "MASTER PAN", "shows": "PAN",
+      "overview": "Where everything stands, left to right: MASTER's PAN on SONG.",
+      "buttons": [{"key": "HLD-A", "does": "up / down: right / left"}, {"key": "A", "does": "a tap: its lane"}, {"key": "B", "does": "the middle"}],
+      "tip": "Its lane is the scene's, as the master's effects are.",
+      "manual": "#the-mixer-a-tracks-level-and-pan"
     },
     "fx.buses": {
       "title": "BUSES", "shows": "BUSES",
@@ -590,7 +621,7 @@
     },
     "fx.master": {
       "title": "MASTER", "shows": "MASTER",
-      "overview": "Two effects on everything, after the tracks are mixed.",
+      "overview": "Two effects on everything, after the tracks are mixed, and its MIX: the LEVEL and PAN of everything.",
       "buttons": [{"key": "HLD-A", "does": "another effect"}, {"key": "RIGHT", "does": "its settings"}],
       "tip": "The buses' and the master's lines never move; only a track's own three do.",
       "manual": "#fx"

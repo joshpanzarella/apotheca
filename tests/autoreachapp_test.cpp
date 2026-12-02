@@ -18,6 +18,7 @@
 #include "canvas.hpp"
 #include "lock_pick.hpp"
 #include "song_file.hpp"
+#include "song_screen.hpp"
 
 using namespace apotheca;
 
@@ -560,6 +561,266 @@ void testTheSongFile() {
 
 } // namespace
 
+// ---- LEVEL and PAN on FX's MIX lines (fx-mix, owner 2026-12-02) --------------------------------------------------
+//
+// The track's MIX line (ECHO, SPACE, LEVEL, PAN) and the master's (LEVEL, PAN) behave as the sends: the cursor reaches
+// them, hold A turns them (the SONG mixer's own values: the card and FX show one), the engine is told, B gives the
+// usual (0 DB, the middle) and empties its lane here, a tap of A opens the lane, WRITE records, the purple marks, X held
+// is the MOD (a track's; the master's takes none), L1 / R1 keeps the grip.
+void testFxMixLines() {
+    Canvas canvas, scratch;
+    Rig rig;
+    Session& session = rig.session();
+    Project& project = rig.project();
+    session.addTrack(TrackKind::Phazed);
+    rig.frames(2);
+    session.view = View::Effects;
+    FxScreen& fx = rig.app.fx();
+    const int S = FxScreen::kSendsRow, M = FxScreen::kMasterMixRow;
+    rig.frames(1);
+    const int t = project.track;
+    const AutoLane level = trackLane(t, kAutoLevelLane), pan = trackLane(t, kAutoPanLane);
+    const AutoLane masterLevel = sceneLane(kSceneLevelLane), masterPan = sceneLane(kScenePanLane);
+    const auto at = [&](int row, int column) { return fx.cursorRow() == row && fx.cursorColumn() == column; };
+
+    // The cursor: RIGHT from the MIX line is ECHO, DOWN SPACE, LEVEL, PAN, and it stops; LEFT the list. The master's
+    // MIX is the list's last line (round from the top), RIGHT its LEVEL, DOWN its PAN.
+    fx.goTo(S, 0);
+    rig.tap(RIGHT);
+    rig.tap(DOWN, 2);
+    CHECK(at(S, 3) && fx.laneHere() == level && fx.knobHere() == kModTargetLevel);
+    rig.tap(DOWN);
+    CHECK(at(S, 4) && fx.laneHere() == pan && fx.knobHere() == kModTargetPan);
+    rig.tap(DOWN);
+    CHECK(at(S, 4));
+    rig.tap(LEFT);
+    CHECK(at(S, 0));
+    fx.goTo(0, 0);
+    rig.tap(UP);
+    CHECK(at(M, 0) && fx.settings(M) == 2);
+    rig.tap(RIGHT);
+    CHECK(at(M, 1) && fx.laneHere() == masterLevel && fx.knobHere() == -1);
+    rig.tap(DOWN);
+    CHECK(at(M, 2) && fx.laneHere() == masterPan);
+    rig.tap(DOWN);
+    CHECK(at(M, 2));
+
+    // Hold A + UP / DOWN: LEVEL a whole dB, PAN a step (UP to the right); the mixer's values, and the engine is told.
+    fx.goTo(S, 3);
+    rig.key(A, true);
+    rig.tap(UP, 3);
+    CHECK(session.mixDb(t) == 3 && session.mixPan(t) == 0);
+    rig.tap(DOWN, 5);
+    rig.key(A, false);
+    rig.frames(1);
+    CHECK(session.mixDb(t) == -2 && !fx.lane().isOpen()); // (turned: A's let go is no tap)
+    rig.render(kStep);
+    CHECK(near(rig.engine->levelGiven(t), mixGain(-2, false)));
+    fx.goTo(S, 4);
+    rig.key(A, true);
+    rig.tap(DOWN, 4);
+    CHECK(session.mixPan(t) == -4 && session.mixDb(t) == -2);
+    rig.tap(LEFT), rig.tap(RIGHT); // (A + LEFT / RIGHT: nothing here, no TYPE)
+    CHECK(session.mixPan(t) == -4 && at(S, 4));
+    rig.key(A, false);
+    // The stick, A held: the mixer card's pace (60 a second), and the end stops it: hard left.
+    rig.key(A, true);
+    rig.key(SDLK_k, true); // (the stick down)
+    rig.frames(90);
+    rig.key(SDLK_k, false);
+    rig.key(A, false);
+    rig.frames(1);
+    CHECK(session.mixPan(t) == -kPanMost && session.mixDb(t) == -2);
+    rig.render(kStep);
+    float left = 0.f, right = 0.f;
+    rig.engine->panGiven(t, left, right);
+    CHECK(left > 0.9f && right < 1e-3f);
+    // ...and a quarter of a second of it: the card's pace, from where it was.
+    session.setMix(t, -2, 0);
+    rig.key(A, true);
+    rig.key(SDLK_i, true); // (the stick up: to the right)
+    rig.frames(16);
+    rig.key(SDLK_i, false);
+    rig.key(A, false);
+    rig.frames(1);
+    const float expected = kMixPanPerSecond * ui::gStickSpeed * 16.f * 0.016f; // (times STICK SPEED, as every stick pace)
+    CHECK(std::fabs(static_cast<float>(session.mixPan(t)) - expected) <= 2.f);
+    // The master's: hold A + UP on its LEVEL, DOWN on its PAN.
+    fx.goTo(M, 1);
+    rig.key(A, true);
+    rig.tap(UP, 2);
+    rig.key(A, false);
+    fx.goTo(M, 2);
+    rig.key(A, true);
+    rig.tap(DOWN, 3);
+    rig.key(A, false);
+    CHECK(session.mixDb(kMasterTrack) == 2 && session.mixPan(kMasterTrack) == -3 && project.masterDb == 2);
+
+    // The card and FX show one value: turned on SONG's card, FX reads it (drawn on the LEVEL row).
+    session.view = View::Song;
+    rig.frames(1);
+    rig.song().moveCursorTo(0, t);
+    rig.tap(UP);
+    rig.key(A, true);
+    rig.tap(UP);
+    rig.key(A, false);
+    CHECK(session.mixDb(t) == -1);
+    session.view = View::Effects;
+    fx.goTo(S, 3);
+    if (canvas.ok) {
+        rig.frames(1);
+        canvas.clear();
+        rig.app.draw(canvas.r, *canvas.fonts);
+        const float y = static_cast<float>(FxScreen::mixRowY(S, 2) + FxScreen::sendValueY(FxScreen::kMixH));
+        CHECK(inked(canvas, scratch, 2, FxScreen::kPaneX + 12.f, y, "-1 DB", ui::kTeal));
+        const float py = static_cast<float>(FxScreen::mixRowY(S, 3) + FxScreen::sendValueY(FxScreen::kMixH));
+        char words[16];
+        mixPanWords(session.mixPan(t), words, sizeof words);
+        CHECK(session.mixPan(t) > 0 && inked(canvas, scratch, 2, FxScreen::kPaneX + 12.f, py, words, ui::kText));
+        CHECK(inked(canvas, scratch, 0, FxScreen::kPaneX + 12.f, FxScreen::mixRowY(S, 2) + 12.f, "LEVEL", ui::kDim));
+    }
+
+    // B: its usual, and its lane in this cell emptied (another scene's kept); the other of the two is left.
+    session.setLaneStep(level, 0, 3, 0.2f);
+    session.setLaneStep(level, 1, 3, 0.2f);
+    session.setLaneStep(pan, 0, 3, 0.2f);
+    fx.goTo(S, 3);
+    rig.tap(B);
+    CHECK(session.mixDb(t) == 0 && session.mixPan(t) != 0 && writtenOn(project, level) == 0 && writtenOn(project, level, 1) == 1 && writtenOn(project, pan) == 1);
+    fx.goTo(S, 4);
+    rig.tap(B);
+    CHECK(session.mixPan(t) == 0 && writtenOn(project, pan) == 0);
+    session.setLaneStep(masterPan, 0, 3, 0.2f);
+    fx.goTo(M, 2);
+    rig.tap(B);
+    CHECK(session.mixPan(kMasterTrack) == 0 && session.mixDb(kMasterTrack) == 2 && writtenOn(project, masterPan) == 0);
+    fx.goTo(M, 1);
+    rig.tap(B);
+    CHECK(session.mixDb(kMasterTrack) == 0);
+    // B on the MIX line in the list: the sends emptied, LEVEL and PAN left; on the master's line, nothing.
+    session.setSend(t, 0, 0.4f);
+    session.setMix(t, -3, 5);
+    fx.goTo(S, 0);
+    rig.tap(B);
+    CHECK(project.tracks[t].send[0] == 0.f && session.mixDb(t) == -3 && session.mixPan(t) == 5);
+    session.setMix(kMasterTrack, -3, 5);
+    fx.goTo(M, 0);
+    rig.tap(B);
+    CHECK(session.mixDb(kMasterTrack) == -3 && session.mixPan(kMasterTrack) == 5);
+    session.setMix(t, 0, 0);
+    session.setMix(kMasterTrack, 0, 0);
+
+    // A tap of A: the lane (a track's 24 and 25 in its cell; the master's the scene's), as on any knob.
+    for (int c = 3; c <= 4; ++c) {
+        fx.goTo(S, c);
+        rig.frames(1);
+        rig.tap(A);
+        CHECK(fx.lane().isOpen() && fx.lane().lane() == (c == 3 ? level : pan));
+        rig.tap(A);
+        CHECK(!fx.lane().isOpen() && at(S, c));
+    }
+    for (int c = 1; c <= 2; ++c) {
+        fx.goTo(M, c);
+        rig.frames(1);
+        rig.tap(A);
+        CHECK(fx.lane().isOpen() && fx.lane().lane() == (c == 1 ? masterLevel : masterPan) && fx.lane().scene() == 0);
+        rig.tap(A);
+        CHECK(!fx.lane().isOpen());
+    }
+
+    // WRITE, playing: a turn writes where the cell plays (a track's), where the scene plays (the master's).
+    session.setWriting(true);
+    rig.playTo(3);
+    fx.goTo(S, 3);
+    rig.key(A, true);
+    rig.tap(UP);
+    rig.key(A, false);
+    CHECK(writtenOn(project, level) == 1 && near(project.tracks[t].automation[0][kAutoLevelLane][3], mixLaneOfDb(1.f)));
+    fx.goTo(S, 4);
+    rig.key(A, true);
+    rig.tap(UP, 2);
+    rig.key(A, false);
+    CHECK(writtenOn(project, pan) == 1 && near(project.tracks[t].automation[0][kAutoPanLane][3], panLaneOf(2.f / kPanMost)));
+    fx.goTo(M, 1);
+    rig.key(A, true);
+    rig.tap(DOWN);
+    rig.key(A, false);
+    CHECK(writtenOn(project, masterLevel) == 1 && near(project.sceneAuto[0][kSceneLevelLane][3], mixLaneOfDb(-1.f)) && writtenOn(project, masterPan) == 0);
+    rig.stop();
+    session.setWriting(false);
+    // The purple marks: the line in the list, the row's line under its bar and its words; none on PAN of the master.
+    if (canvas.ok) {
+        const auto draw = [&] {
+            rig.frames(1);
+            canvas.clear();
+            rig.app.draw(canvas.r, *canvas.fonts);
+        };
+        fx.goTo(S, 3);
+        draw();
+        CHECK(canvas.is(FxScreen::kListX + 20, FxScreen::lineY(S) + FxScreen::kLineH - 2, ui::kPurple));
+        CHECK(canvas.is(FxScreen::kPaneX + 50, FxScreen::mixRowY(S, 2) + FxScreen::sendLineY(FxScreen::kMixH), ui::kPurple));
+        CHECK(canvas.is(FxScreen::kPaneX + 50, FxScreen::mixRowY(S, 3) + FxScreen::sendLineY(FxScreen::kMixH), ui::kPurple));
+        CHECK(!canvas.is(FxScreen::kPaneX + 50, FxScreen::mixRowY(S, 0) + FxScreen::sendLineY(FxScreen::kMixH), ui::kPurple));
+        fx.goTo(M, 1);
+        draw();
+        CHECK(canvas.is(FxScreen::kListX + 20, FxScreen::lineY(M) + FxScreen::kLineH - 2, ui::kPurple));
+        CHECK(canvas.is(FxScreen::kPaneX + 50, FxScreen::mixRowY(M, 0) + FxScreen::sendLineY(FxScreen::kSendH), ui::kPurple));
+        CHECK(!canvas.is(FxScreen::kPaneX + 50, FxScreen::mixRowY(M, 1) + FxScreen::sendLineY(FxScreen::kSendH), ui::kPurple));
+        CHECK(inked(canvas, scratch, 0, FxScreen::kPaneX + 12.f, FxScreen::mixRowY(M, 0) + static_cast<float>(FxScreen::kSendWordsY), "moves with the pattern", ui::kPurple));
+        // Nothing written on the track's LEVEL in the cell worked on: no purple there (another scene's is not this one's).
+        session.clearLane(level, 0);
+        session.clearLane(pan, 0);
+        fx.goTo(S, 3);
+        draw();
+        CHECK(!canvas.is(FxScreen::kPaneX + 50, FxScreen::mixRowY(S, 2) + FxScreen::sendLineY(FxScreen::kMixH), ui::kPurple));
+        CHECK(!canvas.is(FxScreen::kListX + 20, FxScreen::lineY(S) + FxScreen::kLineH - 2, ui::kPurple));
+    }
+
+    // X held on LEVEL: its MOD (target kModTargetLevel), the fields in PAN's row; on PAN in LEVEL's; the master's: none.
+    fx.goTo(S, 3);
+    rig.frames(1);
+    rig.key(X, true);
+    rig.frames(1);
+    CHECK(fx.modKnob().held() && fx.modKnob().target() == kModTargetLevel && fx.modPanelY() == FxScreen::mixRowY(S, 3) && fx.modPanelH() == FxScreen::kMixH);
+    rig.tap(UP); // the first UP makes one
+    CHECK(session.modData(t, 0).kind != kModOff && session.modData(t, 0).target == kModTargetLevel);
+    if (canvas.ok) {
+        rig.frames(1);
+        canvas.clear();
+        rig.app.draw(canvas.r, *canvas.fonts);
+        const ModPlaces& p = kFxModPlaces;
+        CHECK(inked(canvas, scratch, 0, p.lead, FxScreen::mixRowY(S, 3) + p.leadY, "LEVEL", ui::kDim));
+    }
+    rig.key(X, false);
+    rig.frames(1);
+    fx.goTo(S, 4);
+    rig.frames(1);
+    rig.key(X, true);
+    rig.frames(1);
+    CHECK(fx.modKnob().held() && fx.modKnob().target() == kModTargetPan && fx.modPanelY() == FxScreen::mixRowY(S, 2));
+    rig.key(X, false);
+    rig.frames(1);
+    fx.goTo(M, 1);
+    rig.frames(1);
+    rig.key(X, true);
+    rig.frames(1);
+    CHECK(!fx.modKnob().held());
+    rig.key(X, false);
+    rig.frames(1);
+
+    // L1 / R1 with A held on LEVEL keeps the grip (a MIX line is the same on every track): the next track's turns.
+    session.addTrack(TrackKind::Phazed);
+    project.track = 0;
+    rig.frames(1);
+    fx.goTo(S, 3);
+    const int before = session.mixDb(1);
+    rig.key(A, true);
+    rig.tap(SDLK_w); // R1
+    rig.tap(UP);
+    rig.key(A, false);
+    CHECK(project.track == 1 && session.mixDb(1) == before + 1 && at(S, 3));
+}
+
 int main() {
     SDL_SetHint(SDL_HINT_VIDEODRIVER, "offscreen");
     SDL_Init(0);
@@ -567,6 +828,7 @@ int main() {
     testWriteFromTheMixerCard();
     testTheCardShowsAndClears();
     testWriteFromTheFxLines();
+    testFxMixLines();
     testUndoAndScenes();
     testLocks();
     testTheSongFile();

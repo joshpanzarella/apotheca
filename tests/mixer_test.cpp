@@ -565,19 +565,21 @@ void testOtherButtonsWithA() {
     rig.frames(150);
     rig.key(B, false);
     CHECK(rig.project().trackCount() == 2);
-    // Y, X, L1 with A held on a head: no mute, no solo, and A let go is no tap (no instrument list). Y opens LEVEL's
-    // lane in the step editor (auto-join); a tap of A comes back from it.
+    // Y, X, L1 with A held on a head: no mute, no solo, and A let go is no tap (no instrument list). Y does nothing
+    // there (fx-mix, owner 2026-12-02: it opened LEVEL's lane for a day; LEVEL's and PAN's lanes open from FX now): the
+    // screen stays SONG, the cursor on the head, nothing written.
     song.moveCursorTo(0, 1);
     rig.tap(UP);
+    const int undoBefore = session.undoSteps();
     for (SDL_Keycode other : {Y, X, L1}) {
         rig.key(A, true);
         rig.tap(other);
         rig.key(A, false);
         rig.frames(1);
-        CHECK(song.lane().isOpen() == (other == Y));
-        if (other == Y) rig.tap(A);
-        CHECK(session.view == View::Song && !song.lane().isOpen() && !song.choosing() && !rig.project().tracks[1].muted && !rig.project().tracks[1].solo);
+        CHECK(session.view == View::Song && !rig.app.fx().lane().isOpen() && !song.choosing() && !rig.project().tracks[1].muted && !rig.project().tracks[1].solo);
+        CHECK(song.cursorOnHead() && song.cursorColumn() == 1);
     }
+    CHECK(session.undoSteps() == undoBefore);
     // ...and on MASTER too.
     song.moveCursorTo(0, rig.project().trackCount());
     rig.tap(RIGHT);
@@ -586,9 +588,7 @@ void testOtherButtonsWithA() {
     rig.tap(Y);
     rig.key(A, false);
     rig.frames(1);
-    CHECK(song.lane().isOpen() && song.lane().lane() == sceneLane(kSceneLevelLane));
-    rig.tap(A);
-    CHECK(session.view == View::Song && song.cursorOnMaster() && !song.lane().isOpen());
+    CHECK(session.view == View::Song && song.cursorOnMaster() && !rig.app.fx().lane().isOpen() && session.undoSteps() == undoBefore);
     // Away from the card they do as they did: Y on the head mutes.
     song.moveCursorTo(0, 1);
     rig.tap(UP);
@@ -736,6 +736,7 @@ void testTheHints() {
         rig.key(A, true);
         rig.frames(SongScreen::kMixCardMs / 16 + 2);
         CHECK(draw() && said("level") && said("pan") && said("back to 0 DB, middle"));
+        CHECK(!said("level's lane") && !said("pan's lane")); // (fx-mix: the card's Y is gone, and its hint with it)
         rig.tap(UP), rig.tap(DOWN); // (turned, so letting go is not a tap: that would name the track)
         rig.key(A, false);
         rig.song().moveCursorTo(0, rig.project().trackCount());

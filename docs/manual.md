@@ -401,8 +401,8 @@ A fourth screen, after INST. **Two columns, and everything is in view.**
 
 | Column | Holds |
 | --- | --- |
-| Left: the list | Eight lines, always there. **THIS TRACK**: its three effects, one after the other, then its **SENDS** (how much of it goes to ECHO, how much to SPACE). **BUSES**: what **ECHO** and **SPACE** hold, one effect each, shared by every track. **MASTER**: the two effects on everything, after the tracks are mixed. |
-| Right: the line picked | Large. A heading (where it is, the effect, its TYPE, what it is doing just now), a picture of what the effect does, then its settings as dials side by side: each its name and its value. For SENDS: the two sends. |
+| Left: the list | Nine lines, always there. **THIS TRACK**: its three effects, one after the other, then its **MIX**: how much of it goes to ECHO (E), how much to SPACE (S), its LEVEL (L) and its PAN (P). **BUSES**: what **ECHO** and **SPACE** hold, one effect each, shared by every track. **MASTER**: the two effects on everything, after the tracks are mixed, then its **MIX**: the LEVEL and PAN of everything. |
+| Right: the line picked | Large. A heading (where it is, the effect, its TYPE, what it is doing just now), a picture of what the effect does, then its settings as dials side by side: each its name and its value. For a MIX line: its rows one above the other (the track's ECHO, SPACE, LEVEL, PAN; the master's LEVEL, PAN). |
 
 Both columns go down to the hints bar.
 
@@ -416,22 +416,23 @@ they are doing to the sound just now (MASTER: both its sides together).
 
 | Where | Button | Does |
 | --- | --- | --- |
-| The list | Up / down | The next line. All eight, round the ends. |
+| The list | Up / down | The next line. All nine, round the ends. |
 | | Right | Into the line's settings, **at the one last used there**: the dial you came in to, walked right to, or pressed anything on. Walking out with left only passes the dials on the way, so right goes back to the dial you started the walk out from (not the first) |
 | | **Hold A** | **The list of effects opens on the right**: the seven families, each line naming its types. Up / down steps through it, and you **hear** each one at once, but it is only **tried**: the effect that was in the slot, its settings and its automation are kept aside. **Let go of A** and the one you are on goes in (another family at its usual settings, its automation gone). Let go on the effect you started on and it is back exactly as it was. |
 | | Hold A + left / right | The **TYPE**, for an effect that has types. Tried too, with the settings the two types share; let go and it goes in, its automation moved with it |
 | | Hold A, then **B** | **As it was**: nothing tried goes in. Leaving the screen or the track with A held does the same |
-| | Hold B | **Deletes the effect**, with its settings and its automation: a bar fills for half a second, and the heading says DELETING THIS EFFECT. Let go sooner and it stays. **SELECT + B brings it back**, its settings and automation with it. On SENDS a tap of B: nothing sent. |
+| | Hold B | **Deletes the effect**, with its settings and its automation: a bar fills for half a second, and the heading says DELETING THIS EFFECT. Let go sooner and it stays. **SELECT + B brings it back**, its settings and automation with it. On the track's MIX a tap of B: nothing sent (its LEVEL and PAN stay). |
 | | Hold Y + up / down | On one of the track's own three lines: **moves it** there, settings, automation and MODs with it. The cursor goes with it; the ends stop. One step of undo. The buses' and the master's never move. |
-| The settings | Left / right | The next dial, across: they sit side by side (on SENDS, see below). **Left from the first is back to the list**, on the same line. Right on the last stops. The stick across does the same. A dial left passes through is not remembered as the one last used |
+| The settings | Left / right | The next dial, across: they sit side by side (on a MIX line, see below). **Left from the first is back to the list**, on the same line. Right on the last stops. The stick across does the same. A dial left passes through is not remembered as the one last used |
 | | Up / down | Nothing, without A (hold A to turn the dial) |
 | | **Hold A + left / right** | **The TYPE before / after** (COMP to DUCK), at once, in the same grip that turns the value: the cursor stays on its row. The first and the last type stop. |
 | | Hold A + up / down | The stick turns it. The D-pad moves it a twentieth, or to the next choice (BAND's FREQ: a third of an octave). |
 | | **Hold Y** on BAND's FREQ, GAIN or Q | **Moves the band two ways at once**: left / right is FREQ, up / down is GAIN (on the Q dial, Q). The stick does both together (push it on a slant); the D-pad moves each a push (FREQ a third of an octave, GAIN or Q a twentieth). The cursor stays. Not on SHAPE, and with A held A's jobs stand (left / right is still the TYPE). With WRITE on, both are recorded. The bar says it only while Y is held: it has no room before. |
-| | B | Its usual value. A send: nothing sent. |
-| SENDS' two sends | Up / down | **ECHO and SPACE sit one above the other, so up / down goes between them**: down from ECHO to SPACE, up from SPACE to ECHO; the ends stop. The stick up / down the same |
-| | Left / right | **Left is back to the list** from either; right does nothing. Right from the list lands on the send last used |
-| | Hold A + up / down | Turns the send under the cursor, as a dial (hold A + left / right: nothing) |
+| | B | Its usual value. A send: nothing sent. LEVEL: 0 DB. PAN: the MIDDLE. |
+| A MIX line | Up / down | **Its rows sit one above the other, so up / down goes between them**: on the track's, ECHO, SPACE, LEVEL, PAN; on the master's, LEVEL, PAN; the ends stop. The stick up / down the same |
+| | Left / right | **Left is back to the list** from any; right does nothing. Right from the list lands on the one last used |
+| | Hold A + up / down | Turns the one under the cursor, as a dial (hold A + left / right: nothing). A send a twentieth; **LEVEL a dB, PAN a step (up is to the right)**: these are the SONG mixer's own LEVEL and PAN, the same values, so turning one here shows on SONG's card and the other way round |
+| | A (a tap) | Its lane, as on any knob (see "The lane" under Automation): a track's in its cell, the master's in the scene |
 
 **A slot remembers each type's own settings.** Turn a COMP, switch to the
 DUCK, then back: the COMP is exactly as you left it, not rebuilt from the
@@ -455,7 +456,7 @@ brings it back).
 cursor stays on the same line and setting, and the top bar names the new
 track. It stops at the first and the last track, as the SONG screen does.
 **With A held on a setting, A stays held** when the new track has the same
-effect in that slot (and always on SENDS): hold A, turn, R1, turn, R1... turns
+effect in that slot (and always on a MIX line): hold A, turn, R1, turn, R1... turns
 one dial across the tracks in one grip. Another effect there, or none, lets A
 go; press it again. An effect being tried in the list is called off, as before.
 
@@ -525,7 +526,7 @@ line too.
 
 A **send** is a copy of a track fed to a shared effect. ECHO holds a delay,
 SPACE holds a reverb. Each track says how much of itself goes to each, from
-0 to 100%, on its SENDS line. Both start at 0.
+0 to 100%, on its MIX line. Both start at 0.
 
 | | An effect on the track | A send |
 | --- | --- | --- |
@@ -548,7 +549,7 @@ SPACE holds a reverb. Each track says how much of itself goes to each, from
   nothing, and the echoes it already made ring on.
 - The master's effects come after, so they act on the echoes and the room too.
 - A send can be **automated** like any setting (see Automation).
-- **THROW** sends one drum hit or one note in full, whatever the SENDS line
+- **THROW** sends one drum hit or one note in full, whatever the MIX line
   says: hold X on it and press A. See "THROW" under PATTERN.
 - **A new song has DELAY (TAPE) on ECHO and REVERB (HALL) on SPACE.** So does a song made
   before there were sends: nothing in it is sent, so it sounds as it did, and
@@ -1134,8 +1135,9 @@ A macro, a setting of an effect, a send, or a level or pan on the mixer can be
 
 1. **SELECT + X** turns WRITE on. A red WRITE chip shows in the top bar.
 2. Play the song, and move the thing: hold A on a macro (INST), on an
-   effect's setting or a send (FX: the track's, the buses' and the master's
-   lines), or on a head on SONG for its LEVEL and PAN, and turn it.
+   effect's setting, a send, a LEVEL or a PAN (FX: the track's, the buses' and
+   the master's lines, and the two MIX lines), or on a head on SONG for its
+   LEVEL and PAN, and turn it.
 3. What you do is written step by step. Turn WRITE off (SELECT + X again) and
    it plays back every time round.
 
@@ -1146,8 +1148,9 @@ LEVEL and PAN, and what ECHO and SPACE hold**, is written into **the scene**
 that is playing: turn the master's GLUE with WRITE on, and it comes back every
 time that scene plays, whatever cell you were looking at. A scene's lanes run
 the scene's whole length (its longest cell), and copy, move and empty with the
-scene (NEXT SCENE, a scene pasted, REPEATS' hold B). COPY A BAR copies a cell,
-so it carries the track's lanes, never the scene's. A cell's FILL has its own
+scene (NEXT SCENE, a scene pasted, REPEATS' hold B). **COPY A BAR copies only
+the cell**, so it carries the track's lanes (its LEVEL and PAN too), never the
+scene's master and bus lanes. A cell's FILL has its own
 track lanes; the scene's lanes play their own bar under it.
 
 | | |
@@ -1156,7 +1159,7 @@ track lanes; the scene's lanes play their own bar under it.
 | Steps with nothing written | The setting rests where its knob is |
 | A mark | A purple line under a macro or setting that has automation in the cell being worked on. While it plays, the box shows the value the pattern has it at. |
 | Take it away | **B** on the macro, setting or send: back to its middle or default, and its automation in this cell is cleared |
-| See and change it step by step | **Tap A** on the knob, or **Y** with A held on a head on SONG for its LEVEL (PAN, if you just turned it): its lane (next section) |
+| See and change it step by step | **Tap A** on the knob: its lane (next section). LEVEL and PAN too, on FX's MIX lines |
 | What can be automated | A synth's eight macros; the four settings of each of a track's three effects; its two sends; its LEVEL and PAN on the mixer (a MOD on them moves about the automation). On the scene: the four settings of each of the master's two effects, the master's LEVEL and PAN, and the settings of what ECHO and SPACE hold (their LEVEL too). Not the settings on a synth's ADVANCED pages. |
 | Undo | SELECT + B takes back a recorded pass like any other edit |
 
@@ -1171,9 +1174,10 @@ ever written.
 send, on the track's lines, the buses' or the master's) and its **lane**
 fills the screen: what the pattern does with that knob, one step at a time,
 bar by bar. A tap is A down and up again quickly, with nothing turned; held,
-A still turns the knob as ever. **On SONG**, hold A on a head for the mixer
-and press **Y**: the lane of its LEVEL, or of its PAN if PAN is what you
-just turned (a tap of A on a head still changes the instrument).
+A still turns the knob as ever. **LEVEL and PAN are knobs like these** on
+FX's MIX lines (the track's, and the master's last in the list): a tap of A
+on either opens its lane. (On SONG a tap of A on a head changes the
+instrument, and Y with A held there does nothing.)
 
 A track's knob (a macro, its effects, its sends, its LEVEL and PAN) shows
 **the cell** you are working on: the cell's bars, and its FILL last. The
@@ -1240,13 +1244,15 @@ one of two kinds:
 
 Each track has **two MODs**. Each one is aimed at one knob: a macro (INST),
 a setting of one of the track's effects, a send (FX), or the track's LEVEL or
-PAN on the mixer (aimed from the MOD tab). On LEVEL a MOD at 100% swings from
+PAN on the mixer (aimed from the MOD tab, or with X held on LEVEL or PAN on
+FX's MIX line). On LEVEL a MOD at 100% swings from
 silence to twice the mixer's level; on PAN from the middle it reaches either
 side. The mixer still shows its own LEVEL and PAN. A setting that is a
 choice (a filter's TYPE, a delay's TIME, Phazed's CHORUS and OCTAVE) takes no MOD.
 
 **Hold X on the knob.** While X is held its MOD shows: on INST where LIVE
-OUTPUT was, on FX where the heading was (on SENDS, in the other send's row).
+OUTPUT was, on FX where the heading was (on a MIX line, in its pair's row:
+ECHO's in SPACE's and back, LEVEL's in PAN's and back).
 Each button's chip in the bottom bar stands under the field it sets.
 
 | With X held on a knob | Does |
@@ -1977,8 +1983,7 @@ with the level and the pan, in words and as two bars.
 | LEFT / RIGHT | PAN, one step a press, from L 50 to R 50. MIDDLE is the usual. |
 | The stick | The same, in big moves. |
 | B | Back to the usual: 0 DB and MIDDLE. (B on a head without A still only deletes, held.) |
-| Y | The **lane** of LEVEL, step by step (of PAN, if PAN is what you turned last): see "The lane" under Automation. A tap of A comes back. |
-| START | Plays and stops, as always. X and L1 do nothing while A is held, and Y does not mute, so a track is not muted or soloed by mistake. |
+| START | Plays and stops, as always. X, Y and L1 do nothing while A is held, so a track is not muted or soloed by mistake. |
 
 - Pressing A while a track is being deleted (B held, its head filling)
   stops the delete, as any other button does. So does it on a cell.
@@ -2000,6 +2005,15 @@ with the level and the pan, in words and as two bars.
   The head always shows the mixer's own setting.
 - With eleven or twelve tracks the columns are a little narrower, since
   MASTER takes one: a drum track's head reads DRUM.
+- **LEVEL and PAN are on FX too**, on the track's **MIX** line (under its
+  three effects: ECHO, SPACE, LEVEL, PAN) and on the master's MIX line (the
+  last line of the list: LEVEL, PAN). They are the same two values: turn one
+  here and FX shows it, and the other way round. There they work as a send
+  does: UP / DOWN walks to them, **hold A** + UP / DOWN turns them (a dB, a
+  step of PAN; UP is to the right), B puts the one under the cursor back (0 DB,
+  the MIDDLE) and clears its automation in the cell, **a tap of A opens its
+  lane** (every step of it: see "The lane" under Automation), and **hold X**
+  is a track's LEVEL or PAN MOD, as on any knob. The master's take no MOD.
 
 ## Longer phrases
 
