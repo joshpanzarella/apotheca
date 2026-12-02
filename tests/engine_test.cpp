@@ -3114,6 +3114,36 @@ static void testEffectsOneByOne() {
     }
 }
 
+// A LIMITER last on the master has the last word (2026-12-02): the master LEVEL is before the slots, and no soft
+// ceiling (the tanh from 0.8) bends what it lets out. Before, LEVEL x4 pushed its peaks back up into the tanh, and
+// a peak of 0.9 under a 0 dB CEILING came out at 0.89.
+static void testMasterLimiterIsTheTop() {
+    const auto peakWith = [](float level, float ceilingSetting, float trackLevel) {
+        std::unique_ptr<Engine> engine(new Engine);
+        CHECK(engine->setLaneSample(0, 0, twoHalves(4000, 0.9f, 0.9f)));
+        CHECK(engine->setEffect(kMasterTrack, 0, EffectKind::Limiter));
+        engine->send(effectParam(kMasterTrack, 0, 0, 0.f));            // GAIN 0 dB
+        engine->send(effectParam(kMasterTrack, 0, 1, ceilingSetting)); // CEILING
+        engine->send(make(Command::SetTrackLevel, kMasterTrack, 0, 0, level));
+        engine->send(make(Command::SetTrackLevel, 0, 0, 0, trackLevel)); // (a track plays at 0.65 usually)
+        renderFrames(*engine, 20000); // (the settings glide in)
+        engine->send(trigger(0));
+        return peakOf(renderFrames(*engine, 8000));
+    };
+    const float under = peakWith(1.f, 1.f, 1.f); // 0.9 under a 0 dB CEILING: untouched
+    CHECK(std::fabs(under - 0.9f) < 1e-4f);
+    const float pushed = peakWith(4.f, 0.9f, 0.5f); // 0.45, LEVEL x4 into a -1 dB CEILING: held on it (LEVEL heard)
+    CHECK(pushed <= 0.8913f + 1e-4f && pushed > 0.88f);
+    // No LIMITER: the soft ceiling still rounds what is over 0.8.
+    std::unique_ptr<Engine> plain(new Engine);
+    CHECK(plain->setLaneSample(0, 0, twoHalves(4000, 0.9f, 0.9f)));
+    plain->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+    renderFrames(*plain, 20000);
+    plain->send(trigger(0));
+    const float rounded = peakOf(renderFrames(*plain, 8000));
+    CHECK(rounded < 0.895f && rounded > 0.85f);
+}
+
 static void testEffectsInTheEngine() {
     std::unique_ptr<Engine> engine(new Engine);
     CHECK(engine->setLaneSample(0, 0, twoHalves(1000, 0.2f, 0.2f)));
@@ -4526,6 +4556,7 @@ int main(int argc, char** argv) {
     testTheSamplersGlideInAnyBlocks();
     testTheSamplerTakesTheOldest();
     testEffectsOneByOne();
+    testMasterLimiterIsTheTop();
     testEffectsInTheEngine();
     testCatchingTheLastBar();
     testCatchingSeveralBars();

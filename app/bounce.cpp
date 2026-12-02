@@ -29,6 +29,7 @@
 
 #include "instruments.hpp"
 #include "samples.hpp"
+#include "dither.hpp"
 #include "session.hpp"
 #include "song_file.hpp"
 
@@ -328,6 +329,7 @@ public:
         path_ = path;
         rate_ = sampleRate;
         frames_ = 0;
+        dither_.restart(); // the same dither every bounce: a take bounced twice is the same file
         file_ = std::fopen((path + ".part").c_str(), "wb");
         if (file_) putHeader(file_, 0, rate_); // the length is written again at the end, when it is known
         return file_ != nullptr;
@@ -335,9 +337,7 @@ public:
     void write(const float* interleaved, long long frames) {
         if (!file_) return;
         for (long long i = 0; i < 2 * frames; ++i) {
-            const float s = interleaved[i];
-            const float held = s != s ? 0.f : (s < -1.f ? -1.f : (s > 1.f ? 1.f : s));
-            put16(file_, static_cast<std::uint32_t>(static_cast<std::int16_t>(std::lround(held * 32767.f))) & 0xffffu);
+            put16(file_, static_cast<std::uint32_t>(dither_(interleaved[i])) & 0xffffu); // (dither.hpp)
         }
         frames_ += frames;
     }
@@ -365,6 +365,7 @@ private:
     std::string path_;
     int rate_ = 48000;
     long long frames_ = 0;
+    Dither16 dither_{kBounceFloor};
 };
 
 // Silence on the end of a finished file, to make it `frames` long (if it is shorter).

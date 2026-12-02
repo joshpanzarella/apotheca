@@ -46,6 +46,12 @@ bool validScene(int scene) { return scene >= 0 && scene < kMaxScenes; }
 int slotFor(const Command& c) { return validScene(c.scene) && c.bar >= 0 && c.bar < kMaxBars ? c.scene * kMaxBars + c.bar : -1; }
 bool validCell(int lane, int step) { return lane >= 0 && lane < kDrumLanes && step >= 0 && step < kSteps; }
 
+// The top after a master LIMITER (Effect::topsOut): already under 1.0, so only a guard, never a bend.
+float hardTop(float x) {
+    if (x != x) return 0.f; // not a number: silence, never handed to the sound card
+    return x > 1.f ? 1.f : (x < -1.f ? -1.f : x);
+}
+
 // The ceiling: untouched up to 0.8, then rounded off toward 1.0.
 float ceiling(float x) {
     const float knee = 0.8f;
@@ -3604,7 +3610,7 @@ void Engine::runBuses(int frames, float busL[][kMaxBlock], float busR[][kMaxBloc
     }
 }
 
-// The master's level and pan, after its slots. At its usual (1, the middle) and still, it is not run.
+// The master's level and pan, before its slots. At its usual (1, the middle) and still, it is not run.
 void Engine::runMaster(float* mixL, float* mixR, int frames) {
     if (masterLevel_ == 1.f && masterLevelNow_ == 1.f && masterPanL_ == 1.f && masterPanR_ == 1.f && masterPanLNow_ == 1.f && masterPanRNow_ == 1.f) return;
     const float glide = 1.f / (kSendGlideSeconds * sampleRate_);
@@ -3707,12 +3713,20 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
         if (!(std::fabs(mixL[f]) <= kBusLoudest)) mixL[f] = 0.f;
         if (!(std::fabs(mixR[f]) <= kBusLoudest)) mixR[f] = 0.f;
     }
+    // The master's LEVEL and pan go BEFORE its slots (2026-12-02): after them, LEVEL up to x4 pushed a LIMITER's
+    // held peaks back over its CEILING, into the soft ceiling's tanh. A LIMITER there now has the last word.
+    runMaster(mixL, mixR, frames);
+    bool topped = false; // what leaves the slots is never over 1.0 (topsOut): no soft ceiling after it
     for (int slot = 0; slot < kMasterSlots; ++slot) {
+        const Effect* in = masterEffects_[slot].get();
+        const Effect* leaving = masterFades_[slot].left > 0 ? masterFades_[slot].leaving.get() : nullptr;
+        const bool inTops = in ? in->topsOut() : topped; // (an empty slot passes on what came in)
+        topped = masterFades_[slot].left > 0 ? inTops && (leaving ? leaving->topsOut() : topped) : inTops;
         runSlot(masterEffects_[slot], masterFades_[slot], mixL, mixR, frames, false, chunkHits_);
         masterMeters_[slot].store(masterEffects_[slot] ? masterEffects_[slot]->meter() : 0.f, std::memory_order_relaxed);
         masterKinds_[slot].store(masterEffects_[slot] ? masterEffects_[slot]->madeAs : 0, std::memory_order_relaxed);
     }
-    runMaster(mixL, mixR, frames);
+    masterTopped_ = topped;
     // Effects whose fade out has ended go to the trash. Here, not in
     // renderTrack: the helpers are done, and the trash takes from this thread alone.
     for (int i = 0; i < count; ++i)
@@ -3757,8 +3771,8 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
     };
     if (gate_ == Gate::Open) {
         for (int i = 0; i < frames; ++i) {
-            interleaved[2 * i] = ceilingOn_ ? ceiling(mixL[i]) : mixL[i];
-            interleaved[2 * i + 1] = ceilingOn_ ? ceiling(mixR[i]) : mixR[i];
+            interleaved[2 * i] = ceilingOn_ ? (masterTopped_ ? hardTop(mixL[i]) : ceiling(mixL[i])) : mixL[i];
+            interleaved[2 * i + 1] = ceilingOn_ ? (masterTopped_ ? hardTop(mixR[i]) : ceiling(mixR[i])) : mixR[i];
         }
         remember();
         addClick(interleaved, frames); // after Catch, before the volume
@@ -3792,8 +3806,8 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
                 silenced_.store(false, std::memory_order_relaxed);
             }
         }
-        interleaved[2 * i] = (ceilingOn_ ? ceiling(mixL[i]) : mixL[i]) * gateGain_;
-        interleaved[2 * i + 1] = (ceilingOn_ ? ceiling(mixR[i]) : mixR[i]) * gateGain_;
+        interleaved[2 * i] = (ceilingOn_ ? (masterTopped_ ? hardTop(mixL[i]) : ceiling(mixL[i])) : mixL[i]) * gateGain_;
+        interleaved[2 * i + 1] = (ceilingOn_ ? (masterTopped_ ? hardTop(mixR[i]) : ceiling(mixR[i])) : mixR[i]) * gateGain_;
     }
     remember();
     addClick(interleaved, frames);

@@ -597,7 +597,7 @@ type is called by its own name there. MIX at 0 is always the sound untouched.
 | SHIMMER (a REVERB type) | Shimmer, decay, tone, mix. **A reverb whose tail rises**: each time round, part of it goes through an octave-up shifter, so a note's reverb grows a halo an octave above it, then two, thinner as it climbs. SHIMMER is how much goes round an octave up: at 0% it is a plain reverb; at 100% the tail is mostly octaves. It starts at 50%. DECAY is 0.3 S to 20 S; it starts at 3.7 S. The octaves fade as they climb past the top, so at 100% a long tail is shorter: at 20 S a little under half as long. TONE: low is dark, and the octaves die soon with the highs; high is bright. |
 | COMP | Threshold, ratio, speed, mix. **A compressor**: it turns the loud parts down and then the whole up, so a sound is more even and sits forward. THRESHOLD is how loud "loud" is, -48 to 0 DB (lower catches more); it starts at -18 DB. RATIO is how hard: 1.5:1, 2:1, 3:1, 4:1 (where it starts), 8:1 or 20:1. SPEED is how fast it acts and lets go, as one knob that reads both: 1/50 MS (it catches every hit) to 30/400 MS (hits get through, the whole is held together). MIX part way keeps the plain sound beside the squashed one. The level comes back up by itself. It does not listen below 60 Hz, so a kick's thump does not pull everything down. **While sound passes, a brass strip at the foot of the THRESHOLD dial shows how far it is turning the sound down**, growing from the right (the whole width is 24 dB), and the heading says it in words (TURNING DOWN 7 DB). **On the master it glues a mix together.** |
 | DUCK (a LEVEL type) | Amount, release, source. **The track dips each time a drum is hit**, and comes back up: the pumping sound, or room made for the kick. SOURCE is which drum: a lane, LANE 1 to LANE 8, of the **first drum track** in the song (lane 1 is the kick in the built-in kits). AMOUNT is how far it dips (100%: right down to nothing); it starts at 60%. RELEASE is how long it takes to come back, 20 MS to 1.0 S. It goes by the hit itself, not by the drum's sound: it works with the drums muted or that lane turned right down, and every hit counts whatever its level (each hit of a ratchet, and a drum played by hand). No MIX. A brass strip at the foot of the AMOUNT dial shows how far it is dipping, and the heading says it in words, as COMP's does. On the master it dips the whole song. |
-| LIMITER (a LEVEL type) | Gain, ceiling, release. **A hard top: nothing comes out over the CEILING**, to the sample. GAIN pushes the sound into it, 0 to +20 DB (1 DB a push): the peaks are held down, so the whole sounds louder for the same top. It starts at +3 DB. CEILING is the top, -10.0 to 0.0 DB (half a DB a push); it starts at -2.0 DB. RELEASE is how fast it lets go after a peak, 20 MS to 1.0 S: short is loud and pumps, long is smooth. **It keeps the sound turned down for 10 ms after each peak before it lets go**, so a low note (a sub, a kick's boom) is not made rough even at a short RELEASE; the price is a little loudness at the same GAIN (0.3 to 1.3 dB). It sees each peak coming and turns down before it, so the sound always comes out 3 ms late: it is meant for the master, where everything is late alike (on one track it puts that track 3 ms behind the others). No MIX. A brass strip at the foot of the GAIN dial shows how far it is turning down, and the heading says it in words, as COMP's does. |
+| LIMITER (a LEVEL type) | Gain, ceiling, release. **A hard top: nothing comes out over the CEILING**, to the sample. GAIN pushes the sound into it, 0 to +20 DB (1 DB a push): the peaks are held down, so the whole sounds louder for the same top. It starts at +3 DB. CEILING is the top, -10.0 to 0.0 DB (half a DB a push); it starts at -2.0 DB. RELEASE is how fast it lets go after a peak, 20 MS to 1.0 S: short is loud and pumps, long is smooth. **It keeps the sound turned down for 10 ms after each peak before it lets go**, so a low note (a sub, a kick's boom) is not made rough even at a short RELEASE; the price is a little loudness at the same GAIN (0.3 to 1.3 dB). **Last on the master it is the real top**: the master's LEVEL comes before the master's effects, and nothing after it rounds the peaks (without a LIMITER there, a soft top rounds anything over about -2 dB). It sees each peak coming and turns down before it, so the sound always comes out 3 ms late: it is meant for the master, where everything is late alike (on one track it puts that track 3 ms behind the others). No MIX. A brass strip at the foot of the GAIN dial shows how far it is turning down, and the heading says it in words, as COMP's does. |
 | SNAP (a LEVEL type) | Attack, sustain, mix. **It shapes each hit**: it listens not for how loud the sound is but for how it moves. ATTACK (-100 to +100%) turns the start of each hit down (a brush instead of a stick) or up (it cracks); it starts at +50%. SUSTAIN (-100 to +100%) turns each hit's tail down (dry, tight) or up (big, roomy); it starts at 0%. A steady sound is left alone. **It reads the level over the last 14 ms**, so a low note or a long kick's tail is not made rough. So hits closer together than that (a flam, a very fast roll) are shaped as one, and in a busy pattern each hit starts over the tail of the one before, so it cracks less than a hit from silence (sixteenths at 120 BPM, ATTACK +100%: its first ms about +3 dB, where a hit on its own gets about +12). Nothing is late, so MIX part way lays it under the plain sound. |
 
 Effects are kept in the song. They can be changed while it plays. Stopping
@@ -1087,6 +1087,8 @@ far. Nobody knows how long a tail will be until it ends, so there is no
 percentage to give.
 
 Files are 48 kHz, 16-bit stereo, in a `bounces` folder beside the program.
+**Dithered**: a whisper of noise, 96 dB down, is added before the sound is cut to 16 bits, so a fading tail
+ends as a smooth hiss and not a grainy buzz. Under one step of the file nothing is added, so silence stays silence.
 The WiFi page lists them under BOUNCES, to play, download or delete. (TRACK TO
 SAMPLES is the exception: its one file is a recording, in `samples/bounces`.)
 
@@ -1116,8 +1118,9 @@ puts back is no longer what was frozen.
 
 The file is kept with the song (`samples/frozen`, "frozen/bass 1", after the
 track's name), so **a song opened plays its frozen tracks frozen**, and undo
-brings a freeze back. It is an ordinary WAV (16-bit stereo, at the engine's
-48 kHz) with the bar lines carried past the sound: downloaded and put back it
+brings a freeze back. It is an ordinary WAV (**32-bit float** stereo, at the engine's
+48 kHz: nothing in it is clipped or rounded, so a loud track frozen sounds as it played; one frozen before
+BUILD 1182 was 16-bit, and still plays) with the bar lines carried past the sound: downloaded and put back it
 still freezes,
 but one whose shape is no longer the song's is stale, and the track plays
 live (`FROZEN FILE STALE`). A frozen file in use cannot be deleted from the
@@ -1916,8 +1919,9 @@ with the level and the pan, in words and as two bars.
   top left corner, so a changed track can be seen at a glance.
 - PAN keeps the loudness even as it moves (equal power): hard to one side,
   that side is 3 dB up and the other silent. In the middle nothing changes.
-- MASTER is everything, after the master's effects, before the soft limit at
-  the very end. Its level and pan work as a track's.
+- MASTER is everything, **before the master's effects** (so a LIMITER last there has the last word: turning
+  MASTER up pushes into it, never past it), then the soft limit at the very end, which a LIMITER last on the
+  master leaves out. Its level and pan work as a track's.
 - A change is a step of undo (SEL + B), and the song keeps it. A song from
   before the mixer opens with every track at 0 DB in the middle.
 - **Not automated**: a level or pan cannot be written as knob moves yet.

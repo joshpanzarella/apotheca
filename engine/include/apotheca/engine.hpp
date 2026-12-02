@@ -1269,6 +1269,7 @@ private:
     int chunkCatch_ = -1;        // the track followed this chunk (the audio thread's)
     bool chunkTapped_ = false;   // ...and it was worked out this chunk (written by whoever rendered it)
     std::uint64_t chunkAt_ = 0;  // caughtCount_ at this chunk's first frame
+    bool masterTopped_ = false;                  // the master's last slot tops out at 1.0 (Effect::topsOut): a hard 1.0, no soft ceiling
     bool ceilingOn_ = true;                      // FROZEN: the output's soft limit (setCeiling: off for a freeze run only)
     bool frozenLog_ = false;                     // FROZEN: barLine keeps every line below (offline only: never while playing for real)
     std::uint64_t frozenBase_ = 0;               // caughtCount_ when it began (the log's frames are the run's)

@@ -1,9 +1,10 @@
 // LIMITER: a hard top, a TYPE of LEVEL. Nothing comes out louder than the
 // CEILING: it sees each peak 3 ms before it plays and has already turned the
 // sound down to fit by the time it gets there, so there is no overshoot and no
-// clipped corner. Meant for the master (it sits before the engine's soft
-// ceiling, which starts to round off at 0.8: at CEILING -2 dB that never acts),
-// and as good on a drum track that must not poke out.
+// clipped corner. Meant for the master (last there, the engine's soft ceiling,
+// a tanh from 0.8, is left out after it: topsOut, so its CEILING is the top up
+// to 0 dB, and the master LEVEL is before it), and as good on a drum track that
+// must not poke out.
 //
 //   GAIN     how hard it is pushed: 0 to +20 dB before it (each D-pad push
 //            1 dB). Louder, and the peaks are held down: the whole sounds
@@ -147,6 +148,7 @@ public:
         meter_ = most;
     }
     float meter() const override { return meter_; }
+    bool topsOut() const override { return true; } // nothing over the CEILING, and the CEILING is at most 0 dB
 
 protected:
     void changed() override {

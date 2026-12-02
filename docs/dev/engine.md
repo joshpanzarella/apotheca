@@ -1000,3 +1000,17 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     count is a clock). At rest the old CRUSH to the bit.
   - **Checksums**: FILTER's 16, DRIVE's 6, "delay, moving", "crush, moving" and the whole song remade on purpose; the
     other 19 and the maths line the same.
+
+## The master's order and its top (2026-12-02)
+
+- **The master LEVEL and pan run BEFORE the master's slots** (`Engine::runMaster`, called ahead of the slot loop).
+  After them, LEVEL up to x4 pushed a LIMITER's held peaks back over its CEILING into the soft ceiling.
+- **`Effect::topsOut()`**: true promises nothing out of `process()` is ever over 1.0. LIMITER says so (its CEILING is
+  at most 0 dB). When the master's last slot tops out (an empty slot passes on what came before; during a swap's
+  fade both sides must top out), the output takes `hardTop` (a 1.0 guard and NaN to 0) in place of `ceiling()`'s
+  tanh from 0.8, so a LIMITER's CEILING is the real top. `engine_test testMasterLimiterIsTheTop`.
+- **A frozen file is 32-bit float** (`app/freeze_file.hpp`): nothing clipped at 1.0, nothing rounded to 16 bits. 16-bit
+  ones from before still read. `app_test testFrozenFileKeepsEverySample`.
+- **Bounces are dithered** (`WavFile::write`, TPDF of one step, the same dice every bounce so a take bounced twice is
+  the same file), only on what is sound (one step or more, `kBounceFloor`): under it a sample rounds as before, so a
+  file still ends on its last sound and its quiet end stays as quiet (`app_test testBouncing`, `throwapp_test`).
