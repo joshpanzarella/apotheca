@@ -119,6 +119,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   keep their own 3 a second (`kSceneStepsPerSecond`; both were `kRepeatSidePerSecond`). **One job a push**
   (`repeatAxis_`, set afresh when A or L1 goes down). Before, L1 + the stick moved the cursor off the
   count (and so dropped `l1OnRepeat_`), and hold A read only the stick's y. `easy_test stick`.
+- **START on SONG on an empty scene past the song's end loops that scene alone** (owner, 2026-12-02:
+  "couldn't figure out what it was doing"). The engine plays a song from a scene past `sceneCount_` from
+  scene 0 (`engine.cpp`, `if (!loopScene_ && scene_ >= sceneCount_) scene_ = 0`), so START there played
+  the song's top while the cursor sat on silence. `SongScreen::playFromCursor` sends `togglePlay(false)`
+  there; inside the song it is the song from there, as before (`app_test testTheScreensKnowWhereTheSongIs`).
 - **AT END: a song played as a song LOOPs (as it always did) or STOPs**
   (owner, 2026-11-14; `Project::songEnd`, `kSongLoop` / `kSongStop`). In a
   song file `songend 1` among the song's own lines (`cutSong` knows it),

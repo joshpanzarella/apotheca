@@ -937,7 +937,12 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 - **The METRONOME is added after Catch and before the volume, and never reaches a bounce**
   (easywins batch 2, `docs/plans/easywins-plan.md`; `Command::SetClick`, `Engine::addClick`). Off
   with nothing sounding it adds nothing: the output is as it was, to the bit. Only the live engine
-  is told (`Session::syncClick`); a bounce's engine is its own. **The COUNT IN is `Play`'s `d`**:
+  is told (`Session::syncClick`); a bounce's engine is its own. **COUNT IN is OFF / 1 BAR / 2 BARS
+  (`countin 0..2`; owner, 2026-12-02: "only during recording, I don't like it when I am just trying to
+  listen")**: `d` is the scene's first bar times the bars, and only with RECORD on. **The PADS tab's
+  held START is a take** (`Session::recordTake`, `takeOnly_`): RECORD on for it, off again however the
+  song stops (`syncSong` sees `!playing`), and never saved on (`midirec` writes 0). RECORD already on
+  from SET stays on. So a plain START after a take only listens. **The COUNT IN is `Play`'s `d`**:
   the Play waits aside (`countPlay_`) and `startPlaying` runs where the count's last step ends, on
   its sample. The Play is counted as taken when it ARRIVES (`playsTaken_`), so a count called off
   by Stop still agrees with the app's count of Plays (AT END STOP). Anything new that starts the

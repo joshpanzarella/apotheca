@@ -270,7 +270,7 @@ void PadsScreen::watchStart(const Input& input, Uint32 nowMs) {
             if (project_.playing) {
                 session_.setMidiRecording(!session_.midiRecording()); // playing: armed or disarmed, playing on
             } else {
-                session_.setMidiRecording(true); // stopped: RECORD, then play (COUNT IN counts it in)
+                session_.recordTake(); // stopped: RECORD for this take, then play (COUNT IN counts it in)
                 session_.togglePlay(true);
             }
         }

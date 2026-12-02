@@ -398,7 +398,9 @@ void testCopyingABar() {
     rig.app.song().moveCursorTo(2, 0);
     rig.tap(DOWN);
     CHECK(rig.project().tracks[0].drums[3][0].empty());
-    // The engine has the copies: the kick opens all three bars of the song.
+    // The engine has the copies: the kick opens all three bars of the song (from its top: START on an empty
+    // scene past the end would loop that scene alone).
+    rig.app.song().moveCursorTo(0, 0);
     rig.frames(1);
     rig.tap(START);
     for (int bar = 0; bar < 3; ++bar) {
@@ -4768,11 +4770,15 @@ void testTheSetupScreen() {
         rig.tap(LEFT, 2);
         CHECK(session.click() == Session::kClickOff);
         rig.tap(DOWN);
-        CHECK(setup.cursorRow() == SettingsScreen::kCountIn && !session.countIn());
+        CHECK(setup.cursorRow() == SettingsScreen::kCountIn && session.countIn() == 0);
         rig.tap(RIGHT);
-        CHECK(session.countIn());
+        CHECK(session.countIn() == 1);
+        rig.tap(RIGHT, 2); // 2 BARS, and it stops there
+        CHECK(session.countIn() == 2);
         rig.tap(LEFT);
-        CHECK(!session.countIn());
+        CHECK(session.countIn() == 1);
+        rig.tap(LEFT, 2);
+        CHECK(session.countIn() == 0);
         // WIFI PAGE: A turns it on and off; left and right do nothing here.
         setup.goTo(SettingsScreen::kWifi); // (the rows are under headings now: gone to by name)
         CHECK(setup.cursorRow() == SettingsScreen::kWifi && !session.transferOn());
@@ -5055,7 +5061,7 @@ void testBOnASettingIsItsUsual() {
     struct Row { int row; std::function<int()> now; int usual; };
     const std::vector<Row> rows = {
         {SettingsScreen::kClick, [&] { return session.click(); }, Session::kClickOff},
-        {SettingsScreen::kCountIn, [&] { return session.countIn() ? 1 : 0; }, 0},
+        {SettingsScreen::kCountIn, [&] { return session.countIn(); }, 0},
         {SettingsScreen::kMutes, [&] { return session.mutes(); }, Session::kMutesAtOnce},
         {SettingsScreen::kMidi, [&] { return session.midiRecording() ? 1 : 0; }, 0},
         {SettingsScreen::kTextSize, [&] { return session.textSize(); }, Session::kTextSizeAsBuilt},
@@ -8099,6 +8105,23 @@ void testTheScreensKnowWhereTheSongIs() {
     rig.render(kBar);
     rig.frames(1);
     CHECK(rig.project().playScene == 1 && rig.project().playRepeat == 0);
+    // START on an empty scene past the song's end (below AT END): that scene alone, looped, not the song's top.
+    rig.tap(START);
+    rig.render(100);
+    for (int i = 0; i < 6 && rig.app.song().cursorScene() < 3; ++i) rig.tap(DOWN);
+    CHECK(rig.app.song().cursorScene() == 3 && rig.project().sceneCount() == 2);
+    rig.tap(START);
+    CHECK(rig.project().playing && rig.project().playLoop && rig.project().scene == 3);
+    rig.render(kBar + kStep + kStep / 2);
+    rig.frames(1);
+    CHECK(rig.project().playScene == 3);
+    rig.tap(START);
+    rig.render(100);
+    // Inside the song, START still plays the song from there.
+    while (rig.app.song().cursorScene() > 1) rig.tap(UP);
+    rig.tap(START);
+    CHECK(rig.project().playing && !rig.project().playLoop);
+    rig.tap(START);
 }
 
 void testAPatternHoldsSixtyFourNotes() {

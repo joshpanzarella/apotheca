@@ -209,7 +209,7 @@ void SettingsScreen::change(int by) {
     case kOctaves: session_.setOctavesShown(session_.octavesShown() + by); break;
     case kMidi: session_.setMidiRecording(by > 0); break;
     case kClick: session_.setClick(session_.click() + by); break; // (a choice with ends)
-    case kCountIn: session_.setCountIn(by > 0); break;
+    case kCountIn: session_.setCountIn(session_.countIn() + by); break; // (a choice with ends)
     case kMutes: session_.setMutes(session_.mutes() + by); break;
     default: break;
     }
@@ -223,7 +223,7 @@ bool SettingsScreen::hasUsual(int row) { return row >= kClick && row < kWifi; }
 void SettingsScreen::usual() {
     switch (row_) {
     case kClick: session_.setClick(Session::kClickOff); break;
-    case kCountIn: session_.setCountIn(false); break;
+    case kCountIn: session_.setCountIn(0); break;
     case kMutes: session_.setMutes(Session::kMutesAtOnce); break;
     case kMidi: session_.setMidiRecording(false); break;
     case kTextSize: session_.setTextSize(Session::kTextSizeAsBuilt); break;
@@ -812,8 +812,8 @@ void SettingsScreen::rowValue(int row, char (&text)[96], char (&said)[96], const
         break;
     }
     case kCountIn:
-        std::snprintf(text, sizeof text, "%s", session_.countIn() ? "ONE BAR" : "OFF");
-        note = "clicks before playing with RECORD on";
+        std::snprintf(text, sizeof text, "%s", session_.countIn() == 0 ? "OFF" : (session_.countIn() == 1 ? "1 BAR" : "2 BARS"));
+        note = "clicks before a recording, not a listen";
         break;
     case kMutes:
         std::snprintf(text, sizeof text, "%s", session_.mutes() == Session::kMutesNextBar ? "NEXT BAR" : "AT ONCE");
