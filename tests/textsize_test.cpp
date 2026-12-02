@@ -1635,6 +1635,16 @@ void testTheOtherScreens() {
         rig.frames(1);
         holds(rig, "FM-6 MAIN, HARPSICH 1");
         CHECK(drew("HARPSICH 1") && drew("ROM 1A") && drew("19 / 32"));
+        // The widest name of all its factory voices, the later banks (ROM 2A, 3A and 4A, listed after the added
+        // presets: here, with the data emptied, straight after ROM 4B) among them.
+        CHECK(builtInPresets(TrackKind::Fm6) == 256 && std::string(spec.presetCategory(160)) == "ROM 2A");
+        int widest = 0;
+        for (int i = 1; i < builtInPresets(TrackKind::Fm6); ++i)
+            if (xl.large.width(spec.presetName(i)) > xl.large.width(spec.presetName(widest))) widest = i;
+        session.chooseSynthPreset(project.track, widest);
+        rig.frames(1);
+        holds(rig, "FM-6 MAIN, its widest preset");
+        CHECK(drew(spec.presetName(widest)) && drew(spec.presetCategory(widest)));
         session.chooseSynthPreset(project.track, 0);
         rig.frames(2);
     }

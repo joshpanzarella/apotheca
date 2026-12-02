@@ -1096,7 +1096,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         for (const char* k = "\x01\x01x\x02x\x02\x02x"; *k; ++k) tapKey(*k == 1 ? SDLK_RIGHT : *k == 2 ? SDLK_DOWN : SDLK_x);
     } else if (std::strncmp(view, "fm6", 3) == 0) {
         // An FM-6 track, added the way the Song screen adds one: MAIN, a macro lit ("fm6"); a page
-        // ("fm6-1" .. "fm6-8"); MAIN on the widest of the 32 names ("fm6-long", HARPSICH 1); TUB BELLS'
+        // ("fm6-1" .. "fm6-8"); the ALGORITHM's picture ("fm6-wiring"); MAIN on the widest of the 32 names ("fm6-long", HARPSICH 1); TUB BELLS'
         // OPERATOR 5, a FIXED pitch, on FINE ("fm6-fixed"); OPERATOR 2 turned off, on its ON ("fm6-off").
         app.session().addTrack(TrackKind::Fm6);
         const int track = app.project().trackCount() - 1;
@@ -1111,6 +1111,12 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         } else if (std::strcmp(view, "fm6-off") == 0) {
             app.session().setSynthSetting(track, fm6::kSettings + 1, 0); // OPERATOR 2 ON: OFF
             app.fm6().goTo(3, 0);
+        } else if (std::strcmp(view, "fm6-wiring") == 0) {
+            // The ALGORITHM's picture at its tallest: ALGORITHM 18 (2, 3 and 4 over 1, 5 over 4, 6 over 5; the
+            // feedback on 3), OPERATOR 2 off and drawn faded, the cursor on ALGORITHM.
+            app.session().setSynthSetting(track, fm6::Algorithm, 17);
+            app.session().setSynthSetting(track, fm6::kSettings + 1, 0); // OPERATOR 2 ON: OFF
+            app.fm6().goTo(1, 0);
         } else if (view[3] == '-') {
             app.fm6().goTo(std::atoi(view + 4), 0);
         } else {

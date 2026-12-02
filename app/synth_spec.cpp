@@ -862,18 +862,47 @@ const SynthSpec& jx3pSpec() {
 void setUserPresets(TrackKind kind, std::vector<UserPreset> presets) { userList(kind) = std::move(presets); }
 const std::vector<UserPreset>& userPresets(TrackKind kind) { return userList(kind); }
 int enginePresets(TrackKind kind) {
-    return kind == TrackKind::Jx3p ? Jx3p::presetCount() : kind == TrackKind::Phazed ? Phazed::presetCount() : kind == TrackKind::Fm6 ? Fm6::presetCount()
+    return kind == TrackKind::Jx3p ? Jx3p::presetCount() : kind == TrackKind::Phazed ? Phazed::presetCount() : kind == TrackKind::Fm6 ? fm6::kPresetsListedFirst
          : kind == TrackKind::Physic ? Physic::presetCount() : kind == TrackKind::Acid ? Acid::presetCount() : kind == TrackKind::Cloud ? Cloud::presetCount()
          : kind == TrackKind::Morph ? Morph::presetCount() : 0;
 }
-int builtInPresets(TrackKind kind) { return specFor(kind) ? enginePresets(kind) + static_cast<int>(builtInData(kind).added.size()) : 0; }
+
+namespace {
+// The engine's built-ins listed after the added ones (FM-6's ROM 2A, 3A and 4A, 2026-12-02: a
+// preset's place is in songs, so they could not go in before the added ones). Held by the app as
+// an added one is, their values and macros as the engine's table has them, the bank their folder.
+const std::vector<UserPreset>& laterList(TrackKind kind) {
+    static const std::vector<UserPreset> fm6Later = [] {
+        std::vector<UserPreset> list;
+        for (int i = fm6::kPresetsListedFirst; i < Fm6::presetCount(); ++i) {
+            UserPreset p;
+            p.name = Fm6::presetName(i);
+            p.folder = Fm6::presetCategory(i);
+            const Fm6Patch patch = Fm6::presetPatch(i);
+            p.values.assign(patch.value, patch.value + fm6::kPatchSettings);
+            p.macros.assign(kSynthMacros, 0.5f);
+            list.push_back(p);
+        }
+        return list;
+    }();
+    static const std::vector<UserPreset> none;
+    return kind == TrackKind::Fm6 ? fm6Later : none;
+}
+} // namespace
+
+int laterEnginePresets(TrackKind kind) { return static_cast<int>(laterList(kind).size()); }
+int builtInPresets(TrackKind kind) {
+    return specFor(kind) ? enginePresets(kind) + static_cast<int>(builtInData(kind).added.size()) + laterEnginePresets(kind) : 0;
+}
 const UserPreset* listedPreset(TrackKind kind, int index) {
     if (!specFor(kind)) return nullptr;
     const int engine = enginePresets(kind);
     const std::vector<UserPreset>& added = builtInData(kind).added;
-    const int at = index - engine, own = at - static_cast<int>(added.size());
+    const std::vector<UserPreset>& later = laterList(kind);
+    const int at = index - engine, past = at - static_cast<int>(added.size()), own = past - static_cast<int>(later.size());
     if (at < 0) return nullptr;
-    if (own < 0) return &added[static_cast<std::size_t>(at)];
+    if (past < 0) return &added[static_cast<std::size_t>(at)];
+    if (own < 0) return &later[static_cast<std::size_t>(past)];
     return own < static_cast<int>(userList(kind).size()) ? &userList(kind)[static_cast<std::size_t>(own)] : nullptr;
 }
 int settingCount(TrackKind kind) {
@@ -912,7 +941,7 @@ const SynthSpec& fm6Spec() {
     static const SynthSpec spec = {"FM-6", Presets<Fm6, TrackKind::Fm6>::count, Presets<Fm6, TrackKind::Fm6>::name, Presets<Fm6, TrackKind::Fm6>::category, fm::loadPreset, fm::values,
                                    fm::shownMin, fm::shownMax, fm::settingText,
                                    {"BRIGHT", "FEEDBACK", "ATTACK", "DECAY", "RELEASE", "DETUNE", "LFO", "PITCH ENV"}, fm::macroText,
-                                   9, fm::kPages, fm::itemCount, fm::item, fm::envelopePage, nullptr, false, fm::bitOf, fm::readingIn, nullptr, false, false};
+                                   9, fm::kPages, fm::itemCount, fm::item, fm::envelopePage, nullptr, false, fm::bitOf, fm::readingIn, nullptr, false, false, 1};
     return spec;
 }
 

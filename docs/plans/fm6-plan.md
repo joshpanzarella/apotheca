@@ -207,7 +207,7 @@ retrigger's level and gain, OPERATOR ON/OFF, a key below 0, ATTACK's floor).
 **Answered (owner, 2026-11-15, "go with your picks"):** the names are closed up ("BRASS 1",
 `tools/fm6_rom.py`); the other factory cartridges come later, as more folders; 16 voices and
 these eight macros stay; TRANSPOSE stays in semitones. Still open: 1 (whether the factory
-sounds may ship, which matters only if Apotheca is ever sold), 5, 6 and 10.
+sounds may ship, which matters only if Apotheca is ever sold), 5 and 6 (10 is done, 2026-12-02).
 
 1. **May the factory sounds ship?** They are the maker's work (1983), shared
    everywhere (every FM emulator offers them; the archive used calls them public
@@ -223,12 +223,18 @@ sounds may ship, which matters only if Apotheca is ever sold), 5, 6 and 10.
 6. **A carrier's release always ends** (section 2): a departure from the
    original that no factory sound hears.
 7. **More banks**: the other factory cartridges (ROM1B to ROM4B) are in the same
-   archive, and the generator would take them as they are.
+   archive, and the generator would take them as they are. **Done**: ROM 1B, 2B, 3B, 4B on
+   2026-11-16, ROM 2A, 3A, 4A on 2026-12-02 (owner: "let's get the FM-6 other banks"); all eight are
+   in, 256 voices. The last three are listed after the added presets (section 11), so no place moved.
 8. **The preset names' inner spaces** (question 4) are shown as the cartridge has them on MAIN:
    "BRASS   1".
 9. **TRANSPOSE reads in semitones** (+0, +12, -24), not as a note (C3) as the original shows it.
 10. **An operator page's ON is first**, and the pages run VOICE AND LFO, OPERATOR 1 to 6, PITCH
-    ENVELOPE (section 10). No picture of the ALGORITHM's wiring yet.
+    ENVELOPE (section 10). **The ALGORITHM's picture is done** (2026-12-02, owner: "let's do the FM-6's
+    algorithm"): VOICE AND LFO's free twelfth box draws it (`app/fm6_wiring.*`), worked out from msfa's
+    own table (`FmCore::algorithm_flags`, `fm6::wiring`). It showed that msfa plays no feedback loop of
+    more than one operator: on ALGORITHMS 4 and 6 FEEDBACK does nothing (`fm6_test testFeedbackOfALoop`).
+    Left as it is: making it play would change the sound of every patch on those two (an owner's call).
 
 ## 10. The app side (built 2026-11-15)
 

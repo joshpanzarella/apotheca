@@ -1,4 +1,4 @@
-// MADE BY fm6_test --print: the pinned sound of the 160, the five banks in order (tests/fm6_test.cpp, testPinned).
+// MADE BY fm6_test --print: the pinned sound of the 256, the eight banks in order (tests/fm6_test.cpp, testPinned).
     0xdfbfdb69688d2acaull, // BRASS 1
     0xf4ecfbd9e14a2c1aull, // BRASS 2
     0xa462fbb521cd8cf7ull, // BRASS 3
@@ -159,3 +159,99 @@
     0xc049fd7c5a248786ull, // ..GOTCHA..
     0x0d58ead4dfc0957full, // ST.HELENS
     0xcd40d635ec12740cull, // EXPLOSION
+    0xba5e99a7ec87bcf0ull, // PICCOLO
+    0x3511456ad93c7f9cull, // FLUTE 2
+    0x28f447287461be68ull, // OBOE
+    0xbc29b0fa7a36a768ull, // CLARINET
+    0xf54aff8d820b6792ull, // SAX BC
+    0xa785d8e393685425ull, // BASSOON
+    0xa8d097e4c7c09209ull, // STRINGS 4
+    0x1657a373d69382b4ull, // STRINGS 5
+    0xf4a8342947620d7eull, // STRINGS 6
+    0x9e1bfd0f4fdff19dull, // STRINGS 7
+    0xa64e88c8f0084a58ull, // STRINGS 8
+    0xaf991d8802440ec1ull, // BRASS 4
+    0xe43ecc95d76e06baull, // BRASS 5
+    0x877ab82577fe5ba9ull, // BRASS 6 BC
+    0xdd00511b3d903c47ull, // BRASS 7
+    0xd03dcd317783174bull, // BRASS 8
+    0x7fde76aadc9d3c27ull, // RECORDER
+    0xa60ba6bb57800e74ull, // HARMONICA1
+    0x6679b95cc857e76bull, // HRMNCA2 BC
+    0x351b039a4663cc52ull, // VOICE 2
+    0x5312f0ebeb7c5df3ull, // VOICE 3
+    0x37be65185e9c6623ull, // GLOKENSPL
+    0x15c7ef3ea621bd6bull, // VIBE 2
+    0xea757b35b30bb1dfull, // XYLOPHONE
+    0x65572edd31d351b6ull, // CHIMES
+    0x7e194836bb692aa5ull, // GONG 1
+    0x480a76fec3a9b820ull, // GONG 2
+    0xd3042883d62ed71dull, // BELLS
+    0xdc5123297ddcd39full, // COW BELL
+    0xd67bb6fc7a31a4ccull, // BLOCK
+    0xa64bb57bcb4d026bull, // FLEXATONE
+    0xb8aa0fada98e00d2ull, // LOG DRUM
+    0xa268192195b81c81ull, // FLUTE 1
+    0x3f2705cf756b7fc4ull, // HARPSICH 1
+    0x8b47db0683a72270ull, // STRG ENS 1
+    0x8fd19f2008680609ull, // BRIGHT BOW
+    0x52e0e497ddff3e43ull, // BRASSHORNS
+    0x0b79067cbbf75845ull, // BR TRUMPET
+    0xa83f0d30d919ff75ull, // MARIMBA
+    0x1a590c8596d9b292ull, // E.PIANO 1
+    0x8624f04460843313ull, // PIANO 1
+    0x2251f56b075d3a26ull, // PIPES 1
+    0x498cfa0924d48a32ull, // E.ORGAN 1
+    0x8014343dc750cff7ull, // E.BASS 1
+    0x4b3f703cc3ea3836ull, // CLAV 1
+    0x222e035ff528d588ull, // HARMONICA1
+    0x3c22942752e0f7bbull, // JAZZ GUIT1
+    0x9b555102895f54faull, // PRC SYNTH1
+    0x89632921c6906794ull, // SAX BC
+    0x9d5b07101279c012ull, // FRETLESS 1
+    0xde5906b9f73ccbe2ull, // HARP 1
+    0x069cdfe10827ce9aull, // TIMPANI
+    0xba4a360e4567adcdull, // HEAVYMETAL
+    0x8e58c1197bf3fd6bull, // STEEL DRUM
+    0xc7427ea50b04ac20ull, // SYN-LEAD 1
+    0x93aeeaee87f76854ull, // VOICES BC
+    0x1914fdae3b78614bull, // CLAV ENS
+    0x2052e953c2b37dbbull, // LASERSWEEP
+    0xeecc4ad6841bee12ull, // TUB ERUPT
+    0x7992285aa4826e87ull, // GRAND PRIX
+    0x6bb10c8b899429f5ull, // REFS WHISL
+    0x36f3bb6c5e7de51dull, // TRAIN
+    0x588c024131698f59ull, // BRASS S H
+    0xca3dea72be50bfc4ull, // TAKE OFF
+    0xba5e99a7ec87bcf0ull, // PICCOLO
+    0x816e289098b83817ull, // FLUTE 2
+    0xb7ac6fe9871150f0ull, // OBOE
+    0x65747d2292ba5e66ull, // CLARINET
+    0xe38b01d1da9e98b0ull, // BASSOON
+    0x07695dd9dfec107bull, // PAN FLUTE
+    0x9375fd37d068d9a2ull, // LEAD BRASS
+    0x839b6f6244d23a36ull, // HORNS
+    0xba4b8902d7e2b72aull, // SOLO TBONE
+    0x9466a70fd1e1b5cbull, // BRASS BC
+    0xe43ecc95d76e06baull, // BRASS 5THS
+    0xf4ecfbd9e14a2c1aull, // SYNTHBRASS
+    0x2912205a3649159bull, // STRG QRT 1
+    0x5eac25c4ddeb7848ull, // STRG ENS 2
+    0x861057ecd742ac57ull, // VIOLA SECN
+    0x0a099953103c7984ull, // STRGS LOW
+    0xc6c34983c609d434ull, // HIGH STRGS
+    0x1f1c77564c08a882ull, // PIZZ STGS
+    0x1657a373d69382b4ull, // STG CRSNDO
+    0x51bb4d9ae158aaceull, // STGS 5THS
+    0xd3042883d62ed71dull, // BELLS
+    0xe440682b2d3a95dbull, // TUB BELLS
+    0x9aa41bb6ecde4e83ull, // RECORDERS
+    0x65572edd31d351b6ull, // CHIMES
+    0xa3e7a9e87d73c718ull, // VOICES
+    0xea757b35b30bb1dfull, // XYLOPHONE
+    0xdc5123297ddcd39full, // COWBELL
+    0xd67bb6fc7a31a4ccull, // WOOD BLOCK
+    0x62bbe70c2eb199b7ull, // FLEXATONE
+    0x9dbfc505b44524c9ull, // LOG DRUM
+    0x37be65185e9c6623ull, // GLOKENSPL
+    0xe6d680c0d3b0bc64ull, // VIBE

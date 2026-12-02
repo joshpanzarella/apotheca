@@ -49,8 +49,8 @@ also make INSTALL.md's "back up the apotheca folder before a new card image" one
 hover or tap any part for an overview, click it for a short clip of it in use, with sound. Planned:
 `docs/plans/interactive-manual-plan.md`. Not started.
 
-Open: FM-6's banks ROM2A, 3A and 4A (in the same archive; not taken: the job asked for the B sides), more presets, own WiFi hotspot, an automation
-step-editor, a picture of FM-6's ALGORITHM (its wiring; msfa's table says each). **Twin Analog is gone** (owner, 2026-11-11: rethink it; 2026-11-13: it
+Open: more presets, own WiFi hotspot, an automation step-editor. (FM-6's other banks, ROM 2A, 3A and 4A, and the picture of
+its ALGORITHM are in: 2026-12-02.) **Twin Analog is gone** (owner, 2026-11-11: rethink it; 2026-11-13: it
 becomes a faithful Roland JX-3P clone, which is what it was meant to be). The
 clone is JAX-EP, built in batches 0 to 8c of `docs/plans/jx3p-plan.md` on
 branch `jx3p`; each batch's "what it learned" is there. The owner's calls

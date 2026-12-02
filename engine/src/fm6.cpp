@@ -10,6 +10,7 @@
 #include "fm6/roms.hpp"
 #include "msfa/dx7note.h"
 #include "msfa/exp2.h"
+#include "msfa/fm_core.h"
 #include "msfa/freqlut.h"
 #include "msfa/lfo.h"
 #include "msfa/pitchenv.h"
@@ -82,6 +83,31 @@ int settingTop(int id) {
 namespace fm6 {
 int settingMin(int) { return 0; }
 int settingMax(int id) { return id >= 0 && id < kSettings ? settingTop(id) : 0; }
+
+// msfa works the operators out in order, OP6 first, each reading one of two buses (or nothing) and
+// writing one (or the output), either in place of what the bus held or added to it. So an operator
+// bends every one that reads the bus while it is among those the bus holds.
+Wiring wiring(int algorithm) {
+    Wiring w;
+    bool onBus[3][7] = {}; // what each bus holds now (bus 0 is the output)
+    for (int i = 0; i < 6; ++i) {
+        const int op = 6 - i, flags = msfa::FmCore::algorithm_flags(algorithm, i);
+        const int in = (flags >> 4) & 3, out = flags & 3;
+        const bool adds = (flags & 4) != 0;
+        if (in != 0)
+            for (int m = 1; m <= 6; ++m)
+                if (onBus[in][m]) w.bends[m][op] = true;
+        if (out == 0) w.carrier[op] = true;
+        else {
+            if (!adds)
+                for (bool& b : onBus[out]) b = false;
+            onBus[out][op] = true;
+        }
+        if (flags & 0x40) w.feedbackTo = op;   // FB_IN
+        if (flags & 0x80) w.feedbackFrom = op; // FB_OUT
+    }
+    return w;
+}
 } // namespace fm6
 
 struct Fm6::State {

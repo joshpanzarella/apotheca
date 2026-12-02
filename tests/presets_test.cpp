@@ -47,6 +47,8 @@ namespace {
 // can be cut into ctest entries that each finish inside the two-minute limit.
 int gPart = 0, gParts = 1;
 bool inPart(int preset) { return preset % gParts == gPart; }
+// Where the added built-ins end: past them come the engine's later ones (FM-6's ROM 2A, 3A and 4A).
+int addedEnd(TrackKind kind) { return builtInPresets(kind) - laterEnginePresets(kind); }
 
 const TrackKind kSynths[] = {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph};
 
@@ -148,12 +150,13 @@ void testTheShippedData(bool print) {
         for (const std::string& p : data.problems) std::printf("  %s, %s\n", instrument(kind)->word, p.c_str());
         CHECK(data.problems.empty());
         CHECK(static_cast<int>(data.sounds.size()) == enginePresets(kind));
-        CHECK(builtInPresets(kind) == enginePresets(kind) + static_cast<int>(data.added.size()));
+        CHECK(addedEnd(kind) == enginePresets(kind) + static_cast<int>(data.added.size()));
+        CHECK(laterEnginePresets(kind) == (kind == TrackKind::Fm6 ? 96 : 0));
         const SynthSpec& spec = *specFor(kind);
         CHECK(spec.presetCount() == builtInPresets(kind) + static_cast<int>(userPresets(kind).size()));
         CHECK(session.addTrack(kind));
         const int track = rig.project().trackCount() - 1;
-        for (int i = 0; i < builtInPresets(kind); ++i) {
+        for (int i = 0; i < addedEnd(kind); ++i) {
             const bool isAdded = i >= enginePresets(kind);
             if (print && (isAdded || presetSound(kind, i))) std::printf("  %-6s %3d %-14s %-20s %s\n", instrument(kind)->word, i + 1, spec.presetCategory(i), spec.presetName(i), presetSound(kind, i) ? "with its track sound" : "");
             if (!isAdded) continue;
@@ -189,19 +192,78 @@ void testTheShippedData(bool print) {
     // An added preset's name is no built-in's before it, capitals not counted: `base NAME` finds one.
     for (TrackKind kind : kSynths) {
         const SynthSpec& spec = *specFor(kind);
-        for (int i = enginePresets(kind); i < builtInPresets(kind); ++i)
+        for (int i = enginePresets(kind); i < addedEnd(kind); ++i)
             for (int j = 0; j < i; ++j) {
                 const bool same = strcasecmp(spec.presetName(i), spec.presetName(j)) == 0;
                 if (same) std::printf("  %s %d %s / %s: the name of %d %s\n", instrument(kind)->word, i + 1, spec.presetCategory(i), spec.presetName(i), j + 1, spec.presetCategory(j));
                 CHECK(!same);
             }
     }
-    // The added folders come after the engine's: each one's presets side by side, no folder twice.
+    // The added folders come after the engine's: each one's presets side by side, no folder twice
+    // (nor one of the engine's later banks).
     for (TrackKind kind : kSynths) {
         const SynthSpec& spec = *specFor(kind);
-        for (int i = enginePresets(kind); i < builtInPresets(kind); ++i)
+        for (int i = enginePresets(kind); i < addedEnd(kind); ++i) {
             for (int j = 0; j < enginePresets(kind); ++j) CHECK(std::strcmp(spec.presetCategory(i), spec.presetCategory(j)) != 0);
+            for (int j = addedEnd(kind); j < builtInPresets(kind); ++j) CHECK(std::strcmp(spec.presetCategory(i), spec.presetCategory(j)) != 0);
+        }
     }
+}
+
+// FM-6's later banks (ROM 2A, 3A and 4A, 2026-12-02) are listed after the added presets, so no place a
+// song holds moved: the first 160 are the engine's first five banks and the first added preset is
+// where it was (161, Suitcase). Each later one is the engine's own voice, held by the app: picked, the
+// track and the engine have its values, its macros in the middle and no track sound; a song saves and
+// opens on it by its place.
+void testFm6sLaterBanks() {
+    const TrackKind kind = TrackKind::Fm6;
+    const SynthSpec& spec = *specFor(kind);
+    CHECK(Fm6::presetCount() == 256 && enginePresets(kind) == 160 && laterEnginePresets(kind) == 96);
+    CHECK(std::string(spec.presetCategory(159)) == "ROM 4B" && std::string(spec.presetName(159)) == "EXPLOSION");
+    CHECK(std::string(spec.presetCategory(160)) == "KEYS" && std::string(spec.presetName(160)) == "Suitcase");
+    const int later = addedEnd(kind);
+    CHECK(later == 160 + static_cast<int>(builtInData(kind).added.size()) && later > 160);
+    const char* const folders[3] = {"ROM 2A", "ROM 3A", "ROM 4A"};
+    const char* const ends[3][2] = {{"PICCOLO", "LOG DRUM"}, {"FLUTE 1", "TAKE OFF"}, {"PICCOLO", "VIBE"}};
+    for (int b = 0; b < 3; ++b) {
+        CHECK(std::string(spec.presetName(later + b * 32)) == ends[b][0] && std::string(spec.presetName(later + b * 32 + 31)) == ends[b][1]);
+        for (int k = 0; k < 32; ++k) CHECK(std::string(spec.presetCategory(later + b * 32 + k)) == folders[b]);
+    }
+    CHECK(std::string(spec.presetName(later + 11)) == "BRASS 4"); // its gaps closed up, as ROM 1A's
+    Rig rig;
+    Session& session = rig.session();
+    CHECK(session.addTrack(kind));
+    const int track = rig.project().trackCount() - 1;
+    TrackData& t = rig.project().tracks[track];
+    for (int k = 0; k < 96; ++k) {
+        const int i = later + k;
+        const UserPreset* p = listedPreset(kind, i);
+        CHECK(p != nullptr && presetSound(kind, i) == nullptr);
+        if (!p) continue;
+        const Fm6Patch patch = Fm6::presetPatch(160 + k);
+        CHECK(p->name == Fm6::presetName(160 + k) && p->folder == Fm6::presetCategory(160 + k));
+        CHECK(p->values == std::vector<int>(patch.value, patch.value + presetSettingCount(kind)) && p->macros == std::vector<float>(kSynthMacros, 0.5f));
+        session.setSynthMacro(track, 2, 0.9f);
+        session.chooseSynthPreset(track, i);
+        rig.settle();
+        CHECK(t.preset == i && t.macro[2] == 0.5f && std::vector<int>(t.fm6.value, t.fm6.value + fm6::kSettings) == std::vector<int>(patch.value, patch.value + fm6::kSettings));
+        CHECK(engineAgrees(rig, track));
+    }
+    // Saved and opened again: on its place, its name, its values.
+    session.chooseSynthPreset(track, later + 32 + 3); // ROM 3A's BRIGHT BOW
+    rig.settle();
+    const std::string text = songText(rig.project());
+    CHECK(text.find("preset " + std::to_string(later + 32 + 3 + 1) + "\n") != std::string::npos);
+    std::unique_ptr<Project> back(new Project);
+    CHECK(parseSong(text, *back));
+    const TrackData& b = back->tracks[track];
+    CHECK(b.preset == later + 32 + 3 && std::string(spec.presetName(b.preset)) == "BRIGHT BOW");
+    CHECK(std::vector<int>(b.fm6.value, b.fm6.value + fm6::kSettings) == std::vector<int>(t.fm6.value, t.fm6.value + fm6::kSettings));
+    // A player's own comes after all of them.
+    CHECK(builtInPresets(kind) == later + 96);
+    // An added preset cannot go in one of the later banks' folders (nor the first five's).
+    CHECK(readPresetData(kind, "new ROM 3A / Mine\n").problems.size() == 1u && readPresetData(kind, "new ROM 1B / Mine\n").problems.size() == 1u);
+    CHECK(readPresetData(kind, "new ROM 5A / Mine\n").problems.empty());
 }
 
 // ---- the data's reader -------------------------------------------------------------------------
@@ -370,8 +432,8 @@ void testABuiltInByItsName() {
         // FM-6's cartridges share names: the folder says which. (Two of a name whose sounds differ.)
         const int count = presetSettingCount(TrackKind::Fm6);
         int one = -1, two = -1;
-        for (int i = 0; i < Fm6::presetCount() && two < 0; ++i)
-            for (int j = i + 1; j < Fm6::presetCount() && two < 0; ++j) {
+        for (int i = 0; i < enginePresets(TrackKind::Fm6) && two < 0; ++i)
+            for (int j = i + 1; j < enginePresets(TrackKind::Fm6) && two < 0; ++j) {
                 const Fm6Patch a = Fm6::presetPatch(i), b = Fm6::presetPatch(j);
                 if (std::string(Fm6::presetName(i)) == Fm6::presetName(j) && std::vector<int>(a.value, a.value + count) != std::vector<int>(b.value, b.value + count)) one = i, two = j;
             }
@@ -692,7 +754,7 @@ void testBrowsingMany() {
     const unsigned dropped = rig.engine->dropped();
     // The D-pad held at the list's pace: a preset a frame, a frame's sound between.
     for (int i = 0; i < 200; ++i) {
-        session.chooseSynthPreset(1, Fm6::presetCount() + i);
+        session.chooseSynthPreset(1, enginePresets(TrackKind::Fm6) + i);
         rig.frames(1);
         rig.render(256);
         CHECK(t.effects[i % 3].kind == static_cast<int>(effectFromWord(kinds[i % 6])) && (t.send[i % 2] > 0.f) == (i % 9 != 0));
@@ -702,23 +764,23 @@ void testBrowsingMany() {
     CHECK(engineAgrees(rig, 1));
     // Back through them two a frame (faster than the stick's ten a second): still nothing lost.
     for (int i = 199; i >= 0; --i) {
-        session.chooseSynthPreset(1, Fm6::presetCount() + i);
+        session.chooseSynthPreset(1, enginePresets(TrackKind::Fm6) + i);
         if (i % 2) continue;
         rig.frames(1);
         rig.render(256);
     }
     rig.settle();
     CHECK(rig.engine->dropped() == dropped);
-    CHECK(engineAgrees(rig, 1) && t.preset == Fm6::presetCount());
+    CHECK(engineAgrees(rig, 1) && t.preset == enginePresets(TrackKind::Fm6));
     // All 200 between two frames (no hand does it) fill the queue; the song is sent again once the
     // engine has caught up, and the engine holds what the track shows.
-    for (int i = 0; i < 200; ++i) session.chooseSynthPreset(1, Fm6::presetCount() + i);
+    for (int i = 0; i < 200; ++i) session.chooseSynthPreset(1, enginePresets(TrackKind::Fm6) + i);
     CHECK(rig.engine->dropped() > dropped);
     for (int f = 0; f < 30; ++f) {
         rig.render(4096);
         rig.frames(1);
     }
-    CHECK(engineAgrees(rig, 1) && t.preset == Fm6::presetCount() + 199);
+    CHECK(engineAgrees(rig, 1) && t.preset == enginePresets(TrackKind::Fm6) + 199);
     useBuiltInDataForTests(TrackKind::Fm6, shipped);
 }
 
@@ -1211,7 +1273,7 @@ void testFm6PresetsAsHeard(bool measure) {
     const SynthSpec& spec = *specFor(kind);
     const int first = measure ? 0 : enginePresets(kind);
     if (measure) std::printf("  %-3s %-14s %-20s %8s %6s %6s %7s  %s\n", "", "folder", "name", "loudest", "peak", "tail", "cost", "MODs swing / heard");
-    for (int i = first; i < builtInPresets(kind); ++i) {
+    for (int i = first; i < (measure ? builtInPresets(kind) : addedEnd(kind)); ++i) {
         if (!inPart(i)) continue;
         Fm6Heard h = hearFm6Preset(i);
         hearFm6Mods(i, h);
@@ -1227,7 +1289,7 @@ void testFm6PresetsAsHeard(bool measure) {
         }
         if (measure)
             std::printf("  %-3d %-14s %-20s %6.1f dB %6.3f %5.1fs %6.2f%% %s\n", i + 1, spec.presetCategory(i), spec.presetName(i), h.loudestDb, h.peak, h.tail, h.cost * 100.0, swing);
-        if (i < enginePresets(kind)) continue;
+        if (i < enginePresets(kind) || i >= addedEnd(kind)) continue; // (the engine's own: the factory's, not held to these)
         const bool fine = h.numbers && h.loudestDb >= kFm6QuietestDb && h.loudestDb <= kFm6LoudestDb && h.peak < kFm6PeakMost && h.ended && h.tail <= kFm6TailMost && modsMove;
         if (!fine) std::printf("  FM-6 %d %s / %s: loudest %.1f dB, peak %.3f, tail %.1f s%s%s, MODs%s\n", i + 1, spec.presetCategory(i), spec.presetName(i), h.loudestDb, h.peak, h.tail, h.ended ? "" : " (not ended)", h.numbers ? "" : ", NOT A NUMBER", swing);
         CHECK(h.numbers);
@@ -1298,7 +1360,7 @@ void testPhazedPresetsAsHeard(bool measure) {
     const SynthSpec& spec = *specFor(kind);
     const int first = measure ? 0 : enginePresets(kind);
     if (measure) std::printf("  %-3s %-14s %-20s %8s %6s %6s %7s  %s\n", "", "folder", "name", "loudest", "peak", "tail", "cost", "MODs swing / heard");
-    for (int i = first; i < builtInPresets(kind); ++i) {
+    for (int i = first; i < (measure ? builtInPresets(kind) : addedEnd(kind)); ++i) {
         if (!inPart(i)) continue;
         Fm6Heard h = hearFm6Preset(i, -1, nullptr, kind);
         hearFm6Mods(i, h, kind);
@@ -1819,6 +1881,7 @@ int main(int argc, char** argv) {
     testBrowsingMany();
     testTheSongFileIsAsItWas();
     testFm6sOpLine();
+    testFm6sLaterBanks();
     testACloudPresetBringsItsRecording();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
