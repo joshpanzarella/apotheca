@@ -775,13 +775,15 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
         if (battery_ >= 0) {
             // The battery: a small cell that empties, and the number; CHARGING before it.
             const float levelRight = right - foot.width(version) - kHelpGap;
-            const SDL_Color color = battery_ <= 15 && !charging_ ? kStop : kText;
+            // CHARGING and its cell in the theme's "on" colour (owner, 2026-12-02: "make the charging text green ... and
+            // the battery icon green as well"): teal, green in BROWN and most of the dark themes; low and not charging, stop.
+            const SDL_Color color = charging_ ? kTeal : battery_ <= 15 ? kStop : kText;
             const int bx = static_cast<int>(levelRight - foot.width(level)) - 34, by = static_cast<int>(footY) - 2;
             outline(renderer, bx, by, 26, 12, color);
             fill(renderer, bx + 26, by + 3, 2, 6, color);
             fill(renderer, bx + 2, by + 2, 22 * battery_ / 100, 8, color);
             foot.drawRight(renderer, levelRight, footY, level, color);
-            if (charging_) foot.drawRight(renderer, static_cast<float>(bx) - 10.f, footY, "CHARGING", kDim);
+            if (charging_) foot.drawRight(renderer, static_cast<float>(bx) - 10.f, footY, "CHARGING", kTeal);
         }
     }
 }
