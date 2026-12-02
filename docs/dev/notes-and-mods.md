@@ -434,6 +434,82 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   and no brass mark on the mixer's card. `mod_test` (`testTheMixRule`, `testLevelAndPan`,
   `testLevelAndPanHeard`: silence at -100%, hard left, the same in any blocks and helpers),
   `mixer_test` `testAModOnLevelAndPan`. Still `mod-mixer`.
+- **THE AUTOMATION STEP EDITOR: a tap of A on a knob opens its LANE** (owner, 2026-12-02: "an automation step
+  editor, opened from the knob"; `app/auto_editor.*`, `app/auto_lane.*`; manual "The lane: every step of one
+  knob"). On INST a synth's macro on MAIN, on FX a track effect's setting or a send: the lane of that knob in the
+  cell worked on (`project.track`, `project.scene`), full screen. **Not heard on the handheld; seen only in
+  stills and tests.**
+  - **Why A's tap and not Y's** (the brief's "likely fit"): Y on MAIN rolls a new sound on PHYSIC, CLOUD and MORPH
+    from any stop, the macros included (`spec_.roll`; the bar leaves it unsaid on a macro for room), and CLOUD's
+    first page catches with it; on FX hold Y on BAND's dials moves the band. A **tap** of A did nothing on a knob
+    (A held turns it), and the standard says "A places, OPENS, picks". So: A down on the knob and up within
+    `AutoEditor::kTapMs` (400 ms), nothing else pressed and nothing turned meanwhile (a D-pad push, the stick, A +
+    LEFT / RIGHT's TYPE all spoil it; SET's BOUNCE is the same "acts on the let go"). Held longer with nothing
+    done, A's let go is no tap: A held is "grab and turn", and a player who grabbed and thought better of it gets
+    no editor. Not on the list (A there is the list of effects), not on a bus's or the master's setting (nothing
+    is automated there yet: `FxScreen::laneHere` gives no lane), not with X held (the MOD has every button).
+    **The cost**: a quick press of A meant as "grab" with nothing turned now opens the lane; A again goes back.
+    app_test's loops that held A for one frame to read the held bar now hold it past a tap.
+  - **Going back is the same tap of A**, not B: the brief allowed "B or the same one", and B is the step's
+    empty (the standard's "B empties"). L2 / R2, SELECT and L3 leave too (the screen not shown shuts it,
+    `App::update` `closeLane()`), and so does another track or scene picked (`SynthScreen::update`,
+    `FxScreen::update`) or the knob going (`laneThere` false: an effect deleted, an undo).
+  - **One bar at a time, 16 columns of 38 pixels**, with every bar of the cell drawn small above it (`kMap...`,
+    72 pixels a bar, the cursor's outlined, a purple tick under the step playing). All 128 steps of an
+    eight-bar cell at once would be 4.75 pixels a step, too thin to aim at with a D-pad or to read a value
+    from; one bar is the grids' own shape (16 steps), and the small row still shows the whole cell. The cursor
+    runs over the bar lines (RIGHT from step 16 is the next bar's 1); the cell's ends stop (a cursor in a cell,
+    not a list). L1 / R1 jump a bar. A cell with its FILL on shows it after its own bars (`laneBars`: the
+    eighth bar, `kFillSlot`), named FILL. It opens on the grids' bar (`project.bar`) at step 1. Steps past the
+    scene's meter (`meterOf`) are drawn on the screen's background in `kLine`: kept, never heard.
+  - **What a step shows**: written, a purple bar from the foot; empty, a dim 3-pixel line at the knob's own
+    value ("rests at the knob"). The top line is the knob's name (`laneName`: LOCK's `lockName`) and BAR n OF
+    m / FILL; the next STEP n, its value in the knob's own reading (`laneValueText`: a macro's `macroText`, an
+    effect's `effectParamText`, a send's percent) or REST and the knob's value dim beside it, and KNOB value at
+    the right. The cursor's column is outlined teal, brass with A held (a held cursor is brass).
+  - **The keys**: LEFT / RIGHT the step; UP / DOWN the value a twentieth, landing on them (as a macro's or an
+    effect amount's own D-pad step: LOCK's tenth was too coarse for a line, a percent too slow held), a choice
+    (DELAY's TIME) its next choice; **the first push on an empty step starts from the knob's value**. Held, at
+    the cursor's pace (a value turned is a cursor: `screens.md`), a choice at the list's. The stick: across the
+    cursor at twice that pace, up / down turns the step at 0.9 a second (`kTurnPerSecond`, FX's), a choice a
+    click a push. B empties the step; **hold B deletes the lane in this cell** (`ui::kHoldUndoneMs`, a red bar
+    along the steps' foot; the step its press emptied and the lane are one step of undo, so SEL + B brings all
+    of it back). Y the dice on the bar shown (as LOCK's X on the bar; a choice rolls a choice). X hears the
+    track as long as held. START plays. **B with A held puts the lane back as A found it** (the standard's "B
+    during a held pick puts back what the press found"), and A is spent.
+  - **The pen: hold A + the stick moves the cursor and writes as it goes** (the brief's two options: stick x
+    picking the step and y the value, or the stick moving the cursor while painting). **Chosen: the stick moves
+    the cursor and every step it reaches gets the pen's value; up / down turns the pen.** The stick springs back
+    to the middle, so as an absolute place it would paint the middle step at the middle value every time it is
+    let go, and every step it passed on the way; and it cannot be held still at one of 16 places. Moving the
+    cursor is how the stick works on every grid, so the hand knows it: across draws a flat line at the value it
+    started on (the step under the cursor, or the knob's where empty), and **on the slant draws a ramp in one
+    push** (up and across: rising). Hold A + LEFT / RIGHT carries the pen one step at a time (exact), A + UP /
+    DOWN turns the step and the pen. A pass writes nothing until something moves.
+  - **What it writes is ordinary automation** (`Session::setAutomation`, the same store WRITE and LOCK write).
+    **There is no lock flag to keep**: big-features-plan B's `auto_rule.hpp` (a lock stored as v + 2) was never
+    built, and LOCK mode writes plain glide steps ("Locks are automation, so they glide": manual). So a step
+    written by LOCK is edited as any step. When a flag is built, `laneWrite` is the one place to keep it.
+  - **One step of undo a gesture** (`Session::beginHeldUndoStep` / `endHeldUndoStep`): a burst begun before is
+    ended where the gesture starts, and everything written until it is let go is one step however long it rests
+    (a burst otherwise ends after 0.7 s still: `heldStep_` keeps it open). A's pass and B's hold use it; the
+    dice an own step; a D-pad push or a run of them the usual burst. Nothing written, no step at all:
+    `autolane_test` holds "only looking" to the same undo count and the same song text.
+  - **The lane interface** (`auto_lane.hpp`): a `LaneAddress` (store, track, scene, lane) and eleven free
+    functions with a `switch` on the store: `laneThere`, `laneName`, `laneKnob`, `laneChoices`, `laneValueText`,
+    `laneBars`, `laneMeter`, `laneStep`, `lanePlaying`, `laneWrite`, `laneClear`. The editor asks only these.
+    Today one store, `LaneStore::TrackLane` (`TrackData::automation`, lanes 0..23). A new kind (the mixer's
+    LEVEL / PAN, the master's effects, the buses') is a new `LaneStore` value, a case in each function, and the
+    screen that shows the knob opening the editor with it (`FxScreen::laneHere` names the bus and master rows'
+    lanes there). Nothing in the editor changes.
+  - Tests: `autolane_test` (the interface, what opens it and what does not on INST and FX, looking writes
+    nothing, UP / DOWN from the knob, a choice, the two-bar cell and its FILL, the pen's line and ramp and a rest
+    inside one pass, A + RIGHT carrying, B with A held, hold B and SEL + B, undo a gesture at a time, the dice,
+    the step playing drawn and moving, what is drawn, every bar it touches fitting), `idle_test`'s part, the
+    stills `auto-lane`, `-drawing`, `-deleting`, `-fx`, `-choice` in `textviews` and `themeviews`, hot spots
+    `auto-lane`. **The bars that changed for it**: MAIN's macro says `A lane` after `HOLD A turn`; an FX dial
+    and a send say `A lane` and give up `START` (the top bar shows playing; START still plays), as a filled
+    track line gives START to the move.
 - **GLIDE FROM is the track's choice of which key of the moment before**
   (owner, 2026-11-13: "I always like the option"; `glideFromKey` in
   `glide_rule.hpp`). The numbers are in songs, appended: 0 TOP (the highest,
