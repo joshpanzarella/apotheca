@@ -76,6 +76,9 @@ public:
     void goTo(int page, int cursor);
     // The setting under the cursor on an advanced page, or -1.
     int settingHere() const;
+    // Where the picture of the ALGORITHM's wiring is on the page showing (FM-6's VOICE AND LFO: the free
+    // box after its last setting, SynthSpec::wiringPage), or false where there is none.
+    bool wiringBox(SDL_Rect& out) const;
 
     // Where MAIN's rows are, from the top down to the SIGNAL strip (ui::kAboveScope), which
     // they fill: FOLDER and PRESET, two rows of four macros, ADVANCED. For the tests too.

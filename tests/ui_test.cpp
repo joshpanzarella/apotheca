@@ -13,12 +13,14 @@
 
 #include "apotheca/engine.hpp"
 #include "canvas.hpp"
+#include "fm6_wiring.hpp"
 #include "fx_picture.hpp"
 #include "fx_screen.hpp"
 #include "input.hpp"
 #include "note_marks.hpp"
 #include "ui.hpp"
 #include "pattern_screen.hpp"
+#include "synth_screen.hpp"
 
 using namespace apotheca;
 
@@ -1755,6 +1757,152 @@ void testKeptDialsFollowTheTheme() {
     CHECK(dialsKept() == 32);
 }
 
+// FM-6's ALGORITHM picture, laid out (fm6_wiring.hpp): for all 32, every carrier on the bottom row and every
+// modulator on the row over what it bends, standing over it (within the span of what it bends); no two on a row
+// closer than a column; inside its columns and rows. And a few pinned whole, as the original's chart draws them.
+void testWiringLayout() {
+    for (int a = 0; a < 32; ++a) {
+        const fm6::Wiring w = fm6::wiring(a);
+        const WiringLayout l = layOutWiring(w);
+        bool fine = l.columns >= 1 && l.columns <= 6 && l.rows >= 1 && l.rows <= 4;
+        int carriers = 0, top = 0;
+        for (int op = 1; op <= 6; ++op) {
+            carriers += w.carrier[op];
+            top = l.row[op] > top ? l.row[op] : top;
+            fine = fine && (l.row[op] == 0) == w.carrier[op];
+            fine = fine && l.column[op] >= 0.5f && l.column[op] <= l.columns - 0.5f;
+            float lo = 99.f, hi = -99.f;
+            for (int c = 1; c <= 6; ++c) {
+                if (!w.bends[op][c]) continue;
+                fine = fine && l.row[op] == l.row[c] + 1;
+                lo = l.column[c] < lo ? l.column[c] : lo, hi = l.column[c] > hi ? l.column[c] : hi;
+            }
+            // Over what it bends: within their span, or (one of several over one) within the span they share.
+            if (hi >= lo) fine = fine && l.column[op] >= lo - 1.f && l.column[op] <= hi + 1.f;
+            for (int other = op + 1; other <= 6; ++other)
+                if (l.row[other] == l.row[op]) fine = fine && std::fabs(l.column[other] - l.column[op]) >= 1.f;
+        }
+        fine = fine && top + 1 == l.rows && carriers <= l.columns;
+        if (!fine) std::printf("  ALGORITHM %d is not laid out right\n", a + 1);
+        CHECK(fine);
+    }
+    const auto at = [](int a, const float (&col)[7], const int (&row)[7], int columns, int rows) {
+        const WiringLayout l = layOutWiring(fm6::wiring(a - 1));
+        bool same = l.columns == columns && l.rows == rows;
+        for (int op = 1; op <= 6; ++op) same = same && l.column[op] == col[op] && l.row[op] == row[op];
+        if (!same) std::printf("  ALGORITHM %d is not where it was pinned\n", a);
+        return same;
+    };
+    // 1: 2 over 1; 6 over 5 over 4 over 3. 16: 2, 3 and 5 over 1, 4 over 3, 6 over 5. 22: 2 over 1, 6 over 3,
+    // 4 and 5 (in the middle of them). 20: 3 over 1 and 2 (between them), 5 and 6 over 4. 32: a row of six.
+    CHECK(at(1, {0, 0.5f, 0.5f, 1.5f, 1.5f, 1.5f, 1.5f}, {0, 0, 1, 0, 1, 2, 3}, 2, 4));
+    CHECK(at(16, {0, 1.5f, 0.5f, 1.5f, 1.5f, 2.5f, 2.5f}, {0, 0, 1, 1, 2, 1, 2}, 3, 3));
+    CHECK(at(22, {0, 0.5f, 0.5f, 1.5f, 2.5f, 3.5f, 2.5f}, {0, 0, 1, 0, 0, 0, 1}, 4, 2));
+    CHECK(at(20, {0, 0.5f, 1.5f, 1.0f, 3.0f, 2.5f, 3.5f}, {0, 0, 0, 1, 0, 1, 1}, 4, 2));
+    CHECK(at(32, {0, 0.5f, 1.5f, 2.5f, 3.5f, 4.5f, 5.5f}, {0, 0, 0, 0, 0, 0, 0}, 6, 1));
+}
+
+// The picture drawn where the page has it (VOICE AND LFO's twelfth box), every ALGORITHM, at LARGE and at XL, in a
+// dark theme and a light one, operators on and some off: nothing drawn outside its box; each operator's box inside
+// it, clear of the name and of every other; each number drawn in its box, plain where on, faded where off; the
+// feedback's brass drawn; and the picture changes as ALGORITHM turns.
+void testWiringIsDrawnInsideItsBox() {
+    Canvas c;
+    CHECK(c.ok);
+    if (!c.ok) return;
+    Fonts xl;
+    xl.fixedSet = c.fonts.get();
+    CHECK(xl.load(c.r, loadFontFile(), kTextXl));
+    const int rows = 3, x = 8 + 3 * SynthScreen::kMacroPitchX, y = SynthScreen::settingY(rows, 2), w = SynthScreen::kMacroW, h = SynthScreen::settingH(rows);
+    CHECK(y + h <= ui::kAboveScope && h > 90);
+    std::vector<Uint32> last;
+    int pictures = 0;
+    for (int theme : {static_cast<int>(kThemeBrown), static_cast<int>(kThemeGithub)}) {
+        ui::useTheme(theme);
+        for (const Fonts* fonts : {static_cast<const Fonts*>(c.fonts.get()), static_cast<const Fonts*>(&xl)})
+            for (int a = 0; a < 32; ++a)
+                for (int opsOn : {63, 0x2a}) {
+                    c.clear();
+                    drawWiring(c.r, *fonts, x, y, w, h, a, opsOn);
+                    bool outside = false;
+                    for (int py = 0; py < ui::kScreenH && !outside; ++py)
+                        for (int px = 0; px < ui::kScreenW && !outside; ++px)
+                            if ((px < x || px >= x + w || py < y || py >= y + h) && !c.is(px, py, ui::kBg)) outside = true;
+                    char name[24];
+                    std::snprintf(name, sizeof name, "ALGORITHM %d", a + 1);
+                    const Font& nameFont = fonts->within(&Fonts::small, name, w - 14.f);
+                    const WiringPlaces p = placeWiring(layOutWiring(fm6::wiring(a)), x, y, w, h, nameFont.capHeight());
+                    bool placed = nameFont.width(name) <= w - 14.f;
+                    for (int op = 1; op <= 6; ++op) {
+                        const SDL_Rect& b = p.op[op];
+                        placed = placed && b.x >= x + 4 && b.x + b.w + kWiringLoop + 1 <= x + w - 2 && b.y - kWiringLoop >= p.nameY + nameFont.capHeight() + 1 && b.y + b.h < p.outY;
+                        for (int other = op + 1; other <= 6; ++other) {
+                            const SDL_Rect& o = p.op[other];
+                            placed = placed && (b.x + b.w + 3 <= o.x || o.x + o.w + 3 <= b.x || b.y + b.h + 3 <= o.y || o.y + o.h + 3 <= b.y);
+                        }
+                        // Its number: drawn inside its box (pixels other than the box's own inside), some of them the
+                        // lettering's colour itself (faded where it is off), and none of the other.
+                        const bool on = (opsOn >> (6 - op)) & 1;
+                        int ink = 0, full = 0, wrong = 0, ground = 0;
+                        for (int py = b.y + 1; py < b.y + b.h - 1; ++py)
+                            for (int px = b.x + 1; px < b.x + b.w - 1; ++px) {
+                                ink += !c.is(px, py, on ? ui::kPanel2 : ui::kPanel);
+                                full += c.is(px, py, on ? ui::kText : ui::kDim);
+                                wrong += c.is(px, py, on ? ui::kDim : ui::kText);
+                                ground += c.is(px, py, on ? ui::kPanel2 : ui::kPanel); // (an operator off: on the box's own ground)
+                            }
+                        placed = placed && ink >= 12 && full >= 2 && wrong == 0 && 2 * ground >= (b.w - 2) * (b.h - 2);
+                    }
+                    // Centred across the box, the feedback loop's room at the right counted in.
+                    int leftMost = x + w, rightMost = x;
+                    for (int op = 1; op <= 6; ++op) {
+                        leftMost = p.op[op].x < leftMost ? p.op[op].x : leftMost;
+                        rightMost = p.op[op].x + p.op[op].w > rightMost ? p.op[op].x + p.op[op].w : rightMost;
+                    }
+                    const int marginLeft = leftMost - x, marginRight = x + w - (rightMost + kWiringLoop + 1);
+                    placed = placed && marginLeft - marginRight <= 1 && marginRight - marginLeft <= 1;
+                    // Kept together: never wider or taller than its columns and rows at the most they stand apart.
+                    const WiringLayout l = layOutWiring(fm6::wiring(a));
+                    int topMost = y + h;
+                    for (int op = 1; op <= 6; ++op) topMost = p.op[op].y < topMost ? p.op[op].y : topMost;
+                    placed = placed && rightMost - leftMost <= (l.columns - 1) * kWiringPitchMost + kWiringOpW;
+                    placed = placed && p.op[1].y + kWiringOpH - topMost <= (l.rows - 1) * kWiringPitchMost + kWiringOpH;
+                    // The lines: every bend leaves the foot of its modulator and comes down into the top of what it
+                    // bends; every carrier comes down to the output's line, which runs under all of them.
+                    {
+                        const fm6::Wiring wd = fm6::wiring(a);
+                        const auto mid = [&](int op) { return p.op[op].x + kWiringOpW / 2; };
+                        bool lines = c.is(p.outFrom, p.outY, ui::kDim) && c.is(p.outTo - 1, p.outY + 1, ui::kDim);
+                        for (int op = 1; op <= 6; ++op) {
+                            if (wd.carrier[op]) lines = lines && c.is(mid(op), p.outY - 2, ui::kDim) && p.outFrom <= p.op[op].x && p.outTo >= p.op[op].x + kWiringOpW;
+                            for (int under = 1; under <= 6; ++under)
+                                if (wd.bends[op][under]) lines = lines && c.is(mid(op), p.op[op].y + kWiringOpH, ui::kDim) && c.is(mid(under), p.op[under].y - 1, ui::kDim);
+                        }
+                        placed = placed && lines;
+                    }
+                    // The feedback in brass: out of the one it comes from, and down into the top of the one it goes into.
+                    const fm6::Wiring wiring = fm6::wiring(a);
+                    const SDL_Rect &from = p.op[wiring.feedbackFrom], &to = p.op[wiring.feedbackTo];
+                    int brass = 0;
+                    for (int py = y; py < y + h; ++py)
+                        for (int px = x; px < x + w; ++px) brass += c.is(px, py, ui::kBrass);
+                    if (!c.is(from.x + from.w + 1, from.y + from.h / 2, ui::kBrass) || !c.is(to.x + to.w / 2, to.y - 2, ui::kBrass)) brass = 0;
+                    if (outside || !placed || brass < 10)
+                        std::printf("  ALGORITHM %d (theme %d, %s, ops %d): %s%s%s\n", a + 1, theme, fonts == &xl ? "XL" : "LARGE", opsOn, outside ? "drawn outside its box " : "",
+                                    placed ? "" : "a box or a number out of place ", brass < 10 ? "no feedback drawn" : "");
+                    CHECK(!outside && placed && brass >= 10);
+                    const std::vector<Uint32> now = c.part(x, y, w, h);
+                    if (opsOn == 63) {
+                        CHECK(now != last); // another ALGORITHM, another picture (and the light theme's own)
+                        last = now;
+                        ++pictures;
+                    }
+                }
+    }
+    CHECK(pictures == 2 * 2 * 32);
+    ui::useTheme(kThemeBrown);
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::strcmp(argv[1], "--print-fx-hashes") == 0) {
         testFxDrawingIsPixelForPixel(true);
@@ -1762,6 +1910,8 @@ int main(int argc, char** argv) {
     }
     testFxDrawingIsPixelForPixel(false);
     testKeptDialsFollowTheTheme();
+    testWiringLayout();
+    testWiringIsDrawnInsideItsBox();
     testGlideLineSpan();
     testGlideShifts();
     testGlideLineRects();

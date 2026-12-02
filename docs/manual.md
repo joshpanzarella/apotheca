@@ -1271,12 +1271,16 @@ is a carrier; one that only bends another is a modulator. Which bends which is
 the ALGORITHM, one of 32 wirings. Each operator has its own envelope, tuning
 and level.
 
-- **160 presets in five folders, ROM 1A, 1B, 2B, 3B and 4B**: five factory
-  banks of the synth it is modeled after, each in its order (ROM 1A is the
-  first cartridge, BRASS 1 ... TAKE OFF), names as the cartridges write them
-  with their gaps closed up. A new FM-6 track starts on the first. Some names
-  are in two banks, and eight voices are copies of one before them (kept so
-  each bank is whole: `tools/fm6/README.md`).
+- **256 presets in eight folders: all eight factory banks** of the synth it is
+  modeled after, each in its order, names as the cartridges write them with
+  their gaps closed up. ROM 1A (the first cartridge, BRASS 1 ... TAKE OFF),
+  1B, 2B, 3B and 4B come first; **ROM 2A, 3A and 4A** (2026-12-02: woodwinds,
+  more strings and brass, bells, gongs, percussion) come after the added
+  folders below, just before USER, so no song's preset moved. A new FM-6 track
+  starts on the first. Some names are in two banks, and fourteen voices are
+  copies of one before them (kept so each bank is whole: `tools/fm6/README.md`).
+  ROM 3A's LASERSWEEP rings about a minute after its keys go up, as the
+  cartridge has it.
 - **73 more in twelve folders of their own, each a whole track sound** (the
   synth with its effects, sends and MODs, picked as one): **KEYS** (7: electric
   pianos, a clav through a wah, a worn celeste, vibes), **BASS** (6), **BELLS &
@@ -1328,10 +1332,20 @@ ADVANCED is eight pages. L1 and R1 turn them.
 
 | Page | Holds |
 | --- | --- |
-| VOICE AND LFO | ALGORITHM (1 to 32), FEEDBACK, TRANSPOSE (in semitones), KEY SYNC; LFO WAVE, SPEED, DELAY, SYNC; PITCH DEPTH, LEVEL DEPTH (the LFO's), PITCH SENS |
+| VOICE AND LFO | ALGORITHM (1 to 32), FEEDBACK, TRANSPOSE (in semitones), KEY SYNC; LFO WAVE, SPEED, DELAY, SYNC; PITCH DEPTH, LEVEL DEPTH (the LFO's), PITCH SENS; and a picture of the ALGORITHM |
 | OPERATOR 1 to 6 | One page each, all of it: **ON**, OUTPUT LEVEL, COARSE, FINE; MODE, DETUNE, VELOCITY, LEVEL SENS (how much the LFO moves its level); RATE 1 to 4 over LEVEL 1 to 4 (its envelope: each rate is how fast it goes to the level under it); RATE SCALING, BREAK POINT, LEFT and RIGHT DEPTH, LEFT and RIGHT CURVE (how its level follows the keys) |
 | PITCH ENVELOPE | RATE 1 to 4 over LEVEL 1 to 4 (50 is the key's own pitch) |
 
+- **The ALGORITHM is drawn** in the last box of VOICE AND LFO, and turns
+  with it: six numbered boxes, the operators. The ones heard (carriers) sit on
+  the bottom row over a line, the output; each one that bends another stands
+  over it, joined by a line. The brass loop is the FEEDBACK. An operator
+  turned off is faded. ALGORITHM 5, for example, is three pairs side by side
+  (2 over 1, 4 over 3, 6 over 5); ALGORITHM 32 is six carriers in a row, an
+  organ of sines.
+- **ALGORITHMS 4 and 6 draw a loop through two or three operators** (from 4,
+  or 5, back into 6), as the original wires them. The FM core plays no loop
+  of more than one operator, so on these two FEEDBACK does nothing.
 - **ON turns an operator off** without touching its settings: the quick way
   to hear what each one adds.
 - **COARSE and FINE read as what they make.** With MODE at RATIO, COARSE is

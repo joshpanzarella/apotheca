@@ -19,6 +19,20 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     so the last row of any page ends on `kAboveScope`. **At XL those boxes are drawn at LARGE**,
     names and values (`boxFontsFor`: the value would come within `kValueClear` of the bar);
     `textsize` holds every FM-6 setting at its least and most to it.
+- **FM-6's ALGORITHM is drawn** (2026-12-02, owner: "let's do the FM-6's algorithm"; `app/fm6_wiring.*`) in
+  VOICE AND LFO's free twelfth box (`SynthSpec::wiringPage`, `SynthScreen::wiringBox`; hot spot `inst.wiring`):
+  six numbered boxes, the carriers on the bottom row over the output's line, each modulator on the row over
+  what it bends (over their middle where it bends several), a dim line a bend, a brass loop for the feedback,
+  an operator OFF faded. **The wiring is never typed**: `fm6::wiring` reads msfa's own table
+  (`FmCore::algorithm_flags`, the one that is played) by replaying its buses, and `layOutWiring` is a pure
+  function of that. `fm6_test testWiring` holds the 32 against the original's chart (typed there, the one
+  place), `ui_test testWiringLayout` the layout, `testWiringIsDrawnInsideItsBox` every ALGORITHM at LARGE and
+  XL in a dark and a light theme (nothing outside the box, every box clear of the name and of each other,
+  each number in its box, the lines, the loop, centred). The numbers are LARGE's small lettering at every
+  size (`fonts.fixed()`: a tight picture); the name, ALGORITHM n, is the chosen size where it fits. **What
+  it found**: msfa plays no loop through more than one operator, so FEEDBACK does nothing on ALGORITHMS 4
+  and 6, whose loops run from OP4 or OP5 back into OP6 (`testFeedbackOfALoop`; said in the manual; not
+  changed: it would change those patches' sound). Still: `fm6-wiring`.
 - **ADVANCED keeps its place** (gesture audit G13, 2026-11-25; `SynthScreen::placePage_` / `placeStop_`,
   `keepPlace`, `turnPage`; `app_test` `testAdvancedKeepsItsPlace`). Each track keeps the page and stop it
   was last on, **in memory only, never in the song** (as FX's `last_`): written by `update()` while an

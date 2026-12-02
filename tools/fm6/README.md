@@ -4,7 +4,7 @@
 FM synth (ROM1A: BRASS 1 to TAKE OFF), as one 32-voice sysex bank. `rom1b.syx`,
 `rom2b.syx`, `rom3b.syx` and `rom4b.syx` are four more banks from the same
 archive (added 2026-11-16), each its own folder on the device, ROM 1B to ROM 4B,
-after ROM 1A. They are data, not code. `tools/fm6_rom.py` reads them and writes
+after ROM 1A; `rom2a.syx`, `rom3a.syx` and `rom4a.syx` the last three (2026-12-02). They are data, not code. `tools/fm6_rom.py` reads them and writes
 `engine/src/fm6/roms.hpp`; nothing reads the files at play time.
 
 Where it came from: Dave Benson's DX7 page, the archive `sysex.tar`
@@ -39,9 +39,27 @@ ROM 3B's BANJO (1B's) and seven of ROM 4B (HARP-FLUTE, BELL-FLUTE, ORCHESTRA,
 SHIMMER, WATER GDN, WASP STING, OCTAVE WAR, of 1A's or 2B's), kept so each bank
 is whole.
 
-The archive has three more banks, `rom2a.syx`, `rom3a.syx` and `rom4a.syx` (96
-voices, ten of them copies of another bank's), **not taken**: the job asked
-for the B sides. One line each in the script's `BANKS` would append them.
+The three A sides left, added on 2026-12-02 (owner: "let's get the FM-6 other
+banks"), fetched again from the same `sysex.tar` that day (the five above came out
+of it byte for byte the same), each 4104 bytes with the same header and **a right
+checksum**:
+
+| File | Folder | First / last voice | sha256 |
+| --- | --- | --- | --- |
+| `rom2a.syx` | ROM 2A | PICCOLO / LOG DRUM | 5254f04b674aa872e8f09a8b5828cc5454f79495e4aa5bbba8a3cac3c606a699 |
+| `rom3a.syx` | ROM 3A | FLUTE 1 / TAKE OFF | 50598638ed6bda70161acf884628623a6b51c57d6f89f3bb5847a53a5e5b15fe |
+| `rom4a.syx` | ROM 4A | PICCOLO / VIBE | b34f01b5ee8690e5b45351a960eed3dea2fdd72318b419303d23f07d5e411fda |
+
+**Five values in them are past their range** as the banks have them. Two levels
+are held to their top: ROM 3A's TIMPANI, OP2 L3 (127 to 99), and ROM 4A's HORNS,
+OP5 L4 (127 to 99). Three KEY SYNCs have stray bits above their own (the byte's
+bit 3, as the original reads it): ROM 3A's HARPSICH 1 (3) and BRIGHT BOW (11) are
+ON, its JAZZ GUIT1 (4) is OFF. Six voices are a byte-for-byte copy of one before
+them, kept so each bank is whole: ROM 3A's PIPES 1, REFS WHISL and TAKE OFF (1A's),
+ROM 4A's CHIMES, XYLOPHONE and GLOKENSPL (2A's).
+
+On the device they are listed after FM-6's added presets, before USER
+(`fm6::kPresetsListedFirst`): a preset's place is in songs.
 
 The copy in msfa's own repository (`app/src/main/res/raw/rom1a.syx`) is the
 same but for voice 31, which there is "CHIME-STRG" in place of the

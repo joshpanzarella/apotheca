@@ -70,6 +70,9 @@ cartridge's 32 that have neither (a scratch harness built both side by side,
   bit). Why: the FEEDBACK macro sits between the patch's steps.
 - `FmCore::is_carrier`, and `kLevelThresh` shared (the voice asks when it is
   silent).
+- `FmCore::algorithm_flags` (2026-12-02): the table's flags of one operator,
+  read out. Why: FM-6's picture of its ALGORITHM (`fm6::wiring`) is worked out
+  from the table that is played, never typed again. Nothing played changed.
 - **The envelope's rates follow the sample rate** (`Env::init_sr`, multiplied
   in `advance`): the original counted its own 49096 samples a second, so at
   48 kHz every envelope ran 2.3% slow. `fm6_test testEnvelopeTimes` holds the

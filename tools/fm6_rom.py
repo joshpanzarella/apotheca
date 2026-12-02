@@ -2,7 +2,7 @@
 """Makes engine/src/fm6/roms.hpp: FM-6's factory sounds (docs/plans/fm6-plan.md).
 
 Reads the factory banks in tools/fm6 (rom1a.syx, then ROM 1B, 2B, 3B and 4B,
-appended 2026-11-16), each one 32-voice sysex bank (where they came from:
+appended 2026-11-16, then ROM 2A, 3A and 4A, appended 2026-12-02), each one 32-voice sysex bank (where they came from:
 tools/fm6/README.md), checks them, unpacks each voice into its 155 parameters
 and writes them out as one table, a bank after another. A preset's place is in
 songs: a bank is appended, never put in before another.
@@ -34,6 +34,10 @@ BANKS = [
     ("rom2b.syx", "ROM 2B", "1efb00f24e28df03470ebca19cadd63cb98b5f099b5e7502dd6f232ddb23af54"),
     ("rom3b.syx", "ROM 3B", "0f21e5f28f0b6c77ef5cef839bb244d8946b2ee2243e88e1ba19f46c4aa85e30"),
     ("rom4b.syx", "ROM 4B", "d4eae13570569e27894a21593a9c591a474a1b945c13c3a0a933c42dee684c0b"),
+    # The A sides left, appended 2026-12-02.
+    ("rom2a.syx", "ROM 2A", "5254f04b674aa872e8f09a8b5828cc5454f79495e4aa5bbba8a3cac3c606a699"),
+    ("rom3a.syx", "ROM 3A", "50598638ed6bda70161acf884628623a6b51c57d6f89f3bb5847a53a5e5b15fe"),
+    ("rom4a.syx", "ROM 4A", "b34f01b5ee8690e5b45351a960eed3dea2fdd72318b419303d23f07d5e411fda"),
 ]
 
 # Each operator's 21, in order, with its top value.
@@ -69,12 +73,19 @@ def unpack(b):
     return p, name
 
 
-# The values past their range in the banks as they are, each held to its top (tools/fm6/README.md):
-# (file, voice from 1, parameter, the value in the bank).
+# The values past their range in the banks as they are (tools/fm6/README.md):
+# (file, voice from 1, parameter, the value in the bank): the value used. A level or a rate is held to its
+# top, as the engine would hold it; KEY SYNC is its own bit (bit 3 of its byte, as the original reads it),
+# the stray bits above it let go.
 HELD = {
-    ("rom3b.syx", 2, 0, 127),    # E.GRAND 1, OP6 R1: 127, held to 99
-    ("rom3b.syx", 4, 136, 3),    # HONKY TONK, KEY SYNC: 3 (a stray bit above it), held to 1
-    ("rom3b.syx", 15, 124, 100), # 60-S ORGAN, OP1 FINE: 100, held to 99
+    ("rom3b.syx", 2, 0, 127): 99,    # E.GRAND 1, OP6 R1
+    ("rom3b.syx", 4, 136, 3): 1,     # HONKY TONK, KEY SYNC (3: its bit 1, a stray bit above it)
+    ("rom3b.syx", 15, 124, 100): 99, # 60-S ORGAN, OP1 FINE
+    ("rom3a.syx", 2, 136, 3): 1,     # HARPSICH 1, KEY SYNC (3: its bit 1)
+    ("rom3a.syx", 4, 136, 11): 1,    # BRIGHT BOW, KEY SYNC (11: its bit 1)
+    ("rom3a.syx", 15, 136, 4): 0,    # JAZZ GUIT1, KEY SYNC (4: its bit 0, a stray bit two above)
+    ("rom3a.syx", 20, 90, 127): 99,  # TIMPANI, OP2 L3
+    ("rom4a.syx", 8, 28, 127): 99,   # HORNS, OP5 L4
 }
 
 
@@ -93,11 +104,11 @@ def read_bank(file, sha):
         params, name = unpack(bank[v * 128:(v + 1) * 128])
         for i, (value, top) in enumerate(zip(params, TOPS)):
             if not 0 <= value <= top:
-                # Three values of ROM 3B are past their range as the bank has them (README.md): each is
-                # held to it, as the engine would hold it, and only those three are let through.
+                # Eight values are past their range as the banks have them (README.md): only those are
+                # let through, each as HELD says.
                 if (file, v + 1, i, value) not in HELD:
                     raise SystemExit("%s, voice %d, parameter %d: %d is over %d" % (file, v + 1, i, value, top))
-                params[i] = top
+                params[i] = HELD[(file, v + 1, i, value)]
         if not all(32 <= ord(c) < 127 for c in name):
             raise SystemExit("%s, voice %d: a name that is not plain letters" % (file, v + 1))
         voices.append((" ".join(name.split()), params))  # gaps closed up: "BRASS   1" is BRASS 1 (owner, 2026-11-15)
@@ -113,7 +124,7 @@ def main():
         "#pragma once",
         "// MADE BY tools/fm6_rom.py from the banks in tools/fm6: do not edit by hand.",
         "// FM-6's factory sounds: the first factory cartridge (ROM 1A), then ROM 1B, 2B,",
-        "// 3B and 4B, each bank in its own order. Each is the 145 parameters in the",
+        "// 3B, 4B, 2A, 3A and 4A, each bank in its own order. Each is the 145 parameters in the",
         "// original's order (0 to 125 the operators, OP6 first, 21 each; 126 to 144 the",
         "// voice's): FM-6's settings 0 to 144. A preset's place is in songs: APPENDED.",
         "",
