@@ -679,6 +679,11 @@ own table") says what is where.
 thread); 6 keys with A and B on OWN **0.57%** of a core against 0.56% on GRIT and VOWEL in the same run. The
 built-in tables and every sound are the same to the bit (`morph_test --sums`).
 
+**Mutants: 47, 46 killed** (26 on the engine, run under ASan; 21 on the app). Seven survived the first run and got
+checks (a slide kept as a share mid-tick, START and END in every preset, the read between samples, two sides' mean,
+a stale table never handed in, B alone on OWN, hold A + UP putting A on OWN). **One kept**: `sendSong` not handing its
+jobs off (`dropTables`); the recording's version, moved by the song sent, already keeps a stale table out.
+
 **Not done**: the WiFi page neither draws OWN nor picks its recording; OWN's tables not checked under qemu; no
 crossfade when a table is swapped under a sounding key (the wave jumps; only while START, END or the recording
 changes with a key held). The handheld: nothing run there.
