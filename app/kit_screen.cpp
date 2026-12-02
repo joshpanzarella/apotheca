@@ -1004,6 +1004,11 @@ void KitScreen::drawVoicePage(SDL_Renderer* r, const Fonts& fonts, const char* n
     std::snprintf(text, sizeof text, "%s / LANE %d VOICE", name, lane_ + 1);
     topBar(r, fonts, View::Device, text, project_);
     drawVoice(r, fonts);
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        tag("voice.model", 8, kEditY, 624, kEditH);
+        tag("voice.knobs", kEditBoxX, kEditRowY, 3 * kEditBoxStep + kEditBoxW, 2 * kEditRowH + kEditRowGap);
+    }
     scopeStrip(r, fonts, session_.engine);
     Hint list[6];
     int count = 0;

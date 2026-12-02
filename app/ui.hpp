@@ -146,6 +146,19 @@ inline bool tagging() { return gHotspots != nullptr; }
 inline void tag(const char* id, int x, int y, int w, int h) {
     if (gHotspots) gHotspots->spots.push_back({id, x, y, w, h});
 }
+// A card or a list drawn over the screen (the HELP card, the list of songs, the list of recordings): the parts it
+// covers are out of sight, so they are taken out of the log (any that meets the rectangle). Nothing outside stills.
+inline void untag(int x, int y, int w, int h) {
+    if (!gHotspots) return;
+    std::vector<HotspotLog::Spot>& spots = gHotspots->spots;
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < spots.size(); ++i) {
+        const HotspotLog::Spot& s = spots[i];
+        const bool meets = s.x < x + w && x < s.x + s.w && s.y < y + h && y < s.y + s.h;
+        if (!meets) spots[kept++] = spots[i];
+    }
+    spots.resize(kept);
+}
 // The log as JSON: {"view": VIEW, "tab": TAB, "width": 640, "height": 480, "hotspots": [{"id", "rect": [x, y, w, h]}]}
 std::string hotspotsJson(const HotspotLog& log, const char* view, const char* tab);
 

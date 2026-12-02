@@ -52,7 +52,7 @@ app got it, with its time in milliseconds.
 The clip starts on its screen with the stills' setup: `--view NAME` (`app/stills.cpp`, `docs/dev/stills.md`). Where
 no view is quite right, the script walks there before `from`, unrecorded (03 goes from SONG to the pad's DEVICE page
 that way). `$SAMPLES` in `run` is a folder of recordings made by `scripts/clip_samples.py` (a mono drum break and a
-stereo ping-pong), `$STEREO` one holding only the ping-pong.
+stereo ping-pong), `$STEREO` one holding only the ping-pong, `$MANUAL` the interactive manual's own recordings (`assets/manual-samples`, as its stills are drawn with).
 
 ## How the picture and the sound stay in step
 

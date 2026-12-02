@@ -2,7 +2,8 @@
 
 Planned 2026-12-01. **Started 2026-12-01** (owner: "start the interactive manual", the six calls below not answered:
 every recommendation is **taken by default, open to the owner**). v1 was a vertical slice (SONG, the drum grid, the
-piano roll); **v2 adds INST (the kit, a synth's MAIN), FX, MOD, PADS and SET** (see "Where it stands"). Two repositories: this one (Apotheca makes the pictures, the hot spots and the clips) and the website
+piano roll); **v2 added INST (the kit, a synth's MAIN), FX, MOD, PADS and SET; v3 every screen a player sees**
+(every instrument's pages, the sampler, the slices, the recordings, the HELP card, SET's last rows: "v3", below). Two repositories: this one (Apotheca makes the pictures, the hot spots and the clips) and the website
 (`shapetaker-site`, which already has interactive manuals for the VCV Rack modules: `src/components/ModuleExplorer.tsx`,
 the data in `src/data/modules.ts`, a page per module at `src/app/modules/[slug]/page.tsx`).
 
@@ -147,10 +148,72 @@ synth 20, FX 23, MOD 23, PADS 19, SET 26, SET's HANDHELD rows 26 (the top bar's 
 92 entries. A part shared by every screen (the tabs, the tempo) has one set of words; `SCREEN:ID` in the words file
 gives a screen its own (the tempo on PTRN is a stop the cursor lands on; on SONG it is SEL + the D-pad; the top bar's
 words on FX, MOD and PADS say L1 / R1). A screen's `kind` (drums, synth) makes the site's INST tab go from the drum
-grid to the kit and from the roll to the synth. SET's last five rows (WIFI PAGE, NETWORK, HOTSPOT, BUTTONS,
-CONTROLS) are not shown: no screen in the manual scrolls to them.
+grid to the kit and from the roll to the synth. (v2 left out SET's last five rows: v3 has them.)
+
+**v3 (2026-12-02, the stills and the page say BUILD 1153): 1235 hot spots on 63 screens, 44 clips, 182 words.**
 
 v1 (the same day) was 59 hot spots on the first three screens, 15 clips.
+
+### v3: everything a player sees (2026-12-02)
+
+The owner asked why anything was missing. v3 adds every instrument's pages, the kit with recordings, the slices, the
+list of recordings, SET's last rows, BOUNCE at work, the HELP card, the song list, the mixer, FX's sends, bus and
+master, the chord effects, the FILL, NEXT SCENE and a free LFO. The screens are listed in `docs/manual-hotspots.json`
+(its `screens`, in the site's order); here, what each adds:
+
+| Where (`group`) | Screens (`--view`) | New parts | Clip |
+| --- | --- | --- | --- |
+| SONG | the song list (`songs`), the mixer (`song-mixer`) | `songs.list`, `songs.wifi`; `song.mixer` (its card, nested in the cells) | manual-songs, manual-mixer |
+| DRUM GRID | THE FILL (`fill`), NEXT SCENE (`next-scene`) | (their own words for the top bar, the grid and the strip) | manual-fill, manual-next-scene |
+| SLICES | `slices-hits`, `slices-hits-y` (with `samples`) | `slices.lane`, `slices.picture`, `slices.steps` (and `grid.strip` there too) | manual-slices, manual-slices-cut |
+| PIANO ROLL | CHORD EFFECTS (`chordfx`) | (its own words for the grid and the strip) | manual-chordfx |
+| KIT | the kit with recordings (`kit`, now with `samples`), LANE EDIT (`kit-edit`), DRUM SYNTH (`kit-voice`), RECORDINGS (`picker`) | `edit.sound`, `edit.picture`, `edit.boxes`; `voice.model`, `voice.knobs`; `picker.top`, `picker.left`, `picker.middle`, `picker.right` | manual-kit-edit, manual-kit-voice, manual-picker |
+| PHAZED | MAIN (`page`), SOUND (`page1`), LINE 1 (`page2`), an envelope (`page4`) | `inst.page`, `inst.settings`; `env.picture`, `env.speeds`, `env.levels`, `env.hold` | manual-inst-page |
+| JAX-EP | MAIN (`jaxep`) and its five pages (`jaxep1` to `jaxep5`) | (each page's own words for `inst.settings`, each MAIN's for `inst.macros`) | |
+| FM-6 | MAIN, VOICE AND LFO, OPERATOR (`fm6-2`), PITCH ENVELOPE (`fm6-8`) | | |
+| PHYSIC | MAIN and its five pages | | |
+| ACID | MAIN and its two pages | | |
+| CLOUD | MAIN and its three pages | `inst.picture` (the recording) | manual-cloud-source |
+| MORPH | MAIN and its five pages | `inst.picture` (the waves) | |
+| SAMPLER | MAIN (`sampler`), LOOP START (`sampler-loop`), EDIT (`sampler-edit`), RECORDINGS (`sampler-picker`), all with `samples` | `sampler.sound`, `sampler.picture`, `sampler.settings`, `sampler.preset` (EDIT's are the kit's) | manual-sampler |
+| FX | SENDS (`fx-sends`), A BUS (`fx-bus`), MASTER (`fx-master`) | `fx.send-echo`, `fx.send-space` | manual-fx-send |
+| MOD | FREE LFO (`mod-free`) | (RATE and SPEED's own words) | manual-mod-free |
+| SET | SETUP (`setup-wifi`, new: WIFI PAGE to CONTROLS, pretended as on our own system), BOUNCING (`bounce`) | `set.wifi-page`, `set.network`, `set.hotspot`, `set.buttons`, `set.controls` | manual-set-bounce |
+| HELP (`section`) | the HELP card (`help`) | `help.every`, `help.sel`, `help.foot` | manual-help |
+
+- **A card or a list drawn over a screen takes the parts it covers out of the log** (`ui::untag`): the HELP card,
+  the song list and the list of recordings. Their own parts are tagged after.
+- **The recordings** are `assets/manual-samples/` (a break, a pad, and a `hits` folder of a kick, a snare and a hat),
+  made from sines and seeded noise by `scripts/manual_samples.py`: nothing downloaded, the same bytes every time
+  (its README). A screen with `"samples": true` is drawn with them, by the pipeline and by `hotspotviews` alike;
+  `make-clips.sh` gives them to a clip as `$MANUAL`.
+- **The site groups the screens** in three rows: the tabs (and HELP), a tab's groups (on INST the kit and each
+  instrument), a group's pages. A tab in the still goes to its first screen, again to its next group; L2 / R2 to the
+  tab before / after.
+- **The build number** the page shows is set by `BUILD_NUMBER=1153` (the shipped build), and the stills say the same
+  because the desk build was configured with `-DAPOTHECA_CHANGES=1152`: a desk build counts its own commits.
+- **TURBO's clip** now shows the clock follow the switch: `Turbo::pretend(1416, 1512)`, 1416 MHZ OFF and 1512 ON
+  (`lights_test`).
+- **The PADS clips were quiet** (-21 dB peak: a lone Phazed track stopped, against the song's whole mix at 0). Before
+  they record, the mixer takes the track to +6 DB (the demo has it at -10), and for the two with the song stopped
+  MASTER +6: -0.4 to 0 dB peak, mean -14 to -24 dB, as the other clips.
+
+### Still left out, and why
+
+| What | Why |
+| --- | --- |
+| Phazed's LINE 2 and five of its six envelope pages; FM-6's OPERATOR 2 to 6 | The same page as the one shown (LINE 1, LINE 1 VOLUME, OPERATOR 1), other values |
+| The sampler's SOUND and END stops, a multisample's picture and its folder in the list | The same page as MAIN; a multisample needs a set of recordings the manual's folder has not |
+| Typing a name (a track's, a preset's, a folder's), a network's password keys | One keyboard everywhere; the SET page's words and the manual say how |
+| The + TRACK list, the list of revs, the list of targets (hold A on MOD), the list of effects (hold A on FX) | Lists held open by a button: shown in the clips (manual-fx-pick shows the effects') rather than as stills |
+| X held on a knob (its MOD), on a hit (its step effects), on a note (its effects) | A held moment over the page: the MOD tab, the strip's words and the clips show them |
+| FEEL and SWING on the drum grid, locks, the chord picked with Y, GLIDE FROM | Marks on screens already shown; their words would repeat the manual's tables. Next, if wanted |
+| The button test and setting the controls up | Full screens with nothing to point at but the buttons themselves |
+| The panic notice, an update arriving, the memory guard's NO MEMORY | Notices that come up by themselves, not places a player goes |
+| The WiFi page and the sound designer | A browser's pages, not the handheld's |
+
+**Seen only by the tests, the stills, the recorded clips' frames and a headless browser; nothing here was heard by a
+person or tried on a phone or a Mac.**
 
 ### The site host's limits
 
@@ -160,7 +223,7 @@ plan); the files do not count against the Worker's own size limit (3 MiB free, 1
 the code is held to. (From Cloudflare's published limits as known on 2026-12-01; not checked against the owner's
 account.) `public/` was 18 MB in 61 files before; v1 added 7.9 MB in 48 files (3 stills, 15 clips in two formats
 and a poster each), cut to 4.3 MB in 33 when the WebM went. **v2's manual is 8.4 MB in 66 files** (10 stills 360 KB;
-28 clips 7.1 MB MP4 and 0.9 MB posters): 4.1 MB more than v1 as published, `public/` 26 MB in 127 files. Far inside
+28 clips 7.1 MB MP4 and 0.9 MB posters): 4.1 MB more than v1 as published, `public/` 26 MB in 127 files. **v3's is 15 MB in 151 files** (63 stills 2.0 MB; 44 clips and their posters 13 MB, the biggest manual-tabs 520 KB): 6.6 MB more than v2, `public/` 33 MB in 212 files. Far inside
 both limits: no object storage needed, nor for ~60 clips.
 
 ### The per-clip budget
@@ -171,7 +234,7 @@ screens go by). v2 (MP4 only): 120 to 520 KB, manual-tabs still the biggest, man
 eight pictures redrawn at each change). A still is 24 to 52 KB (PNG, 640x480; SET's rows the biggest). Clips load only on a click (`preload="none"`; the poster with
 them).
 
-## Where it stands (2026-12-01)
+## Where it stands (2026-12-02, v3)
 
 - **Apotheca**: `ui::tag` / `ui::gHotspots` in `app/ui.hpp` (a null pointer test per tag outside stills, about 22 a
   frame against the thousands of fills a frame draws: nothing to measure on the handheld), tags in the top bar, the
@@ -183,7 +246,7 @@ them).
 - **The words**: `docs/manual-hotspots.json`, checked against the manual's sections (each button the words name is in
   the section the part links to; the stick, as a direction, in any case), the chips as the hint bar draws them, SEL,
   "delete", no maker's names.
-- **The clips**: `clips/manual-*.clip` (28); `scripts/make-clips.sh` with `WEB=1` also writes the poster.
+- **The clips**: `clips/manual-*.clip` (44 in v3); `scripts/make-clips.sh` with `WEB=1` also writes the poster.
 - **The pipeline**: `scripts/interactive-manual.sh SITE` (stills, hot spots, clips, `src/data/apotheca-manual.json`).
 - **The site** (v1 published from branch `apotheca-manual`; v2 written into the site's checkout for the owner to
   review and publish): `ApothecaExplorer`, the page `/projects/apotheca/manual`, a link from the
@@ -195,13 +258,18 @@ them).
   218 parts answers a hover (desk) or a tap (phone) with its own words, one clip a screen plays (ready, 1280 wide),
   no sideways overflow, no console errors or failed requests; `npm run build` and `eslint` pass.
 
+- **Checked (v3, headless Chromium, desk 1440x900 and a 390 phone)**: every one of the 63 screens reached through its
+  three rows of buttons, its still loaded; all 1235 parts answer a hover (desk) or a tap (phone) with their own words;
+  one clip a screen plays (63 on each; on the desk 14 needed a second click in the harness); no sideways overflow; no
+  console errors. One image request on the phone was cancelled (ERR_ABORTED: the harness tapped a tab while the
+  still was loading), not a missing file. The owner capped the screen at 640 CSS px (2026-12-02); the three rows sit
+  above it at that width. `npm run build` and `eslint` pass.
+
 **Seen only by the tests, the stills and a headless browser; nothing here was heard or tried on a phone or a Mac.**
 
 ### Next
 
-- Batch 5 is done (v2): INST (the kit, a synth's MAIN), FX, MOD, PADS and SET, their tags, words and clips; the
-  first three screens remade against BUILD 1154. Not in it: the sampler's INST, a synth's ADVANCED pages, the drum
-  grid's slices and EDIT views, SET's last five rows.
+- v3 (2026-12-02): every screen a player sees, but those in "Still left out" above, with their reasons.
 - The owner's look at it on his phone and Mac (batch 6). Small parts (a tab is 25x12 CSS pixels on a 390 phone) are
   hard to tap; the screen buttons above the screen are the way round for now.
 - The ship-step line is in `docs/dev/layout.md` ("Shipping: the interactive manual") and `docs/dev/stills.md`.

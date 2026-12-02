@@ -291,6 +291,13 @@ void EditView::draw(SDL_Renderer* r, const Fonts& fonts) const {
         valueBox(r, fonts, x, y, kBoxW, kRowH, laneEditName(row), text, editPart(e, row), row == row_, holding_, editFromMiddle(row));
     }
 
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        tag("edit.sound", sx, sy, sw, kWaveY - 4 - sy);
+        tag("edit.picture", sx, kWaveY - 4, sw, sy + sh - (kWaveY - 4));
+        tag("edit.boxes", kBoxX, kRowY, 3 * kBoxStep + kBoxW, 2 * kRowH + kRowGap);
+    }
+
     // ---- the hints ----------------------------------------------------------------
     Hint list[6];
     int count = 0;

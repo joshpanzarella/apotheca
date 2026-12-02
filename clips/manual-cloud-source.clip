@@ -1,0 +1,21 @@
+# The interactive manual: CLOUD's SOURCE page. A on RECORDING opens the list of recordings; a pad is picked.
+title A CLOUD'S RECORDING
+about On CLOUD's SOURCE page, A on RECORDING opens the list of recordings; the one picked is what the grains come from.
+caption INST: CLOUD
+run --demo --view cloud-1 --samples $MANUAL
+# (before 0.6, not recorded: stopped)
+0.2 tap START
+from 0.6
+length 9.6
+
+0.8 say RECORDING: the built-in TONE.
+1.2 tap X
+2.0 say A: the list of recordings.
+2.2 tap A
+3.0 tap DOWN
+3.6 tap RIGHT
+4.2 tap DOWN
+4.8 say A: keep it.
+5.2 tap A
+6.0 say X: a cloud of it.
+6.2 hold X 2.6

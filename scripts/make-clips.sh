@@ -14,7 +14,7 @@
 #
 # A clip's script names the program's options on its `run` line (--demo --view NAME ...). "$SAMPLES" in it is a
 # folder of recordings made here for the clips that need them (scripts/clip_samples.py), "$STEREO" one that holds
-# only the stereo ping-pong.
+# only the stereo ping-pong, "$MANUAL" the interactive manual's own (assets/manual-samples, as its stills have).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 build=${BUILD:-$root/build}
@@ -40,6 +40,7 @@ for script in "$root"/clips/*.clip; do
     run=$(sed -n 's/^run //p' "$script" | head -1)
     run=${run//\$SAMPLES/$SAMPLES}
     run=${run//\$STEREO/$STEREO}
+    run=${run//\$MANUAL/$root/assets/manual-samples}
     echo "== $name: apotheca $run"
     # (a still in every way: no songs, settings or recordings of the desk's own are touched)
     # shellcheck disable=SC2086

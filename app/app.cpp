@@ -744,9 +744,13 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
             ly += 19.f;
         };
         fonts.small.drawRight(renderer, right, ly, "LET GO TO CLOSE", kDim);
+        untag(0, kTopBarH + 1, kScreenW, kScreenH - kTopBarH - 1); // (the hot spots: the screen under the card is out of reach)
+        const float everyTop = ly - 4.f;
         title("ON EVERY SCREEN");
         for (int i = 0; i < kHelpEveryRows; ++i) row(helpRow(i, quitTurnsOff_));
+        tag("help.every", x + 4, static_cast<int>(everyTop), w - 8, static_cast<int>(ly - everyTop));
         ly += 4.f;
+        const float selTop = ly - 4.f;
         // THE MEMORY GUARD (2026-11-28): what the recordings take and what a load may still take, at the right of
         // this heading, held to LARGE where the chosen size would reach it.
         const std::string memoryLine = session_.memoryLine();
@@ -754,6 +758,8 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
         fonts.within(&Fonts::small, memoryLine.c_str(), right - headingEnds).drawRight(renderer, right, ly, memoryLine.c_str(), kText);
         title("WITH SEL HELD");
         for (int i = kHelpEveryRows; i < kHelpRows; ++i) row(helpRow(i, quitTurnsOff_));
+        const float selBottom = ly < y + h - 28.f ? ly : y + h - 28.f; // (the last row's foot reaches the foot's line)
+        tag("help.sel", x + 4, static_cast<int>(selTop), w - 8, static_cast<int>(selBottom - selTop));
         // The foot, one line under the rows: how hard the program works at the left (owner, 2026-11-15), the
         // battery and the build at the right; at its longest (load and battery at 100%, charging) the load stays
         // kLoadClear clear of CHARGING at XL (testTheHelpCardSaysTheLoad).
@@ -763,6 +769,7 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
         if (battery_ >= 0) std::snprintf(level, sizeof level, "BATTERY %d%%", battery_);
         const float footY = y + h - 22.f;
         const Font& foot = fonts.small;
+        tag("help.foot", x + 4, static_cast<int>(footY) - 5, w - 8, 20);
         if (!load.empty()) foot.draw(renderer, x + kHelpMargin, footY, load.c_str(), kText);
         foot.drawRight(renderer, right, footY, version, kDim);
         if (battery_ >= 0) {

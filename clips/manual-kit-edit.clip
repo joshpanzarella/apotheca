@@ -1,0 +1,22 @@
+# The interactive manual: a lane's EDIT. Hold A + up / down turns a box; X hears it as edited; B its usual.
+title A LANE'S EDIT
+about In a lane's EDIT view, hold A and push up or down to turn a box; X hears the lane as edited, B puts a box back.
+caption INST: EDIT
+run --demo --view kit-edit --samples $MANUAL
+# (before 0.6, not recorded: stopped)
+0.2 tap START
+from 0.6
+length 9.4
+
+0.8 say EDIT: the break, on GAIN.
+1.0 tap X
+2.0 say PITCH: hold A, down.
+2.2 tap RIGHT
+2.6 hold A 1.2
+2.8 tap DOWN 5 0.15
+4.2 tap X
+5.4 say REVERSE: hold A, down: OFF.
+5.6 tap RIGHT 2 0.2
+6.2 hold A 0.8
+6.4 tap DOWN
+7.4 tap X

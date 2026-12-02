@@ -1352,12 +1352,26 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         app.settings().goTo(std::strcmp(view, "setup-light") == 0 ? SettingsScreen::kLight : SettingsScreen::kBrightness);
         if (std::strcmp(view, "brightness") == 0) app.changeBrightness(-kBrightKeyStep);
     } else if (std::strcmp(view, "setup-turbo") == 0) {
-        // On our own firmware: TURBO turned on, the clock beside it (pretended: 1512 MHz).
+        // On our own firmware: TURBO turned on, the clock beside it (pretended: 1416 MHz OFF, 1512 MHz ON).
         app.session().useLights(Lights::pretend());
         app.session().useTurbo(Turbo::pretend(1416, 1512)); // (off 1416, on 1512)
         app.session().view = View::Settings;
         app.session().setTurbo(true);
         app.settings().goTo(SettingsScreen::kTurbo);
+    } else if (std::strcmp(view, "setup-wifi") == 0) {
+        // The SET page's last rows, as on our own firmware (the interactive manual): TURBO, WIFI PAGE on, NETWORK
+        // (The Old Mill joined), HOTSPOT, BUTTONS and CONTROLS, the cursor on WIFI PAGE. The lights, the clock and
+        // the WiFi pretended, nothing run.
+        Wifi::Now now;
+        now.scanned = true;
+        now.networks = wifiNetworksFrom("-40 wpa2+saved The Old Mill\n-52 wpa2 Hollow Lane Guest\n");
+        now.status = wifiStatusFrom("joined The Old Mill 192.168.1.27 apotheca.local\n");
+        app.session().pretendWifi(now, "192.168.1.27:8080/4821");
+        app.session().useLights(Lights::pretend());
+        app.session().useTurbo(Turbo::pretend(1416, 1512));
+        app.session().view = View::Settings;
+        app.settings().goTo(SettingsScreen::kControls);
+        app.settings().goTo(SettingsScreen::kWifi);
     } else if (std::strcmp(view, "nomenu") == 0 || std::strcmp(view, "help-nomenu") == 0) {
         // A handheld whose firmware keeps MENU: the hint bar says how the card is opened there.
         input.useMap(&controlMap); // nothing learned: the keyboard stand-ins, and no MENU

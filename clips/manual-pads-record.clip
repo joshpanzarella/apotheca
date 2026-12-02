@@ -3,16 +3,23 @@ title RECORD
 about Hold START half a second: RECORD on or off, the bar under the word filling. With RECORD on, what you play is written.
 caption PADS: RECORD
 run --demo --view pads-chords
-from 0.3
-length 8.6
+# (before 5.2, not recorded: on SONG the mixer takes the track to +6 DB (the demo has it at -10), so the pads
+# are heard over the song playing (they peaked at -21 dB, the song's whole mix at 0); then back to PADS)
+0.4 tap SEL
+0.7 tap UP 8 0.08
+1.5 hold A 1.1
+1.6 tap UP 16 0.06
+4.4 tap R2 5 0.12
+from 5.2
+length 13.5
 
-0.5 say Hold START: PLAY ONLY.
-0.8 hold START 0.8
-2.2 say Hold it again: RECORD.
-2.4 hold START 0.8
-3.8 say Play: it is written.
-4.0 press A 0.5
-4.8 press X 0.5
-5.6 press Y 0.5
-6.6 say A tap of START: stop.
-7.0 tap START
+5.4 say Hold START: PLAY ONLY.
+5.7 hold START 0.8
+7.1 say Hold it again: RECORD.
+7.3 hold START 0.8
+8.7 say Play: it is written.
+8.9 press A 0.5
+9.7 press X 0.5
+10.5 press Y 0.5
+11.5 say A tap of START: stop.
+11.9 tap START

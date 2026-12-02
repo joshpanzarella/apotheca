@@ -1,0 +1,17 @@
+# The interactive manual: chord effects. Hold X on a chord: up / down picks an effect, left / right sets it.
+title CHORD EFFECTS
+about Hold X on a chord: up and down pick an effect, left and right set it. STRUM, then an ARP.
+caption PTRN: CHORDS
+run --demo --view chordfx
+from 0.3
+length 9.4
+
+0.5 say Hold X on the chord.
+0.8 hold X 6.2
+1.4 say Up / down: an effect.
+1.6 tap DOWN 2 0.4
+2.8 tap UP 2 0.4
+4.0 say Left / right: set it.
+4.2 tap RIGHT 2 0.6
+5.6 tap LEFT 3 0.4
+7.4 say Let go: it plays so.

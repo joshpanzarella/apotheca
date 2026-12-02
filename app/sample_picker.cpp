@@ -621,6 +621,16 @@ void SamplePicker::draw(SDL_Renderer* r, const Fonts& fonts) const {
     if (!open_) return;
     fill(r, 0, kTopBarH + 1, kScreenW, kScreenH - kTopBarH - kHintsH - 1, faded(kBg, 215));
     box(r, kX, kY, kW, kH, kPanel, kLine);
+    if (tagging()) {
+        // The hot spots: the screen under the list is out of reach (its hints too: the list draws its own); the
+        // list's top line and its three columns are the parts.
+        untag(0, kTopBarH + 1, kScreenW, kScreenH - kTopBarH - 1);
+        const int columnsH = kY + kH - 6 - (kHeadY - 2);
+        tag("picker.top", kX + 4, kY + 4, kW - 8, kHeadY - 2 - (kY + 4));
+        tag("picker.left", kLeftX - 2, kHeadY - 2, kLeftW + 4, columnsH);
+        tag("picker.middle", kMidX - 2, kHeadY - 2, kMidW + 4, columnsH);
+        tag("picker.right", kRightX - 2, kHeadY - 2, kRightW + 4, columnsH);
+    }
     char text[64];
     if (keys_.isOpen()) {
         drawTyping(r, fonts);

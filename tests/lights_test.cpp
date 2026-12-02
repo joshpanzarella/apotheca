@@ -868,6 +868,18 @@ void testTurbo() {
         rig.tap(DOWN);
         CHECK(rig.setup().cursorRow() == S::kWifi);
     }
+    {
+        // The still's and the clip's row: LEFT and RIGHT move the pretended clock with the switch.
+        Rig rig;
+        rig.session().useTurbo(Turbo::pretend(1416, 1512));
+        S& setup = rig.setup();
+        CHECK(setup.here(S::kTurbo) && !rig.session().turbo() && rig.session().clockMhz() == 1416);
+        setup.goTo(S::kTurbo);
+        rig.tap(RIGHT);
+        CHECK(rig.session().turbo() && rig.session().clockMhz() == 1512);
+        rig.tap(LEFT);
+        CHECK(!rig.session().turbo() && rig.session().clockMhz() == 1416);
+    }
     const std::string folder = tempFolder("turboset");
     const Cpu cpu;
     {

@@ -2,7 +2,7 @@
 title KIT
 about Up from lane 1 is the KIT stop: right puts on the next kit, heard at once; left the one before.
 caption INST: KIT
-run --demo --view kit
+run --demo --view kit --samples $MANUAL
 # (before 1.6, not recorded: up from lane 6 to the KIT stop)
 0.2 tap UP 6 0.15
 from 1.6

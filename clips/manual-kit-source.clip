@@ -2,7 +2,7 @@
 title SOURCE
 about On SOURCE, hold A and down makes the lane a SYNTH drum; hold A and up goes back to BUILT IN.
 caption INST: SOURCE
-run --demo --view kit
+run --demo --view kit --samples $MANUAL
 # (before 1.6, not recorded: stopped, up to the snare, right to SOURCE)
 0.2 tap START
 0.4 tap UP 4 0.15

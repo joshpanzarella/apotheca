@@ -2,7 +2,7 @@
 title SOUND
 about On a lane's SOUND, hold A and down steps through the synth drums, each heard; B with A still held puts the lane back.
 caption INST: SOUND
-run --demo --view kit
+run --demo --view kit --samples $MANUAL
 # (before 1.4, not recorded: stopped, then up to the snare)
 0.2 tap START
 0.4 tap UP 4 0.15

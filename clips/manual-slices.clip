@@ -1,0 +1,19 @@
+# The interactive manual: the slice view. Up / down on a hit plays another slice; X hears one.
+title SLICES
+about In the slice view, up or down on a hit gives it another slice, heard as it changes; X hears one slice.
+caption PTRN: SLICES
+run --demo --view slices-hits --samples $MANUAL
+# (before 0.6, not recorded: stopped)
+0.2 tap START
+from 0.6
+length 9.0
+
+0.8 say A hit on step 6: slice 10.
+1.0 tap X
+2.0 say Up: the next slice.
+2.2 tap UP
+3.0 tap UP
+3.8 say Down: back.
+4.0 tap DOWN 2 0.5
+5.4 say START: the break, sliced.
+5.6 tap START
