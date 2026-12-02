@@ -1076,6 +1076,7 @@ public:
         int meter = kSteps;
         float barTempo[kMaxBars] = {}; // ...and its bars' (0: the scene's)
         int barMeter[kMaxBars] = {};
+        float lanes[kSceneLanes][kAutoSteps]; // THE SCENE'S LANES (auto-reach): the master's and the buses' automation
     };
     SceneCopy copyScene(int scene);
     SceneCopy pasteScene(int scene);

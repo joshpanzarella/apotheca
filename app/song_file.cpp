@@ -729,6 +729,8 @@ void putTrack(std::string& out, const TrackData& track) {
 }
 
 // The song's own lines, before its tracks.
+void putSceneLanes(std::string& out, const ProjectHead& project); // (below)
+
 void putHead(std::string& out, const ProjectHead& project) {
     out += "apotheca-song 1\n";
     put(out, "tempo %.6g\n", project.tempo);
@@ -819,9 +821,13 @@ void putHead(std::string& out, const ProjectHead& project) {
         for (int i = 0; i < effectInfo(kind).params; ++i) put(out, " %.6g", project.busEffects[bus].param[i]);
         out += "\n";
     }
-    // sceneauto SCENE LANE then pairs INDEX VALUE: THE SCENE'S LANES (auto-reach: the master's effects, its LEVEL and
-    // PAN, ECHO's and SPACE's), as a track's `auto`, the index the scene's bar * 16 + step. None: no line, so a song
-    // without them is written as it always was; a program from before skips the line.
+    putSceneLanes(out, project);
+}
+
+// sceneauto SCENE LANE then pairs INDEX VALUE: THE SCENE'S LANES (auto-reach: the master's effects, its LEVEL and
+// PAN, ECHO's and SPACE's), as a track's `auto`, the index the scene's bar * 16 + step. None: no line, so a song
+// without them is written as it always was; a program from before skips the line.
+void putSceneLanes(std::string& out, const ProjectHead& project) {
     for (int scene = 0; scene < kMaxScenes; ++scene)
         for (int lane = 0; lane < kSceneLanes && project.sceneAuto.has(scene); ++lane) {
             if (laneEmpty(project.sceneAuto[scene][lane])) continue;
@@ -886,6 +892,12 @@ std::string patternText(const TrackData& track) {
 std::string trackText(const TrackData& track) {
     std::string out;
     putTrack(out, track);
+    return out;
+}
+
+std::string sceneLanesText(const ProjectHead& head) {
+    std::string out;
+    putSceneLanes(out, head);
     return out;
 }
 

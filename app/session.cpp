@@ -790,6 +790,7 @@ Session::SceneCopy Session::copyScene(int scene) {
         std::memcpy(to.notes, from.notes[scene], sizeof to.notes);
         std::memcpy(to.automation, from.automation[scene], sizeof to.automation);
     }
+    std::memcpy(sceneClip_->lanes, static_cast<const ProjectHead&>(project).sceneAuto[scene], sizeof sceneClip_->lanes); // THE SCENE'S LANES (auto-reach; none: blank)
     sceneClip_->repeats = project.repeats[scene];
     sceneClip_->steps = project.steps[scene];
     sceneClip_->tempo = project.sceneTempo[scene];
@@ -806,7 +807,8 @@ Session::SceneCopy Session::pasteScene(int scene) {
     // Only what would be pasted counts: a track whose instrument changed since to another kind is skipped below.
     bool same = project.repeats[scene] == sceneClip_->repeats && project.steps[scene] == sceneClip_->steps && project.sceneTempo[scene] == sceneClip_->tempo && project.meterOf(scene) == sceneClip_->meter &&
                 std::memcmp(project.barTempo[scene], sceneClip_->barTempo, sizeof sceneClip_->barTempo) == 0 &&
-                std::memcmp(project.barMeter[scene], sceneClip_->barMeter, sizeof sceneClip_->barMeter) == 0;
+                std::memcmp(project.barMeter[scene], sceneClip_->barMeter, sizeof sceneClip_->barMeter) == 0 &&
+                std::memcmp(static_cast<const ProjectHead&>(project).sceneAuto[scene], sceneClip_->lanes, sizeof sceneClip_->lanes) == 0;
     for (int t = 0; t < kNumTracks && same; ++t) {
         const TrackData& target = project.tracks[t];
         const SceneClip::Track& clip = sceneClip_->tracks[t];
@@ -835,6 +837,10 @@ Session::SceneCopy Session::pasteScene(int scene) {
             for (int step = 0; step < kAutoSteps; ++step)
                 if (clip.automation[lane][step] >= 0.f) setAutomation(t, scene, lane, step, clip.automation[lane][step]);
     }
+    clearSceneAutomation(scene, -1); // THE SCENE'S LANES (auto-reach): the scene's own replaced by the copy's
+    for (int lane = 0; lane < kSceneLanes; ++lane)
+        for (int step = 0; step < kAutoSteps; ++step)
+            if (sceneClip_->lanes[lane][step] >= 0.f) setSceneAutomation(scene, lane, step, sceneClip_->lanes[lane][step]);
     project.repeats[scene] = sceneClip_->repeats;
     project.steps[scene] = sceneClip_->steps;
     project.sceneTempo[scene] = sceneClip_->tempo;
@@ -909,6 +915,7 @@ Session::SceneClear Session::clearScene(int scene) {
     for (int bar = 0; bar < kMaxBars && empty; ++bar) empty = project.barTempo[scene][bar] <= 0.f && project.barMeter[scene][bar] <= 0;
     for (int t = 0; t < kNumTracks && empty; ++t)
         empty = project.tracks[t].bars[scene] == 1 && !project.tracks[t].holdsPieces(scene) && project.tracks[t].fill[scene] == kFillNone;
+    for (int lane = 0; lane < kSceneLanes && empty; ++lane) empty = !hasSceneAutomation(scene, lane); // (THE SCENE'S LANES, auto-reach)
     if (empty) return SceneClear::AlreadyEmpty; // nothing to do, and no step of undo
 
     // A step of undo of its own, as pasteScene's.
@@ -937,6 +944,7 @@ Session::SceneClear Session::clearScene(int scene) {
         c.a = 0;
         engine.send(c);
     }
+    clearSceneAutomation(scene, -1); // THE SCENE'S LANES (auto-reach) go with the scene
     project.repeats[scene] = 1;
     project.steps[scene] = 0;
     project.sceneTempo[scene] = 0.f;
@@ -1851,6 +1859,7 @@ void Session::moveScenesHere(int from, int by, const StepRead* last) {
             t.notes.take(to, scene);
             t.automation.take(to, scene);
         }
+        project.sceneAuto.take(to, scene); // THE SCENE'S LANES go with it (auto-reach)
         project.repeats[to] = project.repeats[scene];
         project.steps[to] = project.steps[scene];
         project.sceneTempo[to] = project.sceneTempo[scene];
@@ -1869,6 +1878,7 @@ void Session::moveScenesHere(int from, int by, const StepRead* last) {
             if (t.notes.has(from + 1)) std::memcpy(t.notes[from], t.notes[from + 1], sizeof t.notes[from]);
             if (t.automation.has(from + 1)) std::memcpy(t.automation[from], t.automation[from + 1], sizeof t.automation[from]);
         }
+        if (project.sceneAuto.has(from + 1)) std::memcpy(project.sceneAuto[from], project.sceneAuto[from + 1], sizeof project.sceneAuto[from]); // (the copy's lanes)
         return;
     }
     const int end = kMaxScenes - 1;
@@ -1884,6 +1894,7 @@ void Session::moveScenesHere(int from, int by, const StepRead* last) {
         if (then.notes.has(end)) std::memcpy(now.notes[end], then.notes[end], sizeof now.notes[end]);
         if (then.automation.has(end)) std::memcpy(now.automation[end], then.automation[end], sizeof now.automation[end]);
     }
+    if (last && last->head.sceneAuto.has(end)) std::memcpy(project.sceneAuto[end], last->head.sceneAuto[end], sizeof project.sceneAuto[end]);
     project.repeats[end] = last ? last->head.repeats[end] : 1;
     project.steps[end] = last ? last->head.steps[end] : 0;
     project.sceneTempo[end] = last ? last->head.sceneTempo[end] : 0.f;
@@ -1906,7 +1917,8 @@ void Session::tellScenesMoved(int from, int by) {
     std::unique_ptr<SceneImage> scenes[kNumTracks];
     for (int t = 0; t < project.trackCount(); ++t) scenes[t] = sceneImage(t, made);
     const int count = project.sceneCount();
-    if (!engine.moveScenes(from, by, scenes, count, project.repeats[made], project.steps[made])) return; // lost: update() sees it and sends the whole song again
+    const float* lanes = project.sceneAuto.has(made) ? &project.sceneAuto[made][0][0] : nullptr; // the made scene's own lanes (auto-reach)
+    if (!engine.moveScenes(from, by, scenes, count, project.repeats[made], project.steps[made], lanes)) return; // lost: update() sees it and sends the whole song again
     Command madeTempo;
     madeTempo.type = Command::SetSceneTempo; // the made scene's own (the move command has no field to spare)
     madeTempo.scene = made;
@@ -2196,6 +2208,12 @@ void Session::restorePatterns(const std::string& text, int movedFrom, int movedB
                 engine.send(c);
             }
         }
+    // THE SCENE'S LANES (auto-reach): read with the song's own lines, and put back where they differ as the song file
+    // writes them (a value read back from text is not the number to the bit: as the tracks' patterns), all at once.
+    if (!asItWas && sceneLanesText(project) != sceneLanesText(was.head)) {
+        project.sceneAuto = was.head.sceneAuto;
+        sendSceneLanes();
+    }
     restoreSounds(was, same); // effects, sends, sounds, GLIDE FROM, the master and the buses
     if (!project.current().barThere(project.scene, project.bar)) project.bar = 0;
     syncSong();

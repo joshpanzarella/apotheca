@@ -70,6 +70,11 @@ if(APOTHECA_BUILD_TESTS)
   # In two halves (--part), each about half the time: whole, it was near its two minutes on a busy machine.
   add_test(NAME effects1 COMMAND effects_test --part 1)
   add_test(NAME effects2 COMMAND effects_test --part 2)
+  # Automation's reach (auto-reach): a track's LEVEL and PAN lanes, and the scene's lanes (the master, the buses).
+  add_executable(autoreach_test tests/autoreach_test.cpp)
+  target_link_libraries(autoreach_test PRIVATE apotheca_engine)
+  add_test(NAME autoreach COMMAND autoreach_test)
+  set_tests_properties(autoreach PROPERTIES TIMEOUT 120)
   # The reverb study (docs/plans/reverb-quality.md): renders and timings of the REVERB types and a candidate.
   add_executable(reverb_study tools/reverb_study.cpp)
   target_link_libraries(reverb_study PRIVATE apotheca_engine)
