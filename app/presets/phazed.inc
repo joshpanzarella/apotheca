@@ -230,4 +230,152 @@ new TEXTURES / Broken Organ
 base Perc Organ
 fx 1 wear 0.6 0.5 0.5 0.4
 fx 2 tremolo 0.25 0.3 0.625 0.3       # RATE 1/16, DEPTH, RAMP, SPREAD
+
+# ---- More presets (2026-12-02, presets-plan.md, "More presets (2026-12-02)") -------------------------
+# As the batch above: from one of the engine's by name, bent by the macros, given a track sound.
+# LEVEL (12) is set on each, so the heard check's window holds whatever the base was.
+
+# SYNTHWAVE: the eighties' pads, leads and brass, wide and wet.
+new SYNTHWAVE / Night Drive Pad
+base 80s Pad
+macros 0.55 0.5 0.5 0.6 0.55 0.5 0.5 0.5
+set 12 0
+fx 1 ensemble 0.35 0.5 0.8 0.45      # RATE, DEPTH, SPREAD, MIX
+send 2 0.3
+new SYNTHWAVE / Neon Lead
+base Saw Lead
+macros 0.6 0.5 0.5 0.55 0.5 0.6 0.5 0.5
+set 12 0
+fx 1 ping 0.5625 0.4 0.55 0.3        # TIME 1/8 DOT, FEEDBACK, TONE, MIX
+new SYNTHWAVE / Sunset Brass
+base Brass
+macros 0.5 0.5 0.55 0.55 0.55 0.5 0.5 0.5
+set 12 -3
+fx 1 chorus 0.3 0.5 0.125 0.5        # RATE, DEPTH, TYPE, MIX
+send 2 0.25
+new SYNTHWAVE / Gated Strings
+base Phazed Strings
+macros 0.55 0.5 0.45 0.4 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 tremolo 0.25 0.9 0.375 0.2      # RATE 1/16, DEPTH, SQUARE, SPREAD: chopped
+new SYNTHWAVE / Chase Bass
+base Saw Bass
+macros 0.6 0.5 0.5 0.45 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 plate 0.1 0.3 0.6 0.15          # PRE, DECAY, TONE, MIX
+mod 1 1 0 0.65 8 0 0 0               # an LFO on TONE, +30%, a bar, SINE
+new SYNTHWAVE / Laser Sweep
+base Sync Lead
+macros 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 flanger 0.25 0.6 0.6 0.5        # RATE, DEPTH, FEEDBACK, MIX
+mod 1 1 0 0.75 9 1 0 0               # an LFO on TONE, +50%, 2 BARS, TRIANGLE: the sweep
+
+# LO-FI: keys and pads off a worn tape, the top taken off.
+new LO-FI / Tape Piano
+base Electric Piano
+macros 0.45 0.5 0.5 0.55 0.5 0.5 0.5 0.5
+set 12 3
+fx 1 wear 0.3 0.4 0.15 0.35          # WOW, DIRT, DROPS, TONE
+fx 2 tape 0.6875 0.3 0.6 0.2         # TIME 1/4, FEEDBACK, AGE, MIX
+new LO-FI / Warped Keys
+base Digital Piano
+macros 0.4 0.5 0.5 0.6 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 wear 0.5 0.3 0.1 0.4
+mod 1 1 8 0.8 9 6 0 0                # WEAR's WOW, +60%, 2 BARS, DRIFT: the tape stretches
+new LO-FI / Dusty Organ
+base Jazz Organ
+macros 0.4 0.5 0.5 0.5 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 wear 0.25 0.55 0.25 0.3
+fx 2 band 0.6 0.35 0.2 0.875         # FREQ, GAIN -4 DB, Q, HIGH SHELF: the top down
+new LO-FI / Cassette Strings
+base Analog Strings
+macros 0.45 0.5 0.5 0.6 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 wear 0.4 0.35 0.2 0.35
+fx 2 filter 0.55 0.15 0.1 1          # CUTOFF, RESONANCE, LOW 12, MIX
+new LO-FI / Crushed Vibes
+base Vibes
+macros 0.5 0.5 0.5 0.55 0.5 0.5 0.5 0.5
+set 12 -3
+fx 1 crush 0.55 0.6 0.4              # BITS, RATE, MIX
+fx 2 plate 0.15 0.4 0.4 0.2
+new LO-FI / Muffled Pad
+base Glass Pad
+macros 0.45 0.5 0.5 0.55 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 filter 0.42 0.2 0.3 1           # CUTOFF, RESONANCE, LOW 24, MIX
+mod 1 1 8 0.7 10 0 0 0               # the filter's CUTOFF, +40%, 4 BARS, SINE
+
+# ARPS: short notes for fast lines, an echo or a step doing the moving.
+new ARPS / Echo Arp
+base Saw Pluck
+macros 0.55 0.5 0.5 0.45 0.5 0.5 0.5 0.5
+set 12 5
+fx 1 ping 0.5625 0.45 0.5 0.3        # TIME 1/8 DOT, FEEDBACK, TONE, MIX
+new ARPS / Pluck Steps
+base Pizzicato
+macros 0.5 0.5 0.5 0.45 0.5 0.5 0.5 0.5
+set 12 3
+mod 1 2 0 0.8 1 0 0 0                # a STEPPER on TONE, +60%, a step each
+modsteps 1 8 0 0 -1 0.5 0 1 -0.5 0.8 -0.8 0.2 0 0 0 0 0 0 0 0
+fx 1 plate 0.1 0.3 0.55 0.15
+new ARPS / Glass Arp
+base Glockenspiel
+macros 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5
+set 12 3
+fx 1 tape 0.3125 0.4 0.4 0.25        # TIME 1/8, FEEDBACK, AGE, MIX
+new ARPS / Band Arp
+base Harp
+macros 0.55 0.5 0.5 0.45 0.5 0.5 0.5 0.5
+set 12 -3
+fx 1 band 0.6 0.8 0.6 0.125          # FREQ, GAIN +7 DB, Q, BELL
+mod 1 1 8 0.75 8 1 0 0               # BAND's FREQ, +50%, a bar, TRIANGLE: the peak walks
+new ARPS / Dub Arp
+base Kalimba
+macros 0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.5
+set 12 4
+fx 1 dub 0.5625 0.55 0.5 0.3         # TIME 1/8 DOT, FEEDBACK, TONE, MIX
+new ARPS / Stutter Arp
+base Marimba
+macros 0.55 0.5 0.5 0.5 0.5 0.5 0.5 0.5
+set 12 4
+fx 1 stutter 0.0625 0.5 0.5 0.8      # LENGTH 1/32, REPEATS 4, CHANCE, MIX
+
+# CHIP: the old game machines' squares and noise, the bits cut down.
+new CHIP / Chip Square
+base Chip Lead
+macros 0.5 0.5 0.5 0.45 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 crush 0.35 0.5 0.6              # BITS, RATE, MIX
+new CHIP / Chip Low
+base Square Lead
+macros 0.5 0.5 0.5 0.4 0.5 0.5 0.5 0.5
+set 1 -1  12 -4
+fx 1 crush 0.4 0.55 0.5
+new CHIP / Chip Steps
+base Chip Lead
+macros 0.5 0.5 0.5 0.4 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 crush 0.45 0.5 0.5
+mod 1 2 0 0.8 1 4 0 0                # a STEPPER on TONE, +60%, a step each
+modsteps 1 4 0 0 1 -1 0 -1 0 0 0 0 0 0 0 0 0 0 0 0
+new CHIP / Chip Bell
+base Glockenspiel
+macros 0.5 0.5 0.5 0.45 0.5 0.5 0.5 0.5
+set 12 5
+fx 1 crush 0.3 0.45 0.6
+new CHIP / Chip Noise
+base Laser
+macros 0.5 0.5 0.5 0.4 0.5 0.5 0.5 0.5
+set 12 0
+fx 1 crush 0.3 0.4 0.7
+fx 2 ping 0.3125 0.3 0.5 0.2
+new CHIP / Chip Warble
+base Whistle
+macros 0.5 0.5 0.5 0.45 0.5 0.8 0.5 0.5
+set 9 80  12 0
+fx 1 crush 0.4 0.5 0.5
 )presets"
