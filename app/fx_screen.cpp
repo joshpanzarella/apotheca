@@ -1262,18 +1262,19 @@ void FxScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         hint("A", "lane"); // (a tap: the step editor)
         hint("B", "none");
         hint("L1 / R1", "track");
-        hint("START", project_.playing ? "stop" : "play");
+        // (No START: it yields to A's lane, as on a filled track line to the move; the top bar shows playing.)
     } else {
         // The walk (owner, 2026-11-25): the ways that do something, as L1 / R1 "track" says the one before / after;
         // on the first dial LEFT is the list too.
         hint(walkKeyFor(column_, settings(row_)), column_ > 1 ? "dial" : settings(row_) > 1 ? "list, dial" : "list");
         hint("HOLD A", !onSends && effectTypes(kind) > 1 ? "turn, type" : "turn"); // (with A held the bar says which way)
-        if (laneHere().store != LaneStore::None) hint("A", "lane"); // (a tap: the step editor)
+        const bool lane = laneHere().store != LaneStore::None;
+        if (lane) hint("A", "lane"); // (a tap: the step editor)
         hint("B", onSends ? "none" : "default");
         // (No HOLD X: MOD, on a send either since the walk took its room, 2026-11-25: 43 pixels over on ECHO. The help
         // card says it.)
         hint("L1 / R1", "track");
-        hint("START", project_.playing ? "stop" : "play");
+        if (!lane) hint("START", project_.playing ? "stop" : "play"); // (it yields to A's lane: the top bar shows playing)
     }
     hints(r, fonts, list, count);
 }
