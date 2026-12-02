@@ -774,4 +774,79 @@ settings 1 2 0 0  2 2 2 71 50 0 0  0 0 0  50 0 70 0 0 20 0 98  0 50  0 0 0  0 62
 mod 1 2 3 0.8 3 0 0 0                   # a STEPPER on TUNE (DCO-2), +60%, an eighth each: another bell each
 modsteps 1 8 0 0 -1 0.5 0 1 -0.5 0.8 -0.8 0.2 0 0 0 0 0 0 0 0
 send 1 0.2
+
+# ---- More presets (2026-12-02, presets-plan.md, "More presets (2026-12-02)") -------------------------
+# As the second set: a whole `settings` line, then VCA LEVEL (23) on its own line, the loudness each
+# was measured to. STABS play PHYSIC's phrase, DRONES too (their notes held as the phrase holds them).
+
+# STABS: a chord hit and gone: no attack, a short decay, the filter's envelope doing the punch.
+new STABS / Poly Stab
+settings 1 0 0 0  1 0 0 50 54 0 0  0 0 0  50 0 68 20 0 45 0 98  0 50  0 0 0  0 55 0 30  1
+set 23 100
+fx 1 plate 0.1 0.4 0.55 0.2              # PRE, DECAY, TONE, MIX
+new STABS / House Stab
+settings 1 1 0 0  1 1 0 79 50 0 0  0 0 0  50 0 72 30 0 45 0 98  0 50  0 0 0  0 55 30 30  0
+set 23 100
+fx 1 dub 0.5625 0.5 0.55 0.3             # TIME 1/8 DOT, FEEDBACK, TONE, MIX
+new STABS / Horn Hit
+settings 1 0 0 0  1 0 0 50 53 0 0  0 0 0  50 0 45 10 0 55 0 98  0 50  0 0 0  10 50 20 30  1
+set 23 92
+fx 1 hall 0.45 0.35 0.5 0.2              # SIZE, DECAY, TONE, MIX
+new STABS / Sync Hit
+settings 1 0 0 0  1 0 1 70 50 0 1  0 40 0  80 0 60 15 0 40 0 98  0 50  0 0 0  0 45 0 30  0
+set 23 91
+fx 1 drive 0.35 0.55 1 0.45              # DRIVE, TONE, MIX, OUTPUT
+new STABS / Rave Stab
+settings 1 0 0 0  2 0 0 79 52 0 0  0 0 0  50 0 70 35 0 45 0 98  0 50  0 0 0  0 55 0 35  1
+set 23 100
+fx 1 saturate 0.45 0.125 0.6 0.6         # DRIVE, WARM, TONE, MIX
+send 2 0.3
+new STABS / Squelch Stab
+settings 1 0 0 0  1 0 0 50 52 0 0  0 0 0  50 0 55 60 0 65 0 98  0 50  0 0 0  0 50 0 30  0
+set 23 100
+mod 1 1 0 0.7 8 1 0 0                    # CUTOFF, +40%, a bar, TRIANGLE
+new STABS / Wah Stab
+settings 1 0 0 0  1 1 0 50 54 0 0  0 0 0  50 0 72 30 0 40 0 98  0 50  0 0 0  0 55 30 30  0
+set 23 100
+fx 1 wah 0.75 0.3 0.6 0.7                 # SENSE, SPEED, RESONANCE, MIX
+new STABS / Stutter Stab
+settings 1 0 0 0  1 0 0 50 54 0 0  0 0 0  50 0 68 25 0 45 0 98  0 50  0 0 0  0 55 0 30  1
+set 23 100
+fx 1 stutter 0.3125 0.5 0.45 0.8         # LENGTH 1/16, REPEATS 4, CHANCE, MIX
+fx 2 reverb 0.3 0.5 0.2                  # SIZE, DAMPING, MIX
+
+# DRONES: slow to come, slow to go, two oscillators beating, the LFO slow.
+new DRONES / Low Drone
+settings 0 0 0 0  0 0 0 50 54 0 0  0 0 0  50 0 40 20 0 10 0 50  0 50  0 0 30  80 70 100 80  1
+set 23 78
+send 2 0.35                              # into SPACE (a new song's HALL)
+new DRONES / Fifth Drone
+settings 0 0 0 0  1 0 0 79 50 0 0  0 0 0  50 0 45 25 0 10 0 50  0 50  0 0 30  80 70 100 80  1
+set 23 81
+mod 1 1 0 0.7 10 0 0 0                   # CUTOFF, +40%, 4 BARS, SINE
+new DRONES / Noise Drone
+settings 0 0 0 0  0 3 0 50 50 0 0  0 0 0  30 0 58 55 30 0 0 50  0 50  2 0 25  80 70 100 80  0
+set 23 100
+fx 1 ensemble 0.3 0.5 0.8 0.5            # RATE, DEPTH, SPREAD, MIX
+new DRONES / Iron Drone
+settings 0 1 0 0  1 0 2 62 50 0 0  0 0 0  60 0 55 20 0 0 0 50  0 50  0 0 30  80 70 100 80  0
+set 23 79
+fx 1 shimmer 0.4 0.5 0.5 0.25            # SHIMMER, DECAY, TONE, MIX
+new DRONES / Beating Drone
+settings 1 0 0 0  1 0 0 50 53 0 0  0 0 0  50 0 50 15 0 10 0 50  0 50  0 0 30  75 70 100 80  0
+set 23 82
+fx 1 phaser 0.15 0.6 0.5 0.5             # RATE, DEPTH, FEEDBACK, MIX
+new DRONES / Sub Drone
+settings 0 2 0 0  0 0 0 50 51 0 0  0 0 0  20 0 35 10 0 0 0 50  0 50  0 0 30  80 70 100 80  0
+set 23 71
+fx 1 band 0.25 0.7 0.3 0.375             # FREQ, GAIN +5 DB, Q, LOW SHELF: the floor up
+new DRONES / Pulse Drone
+settings 0 1 0 0  1 1 0 50 52 0 0  0 0 0  50 0 62 20 0 10 0 50  0 50  0 0 30  80 70 100 80  1
+set 23 100
+fx 1 tremolo 0.75 0.6 0.125 0.5          # RATE 1/4, DEPTH, SINE, SPREAD
+new DRONES / Tape Drone
+settings 0 0 0 0  1 2 0 50 53 0 0  0 0 0  50 0 45 20 0 10 0 50  0 50  0 0 30  80 70 100 80  1
+set 23 66
+fx 1 wear 0.4 0.3 0.15 0.4               # WOW, DIRT, DROPS, TONE
+fx 2 tape 0.6875 0.35 0.5 0.2            # TIME 1/4, FEEDBACK, AGE, MIX
 )presets"
