@@ -10,6 +10,7 @@
 //   fm6_test testPitch ...    just those
 //   fm6_test --levels         each preset's loudest and how long it rings (the plan's table)
 //   fm6_test --print          the pinned sound's checksums (tests/fm6_pins.inc), from code known to be right
+//   fm6_test --print-loops    each ALGORITHM's checksum at FEEDBACK 7 (tests/fm6_loop_pins.inc)
 
 #include <algorithm>
 #include <cmath>
@@ -667,22 +668,53 @@ static void testWiring() {
     CHECK(wiring(-1).carrier[1] && wiring(32).carrier[1]); // held to the table (& 31): never read past it
 }
 
-// FAITHFUL to msfa, not to the original: ALGORITHMS 4 and 6 mark a loop through two or three operators,
-// which msfa does not play ("more than one op in a feedback loop" is its own to-do), so their FEEDBACK
-// changes nothing, to the bit; on ALGORITHM 5 (a loop on OP6 alone) it is heard.
-static void testFeedbackOfALoop() {
-    for (int alg : {3, 4, 5}) {
-        std::vector<float> heard[2];
-        for (int fb = 0; fb < 2; ++fb) {
-            Fm6 s;
-            s.selectPreset(0);
-            for (int op = 1; op <= 6; ++op) s.setSetting(opSetting(op, OpLevel), 99);
-            s.setSetting(Algorithm, alg);
-            s.setSetting(Feedback, fb * 7);
-            s.noteOn(60, 0.8f);
-            heard[fb] = play(s, kRate / 4);
+// FAITHFUL to the original: ALGORITHMS 4 and 6 feed back round a loop of operators (OP4 into OP6 through OP5,
+// OP5 into OP6), and FEEDBACK is heard on them, the more the further it is turned. msfa played no loop of more
+// than one operator (its own to-do) until 2026-12-02 (third_party/CHANGES.md); every other ALGORITHM is pinned
+// below as the build before that played it, to the bit (kLoopPins, `fm6_test --print-loops`; ALGORITHMS 4 and 6
+// at FEEDBACK 7 are the new sound). And a loop cut into blocks of any length is the same to the bit.
+static std::vector<float> loopNote(int alg, int fb, int frames, int block) {
+    Fm6 s;
+    s.selectPreset(0);
+    for (int op = 1; op <= 6; ++op) s.setSetting(opSetting(op, OpLevel), 99);
+    s.setSetting(Algorithm, alg);
+    s.setSetting(Feedback, fb);
+    s.noteOn(60, 0.8f);
+    std::vector<float> out;
+    for (int done = 0; done < frames;) {
+        const int n = std::min(block, frames - done);
+        const std::vector<float> part = play(s, n);
+        out.insert(out.end(), part.begin(), part.end());
+        done += n;
+    }
+    return out;
+}
+static const std::uint64_t kLoopPins[32] = {
+#include "fm6_loop_pins.inc"
+};
+static void testFeedbackOfALoop(bool print) {
+    for (int alg = 0; alg < 32; ++alg) {
+        Sum sum;
+        sum.add(loopNote(alg, 7, kRate / 4, kRate / 4));
+        if (print) std::printf("    0x%016llxull, // ALGORITHM %d, FEEDBACK 7\n", static_cast<unsigned long long>(sum.h), alg + 1);
+        else if (sum.h != kLoopPins[alg]) std::printf("  ALGORITHM %d at FEEDBACK 7 is not as pinned\n", alg + 1);
+        if (!print) CHECK(sum.h == kLoopPins[alg]);
+    }
+    if (print) return;
+    for (int alg : {3, 5}) {
+        const std::vector<float> none = loopNote(alg, 0, kRate / 4, kRate / 4);
+        double was = 0.0;
+        for (int fb : {1, 4, 7}) {
+            const std::vector<float> fed = loopNote(alg, fb, kRate / 4, kRate / 4);
+            double apart = 0.0;
+            for (std::size_t i = 0; i < fed.size(); ++i) apart += (fed[i] - none[i]) * (fed[i] - none[i]);
+            apart = std::sqrt(apart / static_cast<double>(fed.size()));
+            if (!(apart > was)) std::printf("  ALGORITHM %d: FEEDBACK %d moves the sound by %.5f, less than the step before (%.5f)\n", alg + 1, fb, apart, was);
+            CHECK(apart > was);
+            was = apart;
         }
-        CHECK((heard[0] == heard[1]) == (alg != 4));
+        CHECK(was > 0.01);
+        for (int block : {1, 17, 3, 40}) CHECK(loopNote(alg, 7, kRate / 8, block) == loopNote(alg, 7, kRate / 8, kRate / 8));
     }
 }
 
@@ -736,12 +768,16 @@ int main(int argc, char** argv) {
         {"testVoices", testVoices}, {"testRetriggerHasNoClick", testRetriggerHasNoClick}, {"testGlide", testGlide}, {"testMacros", testMacros},
         {"testAmplitudeModulation", testAmplitudeModulation}, {"testEnvelopeTimes", testEnvelopeTimes}, {"testACarrierAlwaysEnds", testACarrierAlwaysEnds},
         {"testPinned", [] { testPinned(false); }}, {"testNoAllocation", testNoAllocation}, {"testThroughTheEngine", testThroughTheEngine},
-        {"testWiring", testWiring}, {"testFeedbackOfALoop", testFeedbackOfALoop},
+        {"testWiring", testWiring}, {"testFeedbackOfALoop", [] { testFeedbackOfALoop(false); }},
     };
     bool any = false;
     for (int a = 1; a < argc; ++a) {
         if (std::string(argv[a]) == "--print") {
             testPinned(true);
+            return 0;
+        }
+        if (std::string(argv[a]) == "--print-loops") {
+            testFeedbackOfALoop(true);
             return 0;
         }
         if (std::string(argv[a]) == "--levels") {

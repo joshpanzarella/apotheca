@@ -41,7 +41,7 @@
     0xb0e39eb043cc49cdull, // TOY PIANO
     0x73755cc2a6b61414ull, // HARPSICH 2
     0x9d377880f7e04a70ull, // HARPSICH 3
-    0x3bf554a512e0d5a1ull, // CLAV 2
+    0xdcff4d6e07eac631ull, // CLAV 2
     0x1914fdae3b78614bull, // CLAV 3
     0x3ab41eb1c251333full, // E.ORGAN 2
     0x5539d3f052e8e3adull, // E.ORGAN 3
@@ -95,17 +95,17 @@
     0x7992285aa4826e87ull, // GRAND PRIX
     0x0d58ead4dfc0957full, // ST.HELENS
     0x158ce6558d8cc22full, // EXPLOSION
-    0x806e1d5fb21743feull, // PIANO 2
+    0x9538f54f6fdfecd0ull, // PIANO 2
     0x0b5152968c5d2fbcull, // E.GRAND 1
     0x5bbfd8d469b1cf37ull, // E.GRAND 2
     0x6a7334cd6f4488d5ull, // HONKY TONK
     0x342c0d7f375e4c97ull, // E.PIANO 2
-    0xe2ed7af0af58deedull, // E.PIANO 3
+    0x322b46c3fe1c23f3ull, // E.PIANO 3
     0xb16d192d77557774ull, // E.PIANO 4
     0xbab9dda5c8effdfeull, // CELESTE
     0x83ec42132a4bd5cfull, // FUNK CLAV
     0x90e6cb9d48a3243full, // CLAV ENS 2
-    0x4c9d3fbd14de54f1ull, // PERC CLAV
+    0x3fe187386ccd2164ull, // PERC CLAV
     0x47c202117d1bd28cull, // HARPSICH 2
     0x5539d3f052e8e3adull, // E.ORGAN 2
     0xc6b9077ecf5f3367ull, // E.ORGAN 3
@@ -113,7 +113,7 @@
     0x66cdf19c8c3efe0bull, // PIPES 2
     0x5789b99caf479e40ull, // PIPES 3
     0x4c84eb72419dfaa7ull, // CALIOPE
-    0xcbbdc5dd0a8e36adull, // ACCORDION
+    0x7c5dd2a99422bd74ull, // ACCORDION
     0x8272fca71460ef24ull, // TOY PIANO
     0xb4ca991ecaba9dadull, // SITAR
     0x967f7d4dec6b2db7ull, // KOTO
@@ -139,7 +139,7 @@
     0x512348445a0b229full, // STRG-PIZZT
     0x1a2f147d3f9887bbull, // ORCHESTRA
     0x136d68fb10688abfull, // LEAD GUITR
-    0x41740b8a6e7d7d84ull, // PIANO-BRS
+    0x968b955ada5c1575ull, // PIANO-BRS
     0x5091ed590171d419ull, // BRS-CHIME
     0x883487e828c196eeull, // B.DRM-SNAR
     0x874b0080b6ac6fe0ull, // E.P-BRS BC
@@ -175,7 +175,7 @@
     0x877ab82577fe5ba9ull, // BRASS 6 BC
     0xdd00511b3d903c47ull, // BRASS 7
     0xd03dcd317783174bull, // BRASS 8
-    0x7fde76aadc9d3c27ull, // RECORDER
+    0x3f87b86c52f85256ull, // RECORDER
     0xa60ba6bb57800e74ull, // HARMONICA1
     0x6679b95cc857e76bull, // HRMNCA2 BC
     0x351b039a4663cc52ull, // VOICE 2
@@ -183,7 +183,7 @@
     0x37be65185e9c6623ull, // GLOKENSPL
     0x15c7ef3ea621bd6bull, // VIBE 2
     0xea757b35b30bb1dfull, // XYLOPHONE
-    0x65572edd31d351b6ull, // CHIMES
+    0x3c3848259093045cull, // CHIMES
     0x7e194836bb692aa5ull, // GONG 1
     0x480a76fec3a9b820ull, // GONG 2
     0xd3042883d62ed71dull, // BELLS
@@ -199,7 +199,7 @@
     0x0b79067cbbf75845ull, // BR TRUMPET
     0xa83f0d30d919ff75ull, // MARIMBA
     0x1a590c8596d9b292ull, // E.PIANO 1
-    0x8624f04460843313ull, // PIANO 1
+    0x2d7e48ca2363adc5ull, // PIANO 1
     0x2251f56b075d3a26ull, // PIPES 1
     0x498cfa0924d48a32ull, // E.ORGAN 1
     0x8014343dc750cff7ull, // E.BASS 1
@@ -245,8 +245,8 @@
     0x51bb4d9ae158aaceull, // STGS 5THS
     0xd3042883d62ed71dull, // BELLS
     0xe440682b2d3a95dbull, // TUB BELLS
-    0x9aa41bb6ecde4e83ull, // RECORDERS
-    0x65572edd31d351b6ull, // CHIMES
+    0xd5905880213ab4feull, // RECORDERS
+    0x3c3848259093045cull, // CHIMES
     0xa3e7a9e87d73c718ull, // VOICES
     0xea757b35b30bb1dfull, // XYLOPHONE
     0xdc5123297ddcd39full, // COWBELL

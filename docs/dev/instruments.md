@@ -30,9 +30,22 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   XL in a dark and a light theme (nothing outside the box, every box clear of the name and of each other,
   each number in its box, the lines, the loop, centred). The numbers are LARGE's small lettering at every
   size (`fonts.fixed()`: a tight picture); the name, ALGORITHM n, is the chosen size where it fits. **What
-  it found**: msfa plays no loop through more than one operator, so FEEDBACK does nothing on ALGORITHMS 4
-  and 6, whose loops run from OP4 or OP5 back into OP6 (`testFeedbackOfALoop`; said in the manual; not
-  changed: it would change those patches' sound). Still: `fm6-wiring`.
+  it found**: msfa played no loop through more than one operator, so FEEDBACK did nothing on ALGORITHMS 4
+  and 6, whose loops run from OP4 or OP5 back into OP6. Still: `fm6-wiring`.
+- **FEEDBACK plays round a loop of operators** (2026-12-02, owner: "never consider all old songs"; msfa's
+  `FmCore::compute`, `compute_loop`; third_party/CHANGES.md). On ALGORITHMS 4 and 6 the loop's operators
+  (OP6, OP5, OP4 / OP6, OP5) are worked out together a sample at a time: the last one's two latest outputs
+  summed, times the FEEDBACK gain, `>> 32` (as `compute_fb`), into OP6's phase; each writes its bus as the
+  block way would, and passes its output to the next as a number. Used only with FEEDBACK above 0 and both
+  ends of the loop over `kLevelThresh`; else the old way, the loop's two outputs kept (as `compute_fb` keeps
+  one operator's). **The loop is a chain** (each sample waits on the last through every operator of it), so
+  the stacks after it are worked out in the same pass, a chain of their own the processor runs while the
+  loop waits: ALGORITHM 4 at FEEDBACK 7 cost 1.0% of a desk core for 8 keys with the loop alone, 1.4% with
+  all six in one chain, 0.9% so (another ALGORITHM fed back: 0.6%). **Every other ALGORITHM is the old
+  sound to the bit** (`testFeedbackOfALoop`: the 32 at FEEDBACK 7 pinned, the 30 others made by the build
+  before; 4 and 6 move further from FEEDBACK 0 at each of 1, 4, 7; blocks of 1, 17, 3, 40 the same). Integer
+  maths only, as all of msfa (there is no NEON kernel: CHANGES.md), so desk and handheld make the same bits.
+  The presets on 4 or 6 with FEEDBACK above 0 changed: 11 of the 256 (`fm6_pins.inc` remade). Cost: measured.md.
 - **ADVANCED keeps its place** (gesture audit G13, 2026-11-25; `SynthScreen::placePage_` / `placeStop_`,
   `keepPlace`, `turnPage`; `app_test` `testAdvancedKeepsItsPlace`). Each track keeps the page and stop it
   was last on, **in memory only, never in the song** (as FX's `last_`): written by `update()` while an
@@ -226,7 +239,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   - **A grain's place is 32.32 fixed point** (`kWhole`): one integer add a sample, whole samples
     exact, the same in any blocks. At the recording's own pitch (ratio exactly 1: no PITCH SPRAY, TUNE
     or glide) the place is rounded and whole samples are read (`plain`); under 20 ms a straight read
-    (`kLinearUnder`, the plan's third cut); else 4-point Hermite (`hermite`, within 2e-6 of a true sine,
+    (`kLinearUnder`, the plan's third cut); else 4-point Hermite (`hermite`, in `hermite.hpp` since 2026-12-02, shared
+    with the SAMPLER and the drums; within 2e-6 of a true sine,
     `testTheRead`). Reads go in stretches with no end of the recording in them (`clearRun`); the sample
     by an end reads round it. **The recording has no edges** (`wrapPlace`, and REVERSE reads the same
     stretch from its far end).

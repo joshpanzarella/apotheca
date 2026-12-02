@@ -1345,8 +1345,8 @@ ADVANCED is eight pages. L1 and R1 turn them.
   (2 over 1, 4 over 3, 6 over 5); ALGORITHM 32 is six carriers in a row, an
   organ of sines.
 - **ALGORITHMS 4 and 6 draw a loop through two or three operators** (from 4,
-  or 5, back into 6), as the original wires them. The FM core plays no loop
-  of more than one operator, so on these two FEEDBACK does nothing.
+  or 5, back into 6), as the original wires them, and FEEDBACK feeds that
+  loop: the last operator's sound goes back into 6, as on the original.
 - **ON turns an operator off** without touching its settings: the quick way
   to hear what each one adds.
 - **COARSE and FINE read as what they make.** With MODE at RATIO, COARSE is
