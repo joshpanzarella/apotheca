@@ -51,7 +51,8 @@ hover or tap any part for an overview, click it for a short clip of it in use, w
 with `scripts/interactive-manual.sh`).
 
 Open (owner's order, 2026-12-02): **the automation step editor** (opened from the knob, the stick draws) **with
-more that can be automated** (the mixer's LEVEL and PAN, the master's effects, ECHO's and SPACE's) -- being built;
+more that can be automated** (the mixer's LEVEL and PAN, the master's effects, ECHO's and SPACE's) -- built and
+joined on branch `auto-join` (2026-12-02; not shipped, not heard on the handheld);
 then **more presets**; **MORPH's own table from a recording** (batch 6 of the wavetable plan: not built, only the 16
 built-in tables); the RG505 port can wait. (The WiFi HOTSPOT is built: SET's HOTSPOT row, on Apotheca's own system.) (FM-6's other banks, ROM 2A, 3A and 4A, and the picture of
 its ALGORITHM are in: 2026-12-02.) **Twin Analog is gone** (owner, 2026-11-11: rethink it; 2026-11-13: it
