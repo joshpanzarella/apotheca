@@ -694,9 +694,10 @@ static void recordingsOnLanes(Engine& e, int channels) {
 // `pinned`: the timing thread alone on the audio core and each helper on a core of its own, as the program
 // does (realtime.hpp); off, every thread may run on any core (as before 2026-12-02). Only with `realtime`.
 static std::atomic<int> gBenchHelperIndex{0}, gBenchHelpersPinned{0};
+static int gBenchHelperFirst = 0; // 1: the helpers start at the second core, the first left to the screen and the rest
 static void benchHelperStart() {
     makeThreadRealtime(69);
-    if (pinThisThread(helperCoreFor(gBenchHelperIndex.fetch_add(1), std::thread::hardware_concurrency()))) gBenchHelpersPinned.fetch_add(1);
+    if (pinThisThread(helperCoreFor(gBenchHelperIndex.fetch_add(1) + gBenchHelperFirst, std::thread::hardware_concurrency()))) gBenchHelpersPinned.fetch_add(1);
 }
 static void benchHelperStartFree() {
     makeThreadRealtime(69);
@@ -1178,6 +1179,17 @@ static void wholeSongRows() {
             std::printf("  %-28s %5.1f%% of a block, 1 in 100 over %.2f ms, worst %.2f ms, %d of %d too late%s\n", name, 100.0 * t.meanMs / (256.0 / 48.0), t.p99Ms, t.worstMs, t.over,
                         t.blocks, t.realtime ? "" : " (no realtime priority)");
             if (h == helpers) break;
+        }
+        // The owner's question (2026-12-02): two helpers on cores of their own and the first core left to the screen
+        // and everything else, so no sound thread ever shares a core. Fewer hands, no neighbours.
+        if (helpers >= 3) {
+            gBenchHelperFirst = 1;
+            const WholeSongTimes t = playWholeSong(helpers - 1, 10.0, true);
+            gBenchHelperFirst = 0;
+            char name[40];
+            std::snprintf(name, sizeof name, "%d helpers, screen alone", t.helpers);
+            std::printf("  %-28s %5.1f%% of a block, 1 in 100 over %.2f ms, worst %.2f ms, %d of %d too late%s\n", name, 100.0 * t.meanMs / (256.0 / 48.0), t.p99Ms, t.worstMs, t.over,
+                        t.blocks, t.realtime ? "" : " (no realtime priority)");
         }
     }
     // The same song with what came in on 2026-11-25 (integration review): CATCH's ring following a track (against
