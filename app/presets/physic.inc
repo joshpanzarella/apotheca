@@ -557,4 +557,82 @@ base Dulcimer
 set 1 1  2 15  4 66  20 2  21 60  12 6  # a soft felt hammer
 fx 1 wear 0.25 0.3 0.1 0.4              # WOW, DIRT, DROPS, TONE: an old tape of it
 fx 2 plate 0.2 0.55 0.45 0.25
+
+# ---- More presets (2026-12-02, presets-plan.md, "More presets (2026-12-02)") -------------------------
+
+# GUITARS: STRING through the GUITAR body, the pedals a player would put after it.
+new GUITARS / Clean Nylon
+base Nylon
+set 2 35  4 60  12 0
+fx 1 plate 0.1 0.4 0.5 0.15             # PRE, DECAY, TONE, MIX
+new GUITARS / Chorus Steel
+base Steel
+set 20 1  21 60  12 0
+fx 1 chorus 0.3 0.5 0.125 0.5           # RATE, DEPTH, TYPE, MIX
+new GUITARS / Spring Twelve
+base Twelve
+set 12 3
+fx 1 spring 0.6 0.45 0.5 0.25           # DRIP, DECAY, TONE, MIX
+new GUITARS / Driven Pick
+base Steel
+set 2 90  4 66  20 1  21 70  12 0
+fx 1 drive 0.45 0.55 1 0.4              # DRIVE, TONE, MIX, OUTPUT
+fx 2 reverb 0.3 0.5 0.2                 # SIZE, DAMPING, MIX
+new GUITARS / Funk Wah
+base Steel
+set 2 80  3 10  4 45  7 30  20 1  21 60  12 4
+fx 1 wah 0.6 0.25 0.6 1                 # SENSE, SPEED, RESONANCE, MIX: a quack each pluck
+new GUITARS / Surf Twang
+base Steel
+set 2 85  3 8  4 55  20 1  21 50  12 4
+fx 1 tremolo 0.45 0.45 0.125 0      # RATE 1/8, DEPTH, SINE, SPREAD
+fx 2 spring 0.8 0.5 0.6 0.3
+new GUITARS / Echo Harp
+base Harp
+set 20 1  21 50  12 -3
+fx 1 tape 0.5625 0.4 0.4 0.25           # TIME 1/8 DOT, FEEDBACK, AGE, MIX
+new GUITARS / Phase Koto
+base Koto
+set 20 1  21 40  12 4
+fx 1 phaser 0.25 0.6 0.5 0.5            # RATE, DEPTH, FEEDBACK, MIX
+mod 1 1 1 0.65 9 1 0 0                  # POSITION, +30%, 2 BARS, TRIANGLE: picked nearer, then further in
+
+# BOWED: a long breath of noise drawing the note (STRIKE NOISE, HARDNESS its length), a long release.
+new BOWED / Bowed String
+base Steel
+set 1 2  2 15  4 75  7 70  18 3  20 1  21 50  12 0
+fx 1 limiter 0.6 0.8 0.5                # GAIN +12 DB, CEILING, RELEASE: a bowed string is quiet
+fx 2 hall 0.5 0.45 0.5 0.25             # SIZE, DECAY, TONE, MIX
+new BOWED / Bowed Cello
+base Plucked Bass
+set 1 2  2 12  4 75  7 65  18 4  12 3
+fx 1 limiter 0.6 0.8 0.5
+fx 2 ensemble 0.3 0.45 0.6 0.4          # RATE, DEPTH, SPREAD, MIX
+new BOWED / Bowed Bell
+base Church Bell
+set 1 2  2 10  4 80  7 85  12 5
+send 2 0.3                              # into SPACE (a new song's HALL)
+new BOWED / Bowed Vibes
+base Vibes Still
+set 1 2  2 14  4 78  7 80  19 25  12 4   # MOTOR turning slowly
+fx 1 chorus 0.25 0.35 0.125 0.3
+new BOWED / Bowed Saw
+base Steel
+set 1 2  2 20  4 72  5 90  6 70  7 70  12 6
+fx 1 plate 0.2 0.55 0.5 0.25
+mod 1 1 4 0.7 10 6 0 0                  # STRETCH, +40%, 4 BARS, DRIFT: the saw bent
+new BOWED / Bowed Glass Bloom
+base Wine Glass
+set 1 2  2 12  4 80  7 85  18 3  12 5
+fx 1 bloom 0.5 0.45 0.55 0.3            # BLOOM, DECAY, TONE, MIX
+new BOWED / Bowed Tubes
+base Steel
+set 1 2  2 15  4 72  7 70  20 3  21 60  12 3
+fx 1 limiter 0.45 0.8 0.5
+mod 1 1 0 0.7 9 0 0 0                   # TONE, +40%, 2 BARS, SINE: the bow's pressure
+new BOWED / Bowed Pitch
+base Steel
+set 1 2  2 15  4 75  7 70  18 2  12 3
+fx 1 limiter 0.65 0.8 0.5
+fx 2 pitch 0.02 0.5 0.6 0.35            # PITCH -12 ST, FINE, GRAIN, MIX: an octave under the bow
 )presets"
