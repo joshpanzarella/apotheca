@@ -1354,7 +1354,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
     } else if (std::strcmp(view, "setup-turbo") == 0) {
         // On our own firmware: TURBO turned on, the clock beside it (pretended: 1512 MHz).
         app.session().useLights(Lights::pretend());
-        app.session().useTurbo(Turbo::pretend(1512));
+        app.session().useTurbo(Turbo::pretend(1416, 1512)); // (off 1416, on 1512)
         app.session().view = View::Settings;
         app.session().setTurbo(true);
         app.settings().goTo(SettingsScreen::kTurbo);

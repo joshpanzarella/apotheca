@@ -776,7 +776,13 @@ void SettingsScreen::rowValue(int row, char (&text)[96], char (&said)[96], const
         const int mhz = session_.clockMhz();
         if (mhz > 0) std::snprintf(text, sizeof text, "%s   %d MHZ", session_.turbo() ? "ON" : "OFF", mhz);
         else std::snprintf(text, sizeof text, "%s", session_.turbo() ? "ON" : "OFF");
-        note = session_.turbo() ? "faster: warmer, uses more battery" : "right: faster, warmer, more battery";
+        // ON tells the truth: a chip with no faster step (none listed, or the kernel refused) says so, and a clock
+        // that stayed where it was says that too (owner, 2026-12-02).
+        const int step = session_.turboStepMhz();
+        if (!session_.turbo()) note = step > 0 ? "right: faster, warmer, more battery" : "this chip has no faster step";
+        else if (!session_.turboTaken() || step == 0) note = "this chip has no faster step";
+        else if (mhz > 0 && mhz < step) note = "the clock has not gone up yet";
+        else note = "faster: warmer, uses more battery";
         break;
     }
     case kTextSize:

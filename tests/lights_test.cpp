@@ -799,6 +799,7 @@ struct Cpu {
         put(boost, "0\n");
         clock = cpu + "/cpu0/cpufreq/scaling_cur_freq";
         put(clock, "1416000\n");
+        put(cpu + "/cpu0/cpufreq/scaling_boost_frequencies", "1512000 \n"); // (a chip with the step; unlinked for one without)
     }
     Turbo turbo(const char* offMark, const char* named = nullptr) const {
         return Turbo::from([&](const char* name) -> const char* {
@@ -838,7 +839,26 @@ void testTurbo() {
         Turbo t = policy.turbo("/run/apotheca/apotheca.off");
         CHECK(t.here() && t.set(true) && got(policy.boost) == "1\n");
     }
-    CHECK(Turbo::pretend(1512).here() && Turbo::pretend(1512).mhz() == 1512);
+    {
+        // The pretended row follows its switch: 1416 off, 1512 on; a chip without the step refuses ON.
+        Turbo p = Turbo::pretend(1416, 1512);
+        CHECK(p.here() && p.mhz() == 1416 && p.boostMhz() == 1512);
+        CHECK(p.set(true) && p.mhz() == 1512 && p.set(false) && p.mhz() == 1416);
+        Turbo none = Turbo::pretend(1416, 0);
+        CHECK(!none.set(true) && none.mhz() == 1416 && none.boostMhz() == 0 && none.set(false));
+    }
+    {
+        // The step the kernel holds back: the largest listed; none listed, 0 (owner, 2026-12-02: 1416 with TURBO on).
+        const Cpu cpu;
+        const std::string steps = cpu.root + "/devices/system/cpu/cpu0/cpufreq/scaling_boost_frequencies";
+        CHECK(cpu.turbo("/run/apotheca/apotheca.off").boostMhz() == 1512);
+        put(steps, "1416000 1512000 1488000\n");
+        CHECK(cpu.turbo("/run/apotheca/apotheca.off").boostMhz() == 1512);
+        put(steps, "\n");
+        CHECK(cpu.turbo("/run/apotheca/apotheca.off").boostMhz() == 0);
+        unlink(steps.c_str());
+        CHECK(cpu.turbo("/run/apotheca/apotheca.off").boostMhz() == 0);
+    }
 
     typedef SettingsScreen S;
     {
@@ -865,6 +885,7 @@ void testTurbo() {
         CHECK(rig.session().turbo() && got(cpu.boost) == "1\n");
         rig.tap(RIGHT); // (a choice with ends)
         CHECK(rig.session().turbo() && got(cpu.boost) == "1\n");
+        CHECK(rig.session().turboTaken() && rig.session().turboStepMhz() == 1512);
         rig.session().keepSettingsNow();
         CHECK(got(folder + "/settings.txt").find("\nturbo 1\n") != std::string::npos);
         rig.tap(LEFT);
@@ -885,7 +906,20 @@ void testTurbo() {
         rig.session().loadSettings();
         CHECK(rig.session().turbo() && got(cpu.boost) == "0\n");
         rig.session().useTurbo(cpu.turbo("/run/apotheca/apotheca.off"));
-        CHECK(got(cpu.boost) == "1\n");
+        CHECK(got(cpu.boost) == "1\n" && rig.session().turboTaken());
+    }
+    {
+        // The kernel refuses the write (here: the switch cannot be written once the row is up): ON is kept as asked,
+        // but the session knows it was not taken, so the row says the chip has no faster step.
+        const Cpu refusing;
+        Rig rig;
+        rig.session().useTurbo(refusing.turbo("/run/apotheca/apotheca.off"));
+        CHECK(rig.session().turboTaken());
+        unlink(refusing.boost.c_str());
+        mkdir(refusing.boost.c_str(), 0755); // (a folder: fopen for writing fails, as a refused sysfs write does)
+        rig.session().setTurbo(true);
+        CHECK(rig.session().turbo() && !rig.session().turboTaken());
+        rig.session().setTurbo(false);
     }
 }
 

@@ -1,3 +1,4 @@
+#include <algorithm>
 // Tests for the pads: X on the piano roll and the drum grid as live input, and the
 // PADS tab's eight. While recording (SET: RECORD ON, or START held on PADS) and playing,
 // X on empty writes what it plays, as a MIDI key does; anywhere else (unarmed,
@@ -276,7 +277,7 @@ void testControllerPadsDrums() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    const SDL_Keycode keys[PadsScreen::kPads] = {A, B, X, Y, UP, RIGHT, DOWN, LEFT};
+    const SDL_Keycode keys[PadsScreen::kPads] = {B, A, X, Y, UP, RIGHT, DOWN, LEFT};
     for (int i = 0; i < PadsScreen::kPads; ++i) rig.tap(keys[i]);
     for (int lane = 0; lane < kDrumLanes; ++lane) {
         bool hit = false;
@@ -286,13 +287,13 @@ void testControllerPadsDrums() {
     // ...and sounded at once (stopped: only the pad plays, nothing written).
     rig.tap(START);
     CHECK(!rig.project().playing);
-    rig.key(A, true);
+    rig.key(B, true);
     std::vector<float> out(2 * 4000);
     rig.engine->render(out.data(), 4000);
     float peak = 0.f;
     for (float s : out) peak = std::fmax(peak, std::fabs(s));
     CHECK(peak > 0.1f);
-    rig.key(A, false);
+    rig.key(B, false);
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 0);
 }
@@ -304,11 +305,11 @@ void testControllerPadsMelodic() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.tap(A);
+    rig.tap(B);
     int slot = findNote(rig.notes(), 60);
     CHECK(slot >= 0); // chromatic default: C4
     if (slot >= 0) CHECK(rig.notes().notes[slot].length == 1.f);
-    rig.tap(B);
+    rig.tap(A);
     CHECK(findNote(rig.notes(), 61) >= 0);
     CHECK(rig.app.pads().heldCount() == 0);
 }
@@ -321,9 +322,9 @@ void testControllerPadsScale() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.tap(A);
-    CHECK(findNote(rig.notes(), 60) >= 0); // C
     rig.tap(B);
+    CHECK(findNote(rig.notes(), 60) >= 0); // C
+    rig.tap(A);
     CHECK(findNote(rig.notes(), 62) >= 0); // D, not C#
 }
 
@@ -350,7 +351,7 @@ void testControllerPadsFrozen() {
     rig.play();
     rig.frames(3);
     rig.project().tracks[1].frozen = true;
-    rig.tap(A);
+    rig.tap(B);
     bool hit = false;
     for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[0][step] > 0.f;
     CHECK(!hit && std::string(rig.session().saidText()) == "UNFREEZE FIRST");
@@ -362,7 +363,7 @@ void testControllerPadsSilent() {
         rig.app.session().view = View::Pads;
         rig.play();
         rig.frames(3);
-        rig.tap(A);
+        rig.tap(B);
         bool hit = false;
         for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[0][step] > 0.f;
         CHECK(!hit);
@@ -372,7 +373,7 @@ void testControllerPadsSilent() {
         rig.app.session().view = View::Pads;
         rig.arm();
         rig.frames(3);
-        rig.tap(A);
+        rig.tap(B);
         CHECK(findNote(rig.notes(), 60) < 0);
     }
 }
@@ -384,11 +385,11 @@ void testControllerPadsReleaseHidden() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.key(A, true);
+    rig.key(B, true);
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 1);
     rig.app.session().view = View::Song;
-    rig.key(A, false);
+    rig.key(B, false);
     rig.frames(2);
     CHECK(rig.app.pads().heldCount() == 0);
     CHECK(findNote(rig.notes(), 60) >= 0);
@@ -694,7 +695,7 @@ void testPadsChordRecords() {
     rig.project().tracks[1].padPlay = kPadChordNotes;
     CHECK(rig.app.pads().padPitch(3) == 71); // Cmaj7's 7th
     // NOTES and CHORD NOTES pads leave the chord as it is.
-    rig.tap(A);
+    rig.tap(B);
     CHECK(rig.project().tracks[1].padChord == 0 && rig.project().tracks[1].padSeventh == 1);
     CHECK(rig.app.pads().heldCount() == 0);
 }
@@ -710,13 +711,13 @@ void testPadsSharedKeys() {
     rig.play();
     rig.frames(3);
     const int start = rig.project().playStep;
-    rig.key(A, true); // C: 60 64 67
+    rig.key(B, true); // C: 60 64 67
     rig.key(X, true); // Em: 64 67 71
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 2);
     CHECK(rig.notes().used() == 4); // 60 64 67 71: the shared two once
     for (int i = 0; i < 500 && rig.project().playStep < start + 2 && rig.project().playStep >= start; ++i) rig.frames(1);
-    rig.key(A, false);
+    rig.key(B, false);
     rig.frames(1);
     const int mid = rig.project().playStep;
     for (int i = 0; i < 500 && rig.project().playStep < mid + 2 && rig.project().playStep >= mid; ++i) rig.frames(1);
@@ -732,7 +733,7 @@ void testPadsSharedKeys() {
     CHECK(length(67) == length(64) && length(71) == length(64));
     // The second pad pressed a step later: its shared keys are already sounding and written, so nothing is struck or
     // written again (a second key-on would leave a voice the one key-off cannot end).
-    rig.key(A, true);
+    rig.key(B, true);
     rig.frames(1);
     const int at = rig.project().playStep;
     for (int i = 0; i < 500 && rig.project().playStep == at; ++i) rig.frames(1);
@@ -740,7 +741,7 @@ void testPadsSharedKeys() {
     rig.key(X, true);
     rig.frames(1);
     CHECK(rig.notes().used() == before + 1); // Em's B alone: its E and G are C's, still held
-    rig.key(A, false);
+    rig.key(B, false);
     rig.key(X, false);
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 0);
@@ -754,7 +755,7 @@ void testPadsDrumsUnaffected() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.tap(B);
+    rig.tap(A);
     bool hit = false;
     for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[1][step] > 0.f;
     CHECK(hit);
@@ -948,7 +949,7 @@ void testPadsStartHoldRecords() {
     CHECK(rig.project().playing && session.midiRecording());
     int before = 0, after = 0;
     for (int s = 0; s < kSteps; ++s) before += rig.drums().level[0][s] > 0.f ? 1 : 0;
-    rig.tap(A);
+    rig.tap(B);
     for (int s = 0; s < kSteps; ++s) after += rig.drums().level[0][s] > 0.f ? 1 : 0;
     CHECK(after == before + 1);
     // SELECT + START is never this screen's.
@@ -960,6 +961,45 @@ void testPadsStartHoldRecords() {
     rig.key(SELECT, false);
     rig.frames(2);
     CHECK(session.midiRecording()); // (untouched: RECORD stays as the hold left it)
+}
+
+// The RECORD line (owner, 2026-12-02): where the pads write, BAR n/m, while the song plays (not stopped), clear of
+// the head line; each pad's button as a chip; a chord's notes joined by dashes.
+void testPadsRecordLine() {
+    Rig rig(TrackKind::Drums);
+    rig.app.session().view = View::Pads;
+    rig.project().tracks[1].bars[rig.project().scene] = 2;
+    rig.arm();
+    Canvas canvas;
+    if (!canvas.ok) return;
+    const auto texts = [&]() {
+        DrawLog log;
+        gDrawLog = &log;
+        rig.app.draw(canvas.r, *canvas.fonts);
+        gDrawLog = nullptr;
+        std::vector<std::string> out;
+        for (const DrawLog::Text& t : log.texts) out.push_back(t.words);
+        return out;
+    };
+    const auto has = [](const std::vector<std::string>& all, const std::string& w) { return std::find(all.begin(), all.end(), w) != all.end(); };
+    std::vector<std::string> now = texts();
+    CHECK(has(now, "RECORD") && !has(now, "BAR 1/2") && has(now, "B") && has(now, "LEFT"));
+    rig.play();
+    rig.frames(2);
+    now = texts();
+    CHECK(has(now, "BAR 1/2"));
+    // A synth's chord pads: the notes joined by dashes.
+    Rig synth(TrackKind::Phazed);
+    synth.app.session().view = View::Pads;
+    synth.project().tracks[1].padPlay = kPadChords;
+    synth.frames(1);
+    DrawLog log;
+    gDrawLog = &log;
+    synth.app.draw(canvas.r, *canvas.fonts);
+    gDrawLog = nullptr;
+    bool dashed = false;
+    for (const DrawLog::Text& t : log.texts) dashed = dashed || t.words == "C-E-G";
+    CHECK(dashed);
 }
 
 int main() {
@@ -993,6 +1033,7 @@ int main() {
     testPadPlaySongFile();
     testPadsModeIsNotUndone();
     testPadsStartHoldRecords();
+    testPadsRecordLine();
     if (failures == 0) std::printf("pad: all passed\n");
     return failures == 0 ? 0 : 1;
 }

@@ -14,11 +14,94 @@ using namespace ui;
 
 namespace {
 
-constexpr int kPadsTop = 64, kPadGap = 8, kPadCols = 4, kPadRows = 2;
+constexpr int kPadsTop = 34, kPadGap = 8, kPadCols = 4, kPadRows = 2; // (64 until 2026-12-02: owner, "a solid amount of blank space above the pads")
 constexpr float kPadLevel = kPlacedLevel; // as loud as X's key (project.hpp)
 constexpr Uint32 kLetGoWindowMs = 100;    // a let-go missed while hidden ends no note (the roll's X)
 
-const char* kPadKeys[PadsScreen::kPads] = {"A", "B", "X", "Y", "UP", "RIGHT", "DOWN", "LEFT"};
+// B is pad 1, the kick on a drum track (owner, 2026-12-02: B is the button under the thumb), A pad 2.
+const char* kPadKeys[PadsScreen::kPads] = {"B", "A", "X", "Y", "UP", "RIGHT", "DOWN", "LEFT"};
+
+// ---- each pad's mark (owner, 2026-12-02: "a more abstract kind of looking icon for each of the pads") -------------
+// Eight plain shapes, one a pad, whatever the track plays: a filled circle, a ring round a dot, a small diamond, an
+// open diamond, a triangle, a square ring, three bars, a star of four points. Drawn in rows of one pixel (the
+// handheld's SDL 2.0.10 has no geometry call), about 30 fills a pad: nothing next to the letters a frame draws.
+void row(SDL_Renderer* r, float cx, int y, float half, SDL_Color c) {
+    if (half < 0.5f) return;
+    const int x0 = static_cast<int>(std::lround(cx - half)), x1 = static_cast<int>(std::lround(cx + half));
+    fill(r, x0, y, x1 - x0, 1, c);
+}
+void disc(SDL_Renderer* r, float cx, float cy, float rad, SDL_Color c) {
+    for (int y = static_cast<int>(cy - rad); y <= static_cast<int>(cy + rad); ++y) {
+        const float dy = static_cast<float>(y) + 0.5f - cy;
+        if (std::fabs(dy) <= rad) row(r, cx, y, std::sqrt(rad * rad - dy * dy), c);
+    }
+}
+void ringShape(SDL_Renderer* r, float cx, float cy, float rad, float thick, SDL_Color c) {
+    for (int y = static_cast<int>(cy - rad); y <= static_cast<int>(cy + rad); ++y) {
+        const float dy = static_cast<float>(y) + 0.5f - cy;
+        if (std::fabs(dy) > rad) continue;
+        const float outer = std::sqrt(rad * rad - dy * dy), in = rad - thick;
+        if (std::fabs(dy) >= in) {
+            row(r, cx, y, outer, c);
+            continue;
+        }
+        const float inner = std::sqrt(in * in - dy * dy);
+        row(r, cx - (outer + inner) / 2.f, y, (outer - inner) / 2.f, c);
+        row(r, cx + (outer + inner) / 2.f, y, (outer - inner) / 2.f, c);
+    }
+}
+void diamond(SDL_Renderer* r, float cx, float cy, float rad, float thick, SDL_Color c) { // thick 0: filled
+    for (int y = static_cast<int>(cy - rad); y <= static_cast<int>(cy + rad); ++y) {
+        const float dy = std::fabs(static_cast<float>(y) + 0.5f - cy), outer = rad - dy;
+        if (outer < 0.f) continue;
+        const float inner = thick > 0.f ? outer - thick * 1.4f : -1.f;
+        if (inner <= 0.f) {
+            row(r, cx, y, outer, c);
+            continue;
+        }
+        row(r, cx - (outer + inner) / 2.f, y, (outer - inner) / 2.f, c);
+        row(r, cx + (outer + inner) / 2.f, y, (outer - inner) / 2.f, c);
+    }
+}
+void triangle(SDL_Renderer* r, float cx, float cy, float rad, SDL_Color c) {
+    const int top = static_cast<int>(cy - rad), bottom = static_cast<int>(cy + rad * 0.8f);
+    for (int y = top; y <= bottom; ++y) row(r, cx, y, (static_cast<float>(y - top) + 0.5f) * rad / static_cast<float>(bottom - top + 1) * 1.15f, c);
+}
+void padMark(SDL_Renderer* r, int pad, float cx, float cy, float size, SDL_Color c, SDL_Color ground) {
+    const float rad = size / 2.f, thick = size > 30.f ? 4.f : 3.f;
+    switch (pad) {
+    case 0: disc(r, cx, cy, rad, c); break;
+    case 1:
+        ringShape(r, cx, cy, rad, thick, c);
+        disc(r, cx, cy, rad * 0.28f, c);
+        break;
+    case 2: diamond(r, cx, cy, rad * 0.62f, 0.f, c); break;
+    case 3: diamond(r, cx, cy, rad, thick, c); break;
+    case 4: triangle(r, cx, cy, rad, c); break;
+    case 5: {
+        const int side = static_cast<int>(size * 0.8f), x = static_cast<int>(cx) - side / 2, y = static_cast<int>(cy) - side / 2;
+        fill(r, x, y, side, side, c);
+        fill(r, x + static_cast<int>(thick), y + static_cast<int>(thick), side - 2 * static_cast<int>(thick), side - 2 * static_cast<int>(thick), ground);
+        break;
+    }
+    case 6: {
+        const int w = static_cast<int>(size / 5.f), gap = w / 2 + 1, x = static_cast<int>(cx) - (3 * w + 2 * gap) / 2;
+        const float heights[3] = {0.55f, 1.f, 0.75f};
+        for (int i = 0; i < 3; ++i) {
+            const int h = static_cast<int>(size * heights[i]);
+            fill(r, x + i * (w + gap), static_cast<int>(cy + rad) - h, w, h, c);
+        }
+        break;
+    }
+    default: // a star of four points: two thin diamonds across
+        for (int y = static_cast<int>(cy - rad); y <= static_cast<int>(cy + rad); ++y) {
+            const float dy = std::fabs(static_cast<float>(y) + 0.5f - cy);
+            row(r, cx, y, (rad - dy) * 0.22f + (dy < 2.f ? rad * (1.f - dy / 2.f) : 0.f), c);
+        }
+        break;
+    }
+}
+
 
 } // namespace
 
@@ -26,8 +109,8 @@ PadsScreen::PadsScreen(Session& session) : session_(session), engine_(session.en
 
 int PadsScreen::padIndex(Button b) {
     switch (b) {
-    case Button::A: return 0;
-    case Button::B: return 1;
+    case Button::B: return 0; // (pad 1, the kick: owner, 2026-12-02)
+    case Button::A: return 1;
     case Button::X: return 2;
     case Button::Y: return 3;
     case Button::Up: return 4;
@@ -249,6 +332,33 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     const char* arm = track.kind == TrackKind::None ? "" : session_.frozenLocked(project_.track) ? "FROZEN" : session_.midiRecording() ? "RECORD" : "PLAY ONLY";
     const SDL_Color armColour = track.kind == TrackKind::None ? kDim : session_.frozenLocked(project_.track) ? kPurple : session_.midiRecording() ? kText : kDim;
     fonts.small.drawRight(r, static_cast<float>(kScreenW - 8), static_cast<float>(kTopBarH + 8), arm, armColour);
+    // The RECORD line (owner, 2026-12-02: "is there any useful information we can put on the RECORD line?"): a red dot
+    // before RECORD that beats with the song while it plays (lit on each beat's first step), and where in the cell the
+    // pads are writing, BAR 2/4 (the FILL's bar says FILL), left of it where the head line leaves room.
+    const float lineY = static_cast<float>(kTopBarH + 8), capH = fonts.small.capHeight();
+    float leftOf = static_cast<float>(kScreenW - 8) - fonts.small.width(arm);
+    const bool recording = *arm && !session_.frozenLocked(project_.track) && session_.midiRecording();
+    if (recording) {
+        const bool beat = project_.playing && project_.playStep >= 0 && project_.playStep % 4 == 0;
+        const int d = static_cast<int>(capH) - 2;
+        leftOf -= static_cast<float>(d) + 6.f;
+        fill(r, static_cast<int>(leftOf), static_cast<int>(lineY) + 1, d, d, project_.playing && !beat ? kLine : kStop);
+    }
+    const int barNow = project_.playing ? project_.cellBarPlaying(project_.track) : -1;
+    if (barNow >= 0 && *arm && project_.playScene >= 0) {
+        char where[24];
+        const int bars = track.bars[project_.playScene] < 1 ? 1 : track.bars[project_.playScene];
+        if (barNow >= bars) std::snprintf(where, sizeof where, "FILL");
+        else std::snprintf(where, sizeof where, "BAR %d/%d", barNow + 1, bars);
+        const float w = fonts.small.width(where), x = leftOf - 14.f - w;
+        float headEnd = 8.f;
+        if (isSynth(track.kind)) {
+            char headNow[64];
+            padHeadLine(padSetupOf(project_, track), headNow, sizeof headNow);
+            headEnd += fonts.small.width(headNow);
+        }
+        if (x > headEnd + 14.f) fonts.small.draw(r, x, lineY, where, kDim);
+    }
     // START held towards RECORD: a bar under the word fills (the house's hold bar).
     const float hold = recordHoldPart();
     if (hold > 0.f && *arm) {
@@ -272,28 +382,41 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         const bool silent = track.kind == TrackKind::None || (!drums && !melodic) || (!drums && sound.count == 0);
         if (held) fill(r, rc.x, rc.y, rc.w, rc.h, kTeal);
         else box(r, rc.x, rc.y, rc.w, rc.h, silent ? kBg : kPanel2, kLine);
+        // The pad's mark, above its words: the top row purple, the D-pad's brass; the ground's colour when held.
+        const float cx = rc.x + rc.w / 2.f, markSize = static_cast<float>(rc.h) * 0.2f, markY = rc.y + rc.h * 0.3f;
+        if (!silent) padMark(r, pad, cx, markY, markSize, held ? kBg : (pad < kPadCols ? kPurple : kBrass), held ? kTeal : kPanel2);
+        const float wordsY = rc.y + rc.h * 0.55f - 6.f;
         if (drums) {
             std::snprintf(text, sizeof text, "%d", pad + 1);
-            fonts.small.drawCentered(r, rc.x + rc.w / 2.f, rc.y + 8.f, text, held ? kBg : kDim);
-            fonts.medium.drawCentered(r, rc.x + rc.w / 2.f, rc.y + rc.h / 2.f - 6.f, DrumKit::laneName(pad), held ? kBg : kText);
+            fonts.small.drawCentered(r, cx, rc.y + 8.f, text, held ? kBg : kDim);
+            fonts.medium.drawCentered(r, cx, wordsY, DrumKit::laneName(pad), held ? kBg : kText);
         } else if (!silent) {
             // A key's name ("C4"), or a chord's ("Am") with its keys small under it ("A C E"), or under a key of CHORD
             // NOTES which one of the chord it is ("3RD").
-            fonts.medium.drawCentered(r, rc.x + rc.w / 2.f, rc.y + rc.h / 2.f - 6.f, sound.name, held ? kBg : kText);
+            fonts.medium.drawCentered(r, cx, wordsY, sound.name, held ? kBg : kText);
             char under[40] = {};
             if (sound.count > 1) {
                 for (int k = 0; k < sound.count; ++k) {
-                    if (k) std::strncat(under, " ", sizeof under - std::strlen(under) - 1);
+                    if (k) std::strncat(under, "-", sizeof under - std::strlen(under) - 1); // (A-C-E: owner, 2026-12-02)
                     std::strncat(under, keyName(sound.pitches[k]), sizeof under - std::strlen(under) - 1);
                 }
             } else {
                 std::snprintf(under, sizeof under, "%s", sound.role);
             }
-            if (under[0]) fonts.small.drawCentered(r, rc.x + rc.w / 2.f, rc.y + rc.h / 2.f + 26.f, under, held ? kBg : kDim);
+            if (under[0]) fonts.small.drawCentered(r, cx, wordsY + 32.f, under, held ? kBg : kDim);
         } else {
             fonts.small.drawCentered(r, rc.x + rc.w / 2.f, rc.y + 8.f, "--", kDim);
         }
-        fonts.small.drawCentered(r, rc.x + rc.w / 2.f, rc.y + rc.h - 20.f, kPadKeys[pad], held ? kBg : kDim);
+        // The button that plays it, as a chip in the row's colour (owner, 2026-12-02: "a little more prominent"): the
+        // medium letters on the purple or brass, the ground's colour on it; held, the chip turns the ground's colour.
+        {
+            const SDL_Color chip = pad < kPadCols ? kPurple : kBrass;
+            const float keyW = fonts.medium.width(kPadKeys[pad]), capH = fonts.medium.capHeight();
+            const int cw = static_cast<int>(keyW) + 14, ch = static_cast<int>(capH) + 10;
+            const int chipX = static_cast<int>(cx) - cw / 2, chipY = rc.y + rc.h - ch - 10;
+            fill(r, chipX, chipY, cw, ch, held ? kBg : chip);
+            fonts.medium.drawCentered(r, cx, static_cast<float>(chipY + 5), kPadKeys[pad], held ? kTeal : kBg);
+        }
     }
     if (tagging()) {
         // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
