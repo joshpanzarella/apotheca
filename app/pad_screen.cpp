@@ -18,8 +18,9 @@ constexpr int kPadsTop = 34, kPadGap = 8, kPadCols = 4, kPadRows = 2; // (64 unt
 constexpr float kPadLevel = kPlacedLevel; // as loud as X's key (project.hpp)
 constexpr Uint32 kLetGoWindowMs = 100;    // a let-go missed while hidden ends no note (the roll's X)
 
-// B is pad 1, the kick on a drum track (owner, 2026-12-02: B is the button under the thumb), A pad 2.
-const char* kPadKeys[PadsScreen::kPads] = {"B", "A", "X", "Y", "UP", "RIGHT", "DOWN", "LEFT"};
+// The face buttons as a right thumb plays them (owner, 2026-12-02: "for righties, we have to make B the kick, Y the
+// snare, A the closed hat, and X the open hat"): pads 1 to 4 are B, Y, A, X.
+const char* kPadKeys[PadsScreen::kPads] = {"B", "Y", "A", "X", "UP", "RIGHT", "DOWN", "LEFT"};
 
 // ---- each pad's mark (owner, 2026-12-02: "a more abstract kind of looking icon for each of the pads") -------------
 // Eight plain shapes, one a pad, whatever the track plays: a filled circle, a ring round a dot, a small diamond, an
@@ -109,10 +110,10 @@ PadsScreen::PadsScreen(Session& session) : session_(session), engine_(session.en
 
 int PadsScreen::padIndex(Button b) {
     switch (b) {
-    case Button::B: return 0; // (pad 1, the kick: owner, 2026-12-02)
-    case Button::A: return 1;
-    case Button::X: return 2;
-    case Button::Y: return 3;
+    case Button::B: return 0; // the kick (pads 1 to 4: B, Y, A, X; owner, 2026-12-02, for a right thumb)
+    case Button::Y: return 1; // the snare
+    case Button::A: return 2; // the closed hat
+    case Button::X: return 3; // the open hat
     case Button::Up: return 4;
     case Button::Right: return 5;
     case Button::Down: return 6;

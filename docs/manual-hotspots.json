@@ -677,9 +677,9 @@
       "manual": "#pads-playing-on-the-device", "clip": "manual-pads-record"
     },
     "pads.face": {
-      "title": "B A X Y PADS",
+      "title": "B Y A X PADS",
       "overview": "Four pads on the face buttons. Each shows what it plays: a chord's name and its notes, a key, or a drum.",
-      "buttons": [{"key": "B / A / X / Y", "does": "play, for as long as held"}],
+      "buttons": [{"key": "B / Y / A / X", "does": "play, for as long as held"}],
       "tip": "Holding one pad does not cut the others. On a drum track the pads are the eight lanes.",
       "manual": "#pads-playing-on-the-device", "clip": "manual-pads-play"
     },

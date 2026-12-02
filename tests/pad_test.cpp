@@ -278,7 +278,7 @@ void testControllerPadsDrums() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    const SDL_Keycode keys[PadsScreen::kPads] = {B, A, X, Y, UP, RIGHT, DOWN, LEFT};
+    const SDL_Keycode keys[PadsScreen::kPads] = {B, Y, A, X, UP, RIGHT, DOWN, LEFT};
     for (int i = 0; i < PadsScreen::kPads; ++i) rig.tap(keys[i]);
     rig.frames(10); // (a hit in a step's second half is written once the next step begins: a step is 8 frames)
     for (int lane = 0; lane < kDrumLanes; ++lane) {
@@ -311,7 +311,7 @@ void testControllerPadsMelodic() {
     int slot = findNote(rig.notes(), 60);
     CHECK(slot >= 0); // chromatic default: C4
     if (slot >= 0) CHECK(rig.notes().notes[slot].length == 1.f);
-    rig.tap(A);
+    rig.tap(Y);
     CHECK(findNote(rig.notes(), 61) >= 0);
     CHECK(rig.app.pads().heldCount() == 0);
 }
@@ -326,7 +326,7 @@ void testControllerPadsScale() {
     rig.frames(3);
     rig.tap(B);
     CHECK(findNote(rig.notes(), 60) >= 0); // C
-    rig.tap(A);
+    rig.tap(Y);
     CHECK(findNote(rig.notes(), 62) >= 0); // D, not C#
 }
 
@@ -714,7 +714,7 @@ void testPadsSharedKeys() {
     rig.frames(3);
     const int start = rig.project().playStep;
     rig.key(B, true); // C: 60 64 67
-    rig.key(X, true); // Em: 64 67 71
+    rig.key(A, true); // Em: 64 67 71
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 2);
     CHECK(rig.notes().used() == 4); // 60 64 67 71: the shared two once
@@ -723,7 +723,7 @@ void testPadsSharedKeys() {
     rig.frames(1);
     const int mid = rig.project().playStep;
     for (int i = 0; i < 500 && rig.project().playStep < mid + 2 && rig.project().playStep >= mid; ++i) rig.frames(1);
-    rig.key(X, false);
+    rig.key(A, false);
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 0);
     const auto length = [&](int pitch) {
@@ -740,11 +740,11 @@ void testPadsSharedKeys() {
     const int at = rig.project().playStep;
     for (int i = 0; i < 500 && rig.project().playStep == at; ++i) rig.frames(1);
     const int before = rig.notes().used();
-    rig.key(X, true);
+    rig.key(A, true);
     rig.frames(1);
     CHECK(rig.notes().used() == before + 1); // Em's B alone: its E and G are C's, still held
     rig.key(B, false);
-    rig.key(X, false);
+    rig.key(A, false);
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 0);
 }
@@ -757,7 +757,7 @@ void testPadsDrumsUnaffected() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.tap(A);
+    rig.tap(Y);
     bool hit = false;
     for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[1][step] > 0.f;
     CHECK(hit);
@@ -1025,7 +1025,7 @@ void testPadsTakeUndoesWhole() {
     const int before = hits();
     rig.tap(B);
     rig.frames(70); // more than a burst's 0.7 s: without the take these would be two steps
-    rig.tap(X);
+    rig.tap(A);
     rig.frames(70);
     CHECK(hits() == before + 2 && !rig.session().takeToUndo());
     rig.tap(START); // stop: the take ends

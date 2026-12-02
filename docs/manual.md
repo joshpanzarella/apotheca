@@ -1790,8 +1790,8 @@ MIDI device it sees.
 ## PADS: playing on the device
 
 The PADS tab (past MOD, before SET) is the controller as an instrument, for
-playing right on the device where there is no keyboard. Eight pads: B A X Y
-on the top row (B first: on a drum track it is the kick, under your thumb), the D-pad's Up Right Down Left
+playing right on the device where there is no keyboard. Eight pads: B Y A X
+on the top row (as a right thumb plays them: on a drum track B the kick, Y the snare, A the closed hat, X the open hat), the D-pad's Up Right Down Left
 below. Each pad has its own mark (a dot, a ring, diamonds, a triangle, a square, bars, a star), purple on the top
 row and brass below, so you find a pad by its shape as well as its words. The button that plays each pad is on
 it as a chip in the same colour.
