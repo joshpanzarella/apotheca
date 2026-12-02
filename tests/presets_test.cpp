@@ -1729,10 +1729,10 @@ void testCloudPresetsAsHeard(bool measure) {
         if (measure) std::printf("  on %s: %.1f to %.1f dB\n", which ? "the recording" : "the TONE", lo[which], hi[which]);
         CHECK(hi[which] - lo[which] <= kCloudSpreadDb);
     }
-    CHECK(builtInPresets(kind) == 48 && Cloud::presetCount() == 6);
-    // Eight folders of six, each a run of its own (the folder step walks them).
-    const char* const folders[8] = {"STILL", "DRIFT", "DUST", "CHOIR", "PADS", "DRONES", "PLUCKS", "RHYTHM"};
-    for (int i = 0; i < 48; ++i) CHECK(std::strcmp(spec.presetCategory(i), folders[i / 6]) == 0);
+    CHECK(builtInPresets(kind) == 80 && Cloud::presetCount() == 6);
+    // Eight folders of six, then four of eight (2026-12-02), each a run of its own (the folder step walks them).
+    const char* const folders[12] = {"STILL", "DRIFT", "DUST", "CHOIR", "PADS", "DRONES", "PLUCKS", "RHYTHM", "TEXTURES", "GLITCH", "AIR", "KEYS"};
+    for (int i = 0; i < 80; ++i) CHECK(std::strcmp(spec.presetCategory(i), folders[i < 48 ? i / 6 : 8 + (i - 48) / 8]) == 0);
 }
 
 // A player's own CLOUD preset keeps its recording: written with it, read back, and picked it puts it
