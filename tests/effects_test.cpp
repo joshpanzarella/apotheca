@@ -489,7 +489,7 @@ static void testTheTable() {
     CHECK(effectChoices(EffectKind::Filter, -1) == 0 && effectChoices(EffectKind::Filter, 4) == 0 && effectChoices(EffectKind::None, 0) == 0);
     CHECK(effectChoices(static_cast<EffectKind>(77), 0) == 0);
     // The list as it is today, in its seven families (FILTER, DRIVE, CRUSH, MOD, DELAY, REVERB, LEVEL), the types of a family side by side.
-    static const EffectKind list[] = {EffectKind::None, EffectKind::Filter, EffectKind::Comb, EffectKind::Vowel, EffectKind::Eq, EffectKind::Band, EffectKind::Wah, EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Crush, EffectKind::Ring, EffectKind::Wear, EffectKind::Chorus, EffectKind::Flanger, EffectKind::Ensemble, EffectKind::Phaser, EffectKind::Tremolo, EffectKind::Pitch, EffectKind::Delay, EffectKind::Tape, EffectKind::Ping, EffectKind::Dub, EffectKind::Reverse, EffectKind::Stutter, EffectKind::Reverb, EffectKind::Hall, EffectKind::Spring, EffectKind::Plate, EffectKind::Bloom, EffectKind::Shimmer, EffectKind::Comp, EffectKind::Duck, EffectKind::Limiter, EffectKind::Snap};
+    static const EffectKind list[] = {EffectKind::None, EffectKind::Filter, EffectKind::Comb, EffectKind::Vowel, EffectKind::Eq, EffectKind::Band, EffectKind::Wah, EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Crush, EffectKind::Ring, EffectKind::Wear, EffectKind::Chorus, EffectKind::Flanger, EffectKind::Ensemble, EffectKind::Phaser, EffectKind::Tremolo, EffectKind::Pitch, EffectKind::Delay, EffectKind::Tape, EffectKind::Ping, EffectKind::Dub, EffectKind::Reverse, EffectKind::Stutter, EffectKind::Reverb, EffectKind::Hall, EffectKind::Spring, EffectKind::Plate, EffectKind::Bloom, EffectKind::Shimmer, EffectKind::Comp, EffectKind::Duck, EffectKind::Limiter, EffectKind::Snap, EffectKind::Master};
     CHECK(effectListSize() == static_cast<int>(sizeof list / sizeof list[0]));
     for (int i = 0; i < effectListSize(); ++i) CHECK(effectAt(i) == list[i]);
     // ...and the families in EffectFamily's order, so a family is never in two pieces (the list a player picks from has each once).
@@ -866,6 +866,7 @@ static void testEveryEffect() {
             {0.54, 0.54, 1.00, 1.00, 0.54},   // WAH (a low-pass: the sine comes out gentler)
             {1.47, 1.53, 1.50, 1.97, 1.50},   // PITCH (an octave up beside the sine: steeper held still too)
             {1.00, 1.00, 1.00, 1.00, 1.00},   // BAND (as it comes, 0 dB: nothing to the sine)
+            {1.41, 1.41, 1.77, 1.41, 1.41},   // MASTER (LOUD +3 dB into -1 dB as it comes: the sine held down, and +12 dB squares it, as LIMITER's GAIN)
         };
         for (int p = 0; p < info.params; ++p) {
             double steady = 0.0;
@@ -882,7 +883,7 @@ static void testEveryEffect() {
             const bool steeperByDesign = (kind == EffectKind::Chorus && p == 1) || (kind == EffectKind::Saturate && p <= 1) || (kind == EffectKind::Comb && p == 0) ||
                                          (kind == EffectKind::Eq && (p == 0 || p == 3)) ||
                                          kind == EffectKind::Fold || kind == EffectKind::Fuzz || kind == EffectKind::Ring ||
-                                         kind == EffectKind::Wear || (kind == EffectKind::Limiter && p == 0) || kind == EffectKind::Reverse ||
+                                         kind == EffectKind::Wear || (kind == EffectKind::Limiter && p == 0) || (kind == EffectKind::Master && p == 2) || kind == EffectKind::Reverse ||
                                          (kind == EffectKind::Bloom && p == 0) || kind == EffectKind::Pitch || // (PITCH: an octave up is twice as steep)
                                          (kind == EffectKind::Shimmer && p == 3) || // (SHIMMER's MIX up to full: its octaves of the sine held still there are 3.47, steeper than the sweep's 3.25)
                                          (kind == EffectKind::Reverb && p == 0) || // (ROOM's SIZE: the room bends in pitch as it changes size)
@@ -2794,6 +2795,7 @@ static double msToReach(const std::vector<double>& v, std::size_t start, double 
 static const float kCompRatio[6] = {0.05f, 0.2f, 0.4f, 0.58f, 0.7f, 0.9f}; // 1.5, 2, 3, 4, 8, 20 to 1
 static float compThreshold(double dBs) { return static_cast<float>((dBs + 48.0) / 48.0); }
 
+static double underTheNote(Effect& effect, int hz, double amp); // (below, with LIMITER)
 static void testComp() {
     const EffectKind kind = EffectKind::Comp;
     // Its row: what a song stores.
@@ -2897,15 +2899,17 @@ static void testComp() {
         }
     // IT DOES NOT PUMP ON A STEADY TONE. A sine at -6 dB, turned down 13.5 dB
     // (-24 DB, 4:1): once settled, how much the gain still moves within the
-    // tone's own cycle, and the harmonics that movement adds. Today:
-    //                         gain moves by    3rd harmonic
-    //   1 kHz, SPEED 40%        0.000 dB        -103 dB
-    //   100 Hz, SPEED 40%       0.040 dB         -65 dB
-    //   100 Hz, SPEED 0% (1/50) 0.251 dB         -48 dB   (as fast as it goes, on a low note: it follows the wave a little)
-    //   50 Hz, SPEED 100%       0.005 dB         -78 dB
+    // tone's own cycle, and the harmonics that movement adds. Today, with the 12 ms hold (2026-12-02; before it in
+    // brackets):
+    //                         gain moves by          3rd harmonic
+    //   1 kHz, SPEED 40%        0.000 dB (0.000)      -185 dB (-103)
+    //   100 Hz, SPEED 40%       0.000 dB (0.040)      -169 dB  (-65)
+    //   100 Hz, SPEED 0% (1/50) 0.000 dB (0.251)      -168 dB  (-48: as fast as it went, it followed the wave)
+    //   50 Hz, SPEED 100%       0.010 dB (0.005)       -88 dB  (-78)
+    // A tone's tops come closer than the hold, so it is never let go between them: the gain stands still.
     {
         struct Row { int hz; float speed; double moves, third; };
-        const Row rows[4] = {{1000, 0.4f, 0.005, -95.0}, {100, 0.4f, 0.06, -60.0}, {100, 0.f, 0.35, -44.0}, {50, 1.f, 0.01, -72.0}};
+        const Row rows[4] = {{1000, 0.4f, 0.001, -150.0}, {100, 0.4f, 0.001, -150.0}, {100, 0.f, 0.001, -150.0}, {50, 1.f, 0.02, -80.0}};
         for (const Row& row : rows) {
             std::unique_ptr<Effect> c = fresh(kind, compThreshold(-24.0), kCompRatio[3], row.speed, 1.f);
             const std::vector<double> gain = gainOf(*c, row.hz, {-6.0}, 144000);
@@ -2915,6 +2919,12 @@ static void testComp() {
             SAY("comp     steady %4d Hz, SPEED %3.0f%%: the gain moves by %.3f dB, 3rd harmonic %.1f dB under the sine going in\n", row.hz, row.speed * 100.0, high - low, h.part[3]);
             CHECK(high - low < row.moves && h.part[3] < row.third);
         }
+        // ...AND THE HOLD ON A SUB (effect-quality.md option A): 40 Hz at SPEED 0%, the same 13 dB down. Its tops are
+        // 12.5 ms apart, the hold 12: harmonics 2 to 9 were 34 dB under the note without it.
+        std::unique_ptr<Effect> c = fresh(kind, compThreshold(-24.0), kCompRatio[3], 0.f, 1.f);
+        const double sub = underTheNote(*c, 40, ampOf(-6.0));
+        SAY("comp     40 Hz at SPEED 0%%: harmonics 2 to 9 %.1f dB under the note\n", sub);
+        CHECK(sub < -60.0);
     }
     // IT IGNORES WHAT IS UNDER 60 HZ when it reads the level: the same sine at
     // -6 dB is turned down 13.5 dB at 1 kHz and far less down low. Today:
@@ -4727,9 +4737,9 @@ static void testSendsOnAnyHelperCount() {
 static void testFamiliesAndTypes() {
     const EffectKind N = EffectKind::None, D = EffectKind::Delay, T = EffectKind::Tape, R = EffectKind::Reverb, H = EffectKind::Hall;
     // Nothing moved underneath: the numbers and the song-file words of every effect, as they shipped.
-    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band"};
-    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND"};
-    CHECK(kEffectKinds == 36);
+    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band", "mastercomp"};
+    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND", "MASTER"};
+    CHECK(kEffectKinds == 37);
     for (int k = 0; k < kEffectKinds; ++k) {
         const EffectKind kind = static_cast<EffectKind>(k);
         CHECK(std::string(effectInfo(kind).word) == words[k] && std::string(effectInfo(kind).name) == names[k]);
@@ -4769,10 +4779,11 @@ static void testFamiliesAndTypes() {
         {EffectKind::Plate, "REVERB", "PLATE", "PLATE", 6, 3, EffectFamily::Reverb},
         {EffectKind::Bloom, "REVERB", "BLOOM", "BLOOM", 6, 4, EffectFamily::Reverb},
         {EffectKind::Shimmer, "REVERB", "SHIMMER", "SHIMMER", 6, 5, EffectFamily::Reverb},
-        {EffectKind::Comp, "LEVEL", "COMP", "COMP", 4, 0, EffectFamily::Level},
-        {EffectKind::Duck, "LEVEL", "DUCK", "DUCK", 4, 1, EffectFamily::Level},
-        {EffectKind::Limiter, "LEVEL", "LIMITER", "LIMITER", 4, 2, EffectFamily::Level},
-        {EffectKind::Snap, "LEVEL", "SNAP", "SNAP", 4, 3, EffectFamily::Level},
+        {EffectKind::Comp, "LEVEL", "COMP", "COMP", 5, 0, EffectFamily::Level},
+        {EffectKind::Duck, "LEVEL", "DUCK", "DUCK", 5, 1, EffectFamily::Level},
+        {EffectKind::Limiter, "LEVEL", "LIMITER", "LIMITER", 5, 2, EffectFamily::Level},
+        {EffectKind::Snap, "LEVEL", "SNAP", "SNAP", 5, 3, EffectFamily::Level},
+        {EffectKind::Master, "LEVEL", "MASTER", "MASTER", 5, 4, EffectFamily::Level},
     };
     CHECK(static_cast<int>(sizeof rows / sizeof rows[0]) == kEffectKinds - 1);
     for (int i = 0; i < kEffectKinds - 1; ++i) {
@@ -5005,9 +5016,10 @@ static void testTypeChangeCarriesSettings() {
     // BLOOM and SHIMMER share DECAY, TONE and MIX with HALL, SPRING, PLATE and each other, MIX alone with ROOM (46).
     // WAH (2026-11-24): FILTER's five, eight pairs new; it shares RESONANCE and MIX with FILTER and VOWEL, MIX with
     // COMB (10). PITCH: MOD's six, ten pairs new; MIX with CHORUS, FLANGER, ENSEMBLE and PHASER (8). BAND: FILTER's
-    // six, ten pairs new; it shares no setting's name (FREQ, GAIN, Q, SHAPE), so it starts as it comes.
+    // six, ten pairs new; it shares no setting's name (FREQ, GAIN, Q, SHAPE), so it starts as it comes. MASTER
+    // (2026-12-02): LEVEL's five, eight pairs new, none carried: its CEILING is a choice, LIMITER's an amount.
     SAY("carry    %d pairs, %d settings carried, %d the same, %d to the nearest\n", pairs, carried, same, nearest);
-    CHECK(pairs == 150 && carried == 258 && same > 250 && nearest >= 2);
+    CHECK(pairs == 158 && carried == 258 && same > 250 && nearest >= 2);
     // FILTER and VOWEL read RESONANCE alike (a percentage): it goes over untouched, both ways, as MIX does; EQ shares nothing.
     for (float v : {0.f, 0.2f, 0.37f, 1.f}) {
         CHECK(effectCarryFrom(EffectKind::Filter, EffectKind::Vowel, 2) == 1 && effectCarryValue(EffectKind::Filter, 1, EffectKind::Vowel, 2, v) == v);
@@ -8175,7 +8187,8 @@ static RulesSeen holdsTheRules(EffectKind kind, const float* set, const float* o
         clickBoth(*turned, sleepBy + 0.5);
         for (int p = 0; p < info.params; ++p) turned->setParam(p, set[p]);
         const Stereo c = clickBoth(*turned, 1.0, 0.5f, -0.25f);
-        CHECK(room ? apart(c, b) < 1e-9f : (c.l == b.l && c.r == b.r));
+        // (MASTER keeps its make-up through a rest, on purpose: what it learned at `other` is still there. testMaster.)
+        if (kind != EffectKind::Master) CHECK(room ? apart(c, b) < 1e-9f : (c.l == b.l && c.r == b.r));
         clickBoth(*slept, sleepBy + 0.5);
         Stereo faint(256);
         faint.l.assign(256, 1e-20f);
@@ -8196,7 +8209,7 @@ static RulesSeen holdsTheRules(EffectKind kind, const float* set, const float* o
     // 5. MIX 0 (EQ: every band at 0 dB; WEAR: every setting at 0; TREMOLO: DEPTH 0) IS THE SOUND UNTOUCHED, TO THE BIT, awake or
     // asleep: noise, sound far too faint to be sound, a -0. (LIMITER has no such setting: it is always 3 ms late.
     // testLimiter holds it to the sound as it came in, 3 ms later.)
-    if (kind != EffectKind::Limiter) {
+    if (kind != EffectKind::Limiter && kind != EffectKind::Master) { // (MASTER: testMaster, both sides OFF)
         float still[kEffectParams];
         for (int p = 0; p < kEffectParams; ++p) still[p] = set[p];
         if (mix >= 0) still[mix] = 0.f;
@@ -8532,7 +8545,8 @@ static void testBand() {
     CHECK(reads(band, 0, 4.f / 30.f) == "50 HZ" && reads(band, 0, 5.f / 30.f) == "63 HZ" && reads(band, 0, 7.f / 30.f) == "100 HZ" && reads(band, 0, 27.f / 30.f) == "10.0 KHZ");
     for (int k = 0; k < kEffectKinds; ++k)
         for (int i = -1; i <= kEffectParams; ++i)
-            if (!(k == static_cast<int>(band) && i == 0)) CHECK(effectPushes(static_cast<EffectKind>(k), i) == kEffectPushes);
+            if (!(k == static_cast<int>(band) && i == 0) && !(k == static_cast<int>(EffectKind::Master) && i == 2)) CHECK(effectPushes(static_cast<EffectKind>(k), i) == kEffectPushes);
+    CHECK(effectPushes(EffectKind::Master, 2) == 24); // (MASTER's LOUD: half a dB a push)
     CHECK(kEffectPushes == 20);
     const auto settings = [](double hz, double db, double q, int shape, float* s) {
         s[0] = static_cast<float>(std::log(hz / 20.0) / std::log(1000.0));
@@ -10498,6 +10512,21 @@ static void testLimiter() {
         const std::size_t before = click - 72, wayBefore = click - 150;
         SAY("limiter  a click: comes out at %.6f of the ceiling; the sound 1.5 ms before it turned down to %.3f, 3.1 ms before %.6f\n", io.l[click + 144] / top, gainAt(before), gainAt(wayBefore));
         CHECK(std::fabs(io.l[click + 144] / top - 1.0) < 1e-5 && gainAt(before) < 0.8 && gainAt(before) > 0.3 && gainAt(wayBefore) == 1.0);
+        // THE S (2026-12-02): the turn-down sets off along an S, two boxes of half the look ahead one after the other,
+        // not a straight ramp with a corner at each end. How fast the gain's slope changes (its second difference, in
+        // dB, read on a steady offset so every sample shows it), against one box's corner, the whole turn-down over the
+        // look ahead in one sample: one box is 1.0 by its making; the S about 2 / 72 of it, spread over the ramp.
+        std::unique_ptr<Effect> f = fresh(lim, 0.f, limiterCeiling(-6.0), 0.4f);
+        Stereo flat(48000);
+        flat.l.assign(flat.frames(), 0.1f), flat.r.assign(flat.frames(), 0.1f);
+        flat.l[click] = flat.r[click] = 1.f;
+        through(*f, flat);
+        const auto db = [&](std::size_t i) { return dB(flat.l[i + 144] / 0.1); };
+        double bend = 0.0;
+        for (std::size_t i = click - 200; i + 1 < click; ++i) bend = std::fmax(bend, std::fabs(db(i + 1) - 2.0 * db(i) + db(i - 1)));
+        const double corner = 6.0 / 144.0; // one box: the click needs 6 dB (1 against -6 dB), and its slope jumps by a 144th of that
+        SAY("limiter  the turn-down's sharpest bend before a click: %.4f dB a sample a sample, %.3f of one box's corner\n", bend, bend / corner);
+        CHECK(bend / corner < 0.05);
     }
     // NO CORNERS: a sine at half scale pushed 12 dB into a ceiling 6 dB down (heavy limiting). Clipped it would be a
     // square (harmonics 3 to 9 together -13 dB); held down ahead of time, the shape is kept.
@@ -10524,9 +10553,9 @@ static void testLimiter() {
             for (int r = 0; r < 3; ++r) CHECK(shares[n][r] < -100.0);
         CHECK(shares[2][2] > shares[2][0] + 3.0 && shares[2][0] > shares[2][1] + 6.0 && shares[2][2] > -40.0);
     }
-    // ...THE HOLD ITSELF: a steady level of 0.1 (an offset: every sample shows the gain) and one click of 1, 6 dB over
+    // ...THE HOLD ITSELF (and the two boxes together reach back as far as the one did: look ahead + 1): a steady level of 0.1 (an offset: every sample shows the gain) and one click of 1, 6 dB over
     // a ceiling at -6 dB, RELEASE 20 ms. What is under the click is turned down to make room for it and stays turned
-    // down EXACTLY as far for 10 ms after it (480 samples), then lets go. Without the hold it let go from the sample
+    // down EXACTLY as far for 10 ms after it (480 samples; 482 to a millionth since the S, 2026-12-02: it sets off so gently), then lets go. Without the hold it let go from the sample
     // after the click (0.7038 5 ms on, 0.8476 20 ms on; now 0.5599 and 0.7608).
     {
         std::unique_ptr<Effect> e = fresh(lim, 0.f, limiterCeiling(-6.0), 0.f);
@@ -10543,7 +10572,7 @@ static void testLimiter() {
         const double after = gainAt(click + 480 + 240), later = gainAt(click + 480 + 960);
         SAY("limiter  the hold: the click at %.6f of the ceiling, what is under it turned to %.4f; held there %zu samples (%.2f ms), then %.4f 5 ms on, %.4f 20 ms on\n",
             io.l[click + 144] / std::pow(10.0, -6.0 / 20.0), atClick, heldTo - click, static_cast<double>(heldTo - click) / 48.0, after, later);
-        CHECK(std::fabs(atClick - std::pow(10.0, -6.0 / 20.0)) < 1e-4 && heldTo == click + 480 && after > 1.05 * atClick && later > after);
+        CHECK(std::fabs(atClick - std::pow(10.0, -6.0 / 20.0)) < 1e-4 && heldTo >= click + 480 && heldTo <= click + 483 && after > 1.05 * atClick && later > after);
     }
     // reset() IS THE SAME AS NEW, the hold included: one reset while it is turning a loud sound down (the hold full of
     // it) plays a quiet sine as one fresh from the box does, to the bit.
@@ -10697,6 +10726,279 @@ static void testLimiter() {
     }
 }
 
+// ---- MASTER ----
+
+static float masterCeiling(int choice) { return (static_cast<float>(choice) + 0.5f) / 6.f; } // 0 OFF, 1 -3 dB ... 5 -0.3 dB
+static float masterLoud(double db) { return static_cast<float>(db / 12.0); }
+// A steady mix to level-match against: noise through a gentle low-pass, peaking at `peak`, and a 110 Hz sine under it.
+static Stereo masterMix(std::size_t frames, double peak, std::uint32_t seed = 9u) {
+    Stereo io(frames);
+    Noise noise(seed);
+    float p = 0.f;
+    for (std::size_t i = 0; i < frames; ++i) {
+        p += 0.2f * (noise.next() - p);
+        io.l[i] = p + 0.25f * static_cast<float>(std::sin(2.0 * kPi * 110.0 * static_cast<double>(i) / 48000.0));
+    }
+    const float top = peakOf(io.l);
+    for (std::size_t i = 0; i < frames; ++i) io.l[i] *= static_cast<float>(peak) / top, io.r[i] = io.l[i];
+    return io;
+}
+
+static void testMaster() {
+    const EffectKind m = EffectKind::Master;
+    const EffectInfo& info = effectInfo(m);
+    CHECK(static_cast<int>(m) == 36 && std::string(info.word) == "mastercomp" && effectFromWord("mastercomp") == m && std::string(info.name) == "MASTER");
+    CHECK(info.family == EffectFamily::Level && effectBus(m) == -1 && info.params == 4 && effectMixParam(m) == -1 && effectMeterParam(m) == 0 && effectSecondMeterParam(m) == 2);
+    CHECK(std::string(info.paramNames[0]) == "GLUE" && std::string(info.paramNames[1]) == "PUNCH" && std::string(info.paramNames[2]) == "LOUD" && std::string(info.paramNames[3]) == "CEILING");
+    CHECK(effectChoices(m, 0) == 0 && effectChoices(m, 1) == 0 && effectChoices(m, 2) == 0 && effectChoices(m, 3) == 6 && effectPushes(m, 2) == 24);
+    CHECK(reads(m, 0, 0.f) == "OFF" && reads(m, 0, 0.3f) == "30%" && reads(m, 0, 1.f) == "100%" && reads(m, 1, 0.f) == "0.3 MS" && reads(m, 1, 0.5f) == "3.0 MS" && reads(m, 1, 1.f) == "30 MS");
+    CHECK(reads(m, 2, 0.f) == "0 DB" && reads(m, 2, 0.25f) == "+3 DB" && reads(m, 2, 1.f) == "+12 DB" && reads(m, 2, 1.f / 24.f) == "+0.5 DB");
+    const char* ceilings[6] = {"OFF", "-3 DB", "-2 DB", "-1 DB", "-0.5 DB", "-0.3 DB"};
+    for (int c = 0; c < 6; ++c) CHECK(reads(m, 3, masterCeiling(c)) == ceilings[c]);
+    {
+        const float off[4] = {0.3f, 0.5f, 0.5f, masterCeiling(0)}, on[4] = {0.3f, 0.5f, 0.5f, masterCeiling(3)};
+        CHECK(reads(m, 2, 0.5f, off) == "OFF" && reads(m, 2, 0.5f, on) == "+6 DB"); // (LOUD is the limiter's: nothing with CEILING OFF)
+    }
+    CHECK(reads(m, 0, info.defaults[0]) == "30%" && reads(m, 1, info.defaults[1]) == "3.0 MS" && reads(m, 2, info.defaults[2]) == "+3 DB" && reads(m, 3, info.defaults[3]) == "-1 DB");
+    // Nothing shared by name with COMP, DUCK or SNAP; CEILING is LIMITER's word, but a choice here and an amount there: not carried.
+    for (int p = 0; p < 4; ++p) CHECK(effectCarryFrom(EffectKind::Limiter, m, p) == -1 && effectCarryFrom(EffectKind::Comp, m, p) == -1);
+
+    // BOTH SIDES OFF: EXACTLY 3 MS LATE, to the bit, at three rates, whatever PUNCH and LOUD say; no meter, no top.
+    for (float rate : {48000.f, 44100.f, 96000.f}) {
+        std::unique_ptr<Effect> e = makeEffect(m, rate, 120.f);
+        e->setParam(0, 0.f), e->setParam(1, 0.9f), e->setParam(2, 1.f), e->setParam(3, masterCeiling(0));
+        Stereo io(static_cast<std::size_t>(rate));
+        Noise noise(7u);
+        for (std::size_t i = 100; i < io.frames(); ++i) io.l[i] = 1.4f * noise.next(), io.r[i] = -0.3f * noise.next();
+        io.l[200] = -0.f;
+        const Stereo in = io;
+        through(*e, io);
+        const std::size_t late = static_cast<std::size_t>(std::round(0.003 * rate));
+        bool same = true;
+        for (std::size_t i = 0; i + late < io.frames(); ++i) same = same && io.l[i + late] == in.l[i] && io.r[i + late] == in.r[i];
+        for (std::size_t i = 0; i < late; ++i) same = same && io.l[i] == 0.f;
+        CHECK(same && e->meter() == 0.f && e->secondMeter() == 0.f && !e->topsOut());
+    }
+    // GLUE OFF IS THE COMPRESSOR OUT: what comes out is LIMITER's at the same drive, top and release (100 ms), to
+    // a rounding (their settings are worked out by two scales). And GLUE turned OFF while it was squeezing hard lets go
+    // and is then out to the bit: the make-up back at nothing.
+    {
+        std::unique_ptr<Effect> e = fresh(m, 0.f, 0.5f, masterLoud(6.0), masterCeiling(3));
+        std::unique_ptr<Effect> lim = fresh(EffectKind::Limiter, limiterGain(6.0), limiterCeiling(-1.0), static_cast<float>(std::log(5.0) / std::log(50.0)));
+        Stereo a = masterMix(3 * 48000, 1.0), b = a;
+        through(*e, a);
+        through(*lim, b);
+        double apart = 0.0;
+        for (std::size_t i = 0; i < a.frames(); ++i) apart = std::fmax(apart, std::fabs(static_cast<double>(a.l[i]) - b.l[i]));
+        SAY("master   GLUE OFF against LIMITER (+6 dB, -1 dB, 100 ms): %.2e apart; the limiter %.1f dB\n", apart, e->secondMeter());
+        CHECK(apart < 1e-4 && e->meter() == 0.f && e->secondMeter() > 1.f);
+    }
+    {
+        std::unique_ptr<Effect> e = fresh(m, 1.f, 0.f, 0.f, masterCeiling(0));
+        Stereo io = masterMix(11 * 48000, 0.9);
+        const Stereo in = io;
+        through(*e, io, 0, 3 * 48000);
+        CHECK(e->meter() > 3.f);
+        e->setParam(0, 0.f);
+        through(*e, io, 3 * 48000, io.frames());
+        bool same = true; // (its slow follower lets go of 16 dB over about 4.5 s, the make-up of 12 over about 3.5)
+        for (std::size_t i = 9 * 48000; i < io.frames(); ++i) same = same && io.l[i] == in.l[i - 144] && io.r[i] == in.r[i - 144];
+        CHECK(same && e->meter() == 0.f);
+    }
+    // CEILING OFF IS THE LIMITER OUT, LOUD WITH IT: LOUD at 0 or +12 dB comes out the same to the bit, never on top.
+    {
+        Stereo a = masterMix(2 * 48000, 1.0), b = a;
+        std::unique_ptr<Effect> one = fresh(m, 0.6f, 0.5f, 0.f, masterCeiling(0)), two = fresh(m, 0.6f, 0.5f, 1.f, masterCeiling(0));
+        through(*one, a);
+        through(*two, b);
+        CHECK(a.l == b.l && a.r == b.r && !one->topsOut() && one->secondMeter() == 0.f && one->meter() > 1.f);
+    }
+    // NOTHING OVER THE CEILING, to the sample, whatever goes in: full-scale noise, clicks, a 40 Hz sine at full
+    // scale, LOUD +12 dB; every ceiling, GLUE off and full, PUNCH at both ends. topsOut() says so.
+    {
+        double worst = 0.0;
+        bool tops = true;
+        for (int c = 1; c < 6; ++c)
+            for (float glue : {0.f, 1.f})
+                for (float punch : {0.f, 1.f}) {
+                    std::unique_ptr<Effect> e = fresh(m, glue, punch, 1.f, masterCeiling(c));
+                    Stereo io = pinInput(48000.f);
+                    Noise noise(3u);
+                    const std::vector<float> low = sineOf(40.0, 1.0, 20000);
+                    for (std::size_t i = 50000; i < 60000; ++i) io.l[i] = noise.next(), io.r[i] = (i % 777 == 0) ? 1.f : 0.f;
+                    for (std::size_t i = 0; i < low.size() && 70000 + i < io.frames(); ++i) io.l[70000 + i] = io.r[70000 + i] = low[i];
+                    through(*e, io);
+                    const double top = std::pow(10.0, (c == 1 ? -3.0 : c == 2 ? -2.0 : c == 3 ? -1.0 : c == 4 ? -0.5 : -0.3) / 20.0);
+                    worst = std::fmax(worst, std::fmax(peakOf(io.l), peakOf(io.r)) / top);
+                    tops = tops && e->topsOut();
+                }
+        SAY("master   the loudest out against the ceiling: %.7f\n", worst);
+        CHECK(worst <= 1.0000001 && worst > 0.999 && tops);
+    }
+    // topsOut() ONLY WHILE THE LIMITER IS ON: false at once when CEILING is turned OFF (the engine asks before the
+    // block), true again only once the sound put in while it was off has come out (3 ms).
+    {
+        std::unique_ptr<Effect> e = fresh(m);
+        Stereo io = masterMix(48000, 0.5);
+        through(*e, io, 0, 4800);
+        CHECK(e->topsOut());
+        e->setParam(3, masterCeiling(0));
+        CHECK(!e->topsOut());
+        through(*e, io, 4800, 9600);
+        e->setParam(3, masterCeiling(2));
+        through(*e, io, 9600, 9600 + 64);
+        CHECK(!e->topsOut());
+        through(*e, io, 9600 + 64, 9600 + 160);
+        CHECK(e->topsOut());
+    }
+    // LEVEL MATCHED: GLUE at 30%, 60% and 100% on a steady mix peaking at -1 dB (CEILING OFF): it is turning down,
+    // and once it has settled (6 s) the whole comes out within 1 dB as loud as it went in.
+    {
+        for (float glue : {0.3f, 0.6f, 1.f}) {
+            std::unique_ptr<Effect> e = fresh(m, glue, 0.5f, 0.f, masterCeiling(0));
+            Stereo io = masterMix(10 * 48000, std::pow(10.0, -1.0 / 20.0));
+            const Stereo in = io;
+            through(*e, io);
+            const double level = dB(rmsOf(io.l, 8 * 48000, io.frames()) / rmsOf(in.l, 8 * 48000 - 144, io.frames() - 144));
+            const double peaks = dB(static_cast<double>(peakOf(std::vector<float>(io.l.begin() + 8 * 48000, io.l.end()))) / peakOf(in.l));
+            SAY("master   GLUE %3.0f%%: turning down %.1f dB; comes out %+.2f dB as loud, its peaks %+.2f dB\n", glue * 100.0, e->meter(), level, peaks);
+            // (At 100% this mix is turned down further than the make-up's 12 dB can give back.)
+            CHECK(e->meter() > 1.f && (glue < 1.f ? std::fabs(level) < 1.0 : level > -4.0 && level < 0.0) && peaks < -0.3);
+        }
+    }
+    // PUNCH: a hit (noise falling away in 80 ms, from near silence, twice a second), GLUE full. At 30 ms its first
+    // millisecond gets through: louder against what follows than at 0.3 ms, where it is caught before it plays.
+    {
+        double front[2] = {};
+        for (int way = 0; way < 2; ++way) {
+            std::unique_ptr<Effect> e = fresh(m, 1.f, way ? 1.f : 0.f, 0.f, masterCeiling(0));
+            Stereo io(4 * 48000);
+            Noise noise(21u);
+            for (std::size_t i = 0; i < io.frames(); ++i)
+                io.l[i] = io.r[i] = static_cast<float>(0.9 * std::exp(-static_cast<double>(i % 24000) / 48000.0 / 0.08)) * noise.next();
+            const Stereo in = io;
+            through(*e, io);
+            double first = 0.0, then = 0.0, firstIn = 0.0, thenIn = 0.0;
+            for (int hit = 4; hit < 8; ++hit) {
+                const std::size_t at = static_cast<std::size_t>(hit) * 24000;
+                for (std::size_t i = at; i < at + 48; ++i) first += static_cast<double>(io.l[i + 144]) * io.l[i + 144], firstIn += static_cast<double>(in.l[i]) * in.l[i];
+                for (std::size_t i = at + 960; i < at + 1920; ++i) then += static_cast<double>(io.l[i + 144]) * io.l[i + 144], thenIn += static_cast<double>(in.l[i]) * in.l[i];
+            }
+            front[way] = 10.0 * std::log10(first / firstIn) - 10.0 * std::log10(then / thenIn);
+        }
+        SAY("master   a hit's first ms against 20 to 40 ms on: %+.2f dB at PUNCH 0.3 ms, %+.2f dB at 30 ms\n", front[0], front[1]);
+        CHECK(front[1] > 3.0 && front[1] > front[0] + 3.0);
+    }
+    // AUTO RELEASE: after one short hit it lets go quickly; after three seconds of loud music, slowly. A quiet 1 kHz
+    // sine under it, GLUE full, PUNCH 0.3 ms: how long its turn-down (the meter, a millisecond at a time) takes to
+    // come back under 1 dB. (The make-up then moves for seconds, as the loudness it reads moves.)
+    {
+        double back[2] = {};
+        for (int way = 0; way < 2; ++way) {
+            std::unique_ptr<Effect> e = fresh(m, 1.f, 0.f, 0.f, masterCeiling(0));
+            const std::size_t loud = way ? 3 * 48000 : 2400, start = 48000;
+            Stereo io(start + loud + 4 * 48000);
+            io.l = io.r = sineOf(1000.0, 0.02, io.frames());
+            for (std::size_t i = start; i < start + loud; ++i) io.l[i] *= 40.f, io.r[i] *= 40.f;
+            std::size_t at = start + loud;
+            for (std::size_t i = 0; i < io.frames(); i += 48) {
+                e->process(io.l.data() + i, io.r.data() + i, 48);
+                if (i >= start + loud && e->meter() > 1.f) at = i + 48;
+            }
+            back[way] = static_cast<double>(at - start - loud) / 48.0;
+        }
+        SAY("master   back to within 1 dB: %.0f ms after a 50 ms hit, %.0f ms after 3 s loud\n", back[0], back[1]);
+        CHECK(back[0] < 250.0 && back[1] > 2.0 * back[0] && back[1] > 400.0);
+    }
+    // A LOW NOTE IS NOT BENT: 40 and 50 Hz at 0.9, GLUE full, PUNCH 0.3 ms (fastest), and the limiter pushed +12 dB
+    // into -1 dB: harmonics 2 to 9 far under the note (the two holds: neither side lets go between the tops). Read
+    // over the 8th second: the make-up takes seconds to settle, and while it moves the note's level moves with it
+    // (read over the 2nd second, as underTheNote does, that slow rise alone shows as -55 dB).
+    {
+        const auto under = [](Effect& e, int hz) {
+            const std::size_t n = 48000;
+            Stereo io(8 * n);
+            io.l = io.r = sineOf(hz, 0.9, 8 * n);
+            through(e, io);
+            const float* out = io.l.data() + 7 * n;
+            const double note = partAt(out, n, hz);
+            double some = 0.0;
+            for (int k = 2; k <= 9; ++k) {
+                const double a = partAt(out, n, static_cast<double>(k) * hz);
+                some += a * a;
+            }
+            return 10.0 * std::log10(some / (note * note) + 1e-60);
+        };
+        for (int hz : {40, 50}) {
+            std::unique_ptr<Effect> comp = fresh(m, 1.f, 0.f, 0.f, masterCeiling(0)), both = fresh(m, 1.f, 0.f, 1.f, masterCeiling(3));
+            const double a = under(*comp, hz), b = under(*both, hz);
+            SAY("master   a %d Hz sine: harmonics 2 to 9 %.1f dB under the note (the compressor), %.1f (and the limiter +12 dB)\n", hz, a, b);
+            CHECK(a < -80.0 && b < -80.0);
+        }
+    }
+    // THE METERS: the compressor's and the limiter's, each the most in the block.
+    {
+        std::unique_ptr<Effect> e = fresh(m, 1.f, 0.f, 1.f, masterCeiling(3));
+        Stereo io = masterMix(2 * 48000, 0.9);
+        through(*e, io);
+        SAY("master   the meters on a loud mix: GLUE %.1f dB, LIMIT %.1f dB\n", e->meter(), e->secondMeter());
+        CHECK(e->meter() > 3.f && e->secondMeter() > 3.f);
+    }
+    // LEFT AND RIGHT TOGETHER, each side: a loud side (40 dB over the other, which is under the threshold) turns the other down as much, the compressor alone (CEILING OFF)
+    // and the limiter alone (GLUE OFF), either way round.
+    for (int way = 0; way < 4; ++way) {
+        const bool loudRight = way & 1, limiter = way & 2;
+        std::unique_ptr<Effect> e = limiter ? fresh(m, 0.f, 0.f, 1.f, masterCeiling(3)) : fresh(m, 1.f, 0.f, 0.f, masterCeiling(0));
+        Stereo io(48000);
+        io.l = sineOf(220.0, loudRight ? 0.01 : 1.0, 48000);
+        io.r = sineOf(220.0, loudRight ? 1.0 : 0.01, 48000);
+        through(*e, io);
+        const std::vector<float>& quiet = loudRight ? io.l : io.r;
+        CHECK(std::fabs(rmsOf(loudRight ? io.r : io.l, 24000, 48000) / rmsOf(quiet, 24000, 48000) - 100.0) < 0.5 && (limiter ? e->secondMeter() : e->meter()) > 3.f);
+    }
+    // IT LETS GO THE SAME THROUGH SILENCE (LIMITER's): a loud second, 50 ms of nothing, then a quiet sine. With exact
+    // zeros between it does not sleep while either side is still letting go: the quiet sine starts as one with sound
+    // far too faint to hear between does (to 1e-6), the limiter alone and both sides.
+    for (float glue : {0.f, 1.f}) {
+        Stereo ways[2];
+        for (int way = 0; way < 2; ++way) {
+            std::unique_ptr<Effect> e = fresh(m, glue, 0.f, 1.f, masterCeiling(1));
+            ways[way] = Stereo(2 * 48000);
+            Noise noise(6u);
+            const std::vector<float> sine = sineOf(500.0, 0.05, ways[way].frames());
+            for (std::size_t i = 0; i < ways[way].frames(); ++i) {
+                const float v = i < 48000 ? 16.f * sine[i] : (i < 48000 + 2400 ? (way ? 1e-7f * noise.next() : 0.f) : sine[i]);
+                ways[way].l[i] = ways[way].r[i] = v;
+            }
+            through(*e, ways[way]);
+        }
+        double apart = 0.0;
+        for (std::size_t i = 48000 + 2400 + 144; i < 2 * 48000; ++i) apart = std::fmax(apart, std::fabs(static_cast<double>(ways[0].l[i]) - ways[1].l[i]));
+        const double down = rmsOf(ways[0].l, 48000 + 2400 + 144, 48000 + 2400 + 144 + 480) / rmsOf(ways[0].l, 2 * 48000 - 4800, 2 * 48000);
+        SAY("master   GLUE %.0f%%: a quiet sine 50 ms after a loud second: %.2f of its size a second on; zeros or faint noise between %.1e apart\n", glue * 100.0, down, apart);
+        CHECK(apart < 1e-6 && down < 0.9);
+    }
+    sweptNoRougherThanHeld(m);
+    turnedLands(m, 0, 1); // (GLUE and PUNCH: the make-up follows the music for seconds after: testMaster's level matching)
+    {
+        const float faintAt[4] = {1.f, 0.f, 0.5f, masterCeiling(3)};
+        CHECK(faintAfterANote(m, faintAt));
+    }
+    tickCountsAsleep(m, 2, 0.9f);
+    const float set[4] = {0.5f, 0.3f, 0.5f, masterCeiling(3)}, other[4] = {0.9f, 0.8f, 0.2f, masterCeiling(5)};
+    const RulesSeen seen = holdsTheRules(m, set, other, 6.0);
+    SAY("master   the last sample that is not zero %.4f s after a click\n", seen.lastAfterClick);
+    CHECK(seen.lastAfterClick > 0.0029 && seen.lastAfterClick < 0.0031); // the click itself, 3 ms late
+    for (int p = 0; p < 4; ++p) SAY("master   turned at once %-9s down: step %.2f corner %.2f   up: step %.2f corner %.2f\n", info.paramNames[p], seen.stepDown[p], seen.cornerDown[p], seen.stepUp[p], seen.cornerUp[p]);
+    // Each setting turned at once, end to end (down: step, corner; up: step, corner), against the steady sound. GLUE's
+    // corners are the compressor taking hold of a 100 Hz sine at 1.2 ms (its threshold moves a tick at a time):
+    const double was[4][4] = {{1.03, 3.02, 1.00, 2.10}, {1.00, 1.00, 1.00, 1.00}, {1.00, 1.00, 1.07, 1.12}, {1.00, 1.00, 1.00, 1.00}};
+    for (int p = 0; p < 4; ++p) {
+        CHECK(seen.stepDown[p] < 1.1 * was[p][0] && seen.cornerDown[p] < 1.1 * was[p][1]);
+        CHECK(seen.stepUp[p] < 1.1 * was[p][2] && seen.cornerUp[p] < 1.1 * was[p][3]);
+    }
+}
+
 // ---- SNAP ----
 
 static float snapAmount(double a) { return static_cast<float>((a + 1.0) / 2.0); } // the setting that reads a (-1 to 1)
@@ -10832,7 +11134,8 @@ static void testSnap() {
     CHECK(std::string(info.paramNames[0]) == "ATTACK" && std::string(info.paramNames[1]) == "SUSTAIN" && std::string(info.paramNames[2]) == "MIX");
     CHECK(reads(snap, 0, 0.75f) == "+50%" && reads(snap, 0, 0.5f) == "0%" && reads(snap, 1, 0.f) == "-100%" && reads(snap, 2, 0.4f) == "40%");
     CHECK(effectCarryFrom(EffectKind::Comp, snap, 2) == 3 && effectCarryValue(EffectKind::Comp, 3, snap, 2, 0.45f) == 0.45f && effectCarryFrom(EffectKind::Limiter, snap, 0) == -1);
-    CHECK(effectTypes(EffectKind::Comp) == 4 && effectTypeAt(EffectKind::Comp, 2) == EffectKind::Limiter && effectTypeAt(EffectKind::Comp, 3) == snap);
+    CHECK(effectTypes(EffectKind::Comp) == 5 && effectTypeAt(EffectKind::Comp, 2) == EffectKind::Limiter && effectTypeAt(EffectKind::Comp, 3) == snap &&
+          effectTypeAt(EffectKind::Comp, 4) == EffectKind::Master);
 
     // ON A DRUM: what it does to the first millisecond of each hit, 4 to 6 ms in, 20 to 40 ms in, and the tail
     // 100 to 250 ms in.
@@ -13665,6 +13968,7 @@ int main(int argc, char** argv) {
         {"testDriveQuality", testDriveQuality},
         {"testOldOnesGlide", testOldOnesGlide},
         {"testBloomShimmerQuality", testBloomShimmerQuality},
+        {"testMaster", testMaster},
     };
     // `effects_test --part 1` and `--part 2`: ctest runs it as two tests, each about half the time,
     // so neither comes near its two minutes on a busy machine. Part 2 is everything from

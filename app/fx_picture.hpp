@@ -23,7 +23,9 @@ struct FxLive {
 
 // `shown`: the effect's settings, 0..1, as the dials show them (automation playing included). `meterDb`: what the
 // effect is doing just now (Engine::effectMeter; 0 where it has no meter).
-void drawEffectPicture(SDL_Renderer* r, int x, int y, int w, int h, EffectKind kind, const float* shown, float meterDb, const FxLive& live = FxLive());
+// `secondDb`: its second meter (MASTER: the limiter's), drawn as a second column of cells.
+void drawEffectPicture(SDL_Renderer* r, int x, int y, int w, int h, EffectKind kind, const float* shown, float meterDb, const FxLive& live = FxLive(),
+                       float secondDb = 0.f);
 
 // Each theme has a style of its own (owner, 2026-11-24: "a little extra sauce based on the theme"): VINTAGE (BROWN,
 // GRUVBOX: a knurled cap, an engraved scale round the ring), NEON (DRACULA, TOKYO, MONOKAI: a glow ring outside the

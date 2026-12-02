@@ -563,7 +563,8 @@ public:
     // turning the sound down just now (0: not at all; 6: to half). 0 for an
     // empty slot and for an effect with nothing to show. `track` may be
     // kMasterTrack. As of the last chunk rendered; no lock, any thread.
-    float effectMeter(int track, int slot) const;
+    // `which` 1: its second meter (Effect::secondMeter: MASTER's limiter).
+    float effectMeter(int track, int slot, int which = 0) const;
     // Which EffectKind the slot holds, as the audio thread last ran it (0: none). `track` may be kMasterTrack
     // or a bus. For the tests: what the engine plays, not what the project says. No lock, any thread.
     int effectKindIn(int track, int slot) const;
@@ -973,7 +974,7 @@ private:
         float throwNow[kBuses] = {};   // how far open it is this sample, 0..1: it moves over kSendGlideSeconds
         std::unique_ptr<Effect> effects[kTrackSlots];
         SlotFade fades[kTrackSlots];
-        std::atomic<float> meters[kTrackSlots]; // what each slot's effect shows (effectMeter)
+        std::atomic<float> meters[kTrackSlots][2]; // what each slot's effect shows (effectMeter): meter(), secondMeter()
         std::atomic<int> kinds[kTrackSlots];    // and what it is (effectKindIn)
         std::atomic<float> peak{0.f};
         // Taken away while it still sounded: it fades to nothing over kGoneFadeSeconds (its
@@ -1125,7 +1126,7 @@ private:
     bool claimedDrums_[kNumTracks] = {}; // ...and which of those are drums // control thread's view of which tracks have an instrument
     std::unique_ptr<Effect> masterEffects_[kMasterSlots];
     SlotFade masterFades_[kMasterSlots];
-    std::atomic<float> masterMeters_[kMasterSlots];
+    std::atomic<float> masterMeters_[kMasterSlots][2];
     std::atomic<int> masterKinds_[kMasterSlots], busKinds_[kBuses]; // effectKindIn
     // The send buses: one effect each, wet only.
     std::unique_ptr<Effect> busEffects_[kBuses];

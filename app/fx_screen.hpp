@@ -145,11 +145,13 @@ public:
     // the sound down), from the engine; 0 for a line with nothing to show. And
     // how long the strip that draws it is, on a bar `width` wide: nothing at
     // 0 dB, the whole width at kMeterFullDb and beyond.
-    float meterOf(int row) const;
+    // `which` 1: its second meter (MASTER: the limiter's dB; the first is its compressor's).
+    float meterOf(int row, int which = 0) const;
     static int meterPixels(float dB, int width);
     // What a meter says in the heading: "TURNING DOWN 7 DB" (COMP), "DIPPING 7 DB"
-    // (DUCK). Empty under half a dB, and for an effect with no meter.
-    static void meterWords(EffectKind kind, float dB, char* out, int size);
+    // (DUCK), "GLUE 3 DB  LIMIT 1 DB" (MASTER: `second` is its limiter's). Empty under half a dB (MASTER: both
+    // under), and for an effect with no meter.
+    static void meterWords(EffectKind kind, float dB, char* out, int size, float second = 0.f);
 
     // X held on a track's slot setting or a send: its MOD (for the tests). The knob under the cursor as
     // an automation lane, or -1 (the list, a bus, the master).

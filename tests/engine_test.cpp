@@ -2808,6 +2808,20 @@ static void testEffectsOneByOne() {
             CHECK(late && out != in);
             continue;
         }
+        if (kind == EffectKind::Master) {
+            // No MIX: GLUE and CEILING both OFF is the sound as it came in, 144 samples later, to the bit; as it comes
+            // it is not (effects_test, testMaster, has the rest).
+            std::unique_ptr<Effect> master = makeEffect(kind, 48000.f, 120.f);
+            const std::vector<float> in = sine(330.f, 48000);
+            CHECK(through(*master, in) != in);
+            master = makeEffect(kind, 48000.f, 120.f);
+            master->setParam(0, 0.f), master->setParam(3, 0.f);
+            const std::vector<float> out = through(*master, in);
+            bool late = true;
+            for (std::size_t i = 144; i < in.size(); ++i) late = late && out[i] == in[i - 144];
+            CHECK(late);
+            continue;
+        }
         if (kind == EffectKind::Wear) {
             // No MIX: every setting at 0 is the sound untouched, to the bit; as it comes it is not (testWear has the rest).
             std::unique_ptr<Effect> wear = makeEffect(kind, 48000.f, 120.f);
@@ -3142,6 +3156,32 @@ static void testMasterLimiterIsTheTop() {
     plain->send(trigger(0));
     const float rounded = peakOf(renderFrames(*plain, 8000));
     CHECK(rounded < 0.895f && rounded > 0.85f);
+    // MASTER (2026-12-02) is the top as LIMITER is while its CEILING is on, and not while it is OFF; the engine keeps
+    // both its meters (the compressor's, the limiter's).
+    const auto masterWith = [](float glueSetting, float ceilingSetting, float* glue, float* limit) {
+        std::unique_ptr<Engine> engine(new Engine);
+        CHECK(engine->setLaneSample(0, 0, twoHalves(4000, 0.9f, 0.9f)));
+        CHECK(engine->setEffect(kMasterTrack, 1, EffectKind::Master));
+        engine->send(effectParam(kMasterTrack, 1, 0, glueSetting));    // GLUE
+        engine->send(effectParam(kMasterTrack, 1, 2, 0.5f));           // LOUD +6 dB
+        engine->send(effectParam(kMasterTrack, 1, 3, ceilingSetting)); // CEILING
+        engine->send(make(Command::SetTrackLevel, kMasterTrack, 0, 0, 4.f));
+        engine->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+        renderFrames(*engine, 20000);
+        engine->send(trigger(0));
+        const float peak = peakOf(renderFrames(*engine, 2000));
+        *glue = engine->effectMeter(kMasterTrack, 1), *limit = engine->effectMeter(kMasterTrack, 1, 1);
+        CHECK(engine->effectMeter(kMasterTrack, 1, 2) == 0.f && engine->effectMeter(kMasterTrack, 0, 1) == 0.f);
+        return peak;
+    };
+    float glue = 0.f, limit = 0.f;
+    const float topped = masterWith(0.f, 4.5f / 6.f, &glue, &limit); // GLUE OFF, CEILING -0.5 dB
+    CHECK(topped <= 0.9441f + 1e-4f && topped > 0.93f && glue == 0.f && limit > 1.f);
+    const float squeezed = masterWith(1.f, 4.5f / 6.f, &glue, &limit); // GLUE 100%: the compressor at work, the top still the top
+    CHECK(squeezed <= 0.9441f + 1e-4f && glue > 3.f);
+    const float soft = masterWith(0.f, 0.f, &glue, &limit); // both OFF: the soft ceiling rounds it
+    std::printf("  MASTER on the master: %.4f with CEILING -0.5 dB, %.4f OFF (glue %.1f dB, limit %.1f)\n", topped, soft, glue, limit);
+    CHECK(soft <= 1.f && soft > 0.99f && glue == 0.f && limit == 0.f); // (3.6 into the tanh: on its 1.0)
 }
 
 static void testEffectsInTheEngine() {

@@ -598,7 +598,7 @@ void App::readouts(Readouts& out) const {
     engine.readScope(out.scope.data(), ui::kScopeSamples);
     out.meters.clear();
     for (int track = kMasterTrack; track < kNumTracks; ++track)
-        for (int slot = 0; slot < slotsOf(track); ++slot) out.meters.push_back(engine.effectMeter(track, slot));
+        for (int slot = 0; slot < slotsOf(track); ++slot) out.meters.push_back(engine.effectMeter(track, slot)), out.meters.push_back(engine.effectMeter(track, slot, 1));
     for (int i = 0; i < 3; ++i) out.load[i] = load_[i];
     float places[kGrainsShown]; // the track up's CLOUD grains (MAIN's picture draws them)
     const int grains = engine.grainPlaces(project_->track, places, kGrainsShown);

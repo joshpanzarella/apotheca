@@ -16,10 +16,20 @@
 // the sound is turned down by (1 - 1/ratio) of the dB it is over, easing in
 // over a 6 dB knee. That wanted turn-down is held from peak to peak (it
 // falls at the release speed) and then smoothed at the attack speed, both in
-// dB. The make-up gain is automatic: half of what a full-scale sound is
+// dB, and a peak's turn-down is HELD 12 ms before it starts to fall (below). The make-up gain is automatic: half of what a full-scale sound is
 // turned down by, and never more than 12 dB.
 //
-// In a master slot this is the glue compressor.
+// THE HOLD (2026-12-02, effect-quality.md option A): after the level's last
+// top the turn-down stays where it is for 12 ms (kHoldSeconds; a counter, not
+// a window, so it costs nothing), and only then falls at the release speed. A
+// low note's tops come closer than that (40 Hz: one every 12.5 ms, either way
+// up), so it is never let go between them. Without it a fast SPEED let go and
+// caught again every half turn, which bends the wave: 40 Hz at SPEED 0% made
+// harmonics 34 dB under the note, a thickening heard on a sub. testComp has
+// the numbers. A sound change on purpose.
+//
+// In a master slot this is the glue compressor (MASTER, master.cpp, is a glue
+// compressor and a limiter in one slot).
 //
 // meter() is how many dB it is turning down right now, for the screen
 // (Engine::effectMeter).
@@ -38,6 +48,7 @@ constexpr float kMaxMakeUp = 12.f;   // dB
 constexpr float kIgnoreBelow = 60.f; // Hz
 constexpr float kDbPerLog = 8.6858896f; // 20 / ln(10)
 constexpr float kGlide = 0.02f;
+constexpr float kHoldSeconds = 0.012f; // a top's turn-down held this long before it falls
 
 int ratioOf(float v) {
     const int i = static_cast<int>(clamp01(v) * 6.f);
@@ -53,6 +64,7 @@ public:
     void reset() override {
         for (auto& side : state_) side[0] = side[1] = 0.f;
         held_ = down_ = meter_ = 0.f;
+        holding_ = hold_;
         settled_ = false;
     }
     // A silent track (Effect::asleep). COMP never sleeps, but let go, its detector still and its glides landed, a
@@ -80,7 +92,8 @@ protected:
         slope_ = 1.f - 1.f / kRatios[ratioOf(p_[1])];
         kneeFloor_ = std::exp((threshold_ - 0.5f * kKnee) / kDbPerLog); // under this level nothing is wanted: no logarithm needed
         attack_ = std::exp(-1000.f / (attackMs(p_[2]) * sr_));
-        release_ = std::exp(-1000.f / (releaseMs(p_[2]) * sr_));
+        release_ = std::exp(-1000.f / ((releaseMs(p_[2]) - 1000.f * kHoldSeconds) * sr_)); // (the hold, then the rest: as long in all as SPEED reads)
+        hold_ = static_cast<int>(std::round(kHoldSeconds * sr_));
         float makeUp = 0.5f * slope_ * -threshold_;
         if (makeUp > kMaxMakeUp) makeUp = kMaxMakeUp;
         makeUp_.to = std::exp(makeUp / kDbPerLog);
@@ -115,6 +128,7 @@ private:
         makeUp_.begin(frames, part);
         mix_.begin(frames, part);
         float held = held_, down = down_, most = 0.f;
+        int holding = holding_;
         for (int i = 0; i < frames; ++i) {
             const float inL = left[i], inR = right[i];
             const float l = std::fabs(above(inL, state_[0])), r = std::fabs(above(inR, state_[1]));
@@ -125,10 +139,13 @@ private:
                 const float over = kDbPerLog * std::log(level) - threshold_;
                 want = over >= 0.5f * kKnee ? slope_ * over : slope_ * (over + 0.5f * kKnee) * (over + 0.5f * kKnee) / (2.f * kKnee);
             }
-            // Held from peak to peak, falling at the release speed; then eased in at the attack speed.
-            held = want > held ? want : want + release_ * (held - want);
+            // Held from top to top (for the hold after each, then falling at the release speed); then eased in at the
+            // attack speed.
+            if (want >= held) held = want, holding = hold_;
+            else if (holding > 0) --holding;
+            else held = want + release_ * (held - want);
             down = held + attack_ * (down - held);
-            if (down < 1e-5f && held < 1e-5f) held = down = 0.f; // let go entirely: nothing to work out, and no vanishing numbers
+            if (down < 1e-5f && held < 1e-5f) held = down = 0.f, holding = hold_; // let go entirely: nothing to work out, and no vanishing numbers
             most = down > most ? down : most;
             const float gain = (down > 0.f ? std::exp(down * (-1.f / kDbPerLog)) : 1.f) * makeUp_.next();
             const float mix = mix_.next();
@@ -137,6 +154,7 @@ private:
         }
         held_ = held;
         down_ = down;
+        holding_ = holding;
         makeUp_.done();
         mix_.done();
         for (auto& side : state_)
@@ -147,6 +165,7 @@ private:
 
     float state_[2][2] = {};
     float held_ = 0.f, down_ = 0.f, meter_ = 0.f;
+    int hold_ = 576, holding_ = 576; // the hold in samples, and what is left of it
     float threshold_ = -18.f, slope_ = 0.75f, kneeFloor_ = 0.f, attack_ = 0.f, release_ = 0.f;
     float a1_ = 0.f, a2_ = 0.f, a3_ = 0.f;
     Glide makeUp_, mix_;

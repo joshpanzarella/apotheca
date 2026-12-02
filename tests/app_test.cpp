@@ -6272,7 +6272,23 @@ void testTheFxPictureFollowsTheSettings() {
 void testTheFxScreenShowsCompAtWork() {
     CHECK(effectMeterParam(EffectKind::Comp) == 0 && std::string(effectInfo(EffectKind::Comp).paramNames[0]) == "THRESHOLD");
     for (int k = 0; k < kEffectKinds; ++k)
-        if (static_cast<EffectKind>(k) != EffectKind::Comp && static_cast<EffectKind>(k) != EffectKind::Duck && static_cast<EffectKind>(k) != EffectKind::Limiter) CHECK(effectMeterParam(static_cast<EffectKind>(k)) == -1);
+        if (static_cast<EffectKind>(k) != EffectKind::Comp && static_cast<EffectKind>(k) != EffectKind::Duck && static_cast<EffectKind>(k) != EffectKind::Limiter && static_cast<EffectKind>(k) != EffectKind::Master)
+            CHECK(effectMeterParam(static_cast<EffectKind>(k)) == -1 && effectSecondMeterParam(static_cast<EffectKind>(k)) == -1);
+    // MASTER: its compressor on GLUE, its limiter on LOUD, and both in the heading.
+    CHECK(effectMeterParam(EffectKind::Master) == 0 && effectSecondMeterParam(EffectKind::Master) == 2 && std::string(effectInfo(EffectKind::Master).paramNames[2]) == "LOUD");
+    {
+        char words[64];
+        FxScreen::meterWords(EffectKind::Master, 3.2f, words, sizeof words, 0.6f);
+        CHECK(std::string(words) == "GLUE 3 DB  LIMIT 1 DB");
+        FxScreen::meterWords(EffectKind::Master, 0.2f, words, sizeof words, 1.6f);
+        CHECK(std::string(words) == "GLUE 0 DB  LIMIT 2 DB");
+        FxScreen::meterWords(EffectKind::Master, 0.4f, words, sizeof words, 0.4f);
+        CHECK(std::string(words).empty());
+        FxScreen::meterWords(EffectKind::Master, std::nanf(""), words, sizeof words, 1e9f);
+        CHECK(std::string(words) == "GLUE 0 DB  LIMIT 99 DB");
+        FxScreen::meterWords(EffectKind::Comp, 3.2f, words, sizeof words, 9.f);
+        CHECK(std::string(words) == "TURNING DOWN 3 DB"); // (a second meter only MASTER has)
+    }
     CHECK(effectMeterParam(EffectKind::Limiter) == 0 && std::string(effectInfo(EffectKind::Limiter).paramNames[0]) == "GAIN"); // LIMITER: how far it is turning down, on GAIN
     CHECK(effectMeterParam(EffectKind::Duck) == 0 && std::string(effectInfo(EffectKind::Duck).paramNames[0]) == "AMOUNT"); // DUCK: how far it is dipping, on AMOUNT
     CHECK(kMeterFullDb == 24.f);
@@ -6993,9 +7009,9 @@ void testTheFxScreensList() {
     rig.tap(DOWN);
     rig.tap(LEFT); // (COMP is LEVEL's first type: that end too)
     CHECK(kindNow() == EffectKind::Comp);
-    rig.tap(RIGHT, 4); // DUCK, LIMITER, SNAP, and at the other end it stops
-    CHECK(kindNow() == EffectKind::Snap);
-    rig.tap(LEFT);
+    rig.tap(RIGHT, 5); // DUCK, LIMITER, SNAP, MASTER, and at the other end it stops
+    CHECK(kindNow() == EffectKind::Master && fx.onLine(0).param[3] == effectDefault(EffectKind::Master, 3)); // (CEILING: a choice here, not carried)
+    rig.tap(LEFT, 2);
     CHECK(kindNow() == EffectKind::Limiter && fx.onLine(0).param[0] == effectDefault(EffectKind::Limiter, 0)); // (nothing shared with COMP: its usual values)
     rig.tap(LEFT, 2);
     CHECK(kindNow() == EffectKind::Comp && fx.onLine(0).param[0] == effectDefault(EffectKind::Comp, 0));
@@ -7730,7 +7746,7 @@ void testFxTextsFit() {
         bool familySmall = false;
         bool typeAlone = true;
         CHECK(&F::lineFonts(fonts, kind, &gap, &familySmall, &typeAlone) == &fonts && gap == 7.f);
-        CHECK(familySmall == (kind == EffectKind::Spring || kind == EffectKind::Saturate || kind == EffectKind::Limiter || kind == EffectKind::Reverse || kind == EffectKind::Stutter || kind == EffectKind::Bloom || kind == EffectKind::Shimmer)); // the others as they were (LEVEL LIMITER: its meter's mark keeps 7 more; DELAY REVERSE, DELAY STUTTER and REVERB BLOOM as REVERB SPRING)
+        CHECK(familySmall == (kind == EffectKind::Spring || kind == EffectKind::Saturate || kind == EffectKind::Limiter || kind == EffectKind::Master || kind == EffectKind::Reverse || kind == EffectKind::Stutter || kind == EffectKind::Bloom || kind == EffectKind::Shimmer)); // the others as they were (LEVEL LIMITER and LEVEL MASTER: the meter's mark keeps 7 more; DELAY REVERSE, DELAY STUTTER and REVERB BLOOM as REVERB SPRING)
         CHECK(typeAlone == (kind == EffectKind::Saturate || kind == EffectKind::Shimmer)); // DRIVE SATURATE and REVERB SHIMMER, both small, are too long: SATURATE, SHIMMER alone
         const float nameEnds = typeAlone ? F::kNameX + fonts.medium.width(effectTypeShown(kind))
                                          : F::kNameX + (familySmall ? fonts.small : fonts.medium).width(effectFamily(kind)) + (effectTypeShown(kind)[0] ? gap + fonts.small.width(effectTypeShown(kind)) : 0.f);
@@ -7743,9 +7759,10 @@ void testFxTextsFit() {
         float types = fonts.small.width("TYPE") + 12.f;
         std::vector<std::string> typeNames;
         for (int t = 0; t < effectTypes(kind); ++t) types += fonts.small.width(effectTypeName(effectTypeAt(kind, t))) + 20.f, typeNames.push_back(effectTypeName(effectTypeAt(kind, t)));
-        // (MOD's, DELAY's, REVERB's and, since BAND, FILTER's six do not all fit: its row shows as many as fit at LARGE, "..." for the rest; textsize_test has it.)
+        // (MOD's, DELAY's, REVERB's and, since BAND, FILTER's six do not all fit, nor since MASTER LEVEL's five: its row shows as many as fit at
+        // LARGE, "..." for the rest; textsize_test has it.)
         const bool crowded = effectInfo(kind).family == EffectFamily::Mod || effectInfo(kind).family == EffectFamily::Delay || effectInfo(kind).family == EffectFamily::Reverb ||
-                             effectInfo(kind).family == EffectFamily::Filter;
+                             effectInfo(kind).family == EffectFamily::Filter || effectInfo(kind).family == EffectFamily::Level;
         if (!crowded) CHECK(types + ui::keyWidth(fonts, "LEFT / RIGHT") <= headRoom);
         {
             int from = -1, to = -1; // today's types are all in view, but MOD's, DELAY's and REVERB's

@@ -1691,9 +1691,10 @@ void testFxDrawingIsPixelForPixel(bool print) {
     CHECK(c.r != nullptr);
     if (!c.r) return;
     // As drawn by app 0.981, theme by theme (BROWN first; LATTE and ONE as re-coloured, 2026-11-28): `ui_test --print-fx-hashes` prints them afresh.
-    const std::uint64_t asItWas[kThemes] = {0x1938aea8d818522cull, 0x2ed120dee10f7c52ull, 0x69e87da4a2b628d4ull, 0xd0fcaf5e316104ecull,
-                                             0x0a39771872ac79abull, 0x6a9f1275d065e274ull, 0x50c702634a228ec3ull, 0x680dc80723e348f7ull,
-                                             0x9988b206a1418aa8ull, 0xbe7e5d4f90d77ce7ull}; // (LATTE and ONE: 2026-11-28, re-coloured; DRACULA, NORD, TOKYO: 2026-11-29, grounds retinted)
+    // (2026-12-02: MASTER's picture added; with it left out every theme's was the same as before, to the bit.)
+    const std::uint64_t asItWas[kThemes] = {0x97894545d3b26a74ull, 0x7836352704c67758ull, 0x57f948eb8803ab12ull, 0xc3136ccbc5e98145ull,
+                                             0x65a73fde72915b5cull, 0x64716c65aa587d75ull, 0xcfa1ed8ec4f8b3b6ull, 0x284778d511133bc9ull,
+                                             0xe0c5cc9225009c70ull, 0x861e31ec74b94444ull}; // (LATTE and ONE: 2026-11-28, re-coloured; DRACULA, NORD, TOKYO: 2026-11-29, grounds retinted)
     for (int t = 0; t < kThemes; ++t) {
         ui::useTheme(t);
         const unsigned long workedOut = dialsWorkedOut();
