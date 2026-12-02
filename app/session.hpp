@@ -495,6 +495,7 @@ public:
     const LaneSound& trackSound(int track) const { return sounds_[track][0]; }
     // MORPH's own table (batch 6): one being made for the track now (the picture says MAKING THE TABLE).
     bool tableMaking(int track) const { return track >= 0 && track < kNumTracks && tableJobs_[track] != nullptr; }
+    bool tableDone(int track) const { return tableMaking(track) && tableJobs_[track]->done.load(); } // (for tests: made, not yet collected)
     // A recording picked on MORPH's SOURCE puts TABLE A on OWN unless A or B is on it (one step of undo with the
     // pick): the screen's, after the pick (Claude's pick, open to the owner).
     void ownTableOn(int track);

@@ -14475,6 +14475,9 @@ void testMorphsOwnTable() {
     session.keepTables(false);
     CHECK(session.tableMaking(t));
     session.setSynthSetting(t, morph::Start, 300);
+    while (!session.tableDone(t)) SDL_Delay(1);
+    session.keepTables(false); // START 200's, done: dropped, never handed in; START 300's started
+    CHECK(session.trackSound(t).ownOutline == outlineWas && session.tableMaking(t));
     session.finishStretching();
     rig->render(256);
     CHECK(session.trackSound(t).ownOutline != outlineWas && hasOwn() && !session.tableMaking(t));
@@ -14497,9 +14500,14 @@ void testMorphsOwnTable() {
     rig->tap(DOWN);
     rig->key(A, false);
     CHECK(track.morph.value[morph::TableA] == morph::Fold && std::string(track.sample) == names[0]);
-    session.setSynthSetting(t, morph::TableA, morph::kOwnTable);
+    session.finishStretching(); // (B alone on OWN: its table made for the new recording)
+    CHECK(!session.trackSound(t).ownOutline.empty() && !session.tableMaking(t));
+    // Neither on OWN: hold A + UP puts A on it, as the list's pick does.
     session.setSynthSetting(t, morph::TableB, 0);
-    session.setTrackSample(t, names[1]);
+    rig->key(A, true);
+    rig->tap(UP);
+    rig->key(A, false);
+    CHECK(track.morph.value[morph::TableA] == morph::kOwnTable && std::string(track.sample) == names[1]);
     session.finishStretching();
     // POSITION reads in OWN's 64 frames; B on OWN as well, its own.
     spec.readingIn(track.morph.value, morph::PositionA, 100, text, sizeof text);
