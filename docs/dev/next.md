@@ -47,9 +47,13 @@ also make INSTALL.md's "back up the apotheca folder before a new card image" one
 
 15. **An interactive manual on the website** (owner, 2026-12-01: "for the plan for now"): the handheld's screen,
 hover or tap any part for an overview, click it for a short clip of it in use, with sound. Planned:
-`docs/plans/interactive-manual-plan.md`. Not started.
+`docs/plans/interactive-manual-plan.md`. **Built and live** (63 screens, 44 clips; remade for BUILD 1189 on 2026-12-02
+with `scripts/interactive-manual.sh`).
 
-Open: more presets, own WiFi hotspot, an automation step-editor. (FM-6's other banks, ROM 2A, 3A and 4A, and the picture of
+Open (owner's order, 2026-12-02): **the automation step editor** (opened from the knob, the stick draws) **with
+more that can be automated** (the mixer's LEVEL and PAN, the master's effects, ECHO's and SPACE's) -- being built;
+then **more presets**; **MORPH's own table from a recording** (batch 6 of the wavetable plan: not built, only the 16
+built-in tables); the RG505 port can wait. (The WiFi HOTSPOT is built: SET's HOTSPOT row, on Apotheca's own system.) (FM-6's other banks, ROM 2A, 3A and 4A, and the picture of
 its ALGORITHM are in: 2026-12-02.) **Twin Analog is gone** (owner, 2026-11-11: rethink it; 2026-11-13: it
 becomes a faithful Roland JX-3P clone, which is what it was meant to be). The
 clone is JAX-EP, built in batches 0 to 8c of `docs/plans/jx3p-plan.md` on
