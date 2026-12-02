@@ -459,6 +459,10 @@ public:
         std::shared_ptr<const Clip> hitsOf;
     };
     const LaneSound& laneSound(int track, int lane) const { return sounds_[track][lane]; }
+    // A built-in drum's outline and length (owner, 2026-12-02: "a waveform in the EDIT section of the KIT screen so
+    // it's not just blank"): a built-in drum left as it is has no peaks of its own (LaneSound::peaks), so the KIT
+    // screen draws this one. Made the first time a lane asks, from DrumKit::builtIn, and kept. App thread only.
+    static const std::vector<float>& builtInOutline(int lane, float* seconds = nullptr);
     // THE MEMORY GUARD (2026-11-28; drums-and-samples.md, "The memory guard"; memory.hpp). What the recordings take
     // now: every copy this session holds (the file as read, its shape, its FIT, a multisample's notes being read;
     // each counted once however many hold it) and the engine's own (Engine::sampleBytes, those on their way back to

@@ -2730,6 +2730,10 @@ undo, and B with A still held gives back the kit you had. The stop reads
 FOLDER and the folder's name until a lane is changed (or the song is opened
 again: then YOUR OWN).
 
+**The EDIT column shows every lane's sound**: a recording's outline, a synth
+voice's, and a built-in drum's too, each with its length (0.6 S for the kick,
+1.8 S for the crash), so a lane is never a blank box.
+
 | On | Hold A + stick up / down | B |
 | --- | --- | --- |
 | SOUND | From the built-in drum: UP each recording by name, DOWN the twelve synth models. Heard as it changes. **B with A still held: the lane as it was when A went down** (its EDIT and FIT too) | The drum back |

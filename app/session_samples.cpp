@@ -294,6 +294,25 @@ void outlineOf(const std::vector<float>& sound, std::vector<float>& peaks, const
 }
 void outlineOf(const Clip& sound, std::vector<float>& peaks) { outlineOf(sound.left(), peaks, sound.stereo() ? &sound.right : nullptr); }
 void outlineOf(const SampleData& sound, std::vector<float>& peaks) { outlineOf(sound.data, peaks, sound.stereo() ? &sound.right : nullptr); }
+} // namespace
+
+const std::vector<float>& Session::builtInOutline(int lane, float* seconds) {
+    static std::vector<float> outlines[kDrumLanes];
+    static float lengths[kDrumLanes] = {};
+    static const std::vector<float> none;
+    if (lane < 0 || lane >= kDrumLanes) return none;
+    if (outlines[lane].empty()) {
+        const std::vector<float>& sound = DrumKit::builtIn(kSampleRate).samples[lane];
+        if (!sound.empty()) {
+            outlineOf(sound, outlines[lane]);
+            lengths[lane] = static_cast<float>(sound.size()) / kSampleRate;
+        }
+    }
+    if (seconds) *seconds = lengths[lane];
+    return outlines[lane];
+}
+
+namespace {
 // Each zone's picture, from the set just built (peaks only: the samples stay the engine's).
 void zoneViewsOf(const sampler::SampleZoneSet& set, std::vector<Session::ZoneView>& views) {
     views.clear();
