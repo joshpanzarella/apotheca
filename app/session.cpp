@@ -494,7 +494,7 @@ void Session::update(Uint32 nowMs) {
         }
         taking_ = taking;
     }
-    if (editing_ && !browsing_ && !taking_ && nowMs - editedAt_ >= 700) {
+    if (editing_ && !browsing_ && !taking_ && !heldStep_ && nowMs - editedAt_ >= 700) {
         editing_ = false;
         settled_ = patternsNow();
     }
@@ -1691,6 +1691,19 @@ void Session::beginOwnUndoStep() {
     if (editing_ || !undoReady_) settled_ = patternsNow();
     editing_ = false;
     noteEdit();
+}
+
+void Session::beginHeldUndoStep() {
+    if (undoReady_ && (cellMark() != cellMark_ || soundMark() != soundMark_)) noteEdit();
+    if (editing_) settled_ = patternsNow(); // (what was being edited before it: its own step, ended here)
+    editing_ = false;
+    heldStep_ = true;
+}
+
+void Session::endHeldUndoStep() {
+    if (!heldStep_) return;
+    heldStep_ = false;
+    if (editing_) endOwnUndoStep(); // (it wrote something: that is the step, and nothing after it joins)
 }
 
 void Session::endOwnUndoStep() {

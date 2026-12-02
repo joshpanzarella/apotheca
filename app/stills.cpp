@@ -823,6 +823,40 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         } else {
             mods.goTo(0, 0);
         }
+    } else if (std::strncmp(view, "auto-lane", 9) == 0) {
+        // THE AUTOMATION STEP EDITOR (auto_editor.hpp), opened as a tap of A on the knob opens it. auto-lane: Phazed's
+        // TONE (track 2), a two-bar cell, bar 1 a ramp with a gap and a rest, bar 2 a few steps; the demo plays, so the
+        // step playing is marked. auto-lane-drawing: A held (the pen down, the cursor brass, the bar's A-held hints).
+        // auto-lane-deleting: B held, its bar filling (stopped). auto-lane-fx: the FX screen's TAPE FEEDBACK in the
+        // first slot of the drum track, its cell one bar. auto-lane-choice: DELAY TIME, a choice.
+        Session& s = app.session();
+        const bool fx = std::strcmp(view, "auto-lane-fx") == 0 || std::strcmp(view, "auto-lane-choice") == 0;
+        if (fx) {
+            app.project().track = 0;
+            s.view = View::Effects;
+            const bool choice = std::strcmp(view, "auto-lane-choice") == 0;
+            const int slot = choice ? 1 : 0, setting = choice ? 0 : 1; // (DELAY's TIME; TAPE's FEEDBACK)
+            s.setEffect(0, slot, choice ? EffectKind::Delay : EffectKind::Tape);
+            for (int step = 0; step < 12; ++step) s.setAutomation(0, 0, autoLaneOfEffect(slot, setting), step, choice ? (static_cast<float>(step % 4) + 0.5f) / 8.f : 0.2f + 0.05f * static_cast<float>(step));
+            app.fx().goTo(slot, setting + 1);
+            app.fx().lane().open(trackLane(0, 0, autoLaneOfEffect(slot, setting)), View::Effects, &app.fx());
+            app.fx().lane().goTo(0, 5);
+        } else {
+            app.project().track = 1;
+            s.view = View::Device;
+            s.setCellBars(1, 0, 2);
+            for (int step = 0; step < kSteps; ++step)
+                if (step != 6 && step != 13) s.setAutomation(1, 0, 0, step, 0.15f + 0.05f * static_cast<float>(step));
+            for (int step = 0; step < kSteps; step += 3) s.setAutomation(1, 0, 0, kSteps + step, step % 2 ? 0.9f : 0.3f);
+            app.phazed().goTo(0, SynthScreen::kFirstMacro);
+            app.phazed().lane().open(trackLane(1, 0, 0), View::Device, &app.phazed());
+            app.phazed().lane().goTo(0, 6);
+        }
+        if (std::strcmp(view, "auto-lane-drawing") == 0) pushKey(SDLK_x, true); // A held: the pen
+        if (std::strcmp(view, "auto-lane-deleting") == 0) {
+            pushKey(SDLK_z, true); // B held
+            if (stillMs > 300) stillMs = 300; // (before the half second: G29)
+        }
     } else if (std::strncmp(view, "device-mod", 10) == 0) {
         // X held on a macro of a Phazed track (TONE): its MOD's fields in SIGNAL's place, each button's
         // chip under its field. device-mod-held: an LFO (TRIANGLE, +40%, 1/2, PHASE 1/4). device-mod-stepper:
