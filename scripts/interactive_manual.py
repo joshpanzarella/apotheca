@@ -74,6 +74,9 @@ def main():
             "height": drawn["height"],
             "hotspots": spots,
         }
+        entry["group"] = screen["group"]  # the site's row of screens under the tab (an instrument's pages are one)
+        if screen.get("section"):
+            entry["section"] = screen["section"]  # a row-one button of its own (HELP), not the tab's
         if screen.get("kind"):
             entry["kind"] = screen["kind"]  # a drum track's or a synth's: the site's INST and PTRN tabs keep to the kind
         screens.append(entry)

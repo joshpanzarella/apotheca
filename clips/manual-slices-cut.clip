@@ -1,0 +1,19 @@
+# The interactive manual: a slice's cut, moved. Hold Y on a hit: left / right moves its cut, every hit on it with it.
+title MOVE A CUT
+about In the slice view, hold Y on a hit and press left or right: its slice's cut moves, heard as it moves.
+caption PTRN: SLICES
+run --demo --view slices-hits --samples $MANUAL
+# (before 0.6, not recorded: stopped)
+0.2 tap START
+from 0.6
+length 8.4
+
+0.8 say Hold Y on the hit.
+1.0 hold Y 4.4
+1.6 say The stick right: its cut, later.
+1.8 stick RIGHT 1.0 0.5
+3.2 say Left: earlier again.
+3.4 stick LEFT 1.0 0.5
+5.6 say X: hear the slice.
+5.8 tap X
+6.8 tap X

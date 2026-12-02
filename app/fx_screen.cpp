@@ -968,6 +968,7 @@ void FxScreen::drawSends(SDL_Renderer* r, const Fonts& fonts) const {
             fonts.small.draw(r, kPaneX + 12.f, static_cast<float>(y + kSendWordsY), "moves with the pattern", kPurple);
         }
         if (cursor) outline(r, kPaneX - 1, y - 1, kPaneW + 2, kSendH + 2, accent, 3);
+        if (!modKnob_.held()) tag(b == 0 ? "fx.send-echo" : "fx.send-space", kPaneX, y, kPaneW, kSendH); // (the hot spots)
     }
     if (modKnob_.held()) drawModPanel(r, fonts); // X held on a send: its MOD in the other send's row
 }

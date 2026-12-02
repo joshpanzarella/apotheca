@@ -1,0 +1,13 @@
+# The interactive manual: a bounce at work. A starts it; WORKING says how far; it is done while you carry on.
+title A BOUNCE
+about On SET's BOUNCE row, A starts the bounce: WORKING and how far, then done. You can carry on meanwhile.
+caption SET: BOUNCE
+run --demo --view bounce-ready
+from 0.3
+length 7.6
+
+0.5 say BOUNCE: THE SONG.
+1.4 say A: it starts.
+1.6 tap A
+2.6 say WORKING: how far it is.
+5.6 say Done: the next is TAKE 2.

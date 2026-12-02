@@ -48,17 +48,22 @@ public:
         return t;
     }
     static Turbo fromEnvironment() { return from([](const char* name) { return std::getenv(name); }); }
-    // Here and nothing written: the still of the row.
-    static Turbo pretend(int mhz) {
+    // Here and nothing written: the still and the clip of the row. The clock follows the switch as the real one
+    // does: `off` MHz (the top step without the turbo, 1416) until it is turned on, then `on` (1512).
+    static Turbo pretend(int off, int on) {
         Turbo t;
-        t.pretend_ = mhz;
+        t.pretend_ = off;
+        t.pretendOn_ = on;
         return t;
     }
 
     bool here() const { return pretend_ > 0 || !file_.empty(); }
     // The switch: true if it says so now. Written only when it changes (or the first time).
     bool set(bool on) {
-        if (pretend_ > 0) return true;
+        if (pretend_ > 0) {
+            written_ = on ? 1 : 0; // (nothing written: only the clock it reads follows)
+            return true;
+        }
         if (file_.empty()) return false;
         if (written_ == (on ? 1 : 0)) return true;
         std::FILE* f = std::fopen(file_.c_str(), "w");
@@ -71,7 +76,7 @@ public:
     }
     // The first core's clock now, in MHz; 0 when it is not told. Read when asked (the SET page asks as it draws).
     int mhz() const {
-        if (pretend_ > 0) return pretend_;
+        if (pretend_ > 0) return written_ == 1 ? pretendOn_ : pretend_;
         std::FILE* f = std::fopen(clock_.c_str(), "r");
         if (!f) return 0;
         long khz = 0;
@@ -85,7 +90,8 @@ private:
     std::string file_;  // the switch; empty: not the program's
     std::string clock_; // scaling_cur_freq, in kHz
     int written_ = -1;  // what was last written: -1 nothing yet
-    int pretend_ = 0;   // a still's clock: here, nothing written
+    int pretend_ = 0;   // a still's clock with the switch OFF: here, nothing written
+    int pretendOn_ = 0; // and with it ON
 };
 
 } // namespace apotheca

@@ -1,0 +1,17 @@
+# The interactive manual: the sends. Hold A + up on ECHO: more of the track goes to the shared delay.
+title THE SENDS
+about On the SENDS line, hold A and push up: more of the track goes to ECHO; the same on SPACE for the shared reverb.
+caption FX: SENDS
+run --demo --view fx-sends
+from 0.3
+length 8.6
+
+0.5 say ECHO: hold A, up.
+0.8 hold A 1.6
+1.0 tap UP 15 0.08
+3.0 say SPACE: hold A, up.
+3.2 tap DOWN
+3.6 hold A 1.8
+3.8 tap UP 20 0.07
+6.0 say B: send nothing.
+6.4 tap B

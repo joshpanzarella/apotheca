@@ -1,0 +1,13 @@
+# The interactive manual: the list of songs. SEL on SONG opens it; B closes it.
+title THE SONG LIST
+about SEL on SONG opens the list of songs, with FILES OVER WIFI at its foot; B closes it.
+caption SONG: SONGS
+run --demo --view song
+from 0.3
+length 5.0
+
+0.5 say SEL: the list of songs.
+0.8 tap SEL
+2.4 say Every song on the handheld.
+3.6 say B: closed.
+3.8 tap B

@@ -1,0 +1,17 @@
+# The interactive manual: a synth's ADVANCED pages. R1 and L1 turn them; B goes back to MAIN.
+title THE PAGES
+about On a synth's ADVANCED pages R1 turns to the next and L1 to the one before; B goes back to MAIN.
+caption INST: PAGES
+run --demo --view page1
+from 0.3
+length 7.6
+
+0.5 say PHAZED's first page: SOUND.
+1.6 say R1: the next page.
+1.8 tap R1
+2.9 tap R1
+4.0 tap R1
+5.0 say L1: back one.
+5.2 tap L1
+6.2 say B: back to MAIN.
+6.4 tap B

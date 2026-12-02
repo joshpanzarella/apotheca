@@ -1411,6 +1411,9 @@ void SongScreen::drawMixCard(SDL_Renderer* r, const Fonts& fonts) const {
         fill(r, barX, card.y + 52, barW, 5, kLine);
         if (pan != 0) fill(r, at < middle ? at : middle, card.y + 52, at < middle ? middle - at : at - middle, 5, kBrass);
         fill(r, middle, card.y + 50, 1, 9, kText);
+        // (The hot spots: over the cells it covers, from their top: it reaches 3 pixels into the heads' gap.)
+        const int tagTop = card.y > kRowsTop ? card.y : kRowsTop;
+        tag("song.mixer", card.x, tagTop, kMixCardW, card.y + kMixCardH - tagTop);
     }
 }
 
@@ -1422,6 +1425,12 @@ void SongScreen::drawSongList(SDL_Renderer* r, const Fonts& fonts) const {
     const int w = 360, rowH = 34, room = 9, shown = pageName.empty() ? room : room - 1, x = (kScreenW - w) / 2, y = 60;
     fill(r, 0, kTopBarH + 1, kScreenW, kScreenH - kTopBarH - kHintsH - 1, faded(kBg, 200));
     box(r, x, y, w, 80 + room * rowH, kPanel, kLine);
+    if (tagging()) {
+        // The hot spots: the song's parts are faded out of reach; the list and its WiFi line are the parts.
+        untag(0, kTopBarH + 1, kScreenW, kScreenH - kTopBarH - kHintsH - 1);
+        tag("songs.list", x, y, w, 32 + shown * rowH);
+        tag("songs.wifi", x, y + 32 + shown * rowH, w, 80 + room * rowH - 32 - shown * rowH);
+    }
     {
         // Files over WiFi: off, or the address to type into a browser.
         const int ty = y + 42 + shown * rowH;

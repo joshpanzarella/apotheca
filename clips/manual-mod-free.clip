@@ -1,0 +1,14 @@
+# The interactive manual: a free LFO. On SPEED, hold A and push the stick: the LFO goes faster, in Hz, not the song's time.
+title A FREE LFO
+about With RATE at FREE an LFO has a SPEED of its own, in Hz: hold A and push the stick to turn it.
+caption MOD: FREE
+run --demo --view mod-free
+from 0.3
+length 6.8
+
+0.5 say SPEED: 0.025 HZ, very slow.
+1.6 say Hold A, the stick up: faster.
+1.6 hold A 3.0
+1.8 stick UP 1.6
+4.8 say B: back to 1 HZ.
+5.2 tap B

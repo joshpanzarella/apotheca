@@ -838,7 +838,14 @@ void testTurbo() {
         Turbo t = policy.turbo("/run/apotheca/apotheca.off");
         CHECK(t.here() && t.set(true) && got(policy.boost) == "1\n");
     }
-    CHECK(Turbo::pretend(1512).here() && Turbo::pretend(1512).mhz() == 1512);
+    {
+        // Pretended (the still and the clip): the clock follows the switch, 1416 OFF and 1512 ON, as the real one.
+        Turbo t = Turbo::pretend(1416, 1512);
+        CHECK(t.here() && t.mhz() == 1416); // (nothing set yet: OFF)
+        CHECK(t.set(true) && t.mhz() == 1512);
+        CHECK(t.set(false) && t.mhz() == 1416);
+        CHECK(t.set(true) && t.mhz() == 1512);
+    }
 
     typedef SettingsScreen S;
     {
@@ -847,6 +854,18 @@ void testTurbo() {
         rig.setup().goTo(S::kStick);
         rig.tap(DOWN);
         CHECK(rig.setup().cursorRow() == S::kWifi);
+    }
+    {
+        // The still's and the clip's row: LEFT and RIGHT move the pretended clock with the switch.
+        Rig rig;
+        rig.session().useTurbo(Turbo::pretend(1416, 1512));
+        S& setup = rig.setup();
+        CHECK(setup.here(S::kTurbo) && !rig.session().turbo() && rig.session().clockMhz() == 1416);
+        setup.goTo(S::kTurbo);
+        rig.tap(RIGHT);
+        CHECK(rig.session().turbo() && rig.session().clockMhz() == 1512);
+        rig.tap(LEFT);
+        CHECK(!rig.session().turbo() && rig.session().clockMhz() == 1416);
     }
     const std::string folder = tempFolder("turboset");
     const Cpu cpu;

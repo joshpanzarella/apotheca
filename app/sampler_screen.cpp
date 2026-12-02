@@ -631,6 +631,13 @@ void SamplerScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         r, px + pw / 2.f, py + (ph - fonts.large.capHeight()) / 2.f, presetName, stop_ == kPresetStop ? accent : (presetNow >= 0 ? kText : kDim));
     if (presetDeletePart_ > 0.f) fill(r, px, py + ph - 2, static_cast<int>(pw * (presetDeletePart_ > 1.f ? 1.f : presetDeletePart_)), 2, kStop);
     if (stop_ == kPresetStop) outline(r, px - 1, py - 1, pw + 2, ph + 2, accent, 2);
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        tag("sampler.sound", sx, sy, sw, kWaveY - 4 - sy);
+        tag("sampler.picture", sx, kWaveY - 4, sw, sy + sh - (kWaveY - 4));
+        tag("sampler.settings", 8, kSettingY, 3 * 157 + 153, 2 * kSettingH + kSettingGap);
+        tag("sampler.preset", px, py, pw, ph);
+    }
     scopeStrip(r, fonts, session_.engine);
 
     Hint list[8];

@@ -1,0 +1,18 @@
+# The interactive manual: the mixer. Hold A on a track's head: up / down its LEVEL, left / right its PAN; B the usual.
+title THE MIXER
+about Hold A on a track's head: its card comes up. Up and down turn its LEVEL, left and right its PAN; B puts both back.
+caption SONG: MIXER
+run --demo --view song
+# (before 0.6, not recorded: up to the heads)
+0.2 tap UP 8 0.04
+from 0.6
+length 8.2
+
+0.8 say Hold A on a head: its mixer.
+1.0 hold A 5.6
+1.6 say Down: quieter.
+1.8 tap DOWN 6 0.12
+3.0 say Left: to the left.
+3.2 tap LEFT 6 0.12
+4.6 say B: back to 0 DB, middle.
+5.0 tap B
