@@ -12,7 +12,6 @@
 
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -646,8 +645,9 @@ void testBarStripUI() {
     CHECK(ui::gHintsOver == 0.f);
     const int stripTop = ui::kScreenH - ui::kHintsH - 4 - 58; // (the strip's room, drawBarStrip)
     int strip = 0;
+    const std::vector<Uint32> heldPixels = held.all(); // (once: all() copies the whole picture)
     for (int y = stripTop; y < stripTop + 58; ++y)
-        for (int x = 8; x < 632; ++x) strip += held.all()[static_cast<std::size_t>(y * 640 + x)] == Canvas::colour(ui::kBrass);
+        for (int x = 8; x < 632; ++x) strip += heldPixels[static_cast<std::size_t>(y * 640 + x)] == Canvas::colour(ui::kBrass);
     CHECK(strip > 100); // the picked bar's brass edge, in the strip's room
     rig.key(X, false);
     rig.frames(1);
@@ -655,8 +655,9 @@ void testBarStripUI() {
     letGo.clear();
     rig.app.draw(letGo.r, *letGo.fonts);
     int gone = 0;
+    const std::vector<Uint32> letGoPixels = letGo.all();
     for (int y = stripTop; y < stripTop + 58; ++y)
-        for (int x = 8; x < 632; ++x) gone += held.all()[static_cast<std::size_t>(y * 640 + x)] != letGo.all()[static_cast<std::size_t>(y * 640 + x)];
+        for (int x = 8; x < 632; ++x) gone += heldPixels[static_cast<std::size_t>(y * 640 + x)] != letGoPixels[static_cast<std::size_t>(y * 640 + x)];
     CHECK(gone > 1000); // ...and goes with it
     // A scene with a bar timing of its own marks its repeats box: brass, top right.
     session.setBarTempo(0, 0, 100);
@@ -667,11 +668,12 @@ void testBarStripUI() {
     marked.clear();
     rig.app.draw(marked.r, *marked.fonts);
     int brass = 0, other = 0;
+    const std::vector<Uint32> markedPixels = marked.all();
     for (int y = 0; y < 480; ++y)
         for (int x = 0; x < 80; ++x) {
             const std::size_t i = static_cast<std::size_t>(y * 640 + x);
-            if (marked.all()[i] == letGo.all()[i]) continue;
-            ++(marked.all()[i] == Canvas::colour(ui::kBrass) ? brass : other);
+            if (markedPixels[i] == letGoPixels[i]) continue;
+            ++(markedPixels[i] == Canvas::colour(ui::kBrass) ? brass : other);
         }
     CHECK(brass == 16 && other == 0);
 }
@@ -1505,14 +1507,9 @@ int main(int argc, char** argv) {
         {"testBarStripUI", testBarStripUI},
         {"testStepsShownWhileSetting", testStepsShownWhileSetting},
     };
-    // `--part 1` and `--part 2`: every other test, so ctest runs it as two (copyscene1, copyscene2): the whole
-    // came to 111 to 118 s of its 120 on a busy desk (2026-12-02).
-    const int part = argc > 2 && std::strcmp(argv[1], "--part") == 0 ? std::atoi(argv[2]) : 0;
-    int index = 0;
     for (const Test& test : tests) {
-        const bool inPart = part == 0 || index++ % 2 == part - 1;
-        bool wanted = part != 0 ? inPart : argc < 2;
-        for (int i = 1; i < argc && part == 0; ++i) wanted = wanted || std::strcmp(argv[i], test.name) == 0;
+        bool wanted = argc < 2;
+        for (int i = 1; i < argc; ++i) wanted = wanted || std::strcmp(argv[i], test.name) == 0;
         if (!wanted) continue;
         const int before = failures;
         test.run();
