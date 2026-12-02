@@ -302,3 +302,45 @@ SHIMMER) and WEAR are most of it. Not timed on the handheld.
 3. The 16 new JAX-EP presets do not all carry a MOD (the first 110 each did). *Taken: an organ or a
    bell that moves only where it should.*
 4. A heard check past about a minute is cut into ctest halves with `--part` (JAX-EP's now). *Taken.*
+
+## More presets (2026-12-02)
+
+The owner: "more presets". Branch `morepresets2`. The same way as the batch before: the thin synths
+first, each given folders a musician looks for, each preset started from a built-in (or a whole
+`settings` line), given its effects, sends and MODs, measured and its LEVEL moved into the window.
+**Nobody has heard any of them**: each is held only by its synth's `--heard...` check and by
+`presets_test`'s rules (no two of one added folder one sound; a name no built-in before it has).
+
+| Synth | Before (engine + data) | Added | New folders |
+| --- | --- | --- | --- |
+| CLOUD | 6 + 42 (48) | 32: 80 now | TEXTURES, GLITCH, AIR, KEYS (eight each). The heard check's count and folder list follow |
+| ACID | 8 + 56 (64) | 24: 88 now | MINIMAL, RAVE, BLEEPS (eight each) |
+| MORPH | 8 + 56 (64) | 24: 88 now | STRINGS, BRASS, ORGANS, DIGITAL (six each). All 88 still within 8 dB of each other |
+| PHAZED | 65 + 48 (113) | 24: 137 now | SYNTHWAVE, LO-FI, ARPS, CHIP (six each) |
+| PHYSIC | 32 + 80 (112) | 16: 128 now | GUITARS, BOWED (eight each). A bowed note (STRIKE NOISE) is quiet: four carry a LIMITER to come up into the window |
+| JAX-EP | 32 + 126 (158) | 16: 174 now | STABS, DRONES (eight each), heard with PHYSIC's phrase |
+| FM-6 | 160 + 73 (233, then the later banks' 96) | 16: 249 before the later banks | E.PIANOS, MALLETS (eight each, factory voices given a room) |
+| DRUM SYNTH's named voices | 79 | none | every model already has six or more besides CLASSIC, so the brief's "fewer than six" found none |
+
+**Where the brief's folders already existed** (a folder is a run and may not come back after another,
+and no two may read alike): ACID's SQUELCH, MORPH's BASS, PADS and LEADS, PHYSIC's PERCUSSION and its
+engine's STRINGS, JAX-EP's KEYS and BASS, FM-6's BASS. Those took other words: RAVE, MINIMAL and BLEEPS;
+STRINGS, BRASS, ORGANS, DIGITAL; GUITARS and BOWED; STABS and DRONES; MALLETS. PHAZED's LO-FI is not
+"LO-FI KEYS", which would read like STAGE KEYS and the engine's Keys.
+
+**The newer effects used**: BAND (a scoop, a shelf, one band of wind, a walking peak), WAH, PITCH (an
+octave under, a fifth over), FOLD, TAPE, DUB, STUTTER, REVERSE, BLOOM, SHIMMER, LIMITER, besides the
+older ones. No preset stacks two growing reverbs (BLOOM, HALL, SHIMMER) in its slots.
+
+**What costs more than 1% of a desk core while it plays** (the heard checks' cost column, a busy shared
+desk, one or two runs, so read them as a range): PHAZED's own engine is 0.7 to 1.7% before any effect,
+and its LO-FI (WEAR, two slots: Tape Piano, Warped Keys, Dusty Organ, Cassette Strings), Sunset Brass and
+Night Drive Pad run 1.8 to 2.5%; JAX-EP's DRONES 1.3 to 1.7% (Sub Drone, Tape Drone, Low Drone the most)
+and Rave Stab 1.3%; PHYSIC's BOWED 0.9 to 1.6% (Bowed Glass Bloom, Bowed Saw, Bowed Cello) and Driven
+Pick 1.1%; ACID's Warehouse and Fuzz Stab 1.3%, Space Bleep 1.1%; CLOUD's Fog Bank (BLOOM) 0.9 to 1.2%
+and Ah Voices 1.1%; MORPH's Bright Brass and Rock Organ and FM-6's Grand Electric, Music Box Celeste and
+Mallet Strings about 1.0%. Not timed on the handheld (13 to 20 times slower).
+
+**Every heard check still fits its ctest limit of 120 s**: alone, CLOUD 18 s, PHAZED 18 s, FM-6 23 s,
+JAX-EP's two halves 19 s each, PHYSIC 12 s, ACID and MORPH under 10 s; three at a time (`ctest -j3`),
+FM-6 52 s the longest.

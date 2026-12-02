@@ -1351,12 +1351,14 @@ and level.
   copies of one before them (kept so each bank is whole: `tools/fm6/README.md`).
   ROM 3A's LASERSWEEP rings about a minute after its keys go up, as the
   cartridge has it.
-- **73 more in twelve folders of their own, each a whole track sound** (the
+- **89 more in fourteen folders of their own, each a whole track sound** (the
   synth with its effects, sends and MODs, picked as one): **KEYS** (7: electric
   pianos, a clav through a wah, a worn celeste, vibes), **BASS** (6), **BELLS &
   METAL** (6), **PADS** (6), **LEADS** (6), **PLUCKS** (6), **FX & ATMOS** (6) and
   **MOVING** (6: a MOD is most of the sound); then 24 more, factory voices
-  given a room: **ORGANS**, **BRASS**, **DRONES** and **ARPS** (6 each). Some are factory voices dressed up,
+  given a room: **ORGANS**, **BRASS**, **DRONES** and **ARPS** (6 each), then **E.PIANOS** (8: tine
+  pianos through chorus, phaser, wah, tape) and **MALLETS** (8: marimba, vibes, steel pan,
+  celeste, tubular bells). Some are factory voices dressed up,
   some are new voices. Nobody has heard them yet: their levels, peaks and tails
   are measured, and each MOD is checked to change the sound. The ten to try first:
 
@@ -1452,7 +1454,7 @@ damps it (RELEASE; at RING letting go does nothing, as a marimba has no damper).
   starts on Marimba**, so notes placed at once play a marimba line. After
   them, presets that hold a track sound (effects, sends, MODs: "Presets"
   above), in folders of their own: SHIMMER (Glass Steps, a bell through
-  SHIMMER with a STEPPER on POSITION), then **79 more in ten folders**:
+  SHIMMER with a STEPPER on POSITION), then **95 more in twelve folders**:
   ATMOS (glass drawn by a breath, a singing bowl, pads that swell and beat),
   METAL (gongs, an anvil, a steel pan, a comb, a ring modulator), GAMELAN
   (bronze in pairs that beat), PREPARED (strings with bolts, paper, clips,
@@ -1461,7 +1463,10 @@ damps it (RELEASE; at RING letting go does nothing, as a marimba has no damper).
   bloom), TEXTURES (worn, crushed, fuzzed, backwards) and MOVING (a MOD is
   most of the sound: a STEPPER walking where a marimba is struck, wood
   turning to metal while it rings), then BASS and KEYS (eight each: plucked,
-  struck and buzzing basses; struck strings, tines and bars played as keys).
+  struck and buzzing basses; struck strings, tines and bars played as keys),
+  then GUITARS and BOWED (eight each: a string through the GUITAR body and a
+  pedal, nylon, steel, twelve-string, a funk wah, a surf spring; strings, a
+  bell, vibes and glass drawn by a long breath of noise).
   Ten to try first: Bowed Glass, Singing
   Bowl, Gong Wash, Ombak, Bolt Piano, Hand Pan, Dub Kalimba, Jawari, Timbre
   Walk, Wood To Metal. Nobody has heard them yet; each was measured to play
@@ -1560,7 +1565,7 @@ note at 100%, a slide is a note's GLIDE.
   slide takes the glide's own length (the roll's line), or 60 MS at SLIDE FIXED.
 - **One voice**: the newest note wins, and letting it go never goes back to a
   note still held. In a chord the last key to start sounds.
-- **64 presets in nine folders**: CLASSIC (Classic Saw, Classic Square,
+- **88 presets in twelve folders**: CLASSIC (Classic Saw, Classic Square,
   Rubber Saw, Hollow Square, Echo Line, Low Pulse, Echo Square, Bright
   Classic), SQUELCH (resonance up, short decays: Squelch, Rubber Duck, Wet
   Snap, Screamer, and four with a STEPPER walking the cutoff: Step Squelch,
@@ -1571,7 +1576,10 @@ note at 100%, a slide is a note's GLIDE.
   (a MOD plays the knob: Breathing, Wobble Reso, Semitone Steps, Drift), then
   CLEAN (round lines, little resonance), LEADS (an octave up, through an
   echo, a ring, a flanger or a vowel), DUB (into the delays and the rooms) and
-  HARD (folded, crushed, clipped, fuzzed), eight each. **A
+  HARD (folded, crushed, clipped, fuzzed), eight each, then MINIMAL (little
+  resonance, short notes, a room or a dub echo), RAVE (driven hard: saturated,
+  folded, phased, an octave under, a dub siren) and BLEEPS (an octave up, short,
+  through PING, PITCH, COMB, RING or STUTTER), eight each. **A
   new ACID track starts on Classic Saw.** Ten to try first: Rubber Saw, Echo
   Line, Squelch, Wet Snap, Step Squelch, Long Squelch, Sub Line, Burnt Rubber,
   Dub Smash, Drift. Each was measured playing a 16-step acid line: a sane
@@ -1662,16 +1670,17 @@ track makes a sound at once.
 - **Y on MAIN rolls a new cloud**: SPRAY, SIZE, DENSITY, SCATTER, SHAPE, PITCH
   SPRAY, PITCH STEPS, REVERSE and STEREO. It never changes the recording,
   POSITION, SCAN, PITCH, TUNE, the envelope or the levels. One step of undo.
-- **48 presets in eight folders**: STILL (one place, held: Soft Cloud, Glass
+- **80 presets in twelve folders**: STILL (one place, held: Soft Cloud, Glass
   Hold, Breath Pad, Frozen Shimmer, Still Water, Halo), DRIFT (the place moves:
   Slow Tide, Backwards River, Wander, Tape Scrub, Drifting Choir, Pendulum),
   DUST (short grains, sparse: Dust, Crackle, Rain on Glass, Embers, Static
   Specks, Step Dust) and CHOIR (pitched on octaves and fifths: Fifths Choir,
   Octave Ghosts, Cathedral, Low Choir, Bloom Choir, Choir Sweep), then PADS,
   DRONES, PLUCKS and RHYTHM (in time with the song: a STEPPER or an effect
-  plays it), six each. **A new
-  CLOUD track starts on Soft Cloud, on the TONE.** Thirteen carry a MOD, 23 an
-  effect or a send. A preset picked keeps the track's recording; **a preset of
+  plays it), six each, then TEXTURES (beds that keep changing), GLITCH (cut up,
+  backwards, crushed, by chance), AIR (breath, wind and vowels) and KEYS (tuned
+  grains played as an instrument), eight each. **A new
+  CLOUD track starts on Soft Cloud, on the TONE.** A preset picked keeps the track's recording; **a preset of
   your own saved on CLOUD keeps its recording's name**, and picked again puts
   that recording back (by its name, else the one recording of the same name in
   another folder, else it says RECORDING NOT FOUND and keeps the track's).
@@ -1753,13 +1762,13 @@ sound walks through the table while the note plays.
   SUB, UNISON, DETUNE, WIDTH, the filter, the MOD ENV and its two amounts.
   OCTAVE, TUNE, the AMP envelope, KEY TRACK, VELOCITY and LEVEL stay. One step
   of undo.
-- **64 presets in eleven folders**: BASIC (one table each, played plainly: Analog
+- **88 presets in fifteen folders**: BASIC (one table each, played plainly: Analog
   Sweep, Pulse Width, Sync Rise, Vowel Talk, Organ Stops, Harmonic Walk, Fold
   Grow, FM Bell), PADS, LEADS, BASS and MOVING (a MOD on POSITION in each: a
   table played as a sequence of waves, a free LFO, a step with chance), then
-  KEYS, PLUCKS (six each), BELLS, ARPS, DRONES and FX (five each). **A new
-  MORPH track starts on Analog Sweep.** Seventeen carry a MOD, 33 an effect or
-  a send.
+  KEYS, PLUCKS (six each), BELLS, ARPS, DRONES and FX (five each), then
+  STRINGS, BRASS, ORGANS and DIGITAL (FM, RATIO, STEPS, GRIT, BELL and GLASS
+  tables), six each. **A new MORPH track starts on Analog Sweep.**
 - **On the WiFi page** the TABLES section draws A's and B's: every frame of the
   table stacked, the one POSITION reads bright. Click or drag to move POSITION.
 
@@ -3327,11 +3336,13 @@ moment fade out once, and such a sound then plays four notes at a time
 instead of eight.
 
 Phazed's 65 presets are in seven folders (Keys, Bass, Brass & Leads, Strings &
-Pads, Bells & Plucks, Organs, Drums & FX). **48 more, in eight folders of their
+Pads, Bells & Plucks, Organs, Drums & FX). **72 more, in twelve folders of their
 own, are each a whole track sound** (the synth with its effects, sends and
 MODs: "Presets" above): STAGE KEYS (a tine piano through tremolo, a worn
 digital piano, a clav through a wah), DEEP BASS, LEADS, PADS, PLUCKS, BELLS,
-DRONES and TEXTURES, six each. Each starts from one of the 65 and bends it.
+DRONES and TEXTURES, six each; then 24 more: SYNTHWAVE, LO-FI (keys and
+pads off a worn tape), ARPS and CHIP (squares and noise with the bits cut
+down), six each. Each starts from one of the 65 and bends it.
 Nobody has heard them yet; each was measured to play at a sane level, not
 clip, end its tail and have every MOD change the sound (`presets_test
 --heard-phazed`).
@@ -3361,7 +3372,7 @@ pages are that synth's panel:
   String II, Organ I ... Planet, Jet). On FOLDER, hold A and press up or down
   to go from one bank to the other. A new JAX-EP track starts on the first.
   After them, presets that hold a track sound (effects, sends, MODs: "Presets"
-  above), **126 in fourteen folders of their own**: PADS (Warm Pad, then pads that
+  above), **142 in sixteen folders of their own**: PADS (Warm Pad, then pads that
   breathe, shimmer and bloom), STRINGS, BRASS, BASS (subs, an accented resonant
   line, sync growls, a dub sub), LEAD (single lines: sync, fuzz, vowels, a breath),
   KEYS (metal pianos, a rotor organ, a wah clavinet), PLUCK, SEQUENCE (for
@@ -3369,7 +3380,8 @@ pages are that synth's panel:
   SYNC & METAL (the two CROSS MODs), ATMOS (whistling noise, a worn radio, a
   haunted organ), CLASSIC 80S and MOVING (a MOD is most of the sound), then
   ORGAN and BELLS (eight each: drawbar, pipe and combo organs on the GATE;
-  METAL and SYNC rings). The first 110 have at least one MOD each. Ten to try first: Tidal Pad, Bowed Sync, Acid Line,
+  METAL and SYNC rings), then STABS and DRONES (eight each: chord hits through
+  a dub echo, a wah or a stutter; slow drones of two DCOs beating). The first 110 have at least one MOD each. Ten to try first: Tidal Pad, Bowed Sync, Acid Line,
   Dub Sub, Sync Scream, Suitcase Keys, Berlin Bass, Night Wind, Haunted Organ,
   Interval Walk. Nobody has heard them yet; each was measured to play at a
   sane level, never reach the VCA's clip (at full velocity too), end its tail
