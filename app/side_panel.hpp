@@ -1,0 +1,130 @@
+#pragma once
+// THE SIDE PANEL (the iPhone's layout B, docs/plans/iphone-plan.md section 2; docs/dev/ios.md "The look"):
+// beside the 640 x 480 screen, in the width the phone has to spare. It shows what is otherwise a tab
+// away: LEVELS (each track's mixer level and what it sounds now, the track up lit), a SCOPE of the
+// track up, and the SONG's map (scenes down, tracks across, as SONG draws them; the cell playing
+// marked). It draws at the same scale as the screen, in the theme's ten colours and the app's font.
+//
+// It moves by itself (the meters, the scope, the cell playing): `readouts` gives what it draws that
+// can move with no button, and the redraw compares it each pass (redraw.hpp, kStirPanel).
+
+#include <SDL.h>
+
+#include <vector>
+
+#include "phone_layout.hpp"
+#include "ui.hpp"
+
+namespace apotheca {
+
+class App;
+class AutoEditor;
+class Session;
+
+class SidePanel {
+public:
+    // Where its parts are, in its own logical pixels (0, 0 its top left), for a panel `w` x `h` with
+    // `tracks` tracks. Pure arithmetic: the tests read it.
+    static constexpr int kInset = 8;         // from its edges
+    static constexpr int kHeadH = 20;        // a part's heading
+    static constexpr int kFaderRowH = 56;    // a row of level cells: each cell 53 tall, 132 real pixels: Apple's 44 points for a finger
+    static constexpr int kFadersPerRow = 4;  // ...four to a row (68 wide: 57 points, room for a name); three rows hold twelve
+    static constexpr int kScopeH = 64;
+    static constexpr int kSceneNumberW = 18; // the scenes' numbers, left of the map
+    static constexpr int kGap = 8;           // between the parts
+    struct Layout {
+        SDL_Rect levelsHead, levels, scopeHead, scope, songHead, song;
+        int faderRows = 1, faderCols = 1;
+        SDL_Rect fader[kNumTracks]; // each track's cell (the first `tracks`; the rest empty)
+        int sceneRows = 1;          // how many scenes the map has room for
+        int cellW = 1, cellH = 1;   // a cell of the map, its gap of 1 included
+    };
+    static Layout layout(int w, int h, int tracks);
+    // The scenes the map shows: from `first`, `rows` of them, so the scene up (and while playing, the one
+    // playing) is in sight. `count` is the song's scenes.
+    static int firstScene(int sceneUp, int playing, int count, int rows);
+    // A meter's height for a peak (0..1 of full scale): -48 dB to 0 dB from the bottom to the top.
+    static constexpr float kMeterFloorDb = -48.f;
+    static float meterPart(float peak);
+    // The meters fall back this many dB a second, so a hit is seen (the peak is one block of sound).
+    static constexpr float kFallDbPerSecond = 36.f;
+    // A meter `seconds` after it stood at `shownDb`, the block just made peaking at `peak` (0..1).
+    static float nextDb(float shownDb, float peak, float seconds);
+
+    SidePanel() {
+        for (float& db : shownDb_) db = kMeterFloorDb;
+    }
+    // Once a pass, before the redraw asks: reads the meters (the engine's peaks: no lock).
+    void update(const Session& session, Uint32 nowMs);
+    // Drawn at the place set (draw_scale.hpp), `w` x `h` logical.
+    void draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w, int h) const;
+    // What it draws that moves with no button: each meter's height in its pixels, then the scope's
+    // pixels (redraw.hpp compares them to the last picture's).
+    void readouts(const Session& session, int w, int h, std::vector<float>& out) const;
+
+    // ---- touch (owner, 2026-12-02: the panel is new, so it has no handheld habits to keep; the screen stays the
+    // buttons'). A finger, or the desk's mouse, in REAL canvas pixels; one at a time.
+    //  - LEVELS: a track's cell dragged sideways sets its LEVEL (the mixer's own: the FX MIX line and the mixer card
+    //    agree), kLogicalPerDb a dB, wherever the finger goes once down; one step of undo a drag; WRITE on and the
+    //    song playing, it is written into the LEVEL lane as the mixer card's turn is. A double tap: 0 DB.
+    //  - An automation lane open on the screen (a tap of A on a knob): the panel shows it large and a finger draws
+    //    the bar shown, every step it crosses (AutoEditor::strokeTo); one step of undo a stroke.
+    enum class Touch { Down, Move, Up };
+    bool touch(Touch what, float realX, float realY, App& app, const CanvasFrame& frame, Uint32 nowMs);
+    // SDL's events: a finger (its 0..1 place on the canvas) or the mouse's left button (canvas pixels: SDL's logical
+    // size). The mouse SDL makes from a finger is passed over (it would be the same touch twice). True: the panel took it.
+    bool handle(const SDL_Event& event, App& app, const CanvasFrame& frame, Uint32 nowMs);
+    int dragging() const { return dragTrack_; } // the track whose LEVEL a finger holds (-1: none)
+    static constexpr float kLogicalPerDb = 5.f;  // 46 dB across 230 logical: 575 real pixels, 3.2 cm on a 16 Pro
+    static constexpr float kTapSlop = 4.f;       // logical: a finger moved further is a drag, not a tap
+    static constexpr Uint32 kDoubleTapMs = 350;  // between two taps' downs
+    // The lane, when one is open: its heading, the bar's sixteen steps (the finger's room), and a line under them.
+    struct LaneLayout {
+        SDL_Rect head, steps, foot;
+        int colW = 1;
+    };
+    static LaneLayout laneLayout(int w, int h);
+    // Which step and value a logical point is on the lane (false: outside its room); held to the room's edges
+    // when `hold` (a stroke that wanders out keeps drawing at the edge).
+    static bool laneAt(const LaneLayout& l, float x, float y, bool hold, int* step, float* value);
+
+private:
+    int dragTrack_ = -1, startDb_ = 0;
+    float downX_ = 0.f, downY_ = 0.f;
+    bool moved_ = false;
+    int lastTapTrack_ = -1;
+    Uint32 lastTapAt_ = 0;
+    bool stroke_ = false;
+    int lastStep_ = -1;
+    float lastValue_ = 0.f;
+    bool fingerDown_ = false, mouseDown_ = false;
+    SDL_FingerID finger_ = 0;
+    void drawLane(SDL_Renderer* r, const Fonts& fonts, const App& app, const AutoEditor& lane, int w, int h) const;
+
+    float shownDb_[kNumTracks] = {}; // each meter as it stands, dB (kMeterFloorDb: silent)
+    bool started_ = false;
+    Uint32 lastMs_ = 0;
+    int meterHeight(int track, int barH) const;
+};
+
+// A whole frame on the canvas: the app's screen at the frame's place and, where the frame has one,
+// the side panel beside it (the canvas cleared to the theme's background first). On the handheld's
+// frame it is app.draw and nothing else. `screen`: draws the screen (app.draw, or the controls setup).
+void drawPanelPart(SDL_Renderer* r, const Fonts& fonts, const App& app, const CanvasFrame& frame, const SidePanel& panel);
+void clearCanvas(SDL_Renderer* r, const CanvasFrame& frame);
+
+template <class DrawScreen>
+void drawFrame(SDL_Renderer* r, const Fonts& fonts, const App& app, const CanvasFrame& frame, const SidePanel& panel, DrawScreen screen) {
+    if (!frame.panel && frame.scale == 1.f && frame.screenX == 0 && frame.screenY == 0) {
+        screen();
+        return;
+    }
+    clearCanvas(r, frame);
+    scaled::gPlace = frame.screenPlace();
+    screen();
+    drawPanelPart(r, fonts, app, frame, panel);
+    scaled::gPlace = scaled::Place();
+}
+
+} // namespace apotheca
+

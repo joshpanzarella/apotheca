@@ -66,6 +66,14 @@ public:
     float shown(int index) const;
     void goTo(int barAt, int step); // (the tests and the stills)
 
+    // THE PHONE'S SIDE PANEL (side_panel.hpp): a finger drawing on the bar shown, as A held and the stick draw here.
+    // The stroke, however long, is ONE step of undo; each step it is given is written (the cursor goes with it), a
+    // choice's step to the choice under the finger. Nothing written: no step.
+    void strokeBegin();
+    void strokeTo(int step, float value); // `step` 0..15 of the bar shown, `value` 0..1
+    void strokeEnd();
+    bool stroking() const { return stroking_; }
+
 private:
     Session& session_;
     Project& project_;
@@ -87,6 +95,7 @@ private:
     Uint32 deleteSince_ = 0;
     float deletePart_ = 0.f;
     bool stepHeldOpen_ = false; // an undo step held open (A's pass or B's hold)
+    bool stroking_ = false;     // the panel's finger is down on it
 
     Button repeating_ = Button::None;
     ui::Repeat repeat_;

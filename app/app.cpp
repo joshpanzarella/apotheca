@@ -587,6 +587,14 @@ std::string App::loadWords(const int load[3]) {
     return words;
 }
 
+AutoEditor* App::openLane() {
+    Screen& up = screenNow();
+    if (&up == &fx_) return fx_.lane().isOpen() ? &fx_.lane() : nullptr;
+    for (SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_})
+        if (&up == synth) return synth->lane().isOpen() ? &synth->lane() : nullptr;
+    return nullptr;
+}
+
 void App::readouts(Readouts& out) const {
     const Engine& engine = session_.engine;
     unsigned heard = 0;

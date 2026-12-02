@@ -91,6 +91,11 @@ public:
 
     Project& project() { return *project_; }
     Session& session() { return session_; }
+    const Session& session() const { return session_; }
+    // The automation step editor open on the screen shown (a tap of A on a knob), or none: the phone's side panel
+    // shows that lane large, and a finger draws it.
+    AutoEditor* openLane();
+    const AutoEditor* openLane() const { return const_cast<App*>(this)->openLane(); }
     SongScreen& song() { return song_; }
     PatternScreen& drums() { return drums_; }
     NoteScreen& notes() { return notes_; }

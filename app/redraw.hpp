@@ -41,6 +41,7 @@ namespace apotheca {
 
 class App;
 class Input;
+class SidePanel;
 
 // Why a pass is drawn. One bit each, so a test can take one away and see the picture go wrong.
 enum Stir : unsigned {
@@ -69,6 +70,7 @@ enum Stir : unsigned {
     kStirFirst = 1u << 22,       // the first pass, or the picture was asked for again (forget)
     kStirLoad = 1u << 23,
     kStirGrains = 1u << 24,      // CLOUD's grains moved (the track up: Engine::grainPlaces), on its MAIN's picture        // the help card's line of how hard the program works moved (a second at a time)
+    kStirPanel = 1u << 25,       // the side panel's meters moved (the phone: side_panel.hpp)
 };
 // The name of a stir, for a test's report.
 const char* stirName(unsigned bit);
@@ -82,6 +84,7 @@ struct Readouts {
     int midi[2] = {};          // MIDI notes seen, keyboards plugged in
     int load[3] = {};          // the help card's SOUND, WORST and ALL, as drawn (App::loadShown)
     std::vector<float> grains; // the track up's CLOUD grains, where each reads (Engine::grainPlaces); none for any other
+    std::vector<float> panel;  // the side panel's meters as drawn (SidePanel::readouts); none without a panel
 };
 
 class Redraw {
@@ -92,6 +95,8 @@ public:
     // Once a pass, after App::update and before drawing: true to draw and present this pass.
     // `stirred`: a button event, or any SDL event but a stick's motion, came this pass.
     bool wanted(const App& app, const Input& input, bool stirred, Uint32 nowMs);
+    // A side panel is drawn beside the screen (the phone), `w` x `h` logical: what it shows moving counts too.
+    void watchPanel(const SidePanel* panel, int w, int h) { panel_ = panel, panelW_ = w, panelH_ = h; }
     // The next pass is drawn whatever happens (the controls setup drew over the screen).
     void forget() { first_ = true; }
     // Why the last pass was drawn (0: it was not).
@@ -109,6 +114,8 @@ private:
     bool first_ = true;
     Uint32 stirredAt_ = 0;
     Readouts shown_, now_;
+    const SidePanel* panel_ = nullptr;
+    int panelW_ = 0, panelH_ = 0;
 };
 
 } // namespace apotheca

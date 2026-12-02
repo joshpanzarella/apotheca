@@ -55,6 +55,9 @@
 //   --draw-every-frame  draw and present every pass, as before the screen was left alone
 //                  when nothing on it changes (redraw.hpp): for measuring what that saves
 //   --learn        set up the controls again (as on a first start with a joystick)
+//   --phone        draw as on the iPhone 16 Pro held sideways: a 2622 x 1206 canvas, the screen at 2.5x
+//                  beside the side panel (layout B; docs/dev/ios.md). --phone-right: the island on the right
+//   --finger X,Y,X2,Y2  with --phone: a finger down on the panel at X,Y (real pixels), moved to X2,Y2 and held
 //   --handheld     what the launcher passes: set up the controls on a first start
 //                  even if the buttons do not show up as a joystick (some
 //                  firmwares send them as keys)
@@ -84,6 +87,7 @@
 #include "drum_voices.hpp"
 #include "power_off.hpp"
 #include "redraw.hpp"
+#include "side_panel.hpp"
 #include "pass_wait.hpp"
 #include "bench_run.hpp"
 #include "controls.hpp"
@@ -99,9 +103,6 @@
 using namespace apotheca;
 
 namespace {
-
-constexpr int kScreenW = 640;
-constexpr int kScreenH = 480;
 
 struct AudioState {
     Engine* engine = nullptr;
@@ -302,6 +303,8 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     bool learn = false; // ask for each button again, whatever has been learned
     bool everyFrame = false; // --draw-every-frame: as before redraw.hpp, every pass drawn (for measuring what it saves)
+    CanvasFrame frame = handheldFrame(); // --phone: the iPhone's canvas (phone_layout.hpp)
+    float finger[4] = {-1.f, -1.f, -1.f, -1.f}; // --finger X,Y,X2,Y2: real canvas pixels
     bool handheld = false; // started by the handheld's launcher: with no controls learned yet, ask, joystick or not
     bool noMenu = false;
     bool smoke = false, demo = false, holdA = false, holdY = false, onName = false, onTempo = false, dice = false;
@@ -327,6 +330,9 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--learn") == 0) learn = true;
         else if (std::strcmp(argv[i], "--draw-every-frame") == 0) everyFrame = true;
         else if (std::strcmp(argv[i], "--handheld") == 0) handheld = true;
+        else if (std::strcmp(argv[i], "--phone") == 0) frame = phoneFrame(true);
+        else if (std::strcmp(argv[i], "--phone-right") == 0) frame = phoneFrame(false);
+        else if (std::strcmp(argv[i], "--finger") == 0 && i + 1 < argc) std::sscanf(argv[++i], "%f,%f,%f,%f", &finger[0], &finger[1], &finger[2], &finger[3]);
         else if (std::strcmp(argv[i], "--demo") == 0) demo = true;
         else if (std::strcmp(argv[i], "--hold-a") == 0) holdA = true;
         else if (std::strcmp(argv[i], "--no-menu") == 0) noMenu = true;
@@ -375,13 +381,13 @@ int main(int argc, char** argv) {
     }
 
     SDL_Window* window = SDL_CreateWindow("Apotheca", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                          kScreenW, kScreenH, 0);
+                                          frame.canvasW, frame.canvasH, 0);
     SDL_Renderer* renderer = window ? SDL_CreateRenderer(window, -1, 0) : nullptr;
     SDL_Surface* memory = nullptr;
     if (!renderer && shot) {
         // No screen to be had (a Mac, whose offscreen desk has no GL): a still draws on memory
         // instead, and its picture is read back from there. Interactive runs still need a screen.
-        memory = SDL_CreateRGBSurfaceWithFormat(0, kScreenW, kScreenH, 32, SDL_PIXELFORMAT_ARGB8888);
+        memory = SDL_CreateRGBSurfaceWithFormat(0, frame.canvasW, frame.canvasH, 32, SDL_PIXELFORMAT_ARGB8888);
         renderer = memory ? SDL_CreateSoftwareRenderer(memory) : nullptr;
     }
     if (!renderer) {
@@ -399,8 +405,8 @@ int main(int argc, char** argv) {
         std::printf("screen: %s\n", said);
         setenv(kRendererVariable, said, 1);
     }
-    // Draw in 640x480 whatever size the display reports.
-    SDL_RenderSetLogicalSize(renderer, kScreenW, kScreenH);
+    // Draw in 640x480 whatever size the display reports (or the phone's canvas, at its own pixels).
+    SDL_RenderSetLogicalSize(renderer, frame.canvasW, frame.canvasH);
 
     // Two sets of lettering: the fixed one is always LARGE, for the rows laid out to the pixel
     // (the bars, the strips); the other is the size chosen on the SET page (TEXT SIZE), LARGE
@@ -408,6 +414,7 @@ int main(int argc, char** argv) {
     const std::vector<unsigned char> ttf = loadFontFile();
     Fonts fixedFonts, fonts;
     fonts.fixedSet = &fixedFonts;
+    fonts.scale = fixedFonts.scale = frame.scale; // the letters made at the canvas's own pixels
     int fontsAt = kTextLarge;
     if (!fixedFonts.load(renderer, ttf, kTextLarge) || !fonts.load(renderer, ttf, fontsAt)) {
         std::fprintf(stderr, "could not load the lettering (routed-gothic-narrow.ttf)\n");
@@ -661,6 +668,11 @@ int main(int argc, char** argv) {
     // The screen is drawn only when it can have changed (redraw.hpp): buttons are still read and
     // the app still moves on every pass, at the same pace.
     Redraw redraw;
+    SidePanel panel; // the phone's (layout B): drawn beside the screen, and its meters stir the redraw
+    if (frame.panel) redraw.watchPanel(&panel, frame.panelW, frame.panelH);
+    const auto drawApp = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { app.draw(renderer, fonts); }); };
+    const auto drawLearner = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { learner.draw(renderer, fonts); }); };
+    int fingerPasses = 0; // --finger: the passes since it went down
     int drawnTheme = -1;
     const char* offWhy = nullptr; // set: the program ends to turn the handheld off ("quit", "idle")
     powerOff.busy(SDL_GetTicks());
@@ -703,6 +715,7 @@ int main(int argc, char** argv) {
         while (wait.next(event)) { // (what came during the rest first, then SDL's own)
             if (event.type != SDL_JOYAXISMOTION && event.type != SDL_CONTROLLERAXISMOTION) stirred = true;
             if (event.type == SDL_QUIT) running = false;
+            if (frame.panel) panel.handle(event, app, frame, SDL_GetTicks()); // a finger (or the mouse) on the side panel
             // Desk testing only: the handheld has no Escape key.
             if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) running = false;
             // The handheld's volume buttons, if the firmware passes them on as the usual keys.
@@ -824,6 +837,11 @@ int main(int argc, char** argv) {
         }
         if (app.session().theme() != drawnTheme) drawnTheme = app.session().theme(), redraw.forget();
         // Drawn this pass? Asked every pass, so it keeps count; a still is drawn on every pass.
+        if (frame.panel && finger[0] >= 0.f && fingerPasses < 2) { // --finger: down on the first pass, moved on the next, held
+            const bool down = fingerPasses++ == 0;
+            panel.touch(down ? SidePanel::Touch::Down : SidePanel::Touch::Move, finger[down ? 0 : 2], finger[down ? 1 : 3], app, frame, appNow);
+        }
+        if (frame.panel) panel.update(app.session(), appNow);
         const bool wanted = redraw.wanted(app, input, stirred, SDL_GetTicks());
         const bool draw = wanted || learning || smoke || shot || everyFrame;
         // Nothing to show for the idle time (no button, the song stopped, nothing moving by itself): off.
@@ -831,9 +849,9 @@ int main(int argc, char** argv) {
         else if (powerOff.idleDue(SDL_GetTicks()) && running) running = false, offWhy = "idle";
         if (learning) redraw.forget(); // the setup is drawn every pass, and the app's picture the pass after it
         ui::useTheme(app.session().theme()); // (App::draw does the same; the setup draws without it)
-        if (learning) learner.draw(renderer, fonts); // (always at LARGE: it asks for the fixed set itself)
+        if (learning) drawLearner(); // (always at LARGE: it asks for the fixed set itself)
         const auto drawStart = std::chrono::steady_clock::now();
-        if (!learning && draw) app.draw(renderer, fonts);
+        if (!learning && draw) drawApp();
         drawMs = !learning && draw ? std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - drawStart).count() : 0.0;
         if ((smoke || shot) && stillFrom != 0 && stillClock - stillFrom >= static_cast<Uint32>(stillMs < 0 ? 0 : stillMs)) running = false;
         if (!running && texts) {
@@ -850,7 +868,7 @@ int main(int argc, char** argv) {
                     if (!fonts.load(renderer, ttf, size)) break;
                     log.clear();
                     gDrawLog = &log;
-                    app.draw(renderer, fonts);
+                    drawApp();
                     gDrawLog = nullptr;
                     std::fprintf(out, "SIZE %d\n", size);
                     for (const DrawLog::Text& t : log.texts) std::fprintf(out, "T %d %g %g %g %g %g %s\n", t.order, t.font->capHeight(), t.x, t.y, t.w, t.h, t.words.c_str());
@@ -860,7 +878,7 @@ int main(int argc, char** argv) {
                 std::fclose(out);
             }
             fonts.load(renderer, ttf, fontsAt);
-            app.draw(renderer, fonts); // the picture, if one is asked for, is at the size asked for
+            drawApp(); // the picture, if one is asked for, is at the size asked for
         }
         if (!running && hotspots && !learning) {
             // The same moment drawn once more with the tags kept (ui.hpp's tag): every part the screen drew, named,
@@ -869,7 +887,7 @@ int main(int argc, char** argv) {
             ui::HotspotLog log;
             SDL_LockAudioDevice(device);
             ui::gHotspots = &log;
-            app.draw(renderer, fonts);
+            drawApp();
             ui::gHotspots = nullptr;
             SDL_UnlockAudioDevice(device);
             const int tab = static_cast<int>(app.session().view);
@@ -880,7 +898,7 @@ int main(int argc, char** argv) {
         }
         // A picture of the screen as it is now, kept as a BMP file.
         const auto keepPicture = [&](const char* path) {
-            SDL_Surface* picture = SDL_CreateRGBSurfaceWithFormat(0, kScreenW, kScreenH, 32, SDL_PIXELFORMAT_ARGB8888);
+            SDL_Surface* picture = SDL_CreateRGBSurfaceWithFormat(0, frame.canvasW, frame.canvasH, 32, SDL_PIXELFORMAT_ARGB8888);
             if (picture && SDL_RenderReadPixels(renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, picture->pixels, picture->pitch) == 0) SDL_SaveBMP(picture, path);
             if (picture) SDL_FreeSurface(picture);
         };
@@ -892,15 +910,15 @@ int main(int argc, char** argv) {
             for (int t = 0; t < kThemes; ++t) {
                 app.session().setTheme(t);
                 ui::useTheme(t);
-                if (learning) learner.draw(renderer, fonts); // (--learn: the controls setup)
-                else app.draw(renderer, fonts);
+                if (learning) drawLearner(); // (--learn: the controls setup)
+                else drawApp();
                 keepPicture((std::string(themes) + std::to_string(t) + ".bmp").c_str());
             }
             SDL_UnlockAudioDevice(device);
             app.session().setTheme(was);
             ui::useTheme(was);
-            if (learning) learner.draw(renderer, fonts);
-            else app.draw(renderer, fonts);
+            if (learning) drawLearner();
+            else drawApp();
         }
         if (!running && shot && *shot) keepPicture(shot);
         if (framesDir && shot && draw && running) {
