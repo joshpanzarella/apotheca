@@ -1343,7 +1343,7 @@ void testMorphPresetsAsHeard(bool measure) {
     }
     if (measure) std::printf("  loudest %.1f dB, quietest %.1f dB\n", hi, lo);
     CHECK(hi - lo <= kMorphSpreadDb);
-    CHECK(builtInPresets(kind) == 64 && Morph::presetCount() == 8);
+    CHECK(builtInPresets(kind) == 88 && Morph::presetCount() == 8);
 }
 
 // ---- PHAZED's added presets, heard through their whole sound ----------------------------------------
