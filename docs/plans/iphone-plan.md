@@ -3,7 +3,8 @@
 Planned 2026-12-02. Owner: "I want to make the iPhone version more powerful. Especially from a DSP perspective ...
 determine how it will look on the iPhone since the visual aspect of the RG40XXV might be the best part about it."
 The phone: **iPhone 16 Pro** (USB-C, 2622 x 1206 pixels, 460 per inch, 120 Hz). Held in a clip-on controller
-(Backbone One 2nd gen or GameSir G8; any controller iOS supports works).
+(**Backbone One**: it has a 3.5 mm headphone jack, so sound goes out through the controller with no
+delay; the GameSir G8 Plus has none. Any controller iOS supports works for the keys).
 
 Nothing here is built. The owner's open calls are in section 7.
 
@@ -84,7 +85,10 @@ HANDHELD or FULL). The handheld stays at HANDHELD.
 - **Audio to notes**: a hummed or played line turned into PTRN notes.
 
 ### 3e. The phone itself
-- **A USB-C audio interface**: more inputs and outputs, a better sound card. Class-compliant ones work with no driver.
+- **Sound out**: the Backbone's headphone jack (no delay). Bluetooth headphones add about 0.15 to 0.25 s: fine to
+  hear a song, poor for playing pads or hearing with X; the app shifts what it draws by the delay iOS reports.
+- **A USB-C audio interface, later**: the clip-on controller takes the phone's only USB-C port (its own port is for
+  charging), so an interface needs a Bluetooth controller instead, or a hub.
 - **MIDI** over USB and Bluetooth (keyboards, the Ableton Move).
 - **Ableton Link**: tempo shared with other apps and devices on the WiFi.
 - **Files and AirDrop** for songs, samples and bounces (the WiFi page still works while the app is open).
@@ -121,7 +125,7 @@ The handheld cannot play a phone-only effect or instrument. The rule:
 3. **FULL quality** (3a): oversampling, voices, tails. Timed on the phone.
 4. **The phone-only sounds** (3b, 3c), one at a time, each with its own plan, as every instrument has had.
 5. **Songs both ways** (section 4).
-6. **The platform** (3e): MIDI, the audio interface, Link.
+6. **The platform** (3e): MIDI, Link; the audio interface with a Bluetooth controller.
 7. **The Neural Engine** (3d).
 8. **A thin touch layer**: tap a tab, a fallback button bar when no controller is in.
 9. **TestFlight**, then maybe the App Store.
