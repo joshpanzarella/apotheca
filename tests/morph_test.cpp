@@ -1092,6 +1092,8 @@ static void printSums() {
 
 // The span: START..END of the recording, in 64 windows; a short span widened; the seam's side.
 static void testOwnSpan() {
+    for (int p = 0; p < Morph::presetCount(); ++p) // (every preset: the whole recording)
+        CHECK(Morph::presetPatch(p).value[Start] == 0 && Morph::presetPatch(p).value[End] == kSpanMost);
     double from = -1, window = -1;
     ownSpan(64000, 0, 1000, &from, &window);
     CHECK(from == 0.0 && window == 1000.0);
@@ -1201,6 +1203,18 @@ static void testOwnTable() {
     // A stereo recording is its sides' mean: the same sides make the mono table, to the bit.
     const Table st = tableFromRecording(rec.data(), rec.data(), static_cast<long>(rec.size()), 0, 1000);
     CHECK(st.data == t.data);
+    // ...and two sides that differ make the table of their mean.
+    std::vector<float> other(rec.size()), mean(rec.size());
+    for (std::size_t i = 0; i < rec.size(); ++i) {
+        other[i] = static_cast<float>(0.4 * std::sin(2.0 * 3.14159265358979323846 * 7.0 * (i % kRecipePoints) / kRecipePoints));
+        mean[i] = static_cast<float>(0.5 * (static_cast<double>(rec[i]) + other[i]));
+    }
+    const Table sides = tableFromRecording(rec.data(), other.data(), static_cast<long>(rec.size()), 0, 1000);
+    const Table ofMean = tableFromRecording(mean.data(), nullptr, static_cast<long>(rec.size()), 0, 1000);
+    double sidesWorst = 0.0; // (the harmonics of the two sides: their mean's)
+    for (int f : {5, 40, 63})
+        for (int n = 1; n <= 8; ++n) sidesWorst = std::max(sidesWorst, std::fabs(static_cast<double>(sides.harmonic(f, n)) - ofMean.harmonic(f, n)));
+    CHECK(sidesWorst < 1e-5 && near(sides.harmonic(5, 7) / sides.harmonic(5, 1), 0.2 / 0.5, 1e-4));
     // Silence makes a silent table (no NaN, nothing made up); a recording of a few samples, a table all the same.
     const std::vector<float> quiet(5000, 0.f), few = {0.5f, -0.25f, 0.75f};
     const Table q = tableFromRecording(quiet.data(), nullptr, 5000, 0, 1000), w = tableFromRecording(few.data(), nullptr, 3, 0, 1000);
@@ -1228,6 +1242,10 @@ static void testOwnSeam() {
         worstSeam = std::max(worstSeam, std::fabs(cycle[0] - cycle[kRecipePoints - 1]) / step);
         const double atMiddle = f * 3000.0 + 1500.0; // (3000 samples, 4096 points: the middle point is the middle sample)
         CHECK(near(cycle[kRecipePoints / 2], std::sin(2.0 * 3.14159265358979323846 * atMiddle / (1.37 * 3000)), 1e-6));
+        // A point between two samples is read straight between them (3000 samples, 4096 points: point 1001 is 733.2).
+        const double between = f * 3000.0 + 3000.0 * 1001 / kRecipePoints, lo = std::floor(between);
+        const double want = rec[static_cast<std::size_t>(lo)] + (between - lo) * (rec[static_cast<std::size_t>(lo) + 1] - rec[static_cast<std::size_t>(lo)]);
+        CHECK(near(cycle[1001], want, 1e-9) && std::fabs(cycle[1001] - rec[static_cast<std::size_t>(lo)]) > 2e-5);
         cutJump = std::max(cutJump, (double)std::fabs(rec[static_cast<std::size_t>(f * 3000)] - rec[static_cast<std::size_t>(f * 3000 + 2999)]));
     }
     CHECK(seamFromAfter(length, 62 * 3000.0, 3000.0) && !seamFromAfter(length, 63 * 3000.0, 3000.0));
@@ -1294,6 +1312,20 @@ static void testOwnSwap() {
     for (int i = 0; i < n; ++i) CHECK(near(after[i], before[i], 1e-6));
     std::vector<float> r, l = run(*m, 9600, &r);
     CHECK(allFinite(l) && allFinite(r) && rmsOf(l) > 0.01 && m->keysSounding() == 3);
+    // In the middle of a tick, POSITION sliding (the MOD ENV): a table of other frames keeps the slide's speed as a share.
+    std::vector<float> few(8), fewR(8);
+    float p1[2 * kKeys], p2[2 * kKeys], p3[2 * kKeys];
+    m->setMacro(MacroPosition, 0.95f); // (slid in over 512 samples: fast)
+    m->render(few.data(), fewR.data(), 2);
+    m->grainPlaces(p1, 2 * kKeys);
+    m->render(few.data(), fewR.data(), 4);
+    m->grainPlaces(p2, 2 * kKeys);
+    CHECK(std::fabs(p2[0] - p1[0]) > 1e-7); // (sliding)
+    m->setTable(nullptr);
+    m->render(few.data(), fewR.data(), 4);
+    m->grainPlaces(p3, 2 * kKeys);
+    m->setTable(&next);
+    CHECK(std::fabs((p3[0] - p2[0]) - (p2[0] - p1[0])) < 0.02 * std::fabs(p2[0] - p1[0]) && std::fabs(p2[0] - p1[0]) > 1e-3);
     CHECK(m->grainPlaces(before, 2 * kKeys) == n);
     m->setTable(nullptr); // none: ANALOG, its 32 frames, the places kept as shares
     CHECK(m->grainPlaces(after, 2 * kKeys) == n);
