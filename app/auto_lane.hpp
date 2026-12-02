@@ -12,6 +12,10 @@
 //     FILL: that is a cell's). Session::setSceneAutomation.
 // Session's laneStep / setLaneStep / clearLane / laneKnob / laneNow / recordLane take an AutoLane and go to the one
 // or the other; what is here needs only the song (no Session, no SDL).
+//
+// THE STEP EDITOR (app/auto_editor.hpp; auto-join, 2026-12-02) reads a lane only through this file and the Session's
+// lane calls: laneFits (is it there to edit), laneName, laneKnob, laneChoices, laneNotches, laneValueText, laneBars,
+// laneStepIn, Session::setLaneStep / clearLane / lanePlaying. A new kind of lane is plugged in here, never in the editor.
 
 #include <cstdio>
 
@@ -154,5 +158,17 @@ inline bool laneWrittenIn(const Project& song, const AutoLane& l, int scene) {
         if (laneStepIn(song, l, scene, i) >= 0.f) return true;
     return false;
 }
+
+// ---- what the step editor asks besides (auto_lane.cpp) ------------------------------------------------------------
+
+// How many choices it clicks through (a filter's TYPE: 4), or 0 for an amount.
+int laneChoices(const Project& song, const AutoLane& l);
+// How many pushes of the D-pad cross an amount, 0 to 1: a twentieth, but LEVEL a whole dB (as the mixer's UP / DOWN).
+int laneNotches(const AutoLane& l);
+// How a value of it reads, as its knob reads it: "35%", "810 HZ", "1/8 DOT", "-6 DB", "L 20", "+40%".
+void laneValueText(const Project& song, const AutoLane& l, float value, char* out, int size);
+// Its bars in scene `scene`, in order, each a place in the store (bar * 16 is its first step): a track's, the cell's
+// own and then kFillSlot for its FILL; the scene's, the scene's bars (no FILL: that is a cell's). Returns how many.
+int laneBars(const Project& song, const AutoLane& l, int scene, int* bars, int most);
 
 } // namespace apotheca

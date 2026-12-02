@@ -68,6 +68,7 @@
 #include <string>
 #include <vector>
 
+#include "auto_editor.hpp"
 #include "input.hpp"
 #include "mod_knob.hpp"
 #include "session.hpp"
@@ -99,7 +100,7 @@ bool switchEffectType(Session& session, int track, int slot, EffectKind to);
 
 class FxScreen : public Screen {
 public:
-    explicit FxScreen(Session& session) : session_(session), project_(session.project), modKnob_(session, this) {}
+    explicit FxScreen(Session& session) : session_(session), project_(session.project), modKnob_(session, this), lane_(session, session.project) {}
 
     void onButton(const ButtonEvent& event, const Input& input) override;
     void update(const Input& input, Uint32 nowMs) override;
@@ -135,6 +136,15 @@ public:
     // Nothing is tried any more and the slot sounds what the project holds (B with A held, another screen,
     // another track). The App calls it whenever this is not the screen up.
     void callOff();
+    // The automation step editor (auto_editor.hpp), opened by a tap of A on a track effect's setting or a send. Shut
+    // when another screen is up (App::update) or another track or scene is picked.
+    const AutoEditor& lane() const { return lane_; }
+    AutoEditor& lane() { return lane_; }
+    void closeLane() { lane_.close(); }
+    // The lane a tap of A on the cursor's dial opens (auto_lane.hpp): a track's slot setting or send, or a scene lane
+    // on the master's and the buses' lines. laneOpens: there is one, and the song has its knob (not on the list).
+    AutoLane laneHere() const;
+    bool laneOpens() const { return laneFits(project_, laneHere()); }
     // B held on an effect's line: how far the bar has filled, 0..1. Full, the effect is deleted.
     static constexpr Uint32 kDeleteHoldMs = ui::kHoldUndoneMs; // (undo brings an effect back: G29)
     // In the heading while the bar fills. Effects are in undo (since 2026-11-14: Session::soundMark), so
@@ -324,6 +334,9 @@ private:
     ui::Repeat repeat_; // the held direction's repeats (ui.hpp)
     Uint32 lastMs_ = 0;
     ModKnob modKnob_;
+    AutoEditor lane_;
+    bool aTap_ = false; // A down on a dial, nothing else pressed or turned since: its let go opens the lane
+    Uint32 aDownAt_ = 0;
     bool stickWait_ = false; // X let go off a MOD with the stick still pushed: it moves nothing until it comes back
     void endMod(const Input& input);
     // A direction moved the cursor onto BAND's dials with Y held (press). It was a move, not a turn (review of G18,

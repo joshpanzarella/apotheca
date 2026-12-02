@@ -939,8 +939,8 @@ void testDrawnOnDevice() {
     const ModPlaces& p = kDeviceModPlaces;
     // Nothing held: SIGNAL and the plain bar (with HOLD X: MOD, as it fits).
     rig.draw();
-    const ui::Hint plain[] = {{"HOLD A", "turn"}, {"B", "back to the middle"}, {"HOLD X", "mod"}, {"START", "play"}};
-    CHECK(rig.plainBar(plain, 4) && ui::gHintsOver == 0.f);
+    const ui::Hint plain[] = {{"HOLD A", "turn"}, {"A", "lane"}, {"B", "back to the middle"}, {"HOLD X", "mod"}, {"START", "play"}}; // (A: a tap opens the step editor)
+    CHECK(rig.plainBar(plain, 5) && ui::gHintsOver == 0.f);
     CHECK(rig.drawn(SynthScreen::kMainScopeX + 8.f, SynthScreen::kAdvancedY + 7.f, "SIGNAL"));
     const std::vector<Uint32> scopeBefore = rig.canvas.part(0, ui::kScopeY, ui::kScreenW, ui::kScopeH);
     const std::vector<Uint32> barBefore = rig.canvas.part(0, kBarTop, ui::kScreenW, ui::kHintsH);
@@ -1009,13 +1009,13 @@ void testDrawnOnDevice() {
     rig.device(rig.fm6, 0);
     rig.draw();
     // FM-6's bar says HOLD X: MOD on every macro (each is an amount), and it fits.
-    const ui::Hint fm6[] = {{"HOLD A", "turn"}, {"B", "back to the middle"}, {"HOLD X", "mod"}, {"START", "play"}};
-    CHECK(rig.plainBar(fm6, 4) && ui::gHintsOver == 0.f);
+    const ui::Hint fm6[] = {{"HOLD A", "turn"}, {"A", "lane"}, {"B", "back to the middle"}, {"HOLD X", "mod"}, {"START", "play"}};
+    CHECK(rig.plainBar(fm6, 5) && ui::gHintsOver == 0.f);
     // A choice (Phazed CHORUS) takes no MOD: not said there.
     rig.device(t, 6);
     rig.draw();
-    const ui::Hint choice[] = {{"HOLD A", "turn"}, {"B", "back to the middle"}, {"START", "play"}};
-    CHECK(rig.plainBar(choice, 3));
+    const ui::Hint choice[] = {{"HOLD A", "turn"}, {"A", "lane"}, {"B", "back to the middle"}, {"START", "play"}};
+    CHECK(rig.plainBar(choice, 4));
     // JAX-EP's: it fits there too.
     CHECK(rig.session().addTrack(TrackKind::Jx3p));
     rig.project().track = rig.project().trackCount() - 1;
@@ -1023,7 +1023,7 @@ void testDrawnOnDevice() {
     rig.app.jaxep().goTo(0, SynthScreen::kFirstMacro + 3);
     rig.draw();
     if (printing) std::printf("DEVICE MAIN, JAX-EP, on a macro: %.1f over\n", static_cast<double>(ui::gHintsOver));
-    CHECK(rig.plainBar(plain, 4) && ui::gHintsOver == 0.f);
+    CHECK(rig.plainBar(plain, 5) && ui::gHintsOver == 0.f);
 }
 
 // ---- the FX screen ------------------------------------------------------------------------------
@@ -1118,7 +1118,8 @@ void testDrawnOnFx() {
     const ModPlaces& p = kFxModPlaces;
     rig.draw();
     // (A setting's bar has no room for HOLD X: MOD: 22 pixels short with it. The help card says it.)
-    const ui::Hint plain[] = {{"LEFT / RIGHT", "dial"}, {"HOLD A", "turn, type"}, {"B", "default"}, {"L1 / R1", "track"}, {"START", "play"}};
+    // (START gives its room to A: lane, the step editor: the top bar shows playing.)
+    const ui::Hint plain[] = {{"LEFT / RIGHT", "dial"}, {"HOLD A", "turn, type"}, {"A", "lane"}, {"B", "default"}, {"L1 / R1", "track"}};
     CHECK(rig.plainBar(plain, 5) && ui::gHintsOver == 0.f);
     const std::vector<Uint32> barBefore = rig.canvas.part(0, kBarTop, ui::kScreenW, ui::kHintsH);
     const std::vector<Uint32> headBefore = rig.canvas.part(FxScreen::kPaneX, FxScreen::kPaneY, FxScreen::kPaneW, FxScreen::kHeadH);
@@ -1167,14 +1168,15 @@ void testDrawnOnFx() {
     rig.key(X, false);
     rig.draw();
     // (No HOLD X: MOD on a send since the walk took its room, 2026-11-25; the sends walk UP / DOWN since 2026-11-28.)
-    const ui::Hint sendsBar[] = {{"UP", "ECHO"}, {"LEFT", "list"}, {"HOLD A", "turn"}, {"B", "none"}, {"L1 / R1", "track"}, {"START", "play"}};
+    const ui::Hint sendsBar[] = {{"UP", "ECHO"}, {"LEFT", "list"}, {"HOLD A", "turn"}, {"A", "lane"}, {"B", "none"}, {"L1 / R1", "track"}};
     if (printing) std::printf("FX, a send: %.1f over\n", static_cast<double>(ui::gHintsOver));
     CHECK(rig.plainBar(sendsBar, 6) && ui::gHintsOver == 0.f);
-    // A bus's setting: no HOLD X: MOD.
+    // A bus's setting: no HOLD X: MOD; A's tap is its scene lane (auto-join), so START yields as on a track's dial.
     fx.goTo(FxScreen::kBusRow, 1);
     rig.draw();
-    const ui::Hint busBar[] = {{"LEFT / RIGHT", "list, dial"}, {"HOLD A", "turn, type"}, {"B", "default"}, {"L1 / R1", "track"}, {"START", "play"}};
-    CHECK(rig.plainBar(busBar, 5));
+    const ui::Hint busBar[] = {{"LEFT / RIGHT", "list, dial"}, {"HOLD A", "turn, type"}, {"A", "lane"}, {"B", "default"}, {"L1 / R1", "track"}};
+    if (printing) std::printf("FX, a bus: %.1f over\n", static_cast<double>(ui::gHintsOver));
+    CHECK(rig.plainBar(busBar, 5) && ui::gHintsOver == 0.f);
 }
 
 

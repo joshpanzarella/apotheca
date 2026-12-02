@@ -5498,9 +5498,9 @@ void testTheEffectsScreen() {
     CHECK(fx.cursorColumn() == 0 && fx.cursorRow() == 0);
     rig.tap(RIGHT);
     CHECK(fx.cursorColumn() == 4);
-    // A dial used on the way out (anything but LEFT pressed on it: here A, which turns nothing by itself) is the one.
+    // A dial used on the way out (anything but LEFT pressed on it: here A held, which turns nothing by itself) is the one.
     rig.tap(LEFT, 2);
-    rig.tap(A);
+    rig.key(A, true), rig.frames(30), rig.key(A, false), rig.frames(1); // (held past a tap: a tap opens the dial's lane)
     CHECK(fx.cursorColumn() == 2 && fx.remembered(0) == 2);
     rig.tap(LEFT, 2);
     CHECK(fx.cursorColumn() == 0 && fx.remembered(0) == 2);
@@ -7289,7 +7289,7 @@ void testTheFxScreenAsDrawn() {
     rig.key(A, true);
     draw();
     CHECK(ring(0, 0.f, kBrass) && canvas.is(F::dialX(0) - 1, F::kDialY + 20, kBrass) && !pickName(1, "FILTER", kText));
-    rig.key(A, false);
+    rig.frames(30), rig.key(A, false); // (held past a tap: a tap of A on a dial opens its lane)
     rig.frames(1);
     // On a bus the MIX reads LEVEL; on a track it reads MIX.
     fx.goTo(F::kBusRow, 4);
@@ -9774,7 +9774,7 @@ void testJaxepsHintsFit() {
                         std::printf("FAIL JAX-EP's hints: page %d stop %d, A %s: %.0f pixels over\n", page, cursor, held ? "held" : "up", static_cast<double>(ui::gHintsOver));
                         ++failures;
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
             }
@@ -9813,7 +9813,7 @@ void testFm6sHintsFit() {
                         std::printf("FAIL FM-6's hints: page %d stop %d, A %s: %.0f pixels over\n", page, cursor, held ? "held" : "up", static_cast<double>(ui::gHintsOver));
                         ++failures;
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
             }
@@ -12712,7 +12712,7 @@ void testFxStepsTheTrack() {
                 if (!draw()) std::printf("    row %d column %d: %.0f pixels over\n", row, column, static_cast<double>(ui::gHintsOver));
                 rig.key(A, true);
                 CHECK(draw());
-                rig.key(A, false);
+                rig.frames(30), rig.key(A, false); // (held past a tap: a tap of A on a dial opens its lane)
             }
         fx.goTo(1, 0);
         rig.key(A, true);
@@ -13584,7 +13584,7 @@ void testPhysicsHintsFit() {
                         CHECK(hintKeyed(canvas, scratch, "Y", "new sound") == !macro);
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod") == (cursor - SynthScreen::kFirstMacro != physic::MacroOctave));
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
             }
@@ -14047,7 +14047,7 @@ void testCloudsHintsFit() {
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
                     if (!held && page == 1 && cursor == 0) CHECK(hintKeyed(canvas, scratch, "A", "list") && hintKeyed(canvas, scratch, "R1", "record") && hintKeyed(canvas, scratch, "Y", "catch"));
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
         }
@@ -14290,7 +14290,7 @@ void testMorphsHintsAndPicture() {
                         CHECK(hintKeyed(canvas, scratch, "Y", "new sound") == !macro);
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
         }
@@ -14380,7 +14380,7 @@ void testAcidsHintsFit() {
                         CHECK(!hintKeyed(canvas, scratch, "Y", "new sound"));
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
-                    if (held) rig->key(A, false);
+                    if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
         }

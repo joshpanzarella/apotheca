@@ -586,6 +586,12 @@ void FxScreen::turn(float amount) {
     session_.setEffectParam(trackOf(row_), slotOf(row_), index, data(row_).param[index] + amount);
 }
 
+AutoLane FxScreen::laneHere() const {
+    if (column_ < 1) return trackLane(project_.track, -1); // the list: no lane (laneKnown says no)
+    if (sends(row_)) return trackLane(project_.track, kModFirstSend + (column_ - 1));
+    return effectLane(trackOf(row_), slotOf(row_), column_ - 1); // a track's own, or (the master, a bus) the scene's
+}
+
 int FxScreen::knobHere() const {
     if (column_ < 1) return -1;
     if (sends(row_)) return kModFirstSend + (column_ - 1);
@@ -616,6 +622,11 @@ void FxScreen::endMod(const Input& input) {
 void FxScreen::onButton(const ButtonEvent& event, const Input& input) {
     const Button b = event.button;
     if (event.down && b != Button::B) deleting_ = false, deletePart_ = 0.f; // any other press calls a held B off
+    if (lane_.isOpen()) { // the automation step editor: every button is its own (A's tap brings this back)
+        lane_.onButton(event, input);
+        return;
+    }
+    if (event.down && b != Button::A) aTap_ = false; // anything else pressed with A down: its let go is no tap
     // A dial is remembered for RIGHT from the list (last_) when the cursor arrives by RIGHT (goTo) or anything but
     // LEFT is pressed on it (A, B, X, Y, the shoulders, UP / DOWN): one only passed through by LEFT on the way out is not.
     if (event.down && column_ > 0 && b != Button::Left) last_[row_] = column_;
@@ -637,6 +648,15 @@ void FxScreen::onButton(const ButtonEvent& event, const Input& input) {
         return;
     }
     if (b == Button::A) {
+        // A TAP of A on a dial (down and up, nothing else pressed and nothing turned): its automation lane in this cell,
+        // step by step (auto_editor.hpp). Held, A turns it (and switches the TYPE) as ever.
+        if (event.down) aTap_ = column_ > 0 && !holding_ && laneOpens(), aDownAt_ = lastMs_;
+        else if (aTap_ && holding_ && tryRow_ < 0 && lastMs_ - aDownAt_ <= AutoEditor::kTapMs && lane_.open(laneHere(), project_.scene, project_.track, View::Effects, this)) {
+            aTap_ = false;
+            holding_ = false;
+            return;
+        }
+        if (!event.down) aTap_ = false;
         if (!event.down && tryRow_ >= 0) letGo(); // what is tried goes in (or, on the one it started on, it is as it was)
         holding_ = event.down;
         if (event.down && column_ == 0 && !sends(row_)) startTrying();
@@ -737,8 +757,19 @@ void FxScreen::stepTrack(int by) {
 void FxScreen::update(const Input& input, Uint32 nowMs) {
     // A button let go while another screen was showing (a song opened, a tab turned) never told this
     // screen so. What is held is asked afresh each frame, so nothing can stay "held" by mistake.
-    if (!input.held(Button::A)) holding_ = false;
+    if (!input.held(Button::A)) holding_ = false, aTap_ = false;
     if (!input.held(Button::Y)) yHeld_ = false;
+    if (lane_.isOpen()) {
+        // The lane is the track's and the scene's it was opened on: another picked (on SONG, by undo) shuts it.
+        if (lane_.track() != project_.track || lane_.scene() != project_.scene) lane_.close();
+        else {
+            lane_.update(input, nowMs);
+            lastMs_ = nowMs;
+            if (!lane_.isOpen()) stickWait_ = input.stickX() != 0.f || input.stickY() != 0.f; // (back: a push held is not a move)
+            return;
+        }
+    }
+    if (holding_ && (input.stickX() != 0.f || input.stickY() != 0.f)) aTap_ = false; // (turned: A's let go is no tap)
     // The RIGHT (D-pad or stick) that came in from the list is let go: RIGHT switches the TYPE from now.
     // Trying an effect with A held: A let go unseen, or the track changed under it: nothing goes in.
     if (tryRow_ >= 0 && (!holding_ || trackOf(tryRow_) != tryTrack_ || row_ != tryRow_)) callOff(), holding_ = false;
@@ -1178,6 +1209,10 @@ void FxScreen::drawPickTypes(SDL_Renderer* r, const Fonts& fonts, const std::vec
 }
 
 void FxScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
+    if (lane_.isOpen()) {
+        lane_.draw(r, fonts); // the automation step editor, the whole screen
+        return;
+    }
     char name[24];
     trackName(project_, project_.track, name, sizeof name);
     topBar(r, fonts, View::Effects, name, project_);
@@ -1185,7 +1220,7 @@ void FxScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     if (sends(row_)) drawSends(r, fonts);
     else drawSlot(r, fonts);
 
-    Hint list[6];
+    Hint list[8];
     int count = 0;
     const auto hint = [&](const char* key, const char* does) { list[count].key = key; list[count].does = does; ++count; };
     const bool onSends = sends(row_);
@@ -1226,19 +1261,22 @@ void FxScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         hint(sendWalkKeyFor(column_), column_ > 1 ? "ECHO" : "SPACE");
         hint("LEFT", "list");
         hint("HOLD A", "turn");
+        hint("A", "lane"); // (a tap: the step editor)
         hint("B", "none");
         hint("L1 / R1", "track");
-        hint("START", project_.playing ? "stop" : "play");
+        // (No START: it yields to A's lane, as on a filled track line to the move; the top bar shows playing.)
     } else {
         // The walk (owner, 2026-11-25): the ways that do something, as L1 / R1 "track" says the one before / after;
         // on the first dial LEFT is the list too.
         hint(walkKeyFor(column_, settings(row_)), column_ > 1 ? "dial" : settings(row_) > 1 ? "list, dial" : "list");
         hint("HOLD A", !onSends && effectTypes(kind) > 1 ? "turn, type" : "turn"); // (with A held the bar says which way)
+        const bool lane = laneOpens();
+        if (lane) hint("A", "lane"); // (a tap: the step editor)
         hint("B", onSends ? "none" : "default");
         // (No HOLD X: MOD, on a send either since the walk took its room, 2026-11-25: 43 pixels over on ECHO. The help
         // card says it.)
         hint("L1 / R1", "track");
-        hint("START", project_.playing ? "stop" : "play");
+        if (!lane) hint("START", project_.playing ? "stop" : "play"); // (it yields to A's lane: the top bar shows playing)
     }
     hints(r, fonts, list, count);
 }

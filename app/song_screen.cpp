@@ -74,6 +74,7 @@ void SongScreen::mixStep(Button direction) {
     if (direction == Button::Down) --db;
     if (direction == Button::Right) ++pan;
     if (direction == Button::Left) --pan;
+    mixPanLast_ = direction == Button::Left || direction == Button::Right; // (Y's lane: the one turned last)
     session_.recordMix(track, direction == Button::Up || direction == Button::Down, db, pan); // WRITE (auto-reach)
     session_.setMix(track, db, pan);
     mixTurned_ = true;
@@ -417,6 +418,10 @@ void SongScreen::dropTrackHold(bool tap) {
 
 void SongScreen::onButton(const ButtonEvent& event, const Input& input) {
     const Button b = event.button;
+    if (lane_.isOpen()) { // the automation step editor (LEVEL or PAN): every button is its own (A's tap brings this back)
+        lane_.onButton(event, input);
+        return;
+    }
     // B kept held on a track: any other press calls its delete off, as on FX (and A's is then no tap: below).
     const bool deleteCalledOff = event.down && b != Button::B && trackHold_ && input.held(Button::B);
     if (event.down && b != Button::B) dropTrackHold(b != Button::A); // (before the bar, a tap of B: the cell is emptied first)
@@ -651,6 +656,7 @@ bool SongScreen::mixerButton(const ButtonEvent& event, const Input& input, bool 
     if ((onHead_ || onMaster_) && b == Button::A) {
         if (event.down) {
             mixing_ = true;
+            mixPanLast_ = false;
             mixTurned_ = deleteCalledOff; // A pressed while B was deleting the track calls the delete off (above), and is no tap
             mixSavedDb_ = mixSavedPan_ = 0.f;
             mixShown_ = mixTimed_ = false;
@@ -677,6 +683,18 @@ bool SongScreen::mixerButton(const ButtonEvent& event, const Input& input, bool 
     }
     if (mixing_ && b == Button::B) {
         if (event.down) session_.resetMix(mixTrack()), mixTurned_ = true; // back to the usual: 0 DB, the middle (and its automation in the cell cleared)
+        return true;
+    }
+    // Y with A held on a head: the lane of LEVEL (or of PAN, if it was the last turned) in the step editor. A tap of A
+    // on a head names the track (and does nothing on MASTER), so the lane takes the mixer's free key: the standards'
+    // "Y is the screen's special". A track's LEVEL is in its cell, the master's in the scene.
+    if (mixing_ && b == Button::Y) {
+        if (event.down) {
+            const int track = mixTrack();
+            const AutoLane lane = track == kMasterTrack ? sceneLane(mixPanLast_ ? kScenePanLane : kSceneLevelLane) : trackLane(track, mixPanLast_ ? kAutoPanLane : kAutoLevelLane);
+            mixTurned_ = true;
+            if (lane_.open(lane, project_.scene, track, View::Song, this)) mixing_ = false, repeating_ = Button::None;
+        }
         return true;
     }
     // Any other button with A held on a head: letting go of A is then no tap (no instrument list),
@@ -897,6 +915,14 @@ void SongScreen::update(const Input& input, Uint32 nowMs) {
     if (!input.held(Button::A) || (!onHead_ && !onMaster_) || listing_ || choosing_) mixing_ = false;
     if (mixing_ && !mixTimed_) mixTimed_ = true, mixSince_ = nowMs; // (the hold's clock starts on the frame after A)
     if (mixing_ && mixTimed_ && nowMs - mixSince_ >= kMixCardMs) mixShown_ = true;
+    if (lane_.isOpen()) {
+        // The lane is the scene's it was opened on (a track's cell, or the master's scene): another picked shuts it.
+        if (lane_.scene() != project_.scene) lane_.close();
+        else {
+            lane_.update(input, nowMs);
+            return;
+        }
+    }
     if (!input.held(Button::R1)) cellPasteArmed_ = false; // (one it never saw pastes nothing either)
     if (!input.held(Button::L1) || !onHead_) l1OnHead_ = false;
     if (!input.held(Button::L1) || column_ != kRepeatColumn || onSongEnd()) l1OnRepeat_ = false;
@@ -1080,6 +1106,10 @@ void SongScreen::drawSongEnd(SDL_Renderer* r, int cx, int cy, int end, SDL_Color
 int SongScreen::headMarkWidth(const Fonts& fonts, const char* letter) { return static_cast<int>(std::ceil(fonts.fixed().small.width(letter))) + 4; }
 
 void SongScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
+    if (lane_.isOpen()) {
+        lane_.draw(r, fonts); // the automation step editor, the whole screen
+        return;
+    }
     char text[96];
     const int tracks = project_.trackCount();
     const int songScenes = project_.sceneCount();
@@ -1641,6 +1671,7 @@ void SongScreen::drawHints(SDL_Renderer* r, const Fonts& fonts) const {
         hint("UP / DOWN", "level");
         hint("LEFT / RIGHT", "pan");
         hint("B", "back to 0 DB, middle");
+        hint("Y", mixPanLast_ ? "pan's lane" : "level's lane");
     } else if (onMaster_) {
         hint("HOLD A", "level and pan of everything");
         hint("START", project_.playing ? "stop" : "play song");

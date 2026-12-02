@@ -544,13 +544,13 @@ void App::update(const Input& input, Uint32 nowMs) {
     }
     session_.engine.setScopeTrack(project_->track);
     // An effect being tried on the FX screen (A held on a slot's line) is called off when another screen is up.
-    if (&screenNow() != &fx_) fx_.callOff();
+    if (&screenNow() != &fx_) fx_.callOff(), fx_.closeLane();
     // ...and so is a track being deleted on SONG (B held): L2 / R2 turn the tab without the screen seeing a press.
-    if (&screenNow() != &song_) song_.callOffDelete();
+    if (&screenNow() != &song_) song_.callOffDelete(), song_.closeLane(); // (and the step editor on LEVEL or PAN)
     // ...and so is a hold of B on a preset, a kit, EDIT or VOICE, or in a list of recordings: back with B still held,
     // the bar would have been full at once (its file deleted, never seen filling).
     for (SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_})
-        if (&screenNow() != synth) synth->callOffDelete();
+        if (&screenNow() != synth) synth->callOffDelete(), synth->closeLane(); // (and the step editor: back on the knob)
     if (&screenNow() != &sampler_) sampler_.callOffDelete();
     if (&screenNow() != &kit_) kit_.callOffDelete();
     screenNow().update(input, nowMs);

@@ -407,6 +407,11 @@ void SynthScreen::onButton(const ButtonEvent& event, const Input& input) {
         return;
     }
     if (event.down && b != Button::B) presetDeleting_ = false; // (any other button calls a delete off)
+    if (lane_.isOpen()) { // the automation step editor: every button is its own (A's tap brings this back)
+        lane_.onButton(event, input);
+        return;
+    }
+    if (event.down && b != Button::A) aTap_ = false; // anything else pressed with A down: its let go is no tap
     if (picker_.isOpen()) { // CLOUD's list of recordings: every button is its own but START
         if (b == Button::Start && event.down && !input.held(Button::Select) && !picker_.typing()) session_.togglePlay(false);
         else picker_.onButton(event, project_.playing);
@@ -465,6 +470,16 @@ void SynthScreen::onButton(const ButtonEvent& event, const Input& input) {
             return; // A opened the pages; it is not holding anything
         }
         if (event.down && page_ == 0 && (cursor_ == kFolder || cursor_ == kPreset)) session_.keepSound(project_.track); // (what B with A held puts back)
+        // A TAP of A on a macro (down and up, nothing else pressed and the knob not turned): its automation lane in
+        // this cell, step by step (auto_editor.hpp). Held, A turns it as ever.
+        if (event.down) aTap_ = onMacro() && !holding_, aDownAt_ = lastMs_;
+        else if (aTap_ && holding_ && onMacro() && lastMs_ - aDownAt_ <= AutoEditor::kTapMs) {
+            aTap_ = false;
+            holding_ = false;
+            lane_.open(trackLane(project_.track, cursor_ - kFirstMacro), project_.scene, project_.track, View::Device, this);
+            return;
+        }
+        if (!event.down) aTap_ = false;
         holding_ = event.down;
         saved_ = 0.f;
         return;
@@ -544,8 +559,18 @@ void SynthScreen::update(const Input& input, Uint32 nowMs) {
         sampleFilesSeen_ = session_.sampleFiles();
         picker_.rescan(session_.sampleNames(), session_.sampleFolders());
     }
-    if (!input.held(Button::A)) holding_ = false;
+    if (!input.held(Button::A)) holding_ = false, aTap_ = false;
     followTrack(); // (another track of this synth picked: its own page and stop)
+    if (lane_.isOpen()) {
+        // The lane is the track's and the scene's it was opened on: another picked (on SONG, by undo) shuts it.
+        if (lane_.track() != project_.track || lane_.scene() != project_.scene || page_ != 0) lane_.close();
+        else {
+            lane_.update(input, nowMs);
+            lastMs_ = nowMs;
+            if (!lane_.isOpen()) stickWait_ = input.stickX() != 0.f || input.stickY() != 0.f; // (back: a push held is not a move)
+            return;
+        }
+    }
     keepPlace();   // (on an advanced page: where A on ADVANCED comes back to)
     // B kept held on one of the player's own presets: its file is deleted when the bar is full. (Let go, A
     // held, off PRESET or another track up: called off.)
@@ -598,6 +623,7 @@ void SynthScreen::update(const Input& input, Uint32 nowMs) {
         // (the stick was pushed for the MOD: it moves nothing until it has come back)
     } else if (holding_) {
         const float push = -stickAxes(x, y).y; // up / down only, and not by a sideways push that drifts
+        if (push != 0.f) aTap_ = false; // (turned: A's let go is no tap)
         turn(stickWay(push) * dt); // however far it is pushed (owner, 2026-11-25)
         if (push == 0.f) choicePushed_ = false; // back in the middle: the next push is a new click
         stickX_ = stickY_ = 0.f;
@@ -728,6 +754,10 @@ void SynthScreen::drawTablePicture(SDL_Renderer* r, const Fonts& fonts) const {
 }
 
 void SynthScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
+    if (lane_.isOpen()) {
+        lane_.draw(r, fonts); // the automation step editor, the whole screen
+        return;
+    }
     drawScreen(r, fonts);
     if (picker_.isOpen()) picker_.draw(r, fonts); // CLOUD's list of recordings, over everything
 }
@@ -865,6 +895,7 @@ void SynthScreen::drawMainHints(SDL_Renderer* r, const Fonts& fonts) const {
     } else {
         if (cursor_ == kAdvanced) hint("A", "open");
         else hint("HOLD A", cursor_ < kFirstMacro ? "change" : "turn");
+        if (onMacro()) hint("A", "lane"); // (a tap: the step editor)
         if (cursor_ == kPreset) hint("R1", spec_.recording && session_.recordingNow() ? "stop" : "save");
         if (cursor_ == kPreset && onOwnPreset()) hint("HOLD B", "delete this preset");
         if (cursor_ >= kFirstMacro && cursor_ < kAdvanced) hint("B", "back to the middle");

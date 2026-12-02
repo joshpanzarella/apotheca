@@ -82,6 +82,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     The bar (`sendWalkKeyFor`): ECHO says DOWN "SPACE", SPACE says UP "ECHO", then LEFT "list", HOLD A "turn",
     B "none", L1 / R1 "track", START; it fits (`gHintsOver` 0; the bar is the same at every text size).
     `app_test` `testFxSendsWalkUpAndDown` pins it, with `testTheEffectsScreen` and `modknob`'s send bar.
+  - **A TAP of A on a track's dial or a send opens its automation lane** (owner, 2026-12-02; the step editor,
+    `app/auto_editor.*`: every key and why in `notes-and-mods.md`). A held still turns, and A + LEFT / RIGHT is
+    still the TYPE; a tap is A down and up within 400 ms with nothing else pressed or turned. The dial's and the
+    send's bars say `A lane` and give START's room to it.
   - **A slot remembers each type's own settings** (`Session::rememberType` /
     `rememberedType`, `switchEffectType` in fx_screen.cpp): a switch goes through
     `changeEffectType` (lanes moved as always: **a remembered type's automation is not

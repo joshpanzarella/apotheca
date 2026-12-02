@@ -337,6 +337,23 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.hold(B, 1200);
     rig.run(1500); // its meter's last reading goes with it
 
+    rig.part = "the step editor: a send's lane, the song played (its step playing marked), its lane held and deleted";
+    rig.byHand([&] { rig.app->fx().goTo(FxScreen::kSendsRow, 1); });
+    rig.press(A); // a tap: ECHO's lane
+    CHECK(rig.app->fx().lane().isOpen());
+    rig.press(UP), rig.press(RIGHT), rig.press(UP);
+    CHECK(rig.session().hasAutomation(0, rig.project().scene, autoLaneOfSend(0)));
+    rig.press(START);
+    rig.run(2500);
+    rig.press(START);
+    rig.run(1000);
+    rig.hold(B, 700); // the lane deleted (its bar filled), and said
+    rig.run(3500);
+    CHECK(!rig.session().hasAutomation(0, rig.project().scene, autoLaneOfSend(0)));
+    rig.press(A); // back
+    CHECK(!rig.app->fx().lane().isOpen());
+    rig.run(500);
+
     rig.part = "a song that stops at its end by itself";
     rig.byHand([&] {
         rig.project().songEnd = kSongStop;

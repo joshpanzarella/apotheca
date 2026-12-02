@@ -778,6 +778,12 @@ public:
     // edited just before ends here, and nothing after it joins the step (as pasteBar's inline).
     void beginOwnUndoStep();
     void endOwnUndoStep();
+    // A gesture held down that writes as it goes (the automation step editor's pen, A held; its hold of B): what was
+    // being edited before it ends here, and everything it writes until endHeldUndoStep is ONE step of undo, however
+    // long it rests between moves (a burst otherwise ends after 0.7 s still). Nothing written: no step at all.
+    void beginHeldUndoStep();
+    void endHeldUndoStep();
+    bool undoStepHeld() const { return heldStep_; }
     void readUndoWhole(bool on) { readUndoWhole_ = on; } // the tests: every step of undo read back whole, as it was before (to hold the two the same)
 
     // ---- next scene ---------------------------------------------------------------------
@@ -1353,6 +1359,7 @@ private:
     std::string settled_;                            // the patterns when things were last still
     bool editing_ = false, restoring_ = false, undoReady_ = false;
     bool browsing_ = false; // a list of recordings is open on the screen shown
+    bool heldStep_ = false; // beginHeldUndoStep: the burst is not ended by a rest
     Uint32 editedAt_ = 0;
     bool taking_ = false;      // a TAKE: RECORD on and the song playing (its edits are one step of undo)
     bool takeToUndo_ = false;  // the last take wrote something, and SEL + B would take back exactly it
