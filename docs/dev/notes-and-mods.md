@@ -597,4 +597,12 @@ a FILL's own LEVEL lane, the scene's own bars, a scene move with the new scene's
 slot, a bus's LEVEL, the master's FILTER heard, every scene sent whole, block cutting, nothing written as it was) and
 `autoreachapp_test` (the lane address, WRITE from the mixer card and from FX's master and bus lines, the card's
 purple and B, undo, COPY A BAR, NEXT SCENE and its undo, a scene pasted and emptied, LOCK through the list, the song
-file and an old song). `effects_test`, `engine_test`, `mod_test`, `mixer_test`, `lock_test`, `app_test` unchanged.
+file and an old song). `effects_test` (both parts: every checksum the same), `engine_test`, `mixer_test`, `nextscene_test`, `save_test`,
+`copybar_test`, `copyscene_test`, `fillapp_test`, `modapp_test`, `app_test` pass unchanged; `mod_test`, `effects_test`
+and `app_test` had `kAutoLanes == 24` / lane 24 as "past the last" pinned (now 26), and `lock_test` the list ending on
+SPACE SEND (now the scene's lanes follow): updated. **Mutants**: 36 (16 engine, 20 app), all killed after three tests
+were sharpened (a scene's store after a move, the copy's lanes played at its own place, the card's purple name apart
+from its line, an unknown `sceneauto` lane making no piece), but two: the master PAN's knob given exactly (`panOfLane`
+there and back gave the knob's own float for every value tried: equivalent so far), and `setAutomation`'s frozen guard
+letting LEVEL and PAN through (no test freezes a track). CPU: `autoreach_test --measure`, within the noise (measured.md).
+The other 90-odd ctest entries were not run.

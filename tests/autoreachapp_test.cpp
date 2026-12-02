@@ -233,7 +233,8 @@ void testTheCardShowsAndClears() {
                 if (canvas.is(x, y, ui::kPurple)) return true;
         return false;
     };
-    CHECK(purpleIn(card.x + 8, card.y + 4, 40, 18) && !purpleIn(card.x + 8, card.y + 32, 40, 18)); // LEVEL purple, PAN not
+    CHECK(purpleIn(card.x + 8, card.y + 4, 40, 12) && !purpleIn(card.x + 8, card.y + 32, 40, 12)); // the name LEVEL purple, PAN not
+    CHECK(canvas.is(card.x + 10, card.y + 18, ui::kPurple) && !canvas.is(card.x + 10, card.y + 46, ui::kPurple)); // ...and its line
     CHECK(song.mixCardUp());
     // Playing on the written step: the card reads -20 DB, the knob is still -6.
     session.togglePlay(false);
@@ -413,7 +414,7 @@ void testUndoAndScenes() {
         stop.type = Command::Stop;
         rig.engine->send(stop);
         rig.render(kStep);
-        play.a = 1; // the copy: the engine was given its lanes with the move
+        play.a = 0; // the copy (made at 0, the scene it was copied from moved to 1): the engine was given its lanes with the move
         rig.engine->send(play);
         rig.render(3 * kStep + 3 * kStep / 4);
         CHECK(near(rig.engine->sceneLaneCentre(0), 0.2f));
@@ -533,6 +534,7 @@ void testTheSongFile() {
     CHECK(!cutSong(text + "sceneauto 1 0 0 0.5\n", head, parts));
     CHECK(sceneLanesText(*back).find("sceneauto 1 8") == 0 && sceneLanesText(ProjectHead()).empty());
     // Nonsense is passed over: a lane, a scene, a step not there; a value below 0; held to 1.
+    CHECK(parseSong("apotheca-song 1\nsceneauto 1 18 0 0.5\nsceneauto 2 -1 0 0.5\ntrack drums\n", *back) && !back->sceneAuto.has(0) && !back->sceneAuto.has(1)); // no such lane: no piece made
     CHECK(parseSong("apotheca-song 1\nsceneauto 1 18 0 0.5\nsceneauto 0 1 0 0.5\nsceneauto 65 1 0 0.5\nsceneauto 1 1 128 0.5 3 -2 4 9 5.5 0.5\ntrack drums\n", *back));
     CHECK(!back->sceneAuto.has(0) || (back->sceneAuto[0][1][3] < 0.f && back->sceneAuto[0][1][4] == 1.f));
     CHECK(back->sceneAuto[0][1][4] == 1.f && back->sceneAuto[0][1][0] < 0.f);
