@@ -7,6 +7,12 @@
 #if defined(__GLIBC__)
 #include <malloc.h>
 #endif
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include <os/proc.h>
+#endif
+#endif
 
 namespace apotheca {
 namespace memory {
@@ -33,6 +39,10 @@ long long systemAvailable() {
         }
     std::fclose(f);
     return kb < 0 ? -1 : kb * 1024LL;
+#elif defined(__APPLE__) && TARGET_OS_IPHONE
+    // The phone: what iOS still lets this program take before it ends it (iOS 13 on). Not the phone's free memory:
+    // an app has a limit of its own, well under the phone's 8 GB, and passing it ends the program with no word.
+    return static_cast<long long>(os_proc_available_memory());
 #else
     return -1;
 #endif

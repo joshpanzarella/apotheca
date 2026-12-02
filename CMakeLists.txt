@@ -1,4 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
+# The iPhone (docs/dev/ios.md): iOS 18 and on, unless told otherwise (it must be known before project()).
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+  set(CMAKE_OSX_DEPLOYMENT_TARGET "18.0" CACHE STRING "The oldest iOS the app runs on")
+endif()
 project(apotheca VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -53,6 +57,13 @@ target_link_libraries(apotheca_engine PRIVATE easycz msfa)
 target_include_directories(apotheca_engine PUBLIC engine/include)
 target_include_directories(apotheca_engine PRIVATE third_party)
 target_compile_options(apotheca_engine PRIVATE -Wall -Wextra)
+
+# The iPhone (docs/dev/ios.md): `cmake -G Xcode -DCMAKE_SYSTEM_NAME=iOS ...` makes an Xcode project of the app alone,
+# SDL2 built from its source (cmake/ios.cmake). No tests and no tools: nothing runs them on the phone.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  include(cmake/ios.cmake)
+  return()
+endif()
 
 if(APOTHECA_BUILD_TESTS)
   enable_testing()
@@ -203,7 +214,7 @@ if(APOTHECA_BUILD_APP)
   # of it. (It used to be compiled again for each of the nine tests: ten times in all.)
   add_library(apotheca_app STATIC app/app.cpp app/auto_lane.cpp app/auto_editor.cpp app/crash_report.cpp app/lane_edit.cpp app/edit_view.cpp app/bench_run.cpp app/chords.cpp app/controls.cpp app/sampler_screen.cpp app/settings_screen.cpp app/samples.cpp app/stretch.cpp app/stretch_smooth.cpp app/fx_screen.cpp app/fx_picture.cpp app/fm6_wiring.cpp app/icons.cpp app/stills.cpp app/clip_record.cpp app/input.cpp app/kit_screen.cpp app/catch_key.cpp app/note_screen.cpp app/pattern_screen.cpp app/pattern_slices.cpp
       app/instruments.cpp app/synth_screen.cpp app/mod_knob.cpp app/mod_screen.cpp app/recorder.cpp app/session.cpp app/session_songs.cpp app/session_synth.cpp app/session_samples.cpp app/kits.cpp app/sampler_presets.cpp app/song_file.cpp app/song_screen.cpp app/synth_spec.cpp app/presets.cpp app/drum_voices.cpp app/transfer.cpp app/wifi.cpp app/midi.cpp app/bounce.cpp app/freeze.cpp app/pad_screen.cpp app/pad_play.cpp app/sample_picker.cpp app/name_keys.cpp app/designer.cpp app/design_page.cpp app/web_look.cpp app/backup.cpp
-      app/text.cpp app/ui.cpp app/draw_scale.cpp app/side_panel.cpp app/side_panel_touch.cpp app/realtime.cpp app/memory.cpp app/redraw.cpp app/lights.cpp
+      app/text.cpp app/ui.cpp app/draw_scale.cpp app/side_panel.cpp app/side_panel_touch.cpp app/realtime.cpp app/memory.cpp app/redraw.cpp app/lights.cpp app/places.cpp app/platform.cpp app/app_life.cpp
       app/version.cpp)
   target_include_directories(apotheca_app PUBLIC app third_party)
   target_compile_options(apotheca_app PRIVATE -Wall -Wextra -Wno-missing-field-initializers) # (as the handheld build: a note or a kit's line is written in part on purpose)
@@ -295,6 +306,13 @@ if(APOTHECA_BUILD_APP)
     set_tests_properties(idle1 idle2 idle3 idle4 idle5 idle6 PROPERTIES TIMEOUT 120)
     target_compile_definitions(chord_test PRIVATE APOTHECA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     target_compile_definitions(backup_test PRIVATE APOTHECA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    # The phone's platform half on the desk (docs/dev/ios.md): its files, its controller by position, sent away and
+    # brought back, the WiFi page without UPDATE and SPEED TEST.
+    add_executable(phone_platform_test tests/phone_platform_test.cpp)
+    target_link_libraries(phone_platform_test PRIVATE apotheca_app)
+    target_compile_definitions(phone_platform_test PRIVATE APOTHECA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+    add_test(NAME phoneplatform COMMAND phone_platform_test)
+    set_tests_properties(phoneplatform PROPERTIES TIMEOUT 120)
     # TEXT SIZE: the setting and its row; and every still the program knows, drawn by the program at all four sizes.
     add_executable(textsize_test tests/textsize_test.cpp)
     target_link_libraries(textsize_test PRIVATE apotheca_app)

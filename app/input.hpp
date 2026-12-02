@@ -48,7 +48,8 @@ public:
     void letGoOfAll(ButtonEvent* out, int& count);
 
     // Use controls learned from this device (controls.hpp) in place of
-    // SDL's own idea of a gamepad. The keyboard stand-ins still work.
+    // SDL's own idea of a gamepad. The keyboard stand-ins still work. (A map
+    // may name SDL's gamepad buttons itself, by position: the phone's.)
     void useMap(const struct ControlMap* map) { map_ = map; }
 
     bool held(Button button) const { return held_[static_cast<int>(button)]; }
@@ -73,6 +74,7 @@ private:
     static float further(float a, float b) { return (a < 0 ? -a : a) >= (b < 0 ? -b : b) ? a : b; }
 
     bool handleMapped(const SDL_Event& event, ButtonEvent& out);
+    bool mappedAxis(int kind, int axis, int value, ButtonEvent& out); // (kind: RawControl::JoyAxis or PadAxis)
     const struct ControlMap* map_ = nullptr;
     Uint32 eventMs_ = 0; // the time of the event read last: what it moved (and pending()'s rest of a hat) came then
     int hat_[8] = {};

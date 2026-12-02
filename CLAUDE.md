@@ -97,8 +97,8 @@ were here (moved 2026-11-24, when this file had grown to 3,139 lines); read the 
 | `docs/dev/measured.md` | every timing taken |
 | `docs/dev/next.md` | the road map, in the owner's order |
 | `docs/dev/stills.md` | every `--view` |
-| `docs/dev/ios.md` | the iPhone: drawing at a scale, the phone's canvas, the side panel |
 | `docs/dev/videos.md` | the feature clips (desk only): `--script`/`--record`, `scripts/make-clips.sh`, the script format, how sound and picture stay in step |
+| `docs/dev/ios.md` | **building for the iPhone** (the owner's steps on a Mac), the Backbone's buttons, files on and off the phone, what the phone does differently, what is not checked on a Mac yet; then the look: drawing at a scale, the phone's canvas, the side panel and its touch |
 
 Plans and reviews: `docs/plans/`. The manual: `docs/manual.md`. **A new decision goes in its `docs/dev/` file; this
 file gets only a new hard rule.**
@@ -123,6 +123,9 @@ file gets only a new hard rule.**
 - **What has no track (the master's effects, LEVEL and PAN; ECHO's and SPACE's) is automated by the SCENE**
   (`kSceneLanes`, `ProjectHead::sceneAuto`, read by the scene's bar and step), and any lane, a track's or the scene's,
   is named one way: `AutoLane` (`app/auto_lane.hpp`). (`notes-and-mods.md`, "Automation's reach")
+- **A folder of the player's comes from `Places`** (`app/places.hpp`, given once by `platform::places()`): never
+  `SDL_GetBasePath()` for songs, samples, settings or logs. The phone keeps them in Documents, apart from the
+  program. What differs by machine goes through `app/platform.hpp`; only `app/ios/` is iOS code. (`ios.md`)
 - **Anything below zero is not a track** (-1 master, -2 and -3 the buses): test `track >= 0`. (`screens.md`)
 - **Which bar of a cell plays goes through `fill_rule.hpp`** (`Engine::slotOf`, `Project::cellBarPlaying`),
   never `bar % bars`: a cell's FILL plays in place of its own bar. (`songs-and-undo.md`)

@@ -69,6 +69,10 @@ public:
     void stop();
     // Where the program lives. Until this is set, updates are refused.
     void setProgramFolder(const std::string& folder) { program_ = folder; }
+    // The program's own parts of the page: UPDATE (a new program put in place) and the SPEED TEST (the program run
+    // again by itself). Off on the phone, where iOS allows neither: the page shows neither and refuses both. Set
+    // before `start`.
+    void setProgramParts(bool on) { programParts_ = on; }
     // The sound-designer page is served only when there is one of these.
     void setDesk(DesignDesk* desk) { desk_ = desk; }
     // The device's lettering (the .ttf's bytes), served to the pages at /PIN/font.ttf. Set before `start`
@@ -175,6 +179,7 @@ private:
     int backupConnection_ = -1; // under servingMutex_: the backup's connection, shut by `stop`
     int handedOff_ = -1;        // the server's thread only: the connection `answer` gave to the backup's thread
     std::atomic<unsigned> updates_{0};
+    bool programParts_ = true;
     DesignDesk* desk_ = nullptr;
     int port_ = 0;
     int listening_ = -1;
@@ -220,6 +225,12 @@ std::vector<backup::Part> backupParts(const std::string& songs, const std::strin
 // anything a backup never holds and a restore never writes: controls.txt, the WiFi's saved networks
 // (wifi/networks.conf, with their passwords: owner, 2026-12-01), BACKUP.txt, a name the handheld refuses.
 std::string backupKindOf(const std::string& path);
+// Whether the page's address may be an interface's of this name (Transfer::address): not the phone's mobile data,
+// a VPN's or AirDrop's, whose address no other device on the WiFi can reach.
+bool pageCanBeReachedOn(const std::string& interfaceName);
+// The files page with its program parts hidden (setProgramParts(false), the phone): the SPEED TEST link and the
+// UPDATE button get the page's `hid` class.
+std::string withoutProgramParts(const std::string& page);
 // The CRC-32 (the one zip and PNG use) of `size` bytes, carried on from `crc` (0 to begin).
 unsigned crc32Of(const void* data, std::size_t size, unsigned crc = 0);
 // settings.txt's text as the page may send it back: short lines of a word and a number, nothing else.
