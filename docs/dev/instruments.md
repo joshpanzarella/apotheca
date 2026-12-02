@@ -380,7 +380,59 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     pixel short): **a box under 44 draws its name in the medium lettering and both lines by their own
     heights in its middle** (`SongScreen::kListLineGap`, `kListTailRoom`), held at LARGE's where the size chosen does not
     fit (at 35 the large name ran into the line under it at every size). `app_test` holds the heights.
-  - Stills `morph`, `morph-b`, `morph-1` to `morph-5`, `morph-keys`, `morph-long`, `morph-sounding`.
+  - Stills `morph`, `morph-b`, `morph-1` to `morph-6`, `morph-keys`, `morph-long`, `morph-sounding`.
+- **MORPH's own table, OWN** (batch 6 of `docs/plans/wavetable-plan.md`, branch `morph-own`, 2026-12-02; owner: "the
+  ability to select your own sound in the MORPH instrument"). **Nobody has heard it; not run on the handheld.**
+  - **OWN is one more choice after the 16** (TABLE A's 16, TABLE B's 17: ids appended, `morph::kOwnTable`), and
+    **SOURCE a sixth page, the last** (RECORDING, START, END), so OSC to AMP and every still of them stay where they
+    were and SOURCE is one L1 from OSC (the pages go round). `SynthSpec::recordingPage` names the page whose first
+    stop is RECORDING (CLOUD's 1, MORPH's 6); everything CLOUD's RECORDING does (the list, hold A + UP / DOWN, B with
+    A held, R1 RECORD, Y CATCH and its held choice, `firstStop` past it) is the same code. Why not a stop on OSC: OSC
+    is two full rows of four. Why OWN in the TABLE list and not a SOURCE switch: A and B each choose, B can be OWN
+    beside A on a built-in, and a TABLE turned to OWN and back costs nothing once it is made.
+  - **A pick on SOURCE puts TABLE A on OWN unless A or B is on it** (`Session::ownTableOn`, the screen's, after the
+    pick: one step of undo with it; Claude's pick, open to the owner), so the recording is heard at once.
+  - **START and END** (settings 29 and 30, 0..1000, read "12.5%"; END's usual 1000; the engine's presets give them
+    their usual: `presetPatch`, so no preset's sound moved, `morph_test --sums` the same 26 lines). Its rule
+    (`morph_rule.hpp`, `ownSpan`): START..END in **64 equal windows**, each **one cycle** (no pitch guessed); a span
+    under 64 x 32 samples is widened from START; START past END is the span between them. The **seam** is faded over
+    an eighth of the cycle from what follows the window (or, at the recording's end, into what came before:
+    `seamFromAfter`), so the end runs on into the start (`morph_test testOwnSeam`: 0.7 of a point's step at worst,
+    against 399 cut). A window longer than 4096 samples is averaged over each point's share (a window shorter is read
+    straight between samples). **First 512 harmonics by the FFT; every frame's phases frame 1's** (where frame 1 has
+    none of a harmonic, the first frame's that has). **Each frame to its own peak, lifted no more than 24 dB past the
+    loudest** (`kOwnLiftMost`): a tail between hits is a wave to play, silence stays silence (with one peak for the
+    table, a drum loop's tails sat 20 to 30 dB under its hits: the manual's break).
+  - **The engine**: `Instrument::setTable(table)` (no oscillator named: one table a track, which A and B read when
+    on OWN); `Engine::setTrackTable(track, unique_ptr<OwnTable>)`, `Command::SetTrackTable` appended, the old one
+    through the trash (`Trash::isTable`), freed by `collectGarbage`; its bytes count with the recordings'
+    (`sampleBytes`); a track taken away takes its table. **A key sounding on OWN goes on, on the new table, from its
+    next sample**, its place kept as a share (64 to ANALOG's 32 scaled): no allocation, the same in any blocks;
+    ASan holds it (`testOwnSwap`: the old table written over with not-a-number and freed; with the keys not moved,
+    ASan stops on a use after free). No table: OWN plays ANALOG (`kOwnFallback`), to the bit.
+  - **The app** (`session_samples.cpp`, "MORPH's own table"): MORPH is `holdsRecording` (uses, delete, rename, CATCH,
+    RECORD, the song's `sound NAME`, a player's preset's recording, undo). `loadTrackSample` keeps the file
+    (`LaneSound::recording`; the engine is never given it) and **`keepTables` makes the table on a thread of its
+    own**, every frame and in `finishStretching` (a bounce, a still, a test wait for it): wanted while the track is
+    on OWN with its recording read; one job a track; what it was made for (`OwnWant`: the recording's version, START,
+    END) is checked when it lands, so a pick, a song opened, undo, a preset, START or END all come the same way, and
+    a stale one is dropped and the newer started. A song sent again hands its jobs off (`leftTables_`). The picture's
+    outline (64 frames x 256 points) is made on that thread too.
+  - **The memory guard**: a pick asks for the file read and kept and the table (`Session::morphNeeds`); the table
+    asked for alone (OWN turned on later, START moved) is refused alone: `NO MEMORY: NEEDS 6 MB`, `ownNoMemory`, OWN
+    plays ANALOG, asked again only when the recording, START or END changes. Counted while being made
+    (`recordingBytes`) and while the engine holds it. About 5.1 MB a table (80 KB a frame, not the plan's 50).
+  - **MAIN's picture** draws OWN from that outline (64 frame marks), and its words say what plays: `OWN: BREAK`, or
+    `OWN: NO RECORDING / FILE NOT FOUND / NO MEMORY, ANALOG PLAYS`, `OWN: MAKING THE TABLE`. POSITION and ENV >
+    POSITION read in OWN's 64 frames (`mo::readingIn`). The list says MORPH: PICK ITS RECORDING, its first row NONE:
+    OWN PLAYS ANALOG. ROLL keeps an oscillator on OWN, START and END.
+  - **Not done**: the WiFi page neither draws OWN nor picks the recording (it says A IS ON OWN); OWN's tables were
+    not checked under qemu against the desk's bits (they use the house polynomials and FFT, as the built-ins); no
+    crossfade when a table is swapped under a sounding key (a jump in the wave, heard only while turning START or
+    END with a key held).
+  - Tests: `morph_test` (`testOwnSpan`, `testOwnTable`, `testOwnSeam`, `testOwnInTheSynth`, `testOwnSwap`,
+    `testOwnThroughTheEngine`; `--measure own`), `app_test --morph` (`testMorphsOwnTable`), `memory_test`
+    (`testMorphsOwnTable`). Stills `morph-own`, `morph-own-source`, `morph-own-none`, `morph-6`.
 - **FM-6's `setMacro` returns early on the value it has**, as Phazed's
   does (JAX-EP's does not; `bench` times it: 0.035 us a change, 0.002 the same value;
   `Fm6::applied()` counts them for `fm6_test`).

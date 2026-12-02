@@ -962,9 +962,13 @@ void SynthScreen::drawSettingsPage(SDL_Renderer* r, const Fonts& fonts) const {
             const Session::LaneSound& sound = session_.trackSound(project_.track);
             std::string shown = !trk().sample[0] ? std::string(spec_.table ? "NONE" : "TONE") : sound.noMemory ? std::string("NO MEMORY") : sound.missing ? std::string("NOT FOUND") : sampleLabel(trk().sample);
             for (char& c : shown) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
-            const Font& valueFont = boxFonts.large;
-            while (shown.size() > 1 && valueFont.width(shown.c_str()) > kMacroW - 14.f) shown.pop_back();
-            valueBox(r, boxFonts, x, y, kMacroW, rowH, it.name, shown.c_str(), -1.f, i == cursor_, holding_, false, iconFor(it.name));
+            // A name too long for the box at the size chosen is cut in LARGE's lettering, so it reads the same words
+            // at every size (as a tight row's: CLAUDE.md), with no space left at its end.
+            const bool cut = boxFonts.large.width(shown.c_str()) > kMacroW - 14.f;
+            const Fonts& nameFonts = cut ? fonts.fixed() : boxFonts;
+            while (shown.size() > 1 && nameFonts.large.width(shown.c_str()) > kMacroW - 14.f) shown.pop_back();
+            while (shown.size() > 1 && shown.back() == ' ') shown.pop_back();
+            valueBox(r, nameFonts, x, y, kMacroW, rowH, it.name, shown.c_str(), -1.f, i == cursor_, holding_, false, iconFor(it.name));
             continue;
         }
         const int value = valueOf(it.id);

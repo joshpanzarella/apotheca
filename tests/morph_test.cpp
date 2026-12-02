@@ -1176,6 +1176,28 @@ static void testOwnTable() {
         const int h = sizeHarmonics(m);
         for (int n : {1, 3, 5}) CHECK(near(partOf(t.at(10, m), sizeLength(m), n), n <= h ? t.harmonic(10, n) : 0.0, 2e-5));
     }
+    // A recording that starts in silence: frame 1 has no harmonic to give, so each takes the first frame's that has
+    // one (frame 32's, the silence's last, B faded into its seam), and every frame of B keeps them.
+    std::vector<float> late = rec;
+    for (std::size_t i = 0; i < late.size() / 2; ++i) late[i] = 0.f;
+    const Table tq = tableFromRecording(late.data(), nullptr, static_cast<long>(late.size()), 0, 1000);
+    double lateWorst = 0.0;
+    for (int n : {1, 2, 3, 5}) {
+        double first = 0.0, phase = 0.0;
+        CHECK(partOf(tq.at(31, 0), sizeLength(0), n, &first) > 1e-3 && partOf(tq.at(30, 0), sizeLength(0), n) == 0.0);
+        for (int f : {32, 40, 63}) {
+            partOf(tq.at(f, 0), sizeLength(0), n, &phase);
+            lateWorst = std::max(lateWorst, std::fabs(phase - first));
+        }
+    }
+    CHECK(lateWorst < 1e-4);
+    // A window longer than 4096 samples is averaged over each point's share: a part at 3700 cycles a window of 8192,
+    // read at every second sample, would fold to harmonic 396 nearly whole; averaged it is held down.
+    std::vector<float> wide(static_cast<std::size_t>(kOwnFrames) * 8192);
+    for (std::size_t i = 0; i < wide.size(); ++i)
+        wide[i] = static_cast<float>(std::sin(2.0 * 3.14159265358979323846 * (i % 8192) / 8192.0) + std::sin(2.0 * 3.14159265358979323846 * 3700.0 * (i % 8192) / 8192.0));
+    const Table tw = tableFromRecording(wide.data(), nullptr, static_cast<long>(wide.size()), 0, 1000);
+    CHECK(tw.harmonic(20, 396) < 0.3 * tw.harmonic(20, 1));
     // A stereo recording is its sides' mean: the same sides make the mono table, to the bit.
     const Table st = tableFromRecording(rec.data(), rec.data(), static_cast<long>(rec.size()), 0, 1000);
     CHECK(st.data == t.data);

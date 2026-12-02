@@ -411,6 +411,8 @@ void testMorphsOwnTable() {
     rig.roomFor(need);
     s.setTrackSample(t, "one");
     CHECK(std::string(rig.app.project().tracks[t].sample) == "one" && s.trackSound(t).recording);
+    rig.frames(3);
+    CHECK(!s.tableMaking(t) && s.trackSound(t).ownOutline.empty()); // (OWN off: no table made)
     // OWN off (the screen's pick turns it on; this was not the screen): no table yet. On, with no room: refused.
     rig.roomFor(table - 1);
     said = s.saidCount();

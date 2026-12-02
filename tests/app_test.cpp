@@ -14470,11 +14470,37 @@ void testMorphsOwnTable() {
     rig->tap(UP);
     rig->key(A, false);
     CHECK(track.morph.value[morph::Start] == 1);
-    session.setSynthSetting(t, morph::Start, 300);
+    // Turned while one is made: that one is dropped when done and the newest made (what a bounce waits for too).
+    session.setSynthSetting(t, morph::Start, 200);
     session.keepTables(false);
     CHECK(session.tableMaking(t));
-    session.keepTables(true);
-    CHECK(session.trackSound(t).ownOutline != outlineWas && hasOwn());
+    session.setSynthSetting(t, morph::Start, 300);
+    session.finishStretching();
+    rig->render(256);
+    CHECK(session.trackSound(t).ownOutline != outlineWas && hasOwn() && !session.tableMaking(t));
+    {
+        Clip file;
+        CHECK(readWav(folder + "/samples/" + track.sample + ".wav", file));
+        const std::unique_ptr<OwnTable> want = OwnTable::make(file.data(), nullptr, static_cast<long>(file.size()), 300, 1000);
+        const std::vector<float>& drawn = session.trackSound(t).ownOutline;
+        double worst = 0.0;
+        for (int f : {0, 31, 63})
+            for (int i = 0; i < Session::kOwnOutlinePoints; i += 17)
+                worst = std::max(worst, (double)std::fabs(drawn[static_cast<std::size_t>(f * Session::kOwnOutlinePoints + i)] - want->read(f, static_cast<double>(i) / Session::kOwnOutlinePoints)));
+        CHECK(worst == 0.0); // START 300's, not 200's
+    }
+    // B on OWN, A on a built-in: a pick leaves A where it is.
+    session.setSynthSetting(t, morph::TableA, morph::Fold);
+    session.setSynthSetting(t, morph::TableB, 1 + morph::kOwnTable);
+    screen.goTo(6, 0);
+    rig->key(A, true);
+    rig->tap(DOWN);
+    rig->key(A, false);
+    CHECK(track.morph.value[morph::TableA] == morph::Fold && std::string(track.sample) == names[0]);
+    session.setSynthSetting(t, morph::TableA, morph::kOwnTable);
+    session.setSynthSetting(t, morph::TableB, 0);
+    session.setTrackSample(t, names[1]);
+    session.finishStretching();
     // POSITION reads in OWN's 64 frames; B on OWN as well, its own.
     spec.readingIn(track.morph.value, morph::PositionA, 100, text, sizeof text);
     CHECK(std::string(text) == "FRAME 64.0");
