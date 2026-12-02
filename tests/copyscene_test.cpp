@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -1504,9 +1505,14 @@ int main(int argc, char** argv) {
         {"testBarStripUI", testBarStripUI},
         {"testStepsShownWhileSetting", testStepsShownWhileSetting},
     };
+    // `--part 1` and `--part 2`: every other test, so ctest runs it as two (copyscene1, copyscene2): the whole
+    // came to 111 to 118 s of its 120 on a busy desk (2026-12-02).
+    const int part = argc > 2 && std::strcmp(argv[1], "--part") == 0 ? std::atoi(argv[2]) : 0;
+    int index = 0;
     for (const Test& test : tests) {
-        bool wanted = argc < 2;
-        for (int i = 1; i < argc; ++i) wanted = wanted || std::strcmp(argv[i], test.name) == 0;
+        const bool inPart = part == 0 || index++ % 2 == part - 1;
+        bool wanted = part != 0 ? inPart : argc < 2;
+        for (int i = 1; i < argc && part == 0; ++i) wanted = wanted || std::strcmp(argv[i], test.name) == 0;
         if (!wanted) continue;
         const int before = failures;
         test.run();

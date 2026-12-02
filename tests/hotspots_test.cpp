@@ -392,7 +392,7 @@ void testTheWordsFile(const std::string& source) {
 }
 
 // The program draws each screen; its parts are held to the rules and to the words file.
-void testTheScreens(const std::string& source, const std::string& program) {
+void testTheScreens(const std::string& source, const std::string& program, int part) {
     Json words;
     CHECK(parse(readAll(source + "/docs/manual-hotspots.json"), words));
     const Json* screens = words.get("screens");
@@ -400,7 +400,9 @@ void testTheScreens(const std::string& source, const std::string& program) {
     if (!screens || !parts) return;
     const std::string folder = tempFolder("hotspots");
     int index = 0;
+    int each = 0;
     for (const Json& screen : screens->items) {
+        if (part != 0 && each++ % 2 != part - 1) continue; // (hotspotviews1 and 2: every other screen)
         const std::string id = textOf(screen.get("id")), view = textOf(screen.get("view"));
         const std::string spotsFile = folder + "/spots" + std::to_string(index), texts = folder + "/texts" + std::to_string(index),
                           songs = folder + "/songs" + std::to_string(index);
@@ -463,7 +465,7 @@ void testTheScreens(const std::string& source, const std::string& program) {
 
 int main(int argc, char** argv) {
     if (argc >= 4 && std::string(argv[1]) == "views") {
-        testTheScreens(argv[2], argv[3]);
+        testTheScreens(argv[2], argv[3], argc >= 5 ? std::atoi(argv[4]) : 0);
     } else if (argc >= 2) {
         testTheRegistry();
         testTheChecksCatchEachFault();

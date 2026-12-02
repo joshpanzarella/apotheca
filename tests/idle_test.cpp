@@ -832,7 +832,7 @@ int main(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
     const std::string first = argc > 1 ? argv[1] : "";
     const bool quick = first == "--quick";
-    const int third = first == "--part" && argc > 2 ? std::atoi(argv[2]) : 0; // 1 to 5: that fifth of the reasons taken away
+    const int third = first == "--part" && argc > 2 ? std::atoi(argv[2]) : 0; // 1 to 6: that part of the reasons taken away
     const std::string samples = tempFolder("idle-samples");
     writeWav(samples + "/long.wav", tone(3.f, 0.25f), 48000);
     writeWav(samples + "/short.wav", tone(0.4f, 0.25f), 48000);
@@ -874,11 +874,12 @@ int main(int argc, char** argv) {
         struct Reason { unsigned bit; int third; };
         // (Five parts since 2026-11-24: each runs the whole session first (about a minute), then its reasons; UPDATE
         // SAID, BOUNCING and WIFI take about 18 s each, so each is in a part of its own. In three parts the first came
-        // within 17 s of its two minutes on a busy machine.)
+        // within 17 s of its two minutes on a busy machine. A sixth since 2026-12-02: idle4 came to 109 to 124 s, so
+        // BUTTON TEST and AFTER went to a part of their own.)
         const Reason reasons[] = {{kStirEvent, 1}, {kStirHeld, 1}, {kStirStick, 1}, {kStirPlaying, 1}, {kStirPlace, 1}, {kStirScope, 1}, {kStirFitting, 1},
                                   {kStirMeters, 2}, {kStirMidi, 2}, {kStirVolume, 2}, {kStirSaid, 2}, {kStirPanicNote, 2}, {kStirScreenSaid, 2},
                                   {kStirUpdateSaid, 3}, {kStirRecording, 3}, {kStirBouncing, 4}, {kStirWifi, 5},
-                                  {kStirPlayhead, 4}, {kStirPicker, 4}, {kStirButtonTest, 4}, {kStirAfter, 4}, {kStirLoad, 5}, {kStirGrains, 5}};
+                                  {kStirPlayhead, 4}, {kStirPicker, 4}, {kStirButtonTest, 6}, {kStirAfter, 6}, {kStirLoad, 5}, {kStirGrains, 5}};
         // A reason that was never the only one on a pass changes nothing when taken away: it is not
         // run again, and is said as surviving. The others are run, and must fail.
         for (const Reason& r : reasons) {
