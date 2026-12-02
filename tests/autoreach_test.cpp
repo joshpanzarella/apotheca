@@ -233,7 +233,7 @@ void testABusLevel() {
     CHECK(near(engine->busLevelGiven(0), 0.25f));
     render(*engine, kStep);
     CHECK(engine->busLevelGiven(0) == 0.8f);
-    // Another effect put on the bus: its lanes' rest is not known until it says (nothing is moved meanwhile).
+    // Another effect put on the bus: its lanes rest where it starts (its usual settings), until a knob says.
     CHECK(engine->setEffect(kSpaceBus, 0, EffectKind::Hall));
     render(*engine, 64);
     const int spaceLane = sceneLaneOfEffect(kSpaceBus, 0, 0);
@@ -243,7 +243,7 @@ void testABusLevel() {
     CHECK(engine->sceneLaneCentre(spaceLane) == 0.3f);
     CHECK(engine->setEffect(kSpaceBus, 0, EffectKind::Plate));
     render(*engine, 64);
-    CHECK(engine->sceneLaneCentre(spaceLane) == kAutoNone);
+    CHECK(engine->sceneLaneCentre(spaceLane) == effectDefault(EffectKind::Plate, 0, true)); // (where the new one starts)
 }
 
 // The master's FILTER closed by its lane on steps 5 to 8 (index 4..7): heard darker there, open again after.

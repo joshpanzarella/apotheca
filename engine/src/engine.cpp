@@ -2100,11 +2100,15 @@ bool Engine::applyMix(const Command& c) {
             }
             tracks_[c.track].slotChoices[c.a] = static_cast<std::uint8_t>(c.c & 15);
         } else {
-            // The master's or a bus's slot (auto-reach): its scene lanes' rest is not known until it says, as a track's.
+            // The master's or a bus's slot (auto-reach): its scene lanes rest where the new effect starts, its
+            // usual settings (a bus's LEVEL at full: Engine::setEffect set them so), until a knob says otherwise.
+            // (A track's are said out loud by setEffect's commands; here no command is added, so no sound moves.)
+            const Effect* in = static_cast<const Effect*>(c.pointer);
+            const EffectKind kind = in && in->madeAs > 0 && in->madeAs < kEffectKinds ? static_cast<EffectKind>(in->madeAs) : EffectKind::None;
             for (int i = 0; i < 4; ++i) {
                 const int lane = sceneLaneOfEffect(c.track, c.a, i);
                 if (lane < 0) continue;
-                sceneBase_[lane] = sceneNow_[lane] = kAutoNone;
+                sceneBase_[lane] = sceneNow_[lane] = kind != EffectKind::None && i < effectInfo(kind).params ? effectDefault(kind, i, busOfTrack(c.track) >= 0) : kAutoNone;
                 sceneGliding_[lane] = false;
             }
         }
