@@ -167,6 +167,9 @@
     {"id": "fx-master", "view": "fx-master", "title": "MASTER", "tab": "FX", "group": "FX",
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "fx.track", "fx.sends", "fx.buses", "fx.master", "fx.heading", "fx.type", "fx.picture", "fx.dials", "hints", "hints.help"],
      "about": "The master's effects: on everything, after the mix."},
+    {"id": "auto-lane", "view": "auto-lane", "title": "LANE", "tab": "INST", "group": "LANE",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "lane.name", "lane.value", "lane.bars", "lane.steps", "hints", "hints.help"],
+     "about": "Tap A on a knob: what the pattern does with it in this cell, every step of every bar. Change a step, draw with the stick, empty it."},
     {"id": "mod", "view": "mod", "title": "MOD", "tab": "MOD", "group": "MOD",
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "mod.mod1", "mod.mod2", "mod.heading", "mod.target", "mod.shape", "mod.depth", "mod.rate", "mod.phase", "hints", "hints.help"],
      "about": "The track's two MODs: knobs that move by themselves, in time with the song. The list at the left, the one picked large."},
@@ -193,6 +196,34 @@
      "about": "Hold MENU on any screen: what the buttons do everywhere, and with SEL held. Let go and it closes."}
   ],
   "parts": {
+    "lane.name": {
+      "title": "THE KNOB", "shows": "TONE",
+      "overview": "Whose lane this is, and which bar of the cell is shown large.",
+      "buttons": [{"key": "L1 / R1", "does": "the bar before / after"}, {"key": "A", "does": "a tap: back to the knob"}],
+      "tip": "A cell with a FILL shows it as its last bar.",
+      "manual": "#the-lane-every-step-of-one-knob"
+    },
+    "lane.value": {
+      "title": "THE STEP",
+      "overview": "The step under the cursor and its value, or REST where nothing is written; at the right, where the knob itself is.",
+      "buttons": [{"key": "UP DOWN", "does": "the value, a twentieth a push"}, {"key": "B", "does": "empty it: back to the knob"}],
+      "tip": "The first push on an empty step starts from the knob's value.",
+      "manual": "#the-lane-every-step-of-one-knob"
+    },
+    "lane.bars": {
+      "title": "EVERY BAR",
+      "overview": "Each bar of the cell, small: the one shown is outlined, and a purple tick runs under the step playing.",
+      "buttons": [{"key": "L1 / R1", "does": "the bar before / after"}, {"key": "Y", "does": "the dice on the bar shown"}],
+      "tip": "Steps run on over the bar lines: RIGHT from the last step is the next bar's first.",
+      "manual": "#the-lane-every-step-of-one-knob"
+    },
+    "lane.steps": {
+      "title": "THE STEPS",
+      "overview": "One bar a step: purple where a value is written, a dim line at the knob where it rests.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "the step before / after"}, {"key": "HLD-A", "does": "with the stick: draw"}, {"key": "HLD-B", "does": "delete the lane in this cell"}],
+      "tip": "Hold A and push the stick on the slant: a ramp in one push.",
+      "manual": "#the-lane-every-step-of-one-knob"
+    },
     "topbar.l2": {
       "title": "L2", "shows": "L2",
       "overview": "The shoulder button for the screen before. The tabs go round: L2 on SONG is SET.",
@@ -518,7 +549,7 @@
     "inst.macros": {
       "title": "MACROS",
       "overview": "Eight knobs that bend the sound and leave the preset as it was made. Each stays dim until it is turned.",
-      "buttons": [{"key": "HLD-A", "does": "turn it with the stick"}, {"key": "B", "does": "back to the middle"}, {"key": "X", "does": "hear the sound"}],
+      "buttons": [{"key": "HLD-A", "does": "turn it with the stick"}, {"key": "A", "does": "a tap: its lane, step by step"}, {"key": "B", "does": "back to the middle"}, {"key": "X", "does": "hear the sound"}],
       "tip": "Each macro has a small picture of what it does and a colour for its kind.",
       "manual": "#inst-a-synth", "clip": "manual-inst-macro"
     },
@@ -588,7 +619,7 @@
     "fx.dials": {
       "title": "DIALS",
       "overview": "The effect's settings side by side: each its name, its value and a small picture.",
-      "buttons": [{"key": "LEFT RIGHT", "does": "the next dial"}, {"key": "HLD-A", "does": "up / down: turn it"}, {"key": "B", "does": "its usual value"}, {"key": "X", "does": "held: hear the track, and the dial's MOD"}],
+      "buttons": [{"key": "LEFT RIGHT", "does": "the next dial"}, {"key": "HLD-A", "does": "up / down: turn it"}, {"key": "A", "does": "a tap: its lane, step by step"}, {"key": "B", "does": "its usual value"}, {"key": "X", "does": "held: hear the track, and the dial's MOD"}],
       "tip": "Left from the first dial is back to the list.",
       "manual": "#fx", "clip": "manual-fx-dial"
     },
@@ -1330,14 +1361,14 @@
     "fx.send-echo": {
       "title": "ECHO",
       "overview": "How much of the track goes to the ECHO bus, and what the bus holds just now.",
-      "buttons": [{"key": "HLD-A", "does": "up / down: turn it"}, {"key": "B", "does": "send nothing"}, {"key": "HLD-X", "does": "its MOD"}],
+      "buttons": [{"key": "HLD-A", "does": "up / down: turn it"}, {"key": "A", "does": "a tap: its lane"}, {"key": "B", "does": "send nothing"}, {"key": "HLD-X", "does": "its MOD"}],
       "tip": "ECHO holds a delay that every track shares.",
       "manual": "#echo-and-space-one-delay-and-one-reverb-for-the-whole-song", "clip": "manual-fx-send"
     },
     "fx.send-space": {
       "title": "SPACE",
       "overview": "How much of the track goes to the SPACE bus, a reverb every track shares.",
-      "buttons": [{"key": "HLD-A", "does": "up / down: turn it"}, {"key": "B", "does": "send nothing"}],
+      "buttons": [{"key": "HLD-A", "does": "up / down: turn it"}, {"key": "A", "does": "a tap: its lane"}, {"key": "B", "does": "send nothing"}],
       "tip": "A muted track sends nothing, and the room it made rings on.",
       "manual": "#echo-and-space-one-delay-and-one-reverb-for-the-whole-song", "clip": "manual-fx-send"
     },

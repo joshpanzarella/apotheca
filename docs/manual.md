@@ -1143,11 +1143,55 @@ A macro, or a setting of a track's effect, can be **moved by the pattern**.
 | Steps with nothing written | The setting rests where its knob is |
 | A mark | A purple line under a macro or setting that has automation in the cell being worked on. While it plays, the box shows the value the pattern has it at. |
 | Take it away | **B** on the macro, setting or send: back to its middle or default, and its automation in this cell is cleared |
+| See and change it step by step | **Tap A** on the knob: its lane (next section) |
 | What can be automated | A synth's eight macros; the four settings of each of a track's three effects; its two sends. Not the master's effects, not what ECHO and SPACE hold, and not the settings on a synth's ADVANCED pages. |
 | Undo | SELECT + B takes back a recorded pass like any other edit |
 
 With WRITE off, moving a knob is only moving a knob. Stopped, nothing is
 ever written.
+
+### The lane: every step of one knob
+
+![The lane of a macro](manual/auto-lane.png)
+
+**Tap A on a knob** (a synth's macro on INST, an effect's setting or a send
+on FX) and its **lane** fills the screen: what the pattern does with that
+knob in the cell you are working on, one step at a time, bar by bar. A tap
+is A down and up again quickly, with nothing turned; held, A still turns
+the knob as ever. The song can play meanwhile: a purple mark runs along the
+step playing, and what you change is heard next time round.
+
+Each step is a bar: purple where a value is written, and a dim line at the
+knob's own value where nothing is (the step **rests at the knob**). Over
+the steps, every bar of the cell is drawn small, the one you are on
+outlined. The top line says the knob's name and which bar; the next the
+step under the cursor, its value (or REST) and, at the right, the knob's
+own value.
+
+| In the lane | Does |
+| --- | --- |
+| **Left / right** | The step before / after, over the bar lines; the cell's ends stop |
+| **Up / down** | The step's value, a twentieth a push (a choice, such as a delay's TIME: the next choice). On an empty step the first push starts from the knob's value |
+| **Stick** | Across: the cursor, fast. Up / down: turns the step smoothly |
+| **Hold A + stick** | **Draws**: across, every step the cursor passes gets the value; push on the slant and it draws a ramp (up and across: rising) |
+| **Hold A + left / right** | Carries the step's value onto the next step, one at a time |
+| **B** | Empties the step: back to the knob |
+| **Hold B** | Deletes the whole lane in this cell (half a second; a red bar fills; SEL + B brings it back) |
+| **B with A held** | Puts the lane back as it was when A went down |
+| **L1 / R1** | The bar before / after (a cell's FILL is the last) |
+| **Y** | The dice: a new value on every step of the bar shown |
+| **X** | Hear the track, as long as it is held |
+| **A** (a tap) | Back to the knob |
+
+What the lane writes is ordinary automation, the same as WRITE and LOCK
+write: it glides into each step and is undone, copied and saved the same
+way. **Each gesture is one step of undo**: a whole stroke with A held
+(however long you rest in it), a hold of B, a roll of the dice. Looking
+writes nothing. Steps past the scene's meter (a bar of 12 in 3/4) are drawn
+dark: they are kept, never heard.
+
+The lane is for a track's own knobs. The master's effects, the buses' and
+the mixer have no lane yet.
 
 ### Locks: a knob's value, a step at a time
 

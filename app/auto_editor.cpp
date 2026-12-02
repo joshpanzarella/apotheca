@@ -386,6 +386,11 @@ void AutoEditor::draw(SDL_Renderer* r, const Fonts& fonts) const {
     std::snprintf(knobText, sizeof knobText, "KNOB %s", knobValue);
     small.drawRight(r, right, static_cast<float>(kValueY) + 6.f, knobText, kDim);
 
+    tag("lane.name", 8, kNameY - 4, kScreenW - 16, kValueY - kNameY); // (the hot spots: ui.hpp's tag)
+    tag("lane.value", 8, kValueY, kScreenW - 16, 26);
+    tag("lane.bars", kLaneX - 2, kMapY - 2, n * (kMapBoxW + kMapGap) - kMapGap + 4, kMapH + 8);
+    tag("lane.steps", kLaneX - 1, kLaneY - 1, kLaneW + 2, kLaneH + 24);
+
     // Every bar of the cell, small: written steps purple, the rest a dim line at the knob; the cursor's bar outlined,
     // the step playing a purple tick under it.
     for (int k = 0; k < n; ++k) {
@@ -452,7 +457,7 @@ void AutoEditor::draw(SDL_Renderer* r, const Fonts& fonts) const {
         hint("B", "empty");
         if (n > 1) hint("L1 / R1", "bar");
         hint("Y", "dice");
-        hint("HOLD B", "delete all");
+        hint("HOLD B", "all"); // (after "B empty": the whole lane; 42 pixels over as "delete all" with L1 / R1 in)
     }
     hints(r, fonts, list, count);
 }

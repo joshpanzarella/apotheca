@@ -532,8 +532,19 @@ void testWhatIsDrawn() {
     rig.tap(SDLK_UP, 6); // 0.8 on step 3
     e.goTo(0, 9);
     rig.draw();
-    // Every hint fits, with the help.
-    CHECK(ui::gHintsOver == 0.f);
+    // Every hint fits, with either help, on a cell of one bar and of two (L1 / R1 said).
+    for (int bars = 1; bars <= 2; ++bars) {
+        rig.session().setCellBars(t, 0, bars);
+        for (int menu = 0; menu < 2; ++menu) {
+            ui::gHelpHint = menu ? "MENU: HELP" : "HLD SEL: HELP";
+            rig.draw();
+            if (ui::gHintsOver != 0.f) std::printf("    the lane, %d bar(s), help %d: %.0f over\n", bars, menu, static_cast<double>(ui::gHintsOver));
+            CHECK(ui::gHintsOver == 0.f);
+        }
+    }
+    rig.session().setCellBars(t, 0, 1);
+    ui::gHelpHint = "MENU: HELP";
+    rig.draw();
     // A written step: a purple bar from the foot; an empty one: a dim line at the knob, nothing purple.
     const int x2 = AutoEditor::kLaneX + 2 * AutoEditor::kColW + AutoEditor::kColW / 2;
     const int foot = AutoEditor::kLaneY + AutoEditor::kLaneH - 3;
