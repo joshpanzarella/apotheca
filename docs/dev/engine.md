@@ -1017,6 +1017,10 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 
 ## MASTER: a glue compressor into a limiter in one slot (2026-12-02)
 
+**The owner's calls (2026-12-02):** the device word is **MASTER** (the FX list reads "LEVEL MASTER"); LEVEL's five
+types showing "..." in the TYPE row at LARGE is fine; switching TYPE between LIMITER and MASTER carries no settings
+(CEILING is a choice in one and an amount in the other). Do not re-propose these.
+
 Owner: "master comp would be cool, but would be nice to turn either side on or off." `fx/master.cpp`, kind 36, song
 word `mastercomp` ("master" is a song-file line's own word), a TYPE of LEVEL after SNAP. **Nothing here has been heard
 or run on the handheld.**
