@@ -25,7 +25,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   buses (`kBusRow`), 6 and 7 the master (`kMasterRow`), 8 the master's MIX (`kMasterMixRow`). **Column 0 is the line
   in the list; 1 and up are its settings** (the track's MIX: 1 ECHO, 2 SPACE, 3 LEVEL, 4 PAN; the master's: 1 LEVEL,
   2 PAN; `mixLine`, `mixStop`).
-  - **A track's LEVEL and PAN and the master's are on FX's MIX lines** (fx-mix; owner, 2026-12-02: the mixer's "hold A
+  - **A track's LEVEL and PAN and the master's are on FX's MIX lines** (fx-mix; owner, 2026-12-02, as the brief gave it: the mixer's "hold A
     on a head + Y opens LEVEL's lane" was an odd combo; "put a track's LEVEL and PAN on the FX screen ... so a tap of A
     on LEVEL or PAN opens its lane in the step editor, exactly as a tap of A on any knob does", one rule everywhere).
     The track's SENDS line became its **MIX** line: ECHO, SPACE, LEVEL, PAN, stacked on the right (`kMixH` 92 a row,
