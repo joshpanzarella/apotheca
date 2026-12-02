@@ -46,7 +46,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     dial, and a tap of A on it opens its scene lane (auto-join), so the bus lines did not change. Tests:
     `autoreachapp_test` `testFxMixLines`, `autolane_test` `testLevelAndPanFromFx`, `app_test`
     `testFxSendsWalkUpAndDown`, `mixer_test` (A + Y does nothing). Stills `fx-mix`, `fx-master-mix`,
-    `fx-mix-mod-held`. **Not seen or heard on the handheld.**
+    `fx-mix-mod-held`. **Mutants**: 31 on the new code, 28 killed (five after tests were added: PAN read off the pattern, the stick's part of a step let go with the stick, with A and with another track, B on the master's line leaving the sends, the little rows' order), two showed redundant code (B's `setWriting` round `setMix`; the master's MIX in `knobHere`), now gone; one equivalent: `startTrying` on the master's MIX line in place of `mixLine` (nothing is tried there; it reads past `masterEffects`, so keep `mixLine`). **Not seen or heard on the handheld.**
   - Up / down in the list goes round; right goes to the setting the line
     last used (`last_`, kept through a change of track); left comes back. **"Last used" is a dial the cursor
     came to by RIGHT (or `goTo`), or one anything but LEFT was pressed on** (A, B, X, Y, the shoulders,
