@@ -287,6 +287,8 @@ void AutoEditor::update(const Input& input, Uint32 nowMs) {
         if (!deleteTimed_) deleteTimed_ = true, deleteSince_ = nowMs;
         deletePart_ = static_cast<float>(nowMs - deleteSince_) / static_cast<float>(kHoldUndoneMs);
         if (deletePart_ >= 1.f) {
+            bool any = false;
+            for (int i = 0; i < kAutoSteps && !any; ++i) any = laneStep(project_, at_, i) >= 0.f;
             laneClear(session_, at_);
             bHeld_ = false;
             deletePart_ = 0.f;
@@ -294,7 +296,7 @@ void AutoEditor::update(const Input& input, Uint32 nowMs) {
             char name[40], text[112];
             laneName(project_, at_, name, sizeof name);
             std::snprintf(text, sizeof text, "%s: LANE DELETED (SEL+B BRINGS IT BACK)", name);
-            session_.say(text);
+            session_.say(any ? text : "NOTHING WRITTEN");
         }
     }
 

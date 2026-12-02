@@ -233,6 +233,14 @@ void testATapOpensAndGoesBack() {
     rig.project().track = t;
     rig.frames(1);
     CHECK(!s.lane().isOpen());
+    // ...and so does another scene, with the screen still up.
+    rig.tap(A);
+    CHECK(s.lane().isOpen());
+    rig.project().scene = 1;
+    rig.frames(1);
+    CHECK(!s.lane().isOpen());
+    rig.project().scene = 0;
+    rig.frames(1);
 }
 
 void testOpensOnFx() {
@@ -268,6 +276,19 @@ void testOpensOnFx() {
     rig.tap(A);
     rig.tap(R1);
     CHECK(f.lane().isOpen() && rig.project().track == 0);
+    // Another scene shuts it; so does another tab.
+    rig.project().scene = 1;
+    rig.frames(1);
+    CHECK(!f.lane().isOpen());
+    rig.project().scene = 0;
+    rig.frames(1);
+    rig.tap(A);
+    CHECK(f.lane().isOpen());
+    rig.tap(SDLK_2); // R2: MOD
+    rig.frames(2);
+    rig.tap(SDLK_1); // L2: back to FX
+    rig.frames(2);
+    CHECK(!f.lane().isOpen());
 }
 
 // ---- editing --------------------------------------------------------------------------------------
@@ -480,6 +501,15 @@ void testUndoAGestureAtATime() {
     CHECK(rig.written(t, 0) == 1);
     rig.undo();
     CHECK(rig.written(t, 0) == 0);
+    // A pass let go ends its step: a push straight after it is a step of its own.
+    rig.rest();
+    const int pass = rig.session().undoSteps();
+    rig.key(A, true), rig.tap(SDLK_UP), rig.key(A, false), rig.frames(1);
+    rig.tap(SDLK_RIGHT), rig.tap(SDLK_UP);
+    rig.rest();
+    CHECK(rig.session().undoSteps() == pass + 2);
+    rig.undo(), rig.undo();
+    CHECK(rig.written(t, 0) == 0);
     // The dice: every step of the bar shown, one step of undo.
     rig.rest();
     const int dice = rig.session().undoSteps();
@@ -492,6 +522,12 @@ void testUndoAGestureAtATime() {
     CHECK(differ);
     rig.undo();
     CHECK(rig.written(t, 0) == 0);
+    // Rolled straight after a push: still its own step.
+    rig.rest();
+    const int pushed = rig.session().undoSteps();
+    rig.tap(SDLK_UP), rig.tap(Y);
+    rig.rest();
+    CHECK(rig.session().undoSteps() == pushed + 2);
 }
 
 // ---- playing, and what is drawn ---------------------------------------------------------------------
@@ -506,7 +542,7 @@ void testThePlayingStepIsDrawn() {
     rig.frames(20);
     CHECK(rig.project().playing);
     const int playing = lanePlaying(rig.project(), e.at());
-    CHECK(playing >= 0 && playing < kSteps);
+    CHECK(playing >= 0 && playing < kSteps && playing == rig.project().playStep); // (a cell of one bar)
     rig.draw();
     const int col = playing % kSteps;
     CHECK(rig.canvas.is(AutoEditor::kLaneX + col * AutoEditor::kColW + AutoEditor::kColW / 2, AutoEditor::kLaneY + 4, ui::kPurple));
