@@ -14,6 +14,7 @@
 #include <mutex>
 
 #include "apotheca/envelope.hpp"
+#include "apotheca/hermite.hpp"
 
 namespace apotheca {
 
@@ -229,16 +230,7 @@ void Cloud::State::startGrain(int k, int t, int pieceLength) {
 
 namespace {
 
-// 4-point, 3rd-order Hermite between x0 and x1, f of the way (the same curve as the usual
-// c3 f^3 + c2 f^2 + c1 f + x0, in fewer sums).
-inline float hermite(float xm1, float x0, float x1, float x2, float f) {
-    const float c = 0.5f * (x1 - xm1);
-    const float v = x0 - x1;
-    const float w = c + v;
-    const float a = w + v + 0.5f * (x2 - x0);
-    const float b = w + a;
-    return ((a * f - b) * f + c) * f + x0;
-}
+// (The 4-point read, hermite(), is apotheca/hermite.hpp: the SAMPLER and the drums read through it too.)
 
 // The window over a run, into `w`: windowPoly from x0 in steps of dx. A loop the compiler makes
 // four samples at a time (nothing waits on the sample before).

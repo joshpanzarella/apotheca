@@ -100,6 +100,23 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     `sampler.cpp` gave for three setups (glides, TUNE, START and END, a key let go, blocks of every size), taken by
     building it beside the new one.
   - Cost (measured.md): the plain read the same, a short loop at most about 0.015% of a desk core more.
+- **A note or a pitched hit reads between samples by 4-point Hermite** (2026-12-02, owner: "never consider all old
+  songs"; `engine/include/apotheca/hermite.hpp`, CLOUD's curve moved there and shared): the SAMPLER's voices (the
+  blend's read after LOOP START too) and a drum hit at any speed but 1. It was a straight line between two samples,
+  which dulled a sound pitched down and left images of its highs pitched up: a 9 kHz sine an octave down misses the
+  true sine by 0.065 RMS on a line, 0.015 now (`engine_test testPitchedReadsAreFourPoint`).
+  - **At its own pitch it is the file to the bit** (a whole sample is read as it is: `testAReadAtItsOwnPitchIsTheFile`;
+    a drum hit at speed 1 keeps its plain runs).
+  - **Past either end of the recording is silence** (`hermiteAt`: the usual four in the middle, the two samples at
+    each end the slow way), never memory past it, so START, END, slices, ONE SLICE, backwards, zones and a recording
+    of 1 to 3 samples read inside it (`testFourPointReadsStayInside` sits each recording between NaNs). Inside a
+    recording the read past END or a slice's end is the sound that follows, as the line's next sample was. A loop's
+    seam is crossed by the blend (at END the note is all LOOP START's), so no read jumps across it.
+  - It finds peaks between samples that a line could not: the snare at half speed peaks 0.274 where it peaked under
+    0.26 (`throw_test`).
+  - **Changes every song with pitched sampler notes or pitched hits**, on purpose: `testTheSamplerIsAsItWasBeforeItsEnd`'s
+    sums remade (the ARM one with clang's aarch64 build under qemu-aarch64, which gave the old one for the old read).
+    Cost: measured.md ("4-POINT READS").
   - Tests: `engine_test` `testTheSamplersLoopStart`, `testTheSamplersLoopBlend`, `testTheSamplerIsAsItWasBeforeItsEnd`,
     the END test's lines and `testTheSamplersEndInAnyBlocks` (LOOP START in it too); `sample_test`
     `testTheSamplersLoopStartOnThePage`. **Nobody has heard any of it.**
