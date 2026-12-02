@@ -1,0 +1,17 @@
+# The interactive manual: a macro. Hold A and push the stick: it turns; B puts it back in the middle.
+title MACROS
+about On a macro, hold A and push the stick to turn it, the song playing; B puts it back in the middle.
+caption INST: MACROS
+run --demo --view page
+# (before 0.6, not recorded: down to TONE)
+0.2 tap DOWN
+0.35 tap LEFT 2 0.1
+from 0.6
+length 8.0
+
+0.8 say Hold A, the stick up: TONE turns.
+1.0 hold A 4.4
+1.4 stick UP 1.2
+3.2 stick DOWN 1.8
+5.8 say B: back to the middle.
+6.2 tap B

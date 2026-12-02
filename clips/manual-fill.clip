@@ -1,0 +1,23 @@
+# The interactive manual: the FILL. Hold L1 and press Y: the FILL, a copy of the bar; a hit placed; L1 + Y off and on.
+title THE FILL
+about Hold L1 and press Y on the drum grid: the cell's FILL, a copy of its bar. Change it; L1 + Y on it turns it off and on.
+caption PTRN: FILL
+run --demo --view drums
+from 0.3
+length 8.8
+
+0.5 say Hold L1, press Y: the FILL.
+0.6 hold L1 1.0
+1.0 tap Y
+2.2 say Change it as any bar.
+2.4 tap DOWN 3 0.15
+3.0 tap A
+3.4 tap RIGHT
+3.6 tap A
+4.0 tap RIGHT
+4.2 tap A
+5.2 say L1 + Y: off. Again: on.
+5.2 hold L1 0.8
+5.5 tap Y
+6.6 hold L1 0.8
+6.9 tap Y

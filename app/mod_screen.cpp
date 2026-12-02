@@ -586,6 +586,14 @@ void ModScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
         }
         if (cursor) outline(r, kListX - 1, y - 1, kListW + 2, kLineH + 2, holding_ ? kBrass : kTeal, 3);
     }
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words):
+        // each MOD's two lines with its heading.
+        for (int m = 0; m < kModsPerTrack; ++m) {
+            const int top = lineY(2 * m) - 19;
+            tag(m == 0 ? "mod.mod1" : "mod.mod2", kListX, top, kListW, lineY(2 * m + 1) + kLineH - top);
+        }
+    }
     fill(r, kListX + kListW, lineY(row_) + kLineH / 2 - 1, kPaneX - (kListX + kListW), 2, column_ == 0 ? (holding_ ? kBrass : kTeal) : kDim);
 }
 
@@ -619,6 +627,15 @@ void ModScreen::drawModPane(SDL_Renderer* r, const Fonts& fonts) const {
         outline(r, kPaneX - 1, kPaneY - 1, kPaneW + 2, kHeadH + 2, kBrass, 2);
         drawPick(r, fonts);
         return;
+    }
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        tag("mod.heading", kPaneX, kPaneY, kPaneW, kHeadH);
+        tag("mod.target", kPaneX, rowY(0), kPaneW, kRowH);
+        if (!off) {
+            static const char* const rows[] = {"mod.shape", "mod.depth", "mod.rate", "mod.phase"};
+            for (int i = 0; i < 4; ++i) tag(rows[i], kPaneX, rowY(i + 1), kPaneW, kRowH);
+        }
     }
     targetText(t, s.target, text, sizeof text);
     drawRow(r, fonts, rowY(0), "TARGET", off ? "NOTHING" : text, -3.f, 0, 0, false, column_ == kTarget);

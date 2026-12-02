@@ -1,0 +1,29 @@
+# The interactive manual: PADS. Each pad plays a chord for as long as it is held.
+title PLAYING THE PADS
+about On PADS each button is a pad: A, B, X, Y and the D-pad each play a chord of the key for as long as they are held.
+caption PADS
+run --demo --view pads-chords
+# (before 5.2, not recorded: the song stopped; on SONG the mixer takes the track to +6 DB (the demo has it at -10) and
+# MASTER up 6 dB, so the pads alone are heard near the other clips' loudness: they peaked at -21 dB, against the song's
+# whole mix at 0; then back to PADS)
+0.2 tap START
+0.4 tap SEL
+0.7 tap UP 8 0.08
+1.5 hold A 1.1
+1.6 tap UP 16 0.06
+2.7 tap RIGHT 3 0.12
+3.2 hold A 1.0
+3.3 tap UP 6 0.12
+4.4 tap R2 5 0.12
+from 5.2
+length 12.2
+
+5.4 say Each pad a chord of C major.
+5.6 press A 0.7
+6.5 press Y 0.7
+7.4 press LEFT 0.7
+8.3 press RIGHT 0.7
+9.2 say Held as long as you like.
+9.4 press X 1.4
+11.0 press DOWN 0.5
+11.6 press UP 0.5

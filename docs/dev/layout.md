@@ -135,3 +135,11 @@ The image writes its own N into itself (`/etc/apotheca-image-build`, one line; `
 Where the file is missing or is not a number (stock firmware, the desk, an image from before it):
 the app's build alone. A new image (build, etch) is what puts the file on the card. `Session::imageBuild`
 (read once, digits only), `app_test testSetShowsBothBuilds`.
+
+## Shipping: the interactive manual
+
+**A ship that changes a screen the website's interactive manual shows** (SONG, the drum grid, the piano roll, the
+kit, a synth's MAIN, FX, MOD, PADS, SET: `docs/manual-hotspots.json`'s `screens`) **remakes it**: build the desk
+program, `scripts/interactive-manual.sh SITE` (the stills, the hot spots, every `clips/manual-*.clip`, the site's
+data), look at `/projects/apotheca/manual` in the site, and commit the site on a branch for the owner to publish
+(`docs/plans/interactive-manual-plan.md`).

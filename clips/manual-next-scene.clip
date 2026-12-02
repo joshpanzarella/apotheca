@@ -1,0 +1,18 @@
+# The interactive manual: NEXT SCENE. SEL + Y copies the scene into a new one after it; SEL + B takes it back.
+title NEXT SCENE
+about SEL + Y on any screen: the scene is copied into a new scene after it, and you are on the copy. SEL + B takes it back.
+caption NEXT SCENE
+run --demo --view drums
+from 0.3
+length 7.6
+
+0.5 say SEL + Y: a copy of the scene.
+0.8 down SEL
+1.0 tap Y
+1.4 up SEL
+2.4 say Scene 2: add to it.
+2.6 tap A
+4.4 say SEL + B: taken back.
+4.6 down SEL
+4.8 tap B
+5.2 up SEL

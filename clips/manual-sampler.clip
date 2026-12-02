@@ -1,0 +1,22 @@
+# The interactive manual: the sampler. Hold A + the stick turns START; X hears it at middle C.
+title THE SAMPLER
+about On the sampler, hold A and push the stick to turn START or END; X plays the recording at middle C.
+caption INST: SAMPLER
+run --demo --view sampler --samples $MANUAL
+# (before 0.6, not recorded: stopped)
+0.2 tap START
+from 0.6
+length 9.0
+
+0.8 say START: where a note begins.
+1.0 tap X
+2.0 say Hold A, the stick: START turns.
+2.0 hold A 2.0
+2.2 stick UP 0.4
+3.0 stick DOWN 0.6
+4.2 tap X
+5.2 say END, beside it.
+5.4 tap RIGHT
+5.8 hold A 1.4
+6.0 stick DOWN 0.5
+7.4 tap X

@@ -32,6 +32,7 @@ public:
     static Turbo from(Get get, const std::string& sys = "/sys") {
         Turbo t;
         t.clock_ = sys + "/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq";
+        t.boostSteps_ = sys + "/devices/system/cpu/cpu0/cpufreq/scaling_boost_frequencies";
         const char* named = get("APOTHECA_TURBO");
         if (named && *named) {
             if (writable(named)) t.file_ = named;
@@ -48,17 +49,21 @@ public:
         return t;
     }
     static Turbo fromEnvironment() { return from([](const char* name) { return std::getenv(name); }); }
-    // Here and nothing written: the still of the row.
-    static Turbo pretend(int mhz) {
+    // Here and nothing written: the stills of the row (`mhz` off, `boost` on; boost 0: a chip without the step).
+    static Turbo pretend(int mhz, int boost = 1512) {
         Turbo t;
-        t.pretend_ = mhz;
+        t.pretend_ = mhz, t.pretendBoost_ = boost > 0 ? boost : mhz;
+        t.pretendNone_ = boost <= 0;
         return t;
     }
 
     bool here() const { return pretend_ > 0 || !file_.empty(); }
     // The switch: true if it says so now. Written only when it changes (or the first time).
     bool set(bool on) {
-        if (pretend_ > 0) return true;
+        if (pretend_ > 0) {
+            pretendOn_ = on && !pretendNone_;
+            return !on || !pretendNone_;
+        }
         if (file_.empty()) return false;
         if (written_ == (on ? 1 : 0)) return true;
         std::FILE* f = std::fopen(file_.c_str(), "w");
@@ -69,23 +74,41 @@ public:
         written_ = on ? 1 : 0;
         return true;
     }
+    // The fastest step the kernel holds back for the switch, in MHz (scaling_boost_frequencies); 0 when it lists
+    // none: this chip's speed grade has no step past 1416 (the 1512 step's opp-supported-hw did not match it), and
+    // turning the switch on changes nothing (owner, 2026-12-02: "it still says 1416 when I turn the TURBO on").
+    int boostMhz() const {
+        if (pretend_ > 0) return pretendNone_ ? 0 : pretendBoost_;
+        return mhzIn(boostSteps_, true);
+    }
     // The first core's clock now, in MHz; 0 when it is not told. Read when asked (the SET page asks as it draws).
     int mhz() const {
-        if (pretend_ > 0) return pretend_;
-        std::FILE* f = std::fopen(clock_.c_str(), "r");
-        if (!f) return 0;
-        long khz = 0;
-        const bool got = std::fscanf(f, "%ld", &khz) == 1;
-        std::fclose(f);
-        return got && khz > 0 ? static_cast<int>((khz + 500) / 1000) : 0;
+        if (pretend_ > 0) return pretendOn_ ? pretendBoost_ : pretend_;
+        return mhzIn(clock_, false);
     }
 
 private:
+    // The kHz numbers in a file, as MHz: the first, or the largest of a list.
+    static int mhzIn(const std::string& path, bool largest) {
+        std::FILE* f = std::fopen(path.c_str(), "r");
+        if (!f) return 0;
+        long khz = 0, most = 0;
+        while (std::fscanf(f, "%ld", &khz) == 1) {
+            if (khz > most) most = khz;
+            if (!largest) break;
+        }
+        std::fclose(f);
+        return most > 0 ? static_cast<int>((most + 500) / 1000) : 0;
+    }
+
     static bool writable(const std::string& path) { return access(path.c_str(), W_OK) == 0; }
     std::string file_;  // the switch; empty: not the program's
     std::string clock_; // scaling_cur_freq, in kHz
+    std::string boostSteps_; // scaling_boost_frequencies, in kHz (none listed: no step to let in)
     int written_ = -1;  // what was last written: -1 nothing yet
     int pretend_ = 0;   // a still's clock: here, nothing written
+    int pretendBoost_ = 0;
+    bool pretendOn_ = false, pretendNone_ = false;
 };
 
 } // namespace apotheca

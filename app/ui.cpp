@@ -579,6 +579,7 @@ void displayBox(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, int h,
 void scopeStrip(SDL_Renderer* r, const Fonts& fonts, const Engine& engine) {
     const int y = kScopeY, h = kScopeH;
     box(r, kScopeX, y, kScopeW, h, kPanel, kLine);
+    tag("signal", kScopeX, y, kScopeW, h);
     const char* label = "SIGNAL";
     const Font& font = fonts.within(&Fonts::small, label, kScopeLabelW - 14.f);
     font.draw(r, kScopeX + 7.f, y + (h - font.capHeight()) / 2.f, label, kDim);
@@ -602,6 +603,7 @@ void scopeStrip(SDL_Renderer* r, const Fonts& fonts, const Engine& engine) {
 
 void scopeBox(SDL_Renderer* r, const Fonts& fonts, const Engine& engine, int x, int y, int w, int h) {
     box(r, x, y, w, h, kBg, kLine);
+    tag("signal", x, y, w, h);
     // The graticule: eight columns, four rows, the middle line stronger.
     for (int k = 1; k < 8; ++k) fill(r, x + w * k / 8, y + 2, 1, h - 4, kPanel);
     for (int k = 1; k < 4; ++k) fill(r, x + 2, y + h * k / 4, w - 4, 1, k == 2 ? kLine : kPanel);

@@ -1790,8 +1790,16 @@ MIDI device it sees.
 ## PADS: playing on the device
 
 The PADS tab (past MOD, before SET) is the controller as an instrument, for
-playing right on the device where there is no keyboard. Eight pads: A B X Y
-on the top row, the D-pad's Up Right Down Left below.
+playing right on the device where there is no keyboard. Eight pads: B A X Y
+on the top row (B first: on a drum track it is the kick, under your thumb), the D-pad's Up Right Down Left
+below. Each pad has its own mark (a dot, a ring, diamonds, a triangle, a square, bars, a star), purple on the top
+row and brass below, so you find a pad by its shape as well as its words. The button that plays each pad is on
+it as a chip in the same colour.
+
+**The line under the top bar** says, at the right, **RECORD** (with a red dot) or PLAY ONLY. While the song plays
+the dot beats with it, lit on each beat, and **BAR 2/4** beside it says which bar of the cell your pads are
+writing into (FILL in a cell's FILL bar). On a synth track the left of the line is the PLAY mode, the key and the
+octave; where the two would meet, the bar is left out.
 
 - **A drum track: the eight lanes, in order.** What is held sounds; with
   recording on (SET: RECORD ON, or hold START here) and the song playing,
@@ -1812,7 +1820,7 @@ on the top row, the D-pad's Up Right Down Left below.
 
   - Chords are three or four notes close together, the lowest note the
     chord's own. A chord pad shows its name (`Am`) with its notes small
-    under it; a CHORD NOTES pad says which note of the chord it is (`3RD`).
+    under it, joined by dashes (`A-C-E`); a CHORD NOTES pad says which note of the chord it is (`3RD`).
   - Chords follow the song's KEY and SCALE (SET). A scale of five or six notes
     builds them in its parent: MAJOR PENT in MAJOR, MINOR PENT and BLUES in
     MINOR. **With SCALE off, the chords are in the KEY as a major key**, and

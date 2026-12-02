@@ -362,7 +362,7 @@ void Session::setLightColour(int which) {
 
 void Session::setTurbo(bool on) {
     turboOn_ = on;
-    turbo_.set(on); // (not the program's: nothing written, the setting only kept)
+    turboTaken_ = turbo_.set(on) || !turbo_.here(); // (not the program's: nothing written, the setting only kept)
     keepSettings();
 }
 

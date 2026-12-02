@@ -635,8 +635,12 @@ public:
     // useTurbo is given it (the setting read from settings.txt before that is put to use then).
     void useTurbo(Turbo turbo) {
         turbo_ = turbo;
-        turbo_.set(turboOn_);
+        turboTaken_ = turbo_.set(turboOn_);
     }
+    // Whether the kernel took the switch as last written (false: it refused, so ON changes nothing), and the step
+    // it holds back (MHz; 0: none listed). The SET row says which, so ON never reads as working when it is not.
+    bool turboTaken() const { return turboTaken_; }
+    int turboStepMhz() const { return turbo_.boostMhz(); }
     bool turboHere() const { return turbo_.here(); }
     bool turbo() const { return turboOn_; }
     void setTurbo(bool on);
@@ -1194,6 +1198,7 @@ private:
     int ringLevel_ = kBrightUsual; // the ring's own brightness (70: as the screen until it is turned)
     Turbo turbo_;          // TURBO's switch: not the program's unless useTurbo says
     bool turboOn_ = false; // TURBO: OFF until turned on
+    bool turboTaken_ = true; // the kernel took the last write
     struct BounceJob {
         std::unique_ptr<Project> song;
         Bounce what = Bounce::Song;

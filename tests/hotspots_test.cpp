@@ -123,8 +123,8 @@ std::map<std::string, std::string> manualSections(const std::string& manual) {
     return out;
 }
 
-// Does the manual's section say the button? A letter key (A, B, X, Y) in capitals as a word, a direction in any
-// case, SEL as SEL or SELECT; a held one as "hold K" or "K held".
+// Does the manual's section say the button? A letter key (A, B, X, Y) in capitals as a word, a direction or the
+// stick in any case, SEL as SEL or SELECT; a held one as "hold K" or "K held".
 bool saysWord(const std::string& text, const std::string& word, bool anyCase) {
     const auto low = [](std::string s) {
         for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -150,7 +150,8 @@ std::vector<std::string> buttonFaults(const std::string& chip, const std::string
         if (word == "+" || word == "/") continue;
         const bool held = word.compare(0, 4, "HLD-") == 0;
         const std::string key = held ? word.substr(4) : word;
-        const bool direction = key == "UP" || key == "DOWN" || key == "LEFT" || key == "RIGHT";
+        // A direction, and the stick, are said in any case ("push the stick left").
+        const bool direction = key == "UP" || key == "DOWN" || key == "LEFT" || key == "RIGHT" || key == "STICK";
         std::vector<std::string> names{key};
         if (key == "SEL") names.push_back("SELECT");
         bool said = false;
@@ -227,7 +228,14 @@ std::vector<std::string> wordsFaults(const Json& words, const std::map<std::stri
     for (const Json& screen : screens->items) {
         const std::string id = textOf(screen.get("id"));
         if (id.empty() || !ids.insert(id).second) out.push_back("a screen with no id, or one twice: " + id);
-        if (textOf(screen.get("view")).empty() || textOf(screen.get("title")).empty() || textOf(screen.get("about")).empty()) out.push_back(id + ": a screen needs its view, title and about");
+        if (textOf(screen.get("view")).empty() || textOf(screen.get("title")).empty() || textOf(screen.get("about")).empty() || textOf(screen.get("group")).empty())
+            out.push_back(id + ": a screen needs its view, title, group and about");
+        // (The site shows a screen's title on its button: in capitals, as the device writes.)
+        for (char c : textOf(screen.get("title")) + textOf(screen.get("group")))
+            if (std::islower(static_cast<unsigned char>(c))) { out.push_back(id + ": a screen's title and group are in capitals"); break; }
+        // "samples": drawn with the manual's recordings (assets/manual-samples): true or left out.
+        if (const Json* samples = screen.get("samples"))
+            if (samples->type != Json::Bool || samples->number != 1) out.push_back(id + ": samples is true or left out");
         for (const std::string& f : wordFaults(textOf(screen.get("about")))) out.push_back(id + ": " + f);
         const Json* list = screen.get("parts");
         if (!list || list->type != Json::Array || list->items.empty()) out.push_back(id + ": no parts listed");
@@ -330,10 +338,12 @@ void testTheChecksCatchEachFault() {
     CHECK(!buttonFaults("HLD-B", sections.at("song")).empty());
     CHECK(!buttonFaults("A", "a word, not the button\n").empty()); // (a letter key in capitals only)
     CHECK(buttonFaults("SEL", "SELECT + B\n").empty());
+    CHECK(buttonFaults("STICK LEFT RIGHT", "Push the stick left or right.\n").empty()); // (the stick in any case)
+    CHECK(!buttonFaults("STICK UP", "Push the D-pad up.\n").empty());
     CHECK(!wordFaults("B removes it").empty() && !wordFaults("after a Yamaha").empty() && wordFaults("B deletes it").empty());
     // The words file: a whole small one passes; each fault planted in it is caught.
     const std::string good =
-        "{\"screens\": [{\"id\": \"song\", \"view\": \"song\", \"title\": \"SONG\", \"about\": \"Scenes.\", \"parts\": [\"song.cells\", \"hints\"]}],"
+        "{\"screens\": [{\"id\": \"song\", \"view\": \"song\", \"title\": \"SONG\", \"group\": \"SONG\", \"samples\": true, \"about\": \"Scenes.\", \"parts\": [\"song.cells\", \"hints\"]}],"
         " \"parts\": {\"song.cells\": {\"title\": \"CELLS\", \"overview\": \"A cell.\", \"buttons\": [{\"key\": \"HLD-A\", \"does\": \"bars\"}], \"tip\": \"Tip.\", \"manual\": \"#song\", \"clip\": \"manual-x\"},"
         " \"hints\": {\"title\": \"HINTS\", \"overview\": \"The bar.\", \"buttons\": [{\"key\": \"B\", \"does\": \"go back\"}], \"tip\": \"Tip.\", \"manual\": \"#song\"}}}";
     const std::set<std::string> clips{"manual-x"};
@@ -357,6 +367,11 @@ void testTheChecksCatchEachFault() {
     CHECK(plant("manual-x", "manual-y", clips));                       // a clip with no script
     CHECK(plant("\"Tip.\"", "\"\"", clips));                           // no tip
     CHECK(plant("\"go back\"", "\"SELECT\"", clips));                  // SEL
+    CHECK(plant("\"group\": \"SONG\", ", "", clips));                     // a screen with no group
+    CHECK(plant("\"group\": \"SONG\"", "\"group\": \"Song\"", clips));     // a group not in capitals
+    CHECK(plant("\"title\": \"SONG\", \"group", "\"title\": \"Song\", \"group", clips)); // a screen's title not in capitals
+    CHECK(plant("\"samples\": true", "\"samples\": \"yes\"", clips));     // samples is true or left out
+    CHECK(plant("\"samples\": true", "\"samples\": false", clips));
     std::set<std::string> extra = clips;
     extra.insert("manual-unused");
     CHECK(parse(good, doc) && !wordsFaults(doc, sections, extra).empty()); // a clip no part plays
@@ -391,7 +406,10 @@ void testTheScreens(const std::string& source, const std::string& program) {
                           songs = folder + "/songs" + std::to_string(index);
         ++index;
         CHECK(std::system(("mkdir -p '" + songs + "'").c_str()) == 0);
-        const std::string command = "SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy '" + program + "' --demo --view " + view + " --songs '" + songs + "' --hotspots '" +
+        // A screen with "samples" is drawn with the manual's own recordings (assets/manual-samples), as the website's is.
+        const Json* samples = screen.get("samples");
+        const std::string withSamples = samples && samples->type == Json::Bool && samples->number == 1 ? " --samples '" + source + "/assets/manual-samples'" : std::string();
+        const std::string command = "SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy '" + program + "' --demo --view " + view + withSamples + " --songs '" + songs + "' --hotspots '" +
                                     spotsFile + "' --texts '" + texts + "' > /dev/null 2>&1";
         CHECK(std::system(command.c_str()) == 0);
         Json drawn;

@@ -139,6 +139,13 @@ void PatternScreen::drawSlices(SDL_Renderer* r, const Fonts& fonts) const {
     if (hitHere()) fill(r, xOf(pat().start[lane_][step_]), kWaveY - 2, 2, kWaveH + 4, turning_ == Turning::Start ? kBrass : cursorColor);
 
     drawSliceSteps(r, fonts, onName, held, cursorColor, playStep);
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        tag("slices.lane", kNameX, kWaveY, kNameW, kWaveH);
+        tag("slices.picture", kWaveX, kTopBarH + 3, kWaveW, kWaveY + kWaveH - (kTopBarH + 3));
+        tag("slices.steps", kWaveX, kWaveY + kWaveH + 2, kWaveW, kStepsY + kStepsH + 16 - (kWaveY + kWaveH + 2));
+        tag("grid.strip", kNameX, kStripY - 4, kScreenW - 2 * kNameX, kScreenH - kHintsH - 2 - (kStripY - 4)); // (as the grid's)
+    }
 }
 
 // The lane: its name, its volume, and what a hit plays.

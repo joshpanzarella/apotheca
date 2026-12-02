@@ -754,6 +754,20 @@ void SynthScreen::drawScreen(SDL_Renderer* r, const Fonts& fonts) const {
 
     if (!envelopePage()) drawSettingsPage(r, fonts);
     else drawEnvelopePage(r, fonts);
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots: the page's heading, then its settings (an envelope
+        // page: its picture, its two rows of steps and the two boxes under them).
+        tag("inst.page", 4, kTopBarH + 4, kScreenW - 8, 24);
+        if (!envelopePage()) {
+            const int rows = (itemCount() + 3) / 4, top = settingY(rows, 0);
+            tag("inst.settings", 8, top, 3 * kMacroPitchX + kMacroW, settingY(rows, rows - 1) + settingH(rows) - top);
+        } else {
+            tag("env.picture", 8, 58, 624, 150);
+            tag("env.speeds", 8, 216, 7 * 78 + 74, 236 + 54 - 216);
+            tag("env.levels", 8, 296, 7 * 78 + 74, 316 + 54 - 296);
+            tag("env.hold", 8, 384, 2 * 312 - 4, 58);
+        }
+    }
     drawAdvancedHints(r, fonts);
 }
 
@@ -797,6 +811,14 @@ void SynthScreen::drawMain(SDL_Renderer* r, const Fonts& fonts) const {
     }
     if (spec_.recording) drawPicture(r, fonts);
     if (spec_.table) drawTablePicture(r, fonts);
+    if (tagging()) {
+        // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
+        tag("inst.folder", kFolderX, kPresetY, kFolderW, kPresetH);
+        tag("inst.preset", kPresetX, kPresetY, kPresetW, kPresetH);
+        tag("inst.macros", 8, macroY(), 3 * kMacroPitchX + kMacroW, 2 * macroH() + kMacroGap);
+        tag("inst.advanced", 8, advancedY(), kMacroW, kScopeY + kScopeH - advancedY());
+        if (spec_.recording || spec_.table) tag("inst.picture", 8, kPictureY, kScreenW - 16, kPictureH); // CLOUD's recording, MORPH's waves
+    }
     // ADVANCED at the left, down to the hints bar, and beside it SIGNAL as a large scope (design A: where the
     // words that said what ADVANCED holds were; the strip under them is the scope's foot now).
     const int advancedTop = advancedY(), advancedH = kScopeY + kScopeH - advancedTop;

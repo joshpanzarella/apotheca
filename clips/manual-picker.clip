@@ -1,0 +1,20 @@
+# The interactive manual: the list of recordings. The folders, in, a recording heard as the cursor lands on it, A keeps it.
+title THE LIST OF RECORDINGS
+about In the list of recordings the D-pad steps through the folders and in; each recording plays as the cursor lands on it; A keeps it.
+caption INST: RECORDINGS
+run --demo --view picker --samples $MANUAL
+# (before 0.6, not recorded: stopped)
+0.2 tap START
+from 0.6
+length 8.6
+
+0.8 say The folders: UNSORTED, then HITS.
+1.4 tap DOWN
+2.4 say Right: into it.
+2.6 tap RIGHT
+3.4 say Each heard as you land on it.
+3.6 tap DOWN
+4.6 tap DOWN
+5.8 say A: keep it.
+6.2 tap A
+7.0 tap X

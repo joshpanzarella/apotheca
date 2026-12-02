@@ -1,0 +1,21 @@
+# The interactive manual: a lane's DRUM SYNTH. Hold A + up / down turns a knob, heard when A is let go; Y rolls them.
+title DRUM SYNTH
+about In a synth lane's VOICE view, hold A and push up or down to turn a knob; the sound is heard when A is let go. Y rolls the knobs.
+caption INST: DRUM SYNTH
+run --demo --view kit-voice
+# (before 0.6, not recorded: stopped)
+0.2 tap START
+from 0.6
+length 8.4
+
+0.8 say A kick from knobs, on TUNE.
+1.0 tap X
+1.8 say Hold A, up: higher.
+2.0 hold A 1.2
+2.2 tap UP 8 0.1
+3.6 tap X
+4.6 say Y: the knobs rolled.
+4.8 tap Y
+5.6 tap X
+6.6 tap Y
+7.4 tap X
