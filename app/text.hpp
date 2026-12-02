@@ -32,7 +32,9 @@ public:
 
     // `size` is the mockups' nominal size (12, 14, 16...). Returns false if
     // the font data cannot be read. Loading again (another size) lets the old letters go.
-    bool load(SDL_Renderer* renderer, const std::vector<unsigned char>& ttf, float size);
+    // `scale`: the letters are made that many times bigger, for a canvas drawn at a scale
+    // (draw_scale.hpp); every size and place the screens ask for stays at 1 (the logical numbers).
+    bool load(SDL_Renderer* renderer, const std::vector<unsigned char>& ttf, float size, float scale = 1.f);
     // Lets its letters go: before the renderer they were made with is taken away (a renderer
     // takes its textures with it, and letting one go after that is letting it go twice).
     void unload();
@@ -48,14 +50,18 @@ public:
     float capHeight() const { return capHeight_; }
 
 private:
+    void drawScaled(SDL_Renderer* renderer, float x, float baseline, const char* text, SDL_Color color) const;
     struct Glyph {
-        SDL_Rect source;
-        float offsetX, offsetY, advance;
+        SDL_Rect source;          // in the sheet, real pixels
+        float offsetX, offsetY;   // real pixels
+        float advance;            // logical
     };
     SDL_Texture* texture_ = nullptr;
     Glyph glyphs_[95] = {};
     float capHeight_ = 0.f;
     float spacing_ = 0.f;
+    float scale_ = 1.f;
+    int oneStemX_ = 0, oneStemW_ = 0, oneTopY_ = 0; // the 1's stem in its letter, real pixels (at a scale)
 };
 
 // Reads the font file that ships beside the program. Empty if not found.
