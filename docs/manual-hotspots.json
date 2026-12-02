@@ -143,6 +143,9 @@
     {"id": "morph-5", "view": "morph-5", "title": "ENV", "tab": "INST", "group": "MORPH",
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "signal", "inst.page", "inst.settings", "hints", "hints.help"],
      "about": "The MOD ENV, and how far it moves POSITION and CUTOFF."},
+    {"id": "morph-6", "view": "morph-6", "title": "SOURCE", "tab": "INST", "group": "MORPH",
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "signal", "inst.page", "inst.settings", "hints", "hints.help"],
+     "about": "Your own sound: the RECORDING OWN's table is made from, and the part of it, START to END."},
     {"id": "sampler", "view": "sampler", "title": "MAIN", "tab": "INST", "group": "SAMPLER", "samples": true,
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "sampler.sound", "sampler.picture", "sampler.settings", "sampler.preset", "signal", "hints", "hints.help"],
      "about": "A sampler track: one recording played from the keys. Middle C plays it as it was made."},
@@ -957,7 +960,7 @@
     },
     "morph:inst.picture": {
       "title": "THE WAVES",
-      "overview": "A's wave in teal, B's in purple behind it, and under them the 32 frames with POSITION A in brass.",
+      "overview": "A's wave in teal, B's in purple behind it, and under them the 32 frames (OWN's 64) with POSITION A in brass.",
       "buttons": [{"key": "X", "does": "hear it: the wave is the one the newest key reads"}, {"key": "Y", "does": "a new sound from the dice"}],
       "tip": "Turn POSITION and the wave walks through the table.",
       "manual": "#morph"
@@ -1155,7 +1158,7 @@
       "title": "OSC",
       "overview": "TABLE A and POSITION A, TABLE B and POSITION B, their MIX, B SEMI and B FINE, and the SUB.",
       "buttons": [{"key": "HLD-A", "does": "up / down: change it"}, {"key": "L1 / R1", "does": "the page before / after"}, {"key": "B", "does": "back to MAIN"}],
-      "tip": "TABLE B OFF plays A alone.",
+      "tip": "TABLE B OFF plays A alone. OWN, after the 16, is the table made from your recording (SOURCE).",
       "manual": "#inst-a-synth"
     },
     "morph-2:inst.settings": {
@@ -1185,6 +1188,13 @@
       "buttons": [{"key": "HLD-A", "does": "up / down: change it"}, {"key": "L1 / R1", "does": "the page before / after"}, {"key": "B", "does": "back to MAIN"}],
       "tip": "> POSITION up: each note walks through the table as it plays.",
       "manual": "#inst-a-synth"
+    },
+    "morph-6:inst.settings": {
+      "title": "SOURCE",
+      "overview": "The RECORDING, then START and END: that part of it cut into 64 slices, each played as one wave (OWN).",
+      "buttons": [{"key": "A", "does": "on RECORDING: the list of recordings"}, {"key": "HLD-A", "does": "up / down: change it"}, {"key": "L1 / R1", "does": "the page before / after"}, {"key": "Y", "does": "on SOURCE: catch"}],
+      "tip": "A recording picked puts TABLE A on OWN, so you hear it at once.",
+      "manual": "#morph"
     },
     "edit.sound": {
       "title": "THE SOUND",

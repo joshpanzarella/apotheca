@@ -348,9 +348,9 @@ function tableWave(o) {
     if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
     const g = cv.getContext('2d'); g.clearRect(0, 0, W, H);
     const t = table(), T = spec.tables;
-    if (t < 0 || t >= T.names.length) {
+    if (t < 0 || t >= T.names.length) { // (OFF; or OWN, made from the track's recording: the handheld draws it)
       g.fillStyle = c('--dim'); g.font = (14 * dpr) + lettering; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(o.name + ' IS OFF: TABLE ' + o.name + ' TURNS IT ON', W / 2, H / 2);
+      g.fillText(t === T.names.length ? o.name + ' IS ON OWN: ITS TABLE IS MADE FROM THE RECORDING' : o.name + ' IS OFF: TABLE ' + o.name + ' TURNS IT ON', W / 2, H / 2);
       note.textContent = ''; return;
     }
     const F = T.frames[t], P = T.points, data = T.waves[t], pos = at(o.position) / 100 * (F - 1);

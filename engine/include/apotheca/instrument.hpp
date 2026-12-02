@@ -11,6 +11,9 @@ namespace apotheca {
 namespace sampler {
 struct SampleZoneSet;
 }
+namespace morph {
+struct Table;
+}
 
 class Instrument {
 public:
@@ -57,6 +60,11 @@ public:
     // For one that plays a multisample (the sampler): its zones, by root
     // (or nullptr for none). The set stays alive until replaced. Realtime safe.
     virtual void setZones(const sampler::SampleZoneSet* zones) { (void)zones; }
+    // For a wavetable synth (MORPH): the track's own table, made from its recording off this thread (or
+    // nullptr: none, and OWN plays a built-in). It stays alive until replaced. Realtime safe: a key
+    // sounding on the old one goes on on the new one. (The plan's setTable(osc, table): one table a
+    // track, as one recording a track, which A and B both read when on OWN, so no oscillator is named.)
+    virtual void setTable(const morph::Table* table) { (void)table; }
     // For the sampler chopped: 16 even slices from C1 up, each at its own pitch. Realtime safe.
     virtual void setChopped(bool chopped) { (void)chopped; }
     // For an instrument that plays grains (CLOUD): where each sounding grain reads now, as a share

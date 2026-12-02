@@ -60,7 +60,7 @@ float clampf(float v, float lo, float hi) { return !(v > lo) ? lo : (v > hi ? hi
 // envelopes' times do not).
 bool slides(int id) {
     switch (id) {
-    case TableA: case TableB: case Unison: case Filter: case Octave:
+    case TableA: case TableB: case Unison: case Filter: case Octave: case Start: case End:
     case Attack: case Decay: case Sustain: case Release:
     case EnvAttack: case EnvDecay: case EnvSustain: case EnvRelease: case Velocity:
         return false;
@@ -104,6 +104,7 @@ const Sizes& sizes() {
 struct Morph::State {
     float rate = 48000.f;
     const Table* tables[kTables] = {};
+    const Table* own = nullptr; // OWN's (batch 6): the engine's, alive until it hands another in
     MorphPatch patch;
     float macro[kMacros];
     bool dirty = true;
@@ -129,6 +130,7 @@ struct Morph::State {
     };
     struct Key {
         bool on = false, fading = false, released = false, stereo = false, bOn = false;
+        bool ownA = false, ownB = false; // on OWN: a table handed in while it sounds is read from then
         int note = -1, unison = 1, filter = kLow12;
         const Table* ta = nullptr;
         const Table* tb = nullptr;
@@ -211,6 +213,7 @@ struct Morph::State {
             if (key.on && !key.fading) n += streamsPerKey(key.unison, key.bOn);
         return n;
     }
+    const Table* ownOrFallback() const { return own ? own : tables[kOwnFallback]; }
     void fadeOut(Key& key) {
         key.fading = true;
         key.fadeLeft = fadeSamples;
@@ -551,33 +554,38 @@ const char* Morph::presetCategory(int i) { return kPresets[clampi(i, 0, kPresetC
 MorphPatch Morph::presetPatch(int i) {
     MorphPatch patch;
     const Preset& preset = kPresets[clampi(i, 0, kPresetCount - 1)];
-    for (int id = 0; id < kSettings; ++id) patch.value[id] = settingHeld(id, preset.value[id]);
+    for (int id = 0; id < kSettings; ++id) patch.value[id] = settingHeld(id, id < Start ? preset.value[id] : settingUsual(id)); // (START and END: the whole recording)
     return patch;
 }
 double Morph::tablesSeconds() { return builtInTablesSeconds(); }
 void Morph::makeTables() { makeBuiltInTables(); }
 bool Morph::tablesReady() { return builtInTablesMade(); }
-int Morph::tableFrames(int table) {
-    (void)table; // (every built-in table has as many)
-    return kTableFrames;
-}
+int Morph::tableFrames(int table) { return table == kOwnTable ? kOwnFrames : kTableFrames; } // (every built-in has as many)
 float Morph::tableRead(int table, double place, double x) {
     if (!builtInTablesMade()) return 0.f;
-    const Table& t = builtInTable(table);
-    int j = 0;
-    double toward = 0.0;
-    framePlace(place, t.frames, &j, &toward);
-    x = x - std::floor(x);
-    const int length = sizeLength(0);
-    const double at = x * length;
-    int i = static_cast<int>(at);
-    if (i >= length) i = length - 1;
-    const double f = at - i;
-    const float* a = t.at(j, 0);
-    const float* b = t.at(j + 1, 0);
-    const double va = a[i] + f * (a[i + 1] - a[i]), vb = b[i] + f * (b[i + 1] - b[i]);
-    return static_cast<float>(va + toward * (vb - va));
+    return tableReadAt(builtInTable(table), place, x);
 }
+
+// ---- a player's own table ------------------------------------------------------------------------
+
+OwnTable::OwnTable() = default;
+OwnTable::~OwnTable() = default;
+std::unique_ptr<OwnTable> OwnTable::make(const float* left, const float* right, long length, int start, int end) {
+    if (!left || length <= 0) return nullptr;
+    std::unique_ptr<OwnTable> made(new OwnTable);
+    made->table_.reset(new Table(tableFromRecording(left, right, length, start, end)));
+    return made;
+}
+long long OwnTable::bytesOfOne() {
+    return static_cast<long long>(sizeof(OwnTable) + sizeof(Table)) +
+           static_cast<long long>(kOwnFrames) * (frameFloats() + kTopHarmonics + 1) * static_cast<long long>(sizeof(float));
+}
+long long OwnTable::bytes() const {
+    return static_cast<long long>(sizeof(OwnTable) + sizeof(Table)) +
+           static_cast<long long>((table_->data.capacity() + table_->amp.capacity()) * sizeof(float));
+}
+int OwnTable::frames() const { return table_->frames; }
+float OwnTable::read(double place, double x) const { return tableReadAt(*table_, place, x); }
 
 void Morph::prepare(float sampleRate) {
     State& s = *state_;
@@ -668,8 +676,11 @@ void Morph::noteOn(int note, float velocity) {
     key.note = note;
     key.unison = unison;
     key.bOn = bOn;
-    key.ta = s.tables[clampi(s.choice[TableA], 0, kTables - 1)];
-    key.tb = bOn ? s.tables[tableB] : nullptr;
+    const int tableA = clampi(s.choice[TableA], 0, kOwnTable);
+    key.ownA = tableA == kOwnTable;
+    key.ownB = tableB == kOwnTable;
+    key.ta = key.ownA ? s.ownOrFallback() : s.tables[tableA];
+    key.tb = !bOn ? nullptr : key.ownB ? s.ownOrFallback() : s.tables[tableB];
     key.filter = clampi(s.choice[Filter], 0, kFilters - 1);
     key.stereo = unison > 1 && s.slid[Width].to > 0.f;
     key.velocity = static_cast<float>(velocityGain(s.choice[Velocity], velocity > 1.f ? 1.0 : static_cast<double>(velocity)));
@@ -720,6 +731,29 @@ void Morph::allNotesOff() {
     s.liveCount = 0;
     s.seedGiven = false;
 }
+
+void Morph::setTable(const morph::Table* table) {
+    State& s = *state_;
+    s.own = table;
+    const Table* to = s.ownOrFallback();
+    // A key on OWN reads the new table from here; its place along it is kept as a share of the table (a
+    // place in frames, and how far it is sliding, scaled where the frames differ: 64 to ANALOG's 32).
+    const auto move = [&](const Table*& from, float& place, float& d) {
+        if (from == to) return;
+        if (from->frames != to->frames) {
+            const float k = static_cast<float>(to->frames - 1) / static_cast<float>(from->frames - 1);
+            place *= k;
+            d *= k;
+        }
+        from = to;
+    };
+    for (State::Key& key : s.keys) {
+        if (!key.on) continue;
+        if (key.ownA) move(key.ta, key.placeA, key.dA);
+        if (key.ownB && key.bOn) move(key.tb, key.placeB, key.dB);
+    }
+}
+bool Morph::hasOwnTable() const { return state_->own != nullptr; }
 
 void Morph::render(float* left, float* right, int frames) {
     State& s = *state_;

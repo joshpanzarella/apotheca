@@ -68,7 +68,7 @@ static const double kRate = 48000.0;
 
 // The settings table: ids, ranges, usual values, names (the plan's section 1).
 static void testSettings() {
-    CHECK(kSettings == 29 && kSettingRoom >= kSettings);
+    CHECK(kSettings == 31 && kSettingRoom >= kSettings && Start == 29 && End == 30); // (START and END: batch 6)
     CHECK(TableA == 0 && PositionA == 1 && TableB == 2 && Mix == 4 && Unison == 10 && Filter == 13 && Cutoff == 14);
     CHECK(Attack == 17 && EnvAttack == 21 && EnvPosition == 25 && Velocity == 27 && Level == 28);
     for (int id = 0; id < kSettings; ++id) {
@@ -76,7 +76,8 @@ static void testSettings() {
         CHECK(settingHeld(id, -1000) == settingMin(id) && settingHeld(id, 1000) == settingMax(id));
         CHECK(settingHeld(id, settingUsual(id)) == settingUsual(id));
     }
-    CHECK(settingMax(TableA) == 15 && settingMax(TableB) == 16 && settingMin(TableB) == 0);
+    CHECK(settingMax(TableA) == 16 && settingMax(TableB) == 17 && settingMin(TableB) == 0); // (OWN last: batch 6)
+    CHECK(settingMin(Start) == 0 && settingMax(Start) == 1000 && settingMax(End) == 1000 && settingUsual(Start) == 0 && settingUsual(End) == 1000);
     CHECK(settingMin(BSemi) == -24 && settingMax(BSemi) == 24 && settingMin(BFine) == -50 && settingMax(BFine) == 50);
     CHECK(settingMin(Octave) == -2 && settingMax(Octave) == 2 && settingMin(Tune) == -100 && settingMax(Tune) == 100);
     CHECK(settingMin(Unison) == 1 && settingMax(Unison) == 4 && settingMax(Filter) == kHigh);
@@ -99,7 +100,9 @@ static void testSettings() {
         for (int u = 0; u < t; ++u) CHECK(std::strcmp(tableName(t), tableName(u)) != 0);
         CHECK(tableOfB(t + 1) == t && std::strcmp(tableBName(t + 1), tableName(t)) == 0);
     }
-    CHECK(tableOfB(0) == -1 && tableOfB(-1) == -1 && tableOfB(kTables + 1) == -1 && std::strcmp(tableBName(0), "OFF") == 0);
+    CHECK(tableOfB(0) == -1 && tableOfB(-1) == -1 && tableOfB(kTables + 2) == -1 && std::strcmp(tableBName(0), "OFF") == 0);
+    CHECK(kOwnTable == kTables && tableOfB(kOwnTable + 1) == kOwnTable && std::strcmp(tableName(kOwnTable), "OWN") == 0 &&
+          std::strcmp(tableBName(kOwnTable + 1), "OWN") == 0 && std::strcmp(tableName(kOwnTable + 1), "ANALOG") == 0);
     CHECK(std::strcmp(filterName(kFilterOff), "OFF") == 0 && std::strcmp(filterName(kLow24), "LOW 24") == 0 &&
           std::strcmp(filterName(kHigh), "HIGH") == 0 && std::strcmp(filterName(9), "OFF") == 0);
 }
@@ -1085,6 +1088,345 @@ static void printSums() {
     std::printf("engine song  %016llx\n", static_cast<unsigned long long>(bitsOf(engineSong(0, 256))));
 }
 
+// ---- batch 6: a player's own table ------------------------------------------------------------------------
+
+// The span: START..END of the recording, in 64 windows; a short span widened; the seam's side.
+static void testOwnSpan() {
+    for (int p = 0; p < Morph::presetCount(); ++p) // (every preset: the whole recording)
+        CHECK(Morph::presetPatch(p).value[Start] == 0 && Morph::presetPatch(p).value[End] == kSpanMost);
+    double from = -1, window = -1;
+    ownSpan(64000, 0, 1000, &from, &window);
+    CHECK(from == 0.0 && window == 1000.0);
+    ownSpan(64000, 250, 750, &from, &window);
+    CHECK(from == 16000.0 && window == 500.0);
+    ownSpan(64000, 750, 250, &from, &window); // START past END: the span between them all the same
+    CHECK(from == 16000.0 && window == 500.0);
+    ownSpan(64000, 500, 500, &from, &window); // none: widened to 64 windows of 32 from START
+    CHECK(from == 32000.0 && window == kLeastWindow);
+    ownSpan(64000, 1000, 1000, &from, &window); // ...back from the end where it must be
+    CHECK(from == 64000.0 - kOwnFrames * kLeastWindow && window == kLeastWindow);
+    ownSpan(1000, 0, 1000, &from, &window); // a recording under 64 x 32: all of it
+    CHECK(from == 0.0 && near(window, 1000.0 / 64, 1e-12));
+    ownSpan(64000, -5, 5000, &from, &window); // held
+    CHECK(from == 0.0 && window == 1000.0);
+    ownSpan(0, 0, 1000, &from, &window);
+    CHECK(from == 0.0 && window == 0.0);
+    // The seam comes from after the window where the recording has it, else from before.
+    CHECK(seamFromAfter(64000, 0.0, 1000.0) && seamFromAfter(64000, 62875.0, 1000.0) && !seamFromAfter(64000, 62876.0, 1000.0) &&
+          !seamFromAfter(64000, 63000.0, 1000.0));
+}
+
+// A recording of 64 windows of 4096 samples (one cycle a window, a point a sample): the first 32 windows a
+// wave of harmonics 1, 2, 3, 5 (sine phases), the last 32 another, half as loud, its harmonics in cosine phase.
+static const double kWaveA[6] = {0, 1.0, 0.5, 0.25, 0, 0.125}, kWaveB[6] = {0, 0.3, 0.1, 0.2, 0, 0.05};
+static std::vector<float> twoWaves() {
+    std::vector<float> v(static_cast<std::size_t>(kOwnFrames) * kRecipePoints);
+    for (std::size_t i = 0; i < v.size(); ++i) {
+        const bool b = i >= v.size() / 2;
+        const double x = static_cast<double>(i % kRecipePoints) / kRecipePoints;
+        double s = 0.0;
+        for (int n = 1; n <= 5; ++n) s += b ? kWaveB[n] * std::cos(2.0 * 3.14159265358979323846 * n * x) : kWaveA[n] * std::sin(2.0 * 3.14159265358979323846 * n * x);
+        v[i] = static_cast<float>(s);
+    }
+    return v;
+}
+
+// THE FRAMES' HARMONICS ARE THE WINDOWS': each frame's sizes as its window has them (frames 0..30 A's,
+// 32..63 B's; 31's seam reads into B), the table's loudest frame peaking at 1 and the others kept against it;
+// EVERY FRAME'S PHASES FRAME 1'S (B's cosines read as A's sines); every size of every frame as made.
+static void testOwnTable() {
+    const std::vector<float> rec = twoWaves();
+    const Table t = tableFromRecording(rec.data(), nullptr, static_cast<long>(rec.size()), 0, 1000);
+    CHECK(t.frames == kOwnFrames && t.data.size() == static_cast<std::size_t>(kOwnFrames) * frameFloats());
+    double worst = 0.0, phaseWorst = 0.0;
+    for (int f = 0; f < kOwnFrames; ++f) {
+        if (f == 31) continue;
+        const double* want = f < 32 ? kWaveA : kWaveB;
+        const double scale = t.harmonic(f, 1) / want[1]; // (each frame lifted to its own peak)
+        for (int n = 1; n <= 8; ++n) worst = std::max(worst, std::fabs(t.harmonic(f, n) - scale * (n <= 5 ? want[n] : 0.0)));
+        for (int n : {1, 2, 3, 5}) { // read back off the largest size: the sine's phase, frame 1's
+            double phase = 0.0;
+            const double size = partOf(t.at(f, 0), sizeLength(0), n, &phase);
+            CHECK(near(size, t.harmonic(f, n), 2e-5));
+            phaseWorst = std::max(phaseWorst, std::fabs(phase - 3.14159265358979323846 / 2));
+        }
+    }
+    CHECK(worst < 1e-5 && phaseWorst < 1e-4);
+    // Each frame lifted to its own peak (B's, a third as loud, too), as a built-in's.
+    for (int f : {0, 20, 40, 63}) {
+        float peak = 0.f;
+        for (int i = 0; i < sizeLength(0); ++i) peak = std::max(peak, std::fabs(t.at(f, 0)[i]));
+        CHECK(near(peak, 1.0, 1e-6));
+    }
+    // ...but no more than 24 dB past the loudest: B's half at 0.5 is lifted whole to 1; at 0.001 (60 dB down), only
+    // 16 times what lifts A, so it stays near silent. (B's frame's peak against A's, as made, from the lifted one's
+    // fundamental: A's frame 1 is lifted 1 / its peak.)
+    std::vector<float> faint = rec;
+    for (std::size_t i = faint.size() / 2; i < faint.size(); ++i) faint[i] *= 0.001f;
+    const Table tf = tableFromRecording(faint.data(), nullptr, static_cast<long>(faint.size()), 0, 1000);
+    for (std::size_t i = faint.size() / 2; i < faint.size(); ++i) faint[i] *= 500.f; // (0.5)
+    const Table tl = tableFromRecording(faint.data(), nullptr, static_cast<long>(faint.size()), 0, 1000);
+    float faintPeak = 0.f, liftedPeak = 0.f;
+    for (int i = 0; i < sizeLength(0); ++i) faintPeak = std::max(faintPeak, std::fabs(tf.at(40, 0)[i])), liftedPeak = std::max(liftedPeak, std::fabs(tl.at(40, 0)[i]));
+    const double ratio = 0.5 * kWaveB[1] * tl.harmonic(0, 1) / tl.harmonic(40, 1) / kWaveA[1];
+    // (Within 6%: the loudest frame of the faint table is frame 31, A with B's faint start faded into its seam, a
+    // few percent over A's own.)
+    const double want = 0.001 * kOwnLiftMost * ratio / 0.5;
+    CHECK(near(liftedPeak, 1.0, 1e-6) && faintPeak <= want * 1.0001 && faintPeak > want * 0.94 && faintPeak < 0.01f);
+    // Every size holds the frame's harmonics up to its own top, and nothing past it (as a built-in's).
+    for (int m : {0, 6, 12, 17}) {
+        const int h = sizeHarmonics(m);
+        for (int n : {1, 3, 5}) CHECK(near(partOf(t.at(10, m), sizeLength(m), n), n <= h ? t.harmonic(10, n) : 0.0, 2e-5));
+    }
+    // A recording that starts in silence: frame 1 has no harmonic to give, so each takes the first frame's that has
+    // one (frame 32's, the silence's last, B faded into its seam), and every frame of B keeps them.
+    std::vector<float> late = rec;
+    for (std::size_t i = 0; i < late.size() / 2; ++i) late[i] = 0.f;
+    const Table tq = tableFromRecording(late.data(), nullptr, static_cast<long>(late.size()), 0, 1000);
+    double lateWorst = 0.0;
+    for (int n : {1, 2, 3, 5}) {
+        double first = 0.0, phase = 0.0;
+        CHECK(partOf(tq.at(31, 0), sizeLength(0), n, &first) > 1e-3 && partOf(tq.at(30, 0), sizeLength(0), n) == 0.0);
+        for (int f : {32, 40, 63}) {
+            partOf(tq.at(f, 0), sizeLength(0), n, &phase);
+            lateWorst = std::max(lateWorst, std::fabs(phase - first));
+        }
+    }
+    CHECK(lateWorst < 1e-4);
+    // A window longer than 4096 samples is averaged over each point's share: a part at 3700 cycles a window of 8192,
+    // read at every second sample, would fold to harmonic 396 nearly whole; averaged it is held down.
+    std::vector<float> wide(static_cast<std::size_t>(kOwnFrames) * 8192);
+    for (std::size_t i = 0; i < wide.size(); ++i)
+        wide[i] = static_cast<float>(std::sin(2.0 * 3.14159265358979323846 * (i % 8192) / 8192.0) + std::sin(2.0 * 3.14159265358979323846 * 3700.0 * (i % 8192) / 8192.0));
+    const Table tw = tableFromRecording(wide.data(), nullptr, static_cast<long>(wide.size()), 0, 1000);
+    CHECK(tw.harmonic(20, 396) < 0.3 * tw.harmonic(20, 1));
+    // A stereo recording is its sides' mean: the same sides make the mono table, to the bit.
+    const Table st = tableFromRecording(rec.data(), rec.data(), static_cast<long>(rec.size()), 0, 1000);
+    CHECK(st.data == t.data);
+    // ...and two sides that differ make the table of their mean.
+    std::vector<float> other(rec.size()), mean(rec.size());
+    for (std::size_t i = 0; i < rec.size(); ++i) {
+        other[i] = static_cast<float>(0.4 * std::sin(2.0 * 3.14159265358979323846 * 7.0 * (i % kRecipePoints) / kRecipePoints));
+        mean[i] = static_cast<float>(0.5 * (static_cast<double>(rec[i]) + other[i]));
+    }
+    const Table sides = tableFromRecording(rec.data(), other.data(), static_cast<long>(rec.size()), 0, 1000);
+    const Table ofMean = tableFromRecording(mean.data(), nullptr, static_cast<long>(rec.size()), 0, 1000);
+    double sidesWorst = 0.0; // (the harmonics of the two sides: their mean's)
+    for (int f : {5, 40, 63})
+        for (int n = 1; n <= 8; ++n) sidesWorst = std::max(sidesWorst, std::fabs(static_cast<double>(sides.harmonic(f, n)) - ofMean.harmonic(f, n)));
+    CHECK(sidesWorst < 1e-5 && near(sides.harmonic(5, 7) / sides.harmonic(5, 1), 0.2 / 0.5, 1e-4));
+    // Silence makes a silent table (no NaN, nothing made up); a recording of a few samples, a table all the same.
+    const std::vector<float> quiet(5000, 0.f), few = {0.5f, -0.25f, 0.75f};
+    const Table q = tableFromRecording(quiet.data(), nullptr, 5000, 0, 1000), w = tableFromRecording(few.data(), nullptr, 3, 0, 1000);
+    bool zero = true, finite = true;
+    for (float v : q.data) zero = zero && v == 0.f;
+    for (float v : w.data) finite = finite && std::isfinite(v);
+    CHECK(zero && finite && w.frames == kOwnFrames);
+    if (gPrint) std::printf("  own table: harmonics %.2g from the windows', phases %.2g rad from frame 1's at worst\n", worst, phaseWorst);
+}
+
+// THE SEAM: a slow sine 1.37 windows a cycle, cut at every window, jumps at each cycle's seam; faded, the
+// cycle's end runs into its start no further than one point's step. Frame 64 (no recording after it) fades
+// from before it, just as smoothly. And the fade is only where it says (the middle is the window).
+static void testOwnSeam() {
+    const long length = 64 * 3000;
+    std::vector<float> rec(static_cast<std::size_t>(length));
+    for (long i = 0; i < length; ++i) rec[static_cast<std::size_t>(i)] = static_cast<float>(std::sin(2.0 * 3.14159265358979323846 * i / (1.37 * 3000)));
+    std::vector<double> cycle;
+    double worstSeam = 0.0, worstStep = 0.0, cutJump = 0.0;
+    for (int f : {0, 5, 31, 62, 63}) {
+        ownCycle(rec.data(), nullptr, length, 0, 1000, f, cycle);
+        double step = 0.0;
+        for (int i = 1; i < kRecipePoints; ++i) step = std::max(step, std::fabs(cycle[i] - cycle[i - 1]));
+        worstStep = std::max(worstStep, step);
+        worstSeam = std::max(worstSeam, std::fabs(cycle[0] - cycle[kRecipePoints - 1]) / step);
+        const double atMiddle = f * 3000.0 + 1500.0; // (3000 samples, 4096 points: the middle point is the middle sample)
+        CHECK(near(cycle[kRecipePoints / 2], std::sin(2.0 * 3.14159265358979323846 * atMiddle / (1.37 * 3000)), 1e-6));
+        // A point between two samples is read straight between them (3000 samples, 4096 points: point 1001 is 733.2).
+        const double between = f * 3000.0 + 3000.0 * 1001 / kRecipePoints, lo = std::floor(between);
+        const double want = rec[static_cast<std::size_t>(lo)] + (between - lo) * (rec[static_cast<std::size_t>(lo) + 1] - rec[static_cast<std::size_t>(lo)]);
+        CHECK(near(cycle[1001], want, 1e-9) && std::fabs(cycle[1001] - rec[static_cast<std::size_t>(lo)]) > 2e-5);
+        cutJump = std::max(cutJump, (double)std::fabs(rec[static_cast<std::size_t>(f * 3000)] - rec[static_cast<std::size_t>(f * 3000 + 2999)]));
+    }
+    CHECK(seamFromAfter(length, 62 * 3000.0, 3000.0) && !seamFromAfter(length, 63 * 3000.0, 3000.0));
+    CHECK(worstSeam < 1.5 && cutJump > 50 * worstStep);
+    if (gPrint) std::printf("  the seam: %.2f of a point's step at worst (cut, it would be %.0f steps)\n", worstSeam, cutJump / worstStep);
+}
+
+// IN THE SYNTH: OWN with no table plays ANALOG, to the bit; with one, the table: a recording of three cycles a
+// window plays the key's third harmonic alone; B on OWN as well; the picture's places along 64 frames.
+static std::vector<float> threeCycles() {
+    std::vector<float> v(static_cast<std::size_t>(kOwnFrames) * 2048);
+    for (std::size_t i = 0; i < v.size(); ++i) v[i] = static_cast<float>(0.5 * std::sin(2.0 * 3.14159265358979323846 * 3.0 * (i % 2048) / 2048.0));
+    return v;
+}
+static void testOwnInTheSynth() {
+    std::unique_ptr<Morph> own = plain({{TableA, kOwnTable}, {PositionA, 40}, {TableB, 1 + kOwnTable}, {Mix, 30}});
+    std::unique_ptr<Morph> analog = plain({{TableA, Analog}, {PositionA, 40}, {TableB, 1 + Analog}, {Mix, 30}});
+    own->noteOn(60, 1.f), analog->noteOn(60, 1.f);
+    CHECK(!own->hasOwnTable() && run(*own, 9600) == run(*analog, 9600));
+    const std::vector<float> rec = threeCycles();
+    const Table t = tableFromRecording(rec.data(), nullptr, static_cast<long>(rec.size()), 0, 1000);
+    std::unique_ptr<Morph> m = plain({{TableA, kOwnTable}, {PositionA, 50}});
+    m->setTable(&t);
+    CHECK(m->hasOwnTable());
+    m->noteOn(48, 1.f);
+    const std::vector<float> v = run(*m, 48000);
+    const double hz = keyHzOf(48);
+    CHECK(sizeAt(v, 3 * hz, 0.2) > 0.05 && sizeAt(v, hz, 0.2) < 1e-4 * sizeAt(v, 3 * hz, 0.2) && sizeAt(v, 2 * hz, 0.2) < 1e-4 * sizeAt(v, 3 * hz, 0.2));
+    float places[2 * kKeys];
+    CHECK(m->grainPlaces(places, 2 * kKeys) == 2 && near(places[0], 0.5, 1e-6) && places[1] == -1.f);
+    // B on OWN beside A on ANALOG: B's third harmonic, A's fundamental, MIX between them.
+    std::unique_ptr<Morph> b = plain({{TableA, Analog}, {PositionA, 0}, {TableB, 1 + kOwnTable}, {Mix, 50}});
+    b->setTable(&t);
+    b->noteOn(48, 1.f);
+    const std::vector<float> vb = run(*b, 48000);
+    CHECK(sizeAt(vb, hz, 0.2) > 0.02 && sizeAt(vb, 3 * hz, 0.2) > 0.02);
+    // The table taken away: OWN plays ANALOG again, from the next key and the key sounding alike.
+    m->setTable(nullptr);
+    CHECK(!m->hasOwnTable());
+    const std::vector<float> back = run(*m, 48000);
+    CHECK(sizeAt(back, hz, 0.4) > 0.05);
+}
+
+// SWAPPED WHILE KEYS SOUND: a key on OWN (A and B) goes on, on the new table, its place kept as a share; the
+// old table is written over with not-a-number and freed (ASan sees a read of it: morph_test is run under it,
+// docs/dev/measured.md says how); nothing allocates; then none (ANALOG, 32 frames) and back; every sample a number.
+static void testOwnSwap() {
+    const std::vector<float> rec = threeCycles(), rec2 = twoWaves();
+    std::unique_ptr<Table> old(new Table(tableFromRecording(rec.data(), nullptr, static_cast<long>(rec.size()), 0, 1000)));
+    const Table next = tableFromRecording(rec2.data(), nullptr, static_cast<long>(rec2.size()), 0, 1000);
+    std::unique_ptr<Morph> m = plain({{TableA, kOwnTable}, {PositionA, 30}, {TableB, 1 + kOwnTable}, {PositionB, 70}, {Unison, 2}, {EnvPosition, 40}});
+    m->setTable(old.get());
+    for (int k : {48, 55, 60}) m->noteOn(k, 1.f);
+    run(*m, 9600);
+    float before[2 * kKeys], after[2 * kKeys];
+    const int n = m->grainPlaces(before, 2 * kKeys);
+    CHECK(n == 6);
+    const long news = gNews;
+    m->setTable(&next);
+    CHECK(gNews == news);
+    for (float& x : old->data) x = std::nanf("");
+    old.reset();
+    CHECK(m->grainPlaces(after, 2 * kKeys) == n);
+    for (int i = 0; i < n; ++i) CHECK(near(after[i], before[i], 1e-6));
+    std::vector<float> r, l = run(*m, 9600, &r);
+    CHECK(allFinite(l) && allFinite(r) && rmsOf(l) > 0.01 && m->keysSounding() == 3);
+    // In the middle of a tick, POSITION sliding (the MOD ENV): a table of other frames keeps the slide's speed as a share.
+    std::vector<float> few(8), fewR(8);
+    float p1[2 * kKeys], p2[2 * kKeys], p3[2 * kKeys];
+    m->setMacro(MacroPosition, 0.95f); // (slid in over 512 samples: fast)
+    m->render(few.data(), fewR.data(), 2);
+    m->grainPlaces(p1, 2 * kKeys);
+    m->render(few.data(), fewR.data(), 4);
+    m->grainPlaces(p2, 2 * kKeys);
+    CHECK(std::fabs(p2[0] - p1[0]) > 1e-7); // (sliding)
+    m->setTable(nullptr);
+    m->render(few.data(), fewR.data(), 4);
+    m->grainPlaces(p3, 2 * kKeys);
+    m->setTable(&next);
+    CHECK(std::fabs((p3[0] - p2[0]) - (p2[0] - p1[0])) < 0.02 * std::fabs(p2[0] - p1[0]) && std::fabs(p2[0] - p1[0]) > 1e-3);
+    CHECK(m->grainPlaces(before, 2 * kKeys) == n);
+    m->setTable(nullptr); // none: ANALOG, its 32 frames, the places kept as shares
+    CHECK(m->grainPlaces(after, 2 * kKeys) == n);
+    for (int i = 0; i < n; ++i) CHECK(near(after[i], before[i], 1e-5));
+    l = run(*m, 4800, &r);
+    CHECK(allFinite(l) && allFinite(r) && rmsOf(l) > 0.01);
+    const long news2 = gNews;
+    m->setTable(&next);
+    std::vector<float> l2(256), r2(256);
+    for (int b = 0; b < 20; ++b) m->render(l2.data(), r2.data(), 256);
+    CHECK(gNews == news2 + 2); // (the two blocks above, no more)
+    l = run(*m, 4800, &r);
+    CHECK(allFinite(l) && allFinite(r));
+    // In blocks of 1 to 333, a swap at the same sample: the same to the bit.
+    auto cut = [&](int block) {
+        std::unique_ptr<Morph> s = plain({{TableA, kOwnTable}, {PositionA, 30}, {EnvPosition, 60}, {Unison, 3}});
+        const Table* first = &next;
+        s->setTable(first);
+        s->noteOn(50, 1.f), s->noteOn(57, 0.8f);
+        std::vector<float> out = run(*s, 4800, nullptr, block);
+        s->setTable(nullptr);
+        const std::vector<float> more = run(*s, 4800, nullptr, block);
+        out.insert(out.end(), more.begin(), more.end());
+        return out;
+    };
+    const std::vector<float> whole = cut(256);
+    for (int block : {1, 7, 64, 333}) CHECK(cut(block) == whole);
+}
+
+// THROUGH THE ENGINE: setTrackTable mid-key, the old one back through the trash and freed by collectGarbage,
+// its bytes counted while the engine holds it; the track taken away frees it; one sent to a drum track is freed.
+static void testOwnThroughTheEngine() {
+    const std::vector<float> rec = threeCycles();
+    std::unique_ptr<Engine> engine(new Engine);
+    CHECK(engine->addSynthTrack(2, SynthKind::Morph));
+    Command set;
+    set.type = Command::SetSetting, set.track = 2, set.a = TableA, set.b = kOwnTable;
+    engine->send(set);
+    const long long base = engine->sampleBytes();
+    std::unique_ptr<OwnTable> one = OwnTable::make(rec.data(), nullptr, static_cast<long>(rec.size()), 0, 1000);
+    const long long bytes = one->bytes();
+    CHECK(one->frames() == kOwnFrames && bytes >= OwnTable::bytesOfOne() - 1024 && bytes <= OwnTable::bytesOfOne() + 1024);
+    CHECK(bytes > 4 * 1024 * 1024 && bytes < 6 * 1024 * 1024); // (about 5.2 MB: docs/dev/measured.md)
+    CHECK(engine->setTrackTable(2, std::move(one)) && engine->sampleBytes() == base + bytes);
+    Command note;
+    note.type = Command::NoteOn, note.track = 2, note.a = 48, note.value = 0.9f;
+    engine->send(note);
+    std::vector<float> out(2 * 9600);
+    engine->render(out.data(), 9600);
+    const Morph* m = dynamic_cast<const Morph*>(engine->synthForTests(2));
+    CHECK(m && m->hasOwnTable());
+    std::vector<float> left(9600);
+    for (int i = 0; i < 9600; ++i) left[static_cast<std::size_t>(i)] = out[static_cast<std::size_t>(2 * i)];
+    CHECK(sizeAt(left, 3 * keyHzOf(48), 0.05) > 10.0 * sizeAt(left, keyHzOf(48), 0.05));
+    CHECK(engine->setTrackTable(2, OwnTable::make(rec.data(), nullptr, static_cast<long>(rec.size()), 100, 900)));
+    CHECK(engine->sampleBytes() == base + 2 * bytes); // the old one held until it is freed
+    engine->render(out.data(), 9600);
+    engine->collectGarbage();
+    CHECK(engine->sampleBytes() == base + bytes && allFinite(out));
+    CHECK(engine->setTrackTable(2, nullptr));
+    engine->render(out.data(), 960);
+    engine->collectGarbage();
+    CHECK(engine->sampleBytes() == base && !m->hasOwnTable());
+    CHECK(engine->setTrackTable(2, OwnTable::make(rec.data(), nullptr, static_cast<long>(rec.size()), 0, 1000)));
+    engine->render(out.data(), 960);
+    engine->removeTrack(2);
+    for (int i = 0; i < 4; ++i) engine->render(out.data(), 960);
+    engine->collectGarbage();
+    CHECK(engine->sampleBytes() == base);
+    CHECK(engine->addDrumTrack(3));
+    CHECK(!engine->setTrackTable(3, OwnTable::make(rec.data(), nullptr, static_cast<long>(rec.size()), 0, 1000)));
+    CHECK(OwnTable::make(nullptr, nullptr, 0, 0, 1000) == nullptr);
+}
+
+// The cost (--measure): making a table, and playing one against a built-in.
+static void measureOwn() {
+    std::vector<float> rec(static_cast<std::size_t>(20 * 48000));
+    for (std::size_t i = 0; i < rec.size(); ++i) rec[i] = static_cast<float>(std::sin(i * 0.031) * std::sin(i * 0.00017) + 0.2 * std::sin(i * 0.41));
+    double best = 1e9;
+    for (int k = 0; k < 5; ++k) {
+        const auto t0 = std::chrono::steady_clock::now();
+        std::unique_ptr<OwnTable> t = OwnTable::make(rec.data(), rec.data(), static_cast<long>(rec.size()), 0, 1000);
+        best = std::min(best, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+    }
+    std::printf("  own table made from 20 s of stereo: %.1f ms (best of 5), %.2f MB\n", best * 1000.0, OwnTable::bytesOfOne() / 1048576.0);
+    const Table own = tableFromRecording(rec.data(), nullptr, static_cast<long>(rec.size()), 0, 1000);
+    for (int pass = 0; pass < 2; ++pass) {
+        double cost = 1e9;
+        for (int k = 0; k < 7; ++k) {
+            std::unique_ptr<Morph> m = synth({{TableA, pass ? kOwnTable : Grit}, {TableB, pass ? 1 + kOwnTable : 1 + Vowel}, {Sub, 40}, {EnvPosition, 60}});
+            if (pass) m->setTable(&own);
+            for (int key : {48, 52, 55, 60, 64, 67}) m->noteOn(key, 0.8f);
+            std::vector<float> l(256), r(256);
+            const auto t0 = std::chrono::steady_clock::now();
+            for (int b = 0; b < 48000 * 2 / 256; ++b) m->render(l.data(), r.data(), 256);
+            cost = std::min(cost, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() / 2.0);
+        }
+        std::printf("  6 keys, A + B + SUB, the MOD ENV on POSITION, %s: %.2f%% of a desk core\n", pass ? "both on OWN (64 frames)" : "GRIT and VOWEL", cost * 100.0);
+    }
+}
+
 int main(int argc, char** argv) {
     const Named tests[] = {
         {"testSettings", testSettings},
@@ -1115,6 +1457,12 @@ int main(int argc, char** argv) {
         {"testSilence", testSilence},
         {"testPlayFromTheTop", testPlayFromTheTop},
         {"testPresets", testPresets},
+        {"testOwnSpan", testOwnSpan},
+        {"testOwnTable", testOwnTable},
+        {"testOwnSeam", testOwnSeam},
+        {"testOwnInTheSynth", testOwnInTheSynth},
+        {"testOwnSwap", testOwnSwap},
+        {"testOwnThroughTheEngine", testOwnThroughTheEngine},
     };
     std::vector<std::string> only;
     for (int i = 1; i < argc; ++i) {
@@ -1128,6 +1476,7 @@ int main(int argc, char** argv) {
         t.run();
     }
     if (gPrint && (only.empty() || (only.size() == 1 && only[0] == "cost"))) measureCost();
+    if (gPrint && (only.empty() || (only.size() == 1 && only[0] == "own"))) measureOwn();
     if (failures) {
         std::printf("%d failures\n", failures);
         return 1;

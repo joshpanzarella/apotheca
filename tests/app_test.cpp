@@ -14141,14 +14141,14 @@ void testMorphOnATrack() {
     rig.project().track = 1;
     char text[48];
     ui::trackName(rig.project(), 1, text, sizeof text);
-    CHECK(std::string(text) == "2 MORPH" && isSynth(track.kind) && !holdsRecording(track.kind));
+    CHECK(std::string(text) == "2 MORPH" && isSynth(track.kind) && holdsRecording(track.kind)); // (OWN's table is made from it: batch 6)
     const InstrumentInfo* info = instrument(TrackKind::Morph);
     CHECK(info && std::string(info->word) == "morph" && std::string(info->presetEnding) == ".morph" && info->synth == SynthKind::Morph);
     CHECK(&kInstruments[kInstrumentCount - 1] == info && trackKindFromWord("morph") == TrackKind::Morph);
     CHECK(std::string(info->about) == "wavetables, swept from wave to wave" && std::string(info->shortName) == "MRPH");
     const MorphPatch first = Morph::presetPatch(0);
     CHECK(track.preset == 0 && std::string(morphSpec().presetName(0)) == "Analog Sweep" && std::equal(first.value, first.value + morph::kSettings, track.morph.value));
-    CHECK(settingCount(TrackKind::Morph) == 29 && presetSettingCount(TrackKind::Morph) == 29 && shownSettingCount(TrackKind::Morph) == 29);
+    CHECK(settingCount(TrackKind::Morph) == 31 && presetSettingCount(TrackKind::Morph) == 31 && shownSettingCount(TrackKind::Morph) == 31);
     CHECK(builtInPresets(TrackKind::Morph) >= Morph::presetCount());
     session.audition(1, 60, 0.9f);
     CHECK(rig.listen(4000) > 0.01f);
@@ -14182,13 +14182,13 @@ void testMorphOnATrack() {
         rig.frames(1), rig.render(48000);
     }
 
-    // The device screen: MAIN, then ADVANCED: OSC (TABLE A first), VOICE, FILTER, AMP, ENV.
+    // The device screen: MAIN, then ADVANCED: OSC (TABLE A first), VOICE, FILTER, AMP, ENV, SOURCE.
     session.view = View::Device;
     rig.frames(2);
     SynthScreen& screen = rig.app.morph();
     screen.goTo(0, SynthScreen::kAdvanced);
     rig.tap(A);
-    CHECK(screen.page() == 1 && screen.pageCount() == 6 && screen.settingHere() == morph::TableA);
+    CHECK(screen.page() == 1 && screen.pageCount() == 7 && screen.settingHere() == morph::TableA);
     rig.key(A, true);
     rig.tap(UP); // ANALOG > PULSE: a choice, a click a press
     rig.key(A, false);
@@ -14206,7 +14206,8 @@ void testMorphOnATrack() {
             if (id >= 0 && id < morph::kSettings) ++seen[id];
         }
     for (int id = 0; id < morph::kSettings; ++id) CHECK(seen[id] == 1);
-    CHECK(spec.pages == 6 && std::string(spec.pageNames[1]) == "OSC" && std::string(spec.pageNames[5]) == "ENV" && spec.table && !spec.recording);
+    CHECK(spec.pages == 7 && std::string(spec.pageNames[1]) == "OSC" && std::string(spec.pageNames[5]) == "ENV" && std::string(spec.pageNames[6]) == "SOURCE" && spec.table &&
+          spec.recording && spec.recordingPage == 6);
     const char* const lanes[kSynthMacros] = {"POSITION", "MIX", "CUTOFF", "RESO", "ENV POS", "ENV CUT", "DETUNE", "RELEASE"}; // the engine's lanes (morph::Macro)
     for (int m = 0; m < kSynthMacros; ++m) CHECK(std::string(spec.macroNames[m]) == lanes[m]);
     CHECK(morph::macroSetting(morph::MacroEnvCutoff) == morph::EnvCutoff && morph::macroSetting(morph::MacroRelease) == morph::Release);
@@ -14302,11 +14303,11 @@ void testMorphsHintsAndPicture() {
     rig->project().track = 1;
     rig->app.session().view = View::Device;
     SynthScreen& screen = rig->app.morph();
-    CHECK(screen.pageCount() == 6);
+    CHECK(screen.pageCount() == 7);
     int states = 0;
     for (int menu = 0; menu < 2; ++menu)
         for (int page = 0; page < screen.pageCount(); ++page) {
-            const int stops = page == 0 ? SynthScreen::kMainStops : morphSpec().itemCount(page);
+            const int stops = page == 0 ? SynthScreen::kMainStops : morphSpec().itemCount(page) + (page == morphSpec().recordingPage ? 1 : 0); // (SOURCE's RECORDING)
             for (int cursor = 0; cursor < stops; ++cursor)
                 for (int held = 0; held < 2; ++held) {
                     screen.goTo(page, cursor);
@@ -14325,11 +14326,12 @@ void testMorphsHintsAndPicture() {
                         CHECK(hintKeyed(canvas, scratch, "Y", "new sound") == !macro);
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
+                    if (!held && page == morphSpec().recordingPage && cursor == 0) CHECK(hintKeyed(canvas, scratch, "A", "list") && hintKeyed(canvas, scratch, "R1", "record") && hintKeyed(canvas, scratch, "Y", "catch"));
                     if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
         }
-    CHECK(states == 2 * 2 * (SynthScreen::kMainStops + morph::kSettings));
+    CHECK(states == 2 * 2 * (SynthScreen::kMainStops + morph::kSettings + 1));
 
     // The picture: POSITION A's brass mark on the strip where the knob puts it (Analog Sweep: 30, frame
     // 10.3 of 32); the wave teal somewhere in each column's room; no purple with B off, purple with it on.
@@ -14378,6 +14380,222 @@ void testMorphsHintsAndPicture() {
     bool nearMiddle = false;
     for (int dy = -2; dy <= 2; ++dy) nearMiddle = nearMiddle || canvas.is(midX, midY + dy, ui::kTeal);
     CHECK(nearMiddle);
+}
+
+// MORPH's own table (batch 6): SOURCE is the last page, one L1 from OSC, landing past RECORDING; a tap of A there
+// is the list of recordings (MORPH's title), a pick puts TABLE A on OWN (one step of undo with it) and the table is
+// made off the app thread and handed to the engine; hold A + UP the next one; START and END read in tenths and make
+// it again; the song keeps the recording's name, START and END, and opens it made again; a missing file: ANALOG
+// plays and the picture says so; ROLL keeps OWN; MAIN's picture draws OWN's frames, not ANALOG's.
+void testMorphsOwnTable() {
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    const Fonts& fonts = *canvas.fonts;
+    std::unique_ptr<Rig> rig(new Rig);
+    Session& session = rig->app.session();
+    const std::string folder = tempFolder("morphown");
+    session.useSongFolder(folder + "/songs", 7u);
+    session.useSampleFolder(folder + "/samples");
+    mkdir((folder + "/samples").c_str(), 0755);
+    // A second at 192 Hz: 64 windows of 750 samples, three cycles each. And one at 320 Hz, five a window.
+    std::vector<float> three(48000), five(48000);
+    for (std::size_t i = 0; i < three.size(); ++i) {
+        three[i] = static_cast<float>(0.5 * std::sin(6.283185307179586 * 192.0 * i / 48000.0));
+        five[i] = static_cast<float>(0.5 * std::sin(6.283185307179586 * 320.0 * i / 48000.0));
+    }
+    CHECK(writeWav(folder + "/samples/three.wav", three, 48000) && writeWav(folder + "/samples/five.wav", five, 48000));
+    CHECK(session.addTrack(TrackKind::Morph));
+    const int t = rig->project().trackCount() - 1;
+    rig->project().track = t;
+    TrackData& track = rig->project().tracks[t];
+    session.view = View::Device;
+    rig->frames(2);
+    SynthScreen& screen = rig->app.morph();
+    const auto hasOwn = [&] { // (the engine's MORPH: a new one when the song is sent again, by undo and an open)
+        const Morph* m = dynamic_cast<const Morph*>(rig->engine->synthForTests(t));
+        return m && m->hasOwnTable();
+    };
+    rig->render(256);
+    CHECK(!hasOwn() && track.morph.value[morph::TableA] == morph::Analog);
+
+    // SOURCE, from OSC: L1 once (the pages go round), on START; LEFT is RECORDING (NONE).
+    screen.goTo(0, SynthScreen::kAdvanced);
+    rig->tap(A);
+    CHECK(screen.page() == 1);
+    rig->tap(L1);
+    CHECK(screen.page() == 6 && screen.settingHere() == morph::Start && !screen.onRecording());
+    rig->tap(LEFT);
+    CHECK(screen.onRecording());
+    const int steps = session.undoSteps();
+    rig->tap(A);
+    CHECK(screen.picker().isOpen());
+    while (screen.picker().under() && screen.picker().under()->name != "three") rig->tap(DOWN);
+    rig->tap(A);
+    rig->frames(2);
+    CHECK(!screen.picker().isOpen() && std::string(track.sample) == "three" && track.morph.value[morph::TableA] == morph::kOwnTable);
+    session.keepTables(true);
+    rig->frames(60);
+    rig->render(256);
+    CHECK(hasOwn() && session.trackSound(t).ownFrames == morph::kOwnFrames && session.undoSteps() == steps + 1);
+    session.letGoHeard();
+    session.audition(t, 48, 0.9f);
+    CHECK(rig->listen(4800) > 0.01f);
+    rig->render(48000);
+    // The picture: OWN's frame, three cycles, crosses the middle five times or more; ANALOG's first frame (a
+    // sine), once.
+    const auto crossings = [&] {
+        rig->frames(1);
+        canvas.clear();
+        rig->app.draw(canvas.r, fonts);
+        const int y0 = SynthScreen::kPictureY + 3, y1 = SynthScreen::kPictureY + SynthScreen::kPictureH - 3 - SynthScreen::kFrameStripH, mid = (y0 + y1) / 2;
+        int flips = 0, was = 0;
+        for (int x = 12; x < ui::kScreenW - 12; ++x)
+            for (int y = y0; y < y1; ++y)
+                if (std::abs(y - mid) > 3 && canvas.is(x, y, ui::kTeal)) {
+                    const int side = y < mid ? 1 : -1;
+                    flips += was != 0 && side != was;
+                    was = side;
+                    break;
+                }
+        return flips;
+    };
+    screen.goTo(0, SynthScreen::kPreset);
+    session.setSynthSetting(t, morph::PositionA, 0);
+    rig->frames(2);
+    const int ownFlips = crossings();
+    CHECK(ownFlips >= 5 && ownFlips <= 7);
+    session.setSynthSetting(t, morph::TableA, morph::Analog);
+    CHECK(crossings() <= 2);
+    session.setSynthSetting(t, morph::TableA, morph::kOwnTable);
+    // Undo: the pick and OWN go back together; the table goes with the recording.
+    session.undo();
+    session.undo();
+    session.undo();
+    rig->frames(3);
+    CHECK(!track.sample[0] && track.morph.value[morph::TableA] == morph::Analog);
+    rig->render(960);
+    CHECK(!hasOwn());
+    session.redo();
+    rig->frames(3);
+    session.keepTables(true);
+    rig->render(960);
+    CHECK(std::string(track.sample) == "three" && track.morph.value[morph::TableA] == morph::kOwnTable && hasOwn());
+
+    // Hold A + UP on RECORDING: the next one (five), made again; A is already on OWN, so B stays off.
+    screen.goTo(6, 0);
+    const std::vector<std::string> names = session.sampleNames();
+    session.setTrackSample(t, names.front()); // ("five", then "three")
+    session.keepTables(true);
+    rig->key(A, true);
+    rig->tap(UP);
+    rig->key(A, false);
+    session.keepTables(true);
+    CHECK(std::string(track.sample) == names[1] && morph::tableOfB(track.morph.value[morph::TableB]) < 0);
+    // START and END: tenths of a percent, each click another reading; turned, the table is made again.
+    const SynthSpec& spec = morphSpec();
+    char text[32];
+    spec.settingText(morph::Start, 125, text, sizeof text);
+    CHECK(std::string(text) == "12.5%");
+    spec.settingText(morph::End, 1000, text, sizeof text);
+    CHECK(std::string(text) == "100.0%");
+    screen.goTo(6, 1);
+    const std::vector<float> outlineWas = session.trackSound(t).ownOutline;
+    rig->key(A, true);
+    rig->tap(UP);
+    rig->key(A, false);
+    CHECK(track.morph.value[morph::Start] == 1);
+    // Turned while one is made: that one is dropped when done and the newest made (what a bounce waits for too).
+    session.setSynthSetting(t, morph::Start, 200);
+    session.keepTables(false);
+    CHECK(session.tableMaking(t));
+    session.setSynthSetting(t, morph::Start, 300);
+    while (!session.tableDone(t)) SDL_Delay(1);
+    session.keepTables(false); // START 200's, done: dropped, never handed in; START 300's started
+    CHECK(session.trackSound(t).ownOutline == outlineWas && session.tableMaking(t));
+    session.finishStretching();
+    rig->render(256);
+    CHECK(session.trackSound(t).ownOutline != outlineWas && hasOwn() && !session.tableMaking(t));
+    {
+        Clip file;
+        CHECK(readWav(folder + "/samples/" + track.sample + ".wav", file));
+        const std::unique_ptr<OwnTable> want = OwnTable::make(file.data(), nullptr, static_cast<long>(file.size()), 300, 1000);
+        const std::vector<float>& drawn = session.trackSound(t).ownOutline;
+        double worst = 0.0;
+        for (int f : {0, 31, 63})
+            for (int i = 0; i < Session::kOwnOutlinePoints; i += 17)
+                worst = std::max(worst, (double)std::fabs(drawn[static_cast<std::size_t>(f * Session::kOwnOutlinePoints + i)] - want->read(f, static_cast<double>(i) / Session::kOwnOutlinePoints)));
+        CHECK(worst == 0.0); // START 300's, not 200's
+    }
+    // B on OWN, A on a built-in: a pick leaves A where it is.
+    session.setSynthSetting(t, morph::TableA, morph::Fold);
+    session.setSynthSetting(t, morph::TableB, 1 + morph::kOwnTable);
+    screen.goTo(6, 0);
+    rig->key(A, true);
+    rig->tap(DOWN);
+    rig->key(A, false);
+    CHECK(track.morph.value[morph::TableA] == morph::Fold && std::string(track.sample) == names[0]);
+    session.finishStretching(); // (B alone on OWN: its table made for the new recording)
+    CHECK(!session.trackSound(t).ownOutline.empty() && !session.tableMaking(t));
+    // Neither on OWN: hold A + UP puts A on it, as the list's pick does.
+    session.setSynthSetting(t, morph::TableB, 0);
+    rig->key(A, true);
+    rig->tap(UP);
+    rig->key(A, false);
+    CHECK(track.morph.value[morph::TableA] == morph::kOwnTable && std::string(track.sample) == names[1]);
+    session.finishStretching();
+    // POSITION reads in OWN's 64 frames; B on OWN as well, its own.
+    spec.readingIn(track.morph.value, morph::PositionA, 100, text, sizeof text);
+    CHECK(std::string(text) == "FRAME 64.0");
+    spec.readingIn(track.morph.value, morph::PositionB, 100, text, sizeof text);
+    CHECK(std::string(text) == "FRAME 32.0");
+    spec.readingIn(track.morph.value, morph::EnvPosition, -100, text, sizeof text);
+    CHECK(std::string(text) == "-63.0 FRAMES");
+    // ROLL keeps OWN where it is on, and START and END.
+    std::unique_ptr<TrackData> rolled(new TrackData(track));
+    for (unsigned seed = 0; seed < 50; ++seed) {
+        spec.roll(*rolled, seed);
+        CHECK(rolled->morph.value[morph::TableA] == morph::kOwnTable && rolled->morph.value[morph::Start] == 300 && rolled->morph.value[morph::End] == 1000);
+    }
+
+    // The song keeps it: the recording's name (the sampler's line), START and END; opened, the table made again.
+    const std::string written = songText(rig->project());
+    CHECK(written.find("sound " + std::string(track.sample) + "\npreset") != std::string::npos);
+    std::unique_ptr<Project> again(new Project);
+    CHECK(parseSong(written, *again) && std::string(again->tracks[t].sample) == track.sample && again->tracks[t].morph.value[morph::Start] == 300 &&
+          again->tracks[t].morph.value[morph::TableA] == morph::kOwnTable);
+    // A song written before START and END: the whole recording.
+    std::string old = written;
+    const std::size_t at = old.find("\nsettings", old.find("track morph"));
+    const std::size_t lineEnd = old.find('\n', at + 1);
+    std::string line = old.substr(at + 1, lineEnd - at - 1);
+    line = line.substr(0, line.rfind(' ')), line = line.substr(0, line.rfind(' ')); // (the last two numbers off)
+    old.replace(at + 1, lineEnd - at - 1, line);
+    CHECK(parseSong(old, *again) && again->tracks[t].morph.value[morph::Start] == 0 && again->tracks[t].morph.value[morph::End] == 1000);
+    CHECK(session.saveNow());
+    const std::string song = session.songName();
+    CHECK(session.newSong() && session.openSong(song));
+    session.keepTables(true);
+    rig->frames(2);
+    const Morph* opened = dynamic_cast<const Morph*>(rig->engine->synthForTests(t));
+    CHECK(opened && hasOwn() && rig->project().tracks[t].morph.value[morph::Start] == 300);
+
+    // A missing recording: ANALOG plays, the picture says why, and nothing is made.
+    TrackData& now = rig->project().tracks[t];
+    CHECK(std::remove((folder + "/samples/" + now.sample + ".wav").c_str()) == 0);
+    session.applyProject();
+    session.keepTables(true);
+    rig->render(960);
+    CHECK(session.trackSound(t).missing && !session.tableMaking(t));
+    const Morph* sent = dynamic_cast<const Morph*>(rig->engine->synthForTests(t));
+    CHECK(sent && !hasOwn());
+    session.audition(t, 60, 0.9f);
+    CHECK(rig->listen(4800) > 0.01f); // (ANALOG)
+    screen.goTo(0, SynthScreen::kPreset);
+    rig->frames(1);
+    canvas.clear();
+    rig->app.draw(canvas.r, fonts);
+    CHECK(crossings() <= 2); // ANALOG's first frame
 }
 
 // ACID's hints fit the bar at 0 over, on MAIN and both pages, A held and not, with either help; MAIN
@@ -15471,6 +15689,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--morph") { // just MORPH's own
         testMorphOnATrack();
         testMorphsHintsAndPicture();
+        testMorphsOwnTable();
         std::printf(failures ? "%d check(s) failed\n" : "MORPH's tests passed\n", failures);
         return failures ? 1 : 0;
     }
@@ -15786,6 +16005,7 @@ int main(int argc, char** argv) {
     testAcidsHintsFit();
     testMorphOnATrack();
     testMorphsHintsAndPicture();
+    testMorphsOwnTable();
     testAcidsAccentMark();
     testAnAcidLine();
     testCloudOnATrack();

@@ -373,6 +373,8 @@ long long Session::recordingBytes() const {
     long long bytes = building_ + engine.sampleBytes();
     if (loadJob_) bytes += loadJob_->bytes; // a read holds up to this (its handed-off elders too)
     for (const auto& left : leftLoads_) bytes += left->bytes;
+    for (const auto& job : tableJobs_) bytes += job ? OwnTable::bytesOfOne() : 0; // MORPH's own tables being made (the engine counts its own)
+    bytes += static_cast<long long>(leftTables_.size()) * OwnTable::bytesOfOne();
     for (const Clip* clip : held) bytes += bytesOf(*clip);
     return bytes;
 }
@@ -1021,9 +1023,11 @@ void Session::loadTrackSample(int track) {
         return;
     }
     // THE MEMORY GUARD: what it will take, from its file's header (as one recording EDIT works on: a CLOUD's or a
-    // multisample's picked file takes less; a multisample's other notes are asked one by one, multisampleOf).
+    // multisample's picked file takes less; a multisample's other notes are asked one by one, multisampleOf; a
+    // MORPH's: the file and its own table, morphNeeds).
     WavSize file;
-    if (recordingSize(name, file) && !roomFor(loadNeeds(file, project.tracks[track].samplerEdit, 0))) {
+    const bool isMorph = project.tracks[track].kind == TrackKind::Morph;
+    if (recordingSize(name, file) && !roomFor(isMorph ? morphNeeds(file) : loadNeeds(file, project.tracks[track].samplerEdit, 0))) {
         unloadLane(track, 0); // NOT LOADED: the song keeps the name
         return;
     }
@@ -1057,10 +1061,128 @@ void Session::loadTrackSample(int track) {
         shapeSampler(track);
         return;
     }
+    if (isMorph) { // MORPH: kept here, its own table made from it on a helper thread (keepTables); the engine never plays it
+        sound.recording = std::make_shared<const Clip>(std::move(main));
+        sound.sourceSeconds = sound.seconds;
+        return;
+    }
     std::unique_ptr<SampleData> data(new SampleData); // (a CLOUD: the file as it is, stereo or not)
     if (main.stereo()) data->right = std::move(main.right);
     data->data = std::move(main.left());
     engine.setTrackSample(track, std::move(data));
+}
+
+// ---- MORPH's own table (batch 6; wavetable-plan.md section 2) ---------------------------------------------------
+// The track's recording, START to END, cut into 64 frames (OwnTable::make, about 40 ms for 20 s on the desk, a guess of
+// half a second on the handheld): made on a thread of its own, never the app's or the audio thread, whenever a MORPH
+// track is on OWN with its recording read and its table is not the one for that recording, START and END. The engine
+// is handed it whole (Engine::setTrackTable) and the old one comes back through its trash. Until it lands the track
+// plays what it had (the table before, or ANALOG). Polled each frame, so a pick, a song opened, undo, a preset, START
+// or END turned all come the same way.
+
+long long Session::morphNeeds(const WavSize& file) {
+    return static_cast<long long>(file.readingBytes() + file.clipBytes()) + OwnTable::bytesOfOne();
+}
+
+bool Session::tableWanted(int track, OwnWant& want) const {
+    const TrackData& t = project.tracks[track];
+    const LaneSound& sound = sounds_[track][0];
+    if (t.kind != TrackKind::Morph || !sound.recording) return false;
+    const int* v = t.morph.value;
+    if (v[morph::TableA] != morph::kOwnTable && morph::tableOfB(v[morph::TableB]) != morph::kOwnTable) return false;
+    want.version = sound.version;
+    want.start = v[morph::Start];
+    want.end = v[morph::End];
+    want.any = true;
+    return true;
+}
+
+void Session::startTableJob(int track, const OwnWant& want) {
+    tableJobs_[track].reset(new TableJob);
+    TableJob* job = tableJobs_[track].get();
+    job->track = track;
+    job->want = want;
+    job->in = sounds_[track][0].recording;
+    job->thread = std::thread([job] {
+        const Clip& clip = *job->in;
+        job->out = OwnTable::make(clip.data(), clip.stereo() ? clip.right.data() : nullptr, static_cast<long>(clip.size()), job->want.start, job->want.end);
+        if (job->out) { // the picture's outline, every frame at kOwnOutlinePoints points (made here: 16 000 reads)
+            const int frames = job->out->frames();
+            job->outline.resize(static_cast<std::size_t>(frames) * kOwnOutlinePoints);
+            for (int f = 0; f < frames; ++f)
+                for (int i = 0; i < kOwnOutlinePoints; ++i)
+                    job->outline[static_cast<std::size_t>(f) * kOwnOutlinePoints + i] = job->out->read(f, static_cast<double>(i) / kOwnOutlinePoints);
+        }
+        job->done.store(true);
+    });
+}
+
+void Session::keepTables(bool wait) {
+    for (auto it = leftTables_.begin(); it != leftTables_.end();) { // handed off: joined once done, never installed
+        if (!wait && !(*it)->done.load()) {
+            ++it;
+            continue;
+        }
+        if ((*it)->thread.joinable()) (*it)->thread.join();
+        it = leftTables_.erase(it);
+    }
+    for (int track = 0; track < kNumTracks; ++track) {
+        OwnWant want;
+        const bool wanted = tableWanted(track, want);
+        std::unique_ptr<TableJob>& job = tableJobs_[track];
+        if (job && (wait || job->done.load())) {
+            job->thread.join();
+            LaneSound& sound = sounds_[track][0];
+            if (wanted && job->want == want && job->out) { // still what the track wants: into the engine
+                sound.ownFrames = job->out->frames();
+                if (engine.setTrackTable(track, std::move(job->out))) {
+                    sound.ownOutline = std::move(job->outline);
+                    sound.ownNoMemory = false;
+                    engineHasTable_[track] = true;
+                } else {
+                    ownMade_[track] = OwnWant(); // (the queue full: asked again next frame)
+                }
+            } else {
+                ownMade_[track] = OwnWant(); // what it was made for has changed: the newer is started below
+            }
+            job.reset();
+        }
+        if (!wanted) {
+            // No recording (none, gone, not loaded): the table goes with it, and OWN plays ANALOG. A recording with
+            // OWN off keeps its table (OWN turned on again plays at once).
+            if (project.tracks[track].kind == TrackKind::Morph && !sounds_[track][0].recording && engineHasTable_[track]) {
+                engine.setTrackTable(track, nullptr);
+                engineHasTable_[track] = false;
+                sounds_[track][0].ownOutline.clear();
+            }
+            if (!sounds_[track][0].recording) ownMade_[track] = OwnWant();
+            continue;
+        }
+        if (job || ownMade_[track] == want) continue; // being made, made, or refused for this very want
+        if (!roomFor(OwnTable::bytesOfOne())) { // THE MEMORY GUARD: OWN plays what it had (ANALOG at first)
+            ownMade_[track] = want;
+            sounds_[track][0].ownNoMemory = true;
+            continue;
+        }
+        ownMade_[track] = want;
+        startTableJob(track, want);
+        if (wait) --track; // (a bounce, a test: made and handed in before going on)
+    }
+}
+
+void Session::dropTables() {
+    for (int track = 0; track < kNumTracks; ++track) {
+        if (tableJobs_[track]) leftTables_.push_back(std::move(tableJobs_[track]));
+        ownMade_[track] = OwnWant();
+        engineHasTable_[track] = false; // (sendSong takes every instrument away: its table with it)
+    }
+}
+
+void Session::ownTableOn(int track) {
+    if (track < 0 || track >= kNumTracks || project.tracks[track].kind != TrackKind::Morph || !project.tracks[track].sample[0]) return;
+    const int* v = project.tracks[track].morph.value;
+    if (v[morph::TableA] == morph::kOwnTable || morph::tableOfB(v[morph::TableB]) == morph::kOwnTable) return;
+    setSynthSetting(track, morph::TableA, morph::kOwnTable);
 }
 
 void Session::shapeSampler(int track) {
@@ -1353,13 +1475,15 @@ void Session::setTrackSample(int track, const std::string& name) {
             }
         return;
     }
-    // THE MEMORY GUARD, as a lane's (setLaneSample): a pick that would not fit changes nothing.
+    // THE MEMORY GUARD, as a lane's (setLaneSample): a pick that would not fit changes nothing. (MORPH's: the file
+    // and its own table.)
     if (!keepNames_ && !name.empty() && name != project.tracks[track].sample) {
         LaneEdit edit = project.tracks[track].samplerEdit;
         edit.start = 0;
         edit.end = kEditUnits;
         WavSize file;
-        if (recordingSize(name, file) && !roomFor(loadNeeds(file, edit, 0), heldBy(track, 0))) return;
+        const long long need = project.tracks[track].kind == TrackKind::Morph ? (recordingSize(name, file) ? morphNeeds(file) : 0) : (recordingSize(name, file) ? loadNeeds(file, edit, 0) : 0);
+        if (need > 0 && !roomFor(need, heldBy(track, 0))) return;
     }
     // A recording picked outside a LoadAll (the list, the SOUND stepping, a preset, B putting the old sound
     // back): read off the app thread, one file or a set (a cold card reads a single note in some 250 ms on the
@@ -1948,6 +2072,8 @@ void Session::collectJob(bool wait) {
 
 bool Session::stretching() const {
     if (job_ || loadJob_) return true; // (a read lands by itself too)
+    for (const auto& table : tableJobs_)
+        if (table) return true; // (and MORPH's own table)
     for (const auto& track : sounds_)
         for (const LaneSound& sound : track)
             if (sound.waiting) return true;
@@ -1966,6 +2092,7 @@ void Session::finishStretching() {
     }
     collectLoadJob(true); // a read: landed (or dropped, where the track moved on)
     reapLoads(true);
+    keepTables(true); // MORPH's own tables: made and handed in
 }
 
 } // namespace apotheca

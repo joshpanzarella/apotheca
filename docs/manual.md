@@ -377,8 +377,8 @@ is read, Apotheca works out what it will take from the file itself:
 
 | What you did | What happens when it does not fit |
 | --- | --- |
-| Picked a recording (a lane, the sampler, CLOUD, a preset, a new take or CATCH) | Nothing changes: the lane keeps what it had. The box says `NO MEMORY: NEEDS 31 MB` |
-| Opened a song, put on a kit, undid a step | Every recording that fits is loaded. The rest are **NOT LOADED**, and the song keeps their names: a lane says NO MEMORY: / DRUM PLAYS, a sampler track is silent, CLOUD plays its TONE. The box says `NO MEMORY: 3 NOT LOADED` once |
+| Picked a recording (a lane, the sampler, CLOUD, MORPH, a preset, a new take or CATCH) | Nothing changes: the lane keeps what it had. The box says `NO MEMORY: NEEDS 31 MB` |
+| Opened a song, put on a kit, undid a step | Every recording that fits is loaded. The rest are **NOT LOADED**, and the song keeps their names: a lane says NO MEMORY: / DRUM PLAYS, a sampler track is silent, CLOUD plays its TONE, a MORPH on OWN plays ANALOG. The box says `NO MEMORY: 3 NOT LOADED` once |
 | A multisample | The notes that fit play; the box says how many did not |
 | An EDIT (PITCH down, GAIN...) | The edit is not made; `NO MEMORY: NEEDS ...` |
 | FIT | The lane plays the recording as it is, not fitted, until its FIT is changed |
@@ -1754,10 +1754,20 @@ sound walks through the table while the note plays.
 - **16 built-in tables**: ANALOG, PULSE, SYNC, VOWEL, ORGAN, HARMONIC, FOLD,
   BEND, FM, RATIO, DRIVE, STEPS, GRIT, COMB, BELL, GLASS. They are made when
   the program starts (about a fifth of a second on a desk).
+- **OWN: a table from your own recording.** TABLE A and TABLE B have one more
+  choice after the 16, OWN. Its table is made from the track's recording,
+  picked on the last page, SOURCE (below): the part of it from START to END is
+  cut into **64 equal slices, and each slice is played as one wave**. No pitch
+  is guessed, so a voice becomes a buzzing, talking tone and a drum loop a
+  gritty one; turn POSITION (or let the MOD ENV or a MOD move it) and the sound
+  walks through the recording. A and B on OWN both read the one table.
 - **MAIN shows the waves**, between PRESET and the macros: A's wave in teal,
-  B's in purple behind it, and under them a strip of the 32 frames with
-  POSITION A in brass. While a key sounds, the wave is the one the newest key
-  reads, so you see the MOD ENV or a MOD moving it.
+  B's in purple behind it, and under them a strip of the 32 frames (OWN's 64)
+  with POSITION A in brass. While a key sounds, the wave is the one the newest
+  key reads, so you see the MOD ENV or a MOD moving it. On OWN the names over
+  it say the recording ("OWN: BREAK"), or why ANALOG plays in OWN's place:
+  NO RECORDING, FILE NOT FOUND, NO MEMORY, or MAKING THE TABLE for the moment
+  it is being made.
 - **UNISON** stacks up to four copies of each oscillator, spread by DETUNE and
   WIDTH. Six keys sound at once, fewer with UNISON up: the box says how many
   ("2, 6 KEYS"; "4, 3 KEYS" with B on).
@@ -1766,8 +1776,8 @@ sound walks through the table while the note plays.
   and CUTOFF.
 - **Y on MAIN rolls a new sound**: both tables and POSITIONs, MIX, B's tuning,
   SUB, UNISON, DETUNE, WIDTH, the filter, the MOD ENV and its two amounts.
-  OCTAVE, TUNE, the AMP envelope, KEY TRACK, VELOCITY and LEVEL stay. One step
-  of undo.
+  OCTAVE, TUNE, the AMP envelope, KEY TRACK, VELOCITY and LEVEL stay, and so do
+  an oscillator on OWN and START and END. One step of undo.
 - **88 presets in fifteen folders**: BASIC (one table each, played plainly: Analog
   Sweep, Pulse Width, Sync Rise, Vowel Talk, Organ Stops, Harmonic Walk, Fold
   Grow, FM Bell), PADS, LEADS, BASS and MOVING (a MOD on POSITION in each: a
@@ -1777,6 +1787,8 @@ sound walks through the table while the note plays.
   tables), six each. **A new MORPH track starts on Analog Sweep.**
 - **On the WiFi page** the TABLES section draws A's and B's: every frame of the
   table stacked, the one POSITION reads bright. Click or drag to move POSITION.
+  OWN is not drawn there (the page says it is on OWN), and the recording is
+  picked on the handheld.
 
 The macros. Each at +0 is the patch as it is; a preset puts all eight back.
 None is a choice, so each takes a MOD (hold X on it).
@@ -1792,7 +1804,8 @@ None is a choice, so each takes a MOD (hold X on it).
 | DETUNE | the unison's spread |
 | RELEASE | the AMP envelope's release |
 
-ADVANCED is five pages. L1 and R1 turn them.
+ADVANCED is six pages. L1 and R1 turn them, and go round: SOURCE, the last,
+is one L1 from OSC.
 
 | Page | Setting | Reads |
 | --- | --- | --- |
@@ -1817,15 +1830,51 @@ ADVANCED is five pages. L1 and R1 turn them.
 | | KEY TRACK | 0%: the cutoff stays put; 100%: it follows the key an octave an octave |
 | AMP | ATTACK, DECAY, SUSTAIN, RELEASE | the envelope below |
 | ENV | ATTACK, DECAY, SUSTAIN, RELEASE | the MOD ENV, the same scale |
-| | > POSITION | OFF, or +- up to 31 FRAMES at the envelope's top |
+| | > POSITION | OFF, or +- up to 31 FRAMES at the envelope's top (63 on OWN) |
 | | > CUTOFF | OFF, or +- up to 6 OCT at the envelope's top |
+| SOURCE | RECORDING | the track's recording, or NONE |
+| | START | 0.0% to 100.0% of the recording: where OWN's 64 slices begin |
+| | END | where they end (100.0% the recording's end) |
+
+**Your own sound on SOURCE** (as CLOUD's RECORDING, the same keys):
+
+| On RECORDING | Does |
+| --- | --- |
+| A (a tap) | the list of recordings (MORPH: PICK ITS RECORDING); each one you land on is heard at middle C |
+| Hold A + UP / DOWN | the next or the one before, heard at once when stopped |
+| B with A held | puts back the recording it had when A went down |
+| R1 | RECORD from the input (again to stop) |
+| Y | CATCH: the last bar the song played (hold Y + LEFT / RIGHT for 1, 2 or 4 bars, + UP / DOWN for the mix or one track) |
+
+Picking a recording puts TABLE A on OWN when neither A nor B is on it, so you
+hear your sound at once (one step of undo with the pick). The table is made in
+the background in about a twentieth of a second on a desk (a guess of half a
+second on the handheld); until it is ready the track plays what it had.
+Turning START or END makes it again. A slice shorter than 32 samples is
+widened to that, so START and END together still give 64 slices. A START past
+END takes the part between them all the same.
+
+- **Each slice is one wave**: its first 512 harmonics are kept, its join (where
+  the wave's end meets its start) is faded so it does not click, and every
+  slice takes the first slice's phases, so two slices never cancel each other
+  when POSITION is between them (their shapes change, their sound does not).
+- **Each slice is made as loud as it can go, but lifted no more than 24 dB
+  past the loudest one**: the tail of a hit is a wave to play; near silence
+  stays near silent (its hiss is not made loud).
+- **The song keeps the recording's name**, START and END, as CLOUD keeps its
+  recording, and the table is made again when the song opens. A recording
+  missing from the card: OWN plays ANALOG and MAIN says FILE NOT FOUND.
+- **It takes memory**: the recording as read and about 5 MB for the table. A
+  pick that would not fit is refused (`NO MEMORY: NEEDS 6 MB`); a table that
+  would not fit is not made and OWN plays ANALOG until START, END or the
+  recording changes.
 
 **Nobody has heard it**, on the desk or the handheld: the tests and the stills
 have seen it. The handheld makes the same tables and the same sound to the
-bit (tested under an emulator with its build, not on the device). Its cost on
-the desk: six keys about 0.5% of one core, every stream sounding about 0.7%;
-the handheld is about 13 to 17 times slower (not run there). The plan:
-`docs/plans/wavetable-plan.md`.
+bit (tested under an emulator with its build, not on the device; OWN's tables
+have not been tried there). Its cost on the desk: six keys about 0.5% of one
+core, every stream sounding about 0.7%, the same on OWN; the handheld is about
+13 to 17 times slower (not run there). The plan: `docs/plans/wavetable-plan.md`.
 
 ## The envelope
 

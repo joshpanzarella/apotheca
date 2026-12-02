@@ -62,6 +62,7 @@
 #include "apotheca/sampler.hpp"
 #include "apotheca/fm6.hpp"
 #include "apotheca/jx3p.hpp"
+#include "apotheca/morph.hpp"
 #include "apotheca/spsc_queue.hpp"
 
 namespace apotheca {
@@ -323,7 +324,8 @@ struct Command {
         SetSceneAutomation,  // one step of a scene's lane: scene, a = lane, b = bar * 16 + step, value = 0..1 (below 0: nothing there)
         ClearSceneAutomation,// a whole lane of a scene: scene, a = lane (-1: every lane)
         GiveSceneLanes,      // internal: sent by send() before the first write into a scene's lanes: scene, pointer = its store
-        SetSceneLanes        // internal: sent by setSceneLanes(): every scene's lanes at once, pointer = the set
+        SetSceneLanes,       // internal: sent by setSceneLanes(): every scene's lanes at once, pointer = the set
+        SetTrackTable        // internal: sent by setTrackTable() (MORPH's own table, batch 6; appended after SetSceneLanes)
     };
     Type type = Trigger;
     int track = 0;
@@ -535,6 +537,10 @@ public:
     // nullptr to take it away. False if the track has no synth, or the queue is full (counted).
     bool setTrackSample(int track, std::unique_ptr<SampleData> sample);
     bool setTrackZones(int track, std::unique_ptr<sampler::SampleZoneSet> zones);
+    // Give a synth track's instrument its own wavetable (MORPH's OWN, made from its recording off the audio
+    // thread: OwnTable::make), or nullptr to take it away; the old one comes back through the trash. False if
+    // the track has no synth, or the queue is full (counted). Its bytes count with the recordings' (sampleBytes).
+    bool setTrackTable(int track, std::unique_ptr<OwnTable> table);
     // The memory guard (2026-11-28): the bytes of the recordings this engine holds (lanes', a sampler's, its
     // zones', a CLOUD's), counted from when one is sent until it is freed here (collectGarbage): those the audio
     // thread has let go and not yet handed back are still held, and counted. The control thread's.
@@ -899,6 +905,7 @@ private:
         SampleData* trackSample = nullptr;        // likewise: a sampler's recording
         FrozenTake* frozen_ = nullptr;            // likewise: FROZEN, it plays this, not its instrument
         sampler::SampleZoneSet* trackZones = nullptr; // ...or its multisample's zones: one or the other
+        OwnTable* trackTable = nullptr;           // likewise: MORPH's own table, made from its recording
         std::unique_ptr<Instrument> synth; // set on a synth track
         // The patterns are large (every bar of every scene), so they live
         // on the heap: an Engine can then sit on the stack.
@@ -1378,7 +1385,7 @@ private:
     // once a frame (collectGarbage). One song opened throws away at most about
     // 150 (12 tracks: a synth and its recording, or eight lane recordings; 12
     // track images; 40 effects fading out), so this holds several of those.
-    struct Trash { bool isImage = false; void* pointer = nullptr; bool isSample = false; bool isZones = false; bool isEffect = false; bool isMove = false; bool isStore = false; bool isFrozen = false; bool isLanes = false; bool isLaneSet = false; }; // isImage: a SceneSet; isLanes: a SceneLaneStore
+    struct Trash { bool isImage = false; void* pointer = nullptr; bool isSample = false; bool isZones = false; bool isEffect = false; bool isMove = false; bool isStore = false; bool isFrozen = false; bool isLanes = false; bool isLaneSet = false; bool isTable = false; }; // isImage: a SceneSet; isLanes: a SceneLaneStore
     SpscQueue<Trash, 1024> trash_;
     void destroy(const Trash& trash); // (counts the recordings freed: sampleBytes)
     // A set too big to free in one frame, being freed a few zones a call (collectGarbage): the control thread's alone.

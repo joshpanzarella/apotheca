@@ -1246,8 +1246,8 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         }
     } else if (std::strncmp(view, "morph", 5) == 0) {
         // A MORPH track, added the way the Song screen adds one: MAIN with its picture, a macro lit
-        // ("morph"); B on, a fifth up, MIX 40 ("morph-b": the two waves); a page ("morph-1" to "morph-5":
-        // OSC, VOICE, FILTER, AMP, ENV); VOICE on UNISON 4 with B on, three keys ("morph-keys"); MAIN on the
+        // ("morph"); B on, a fifth up, MIX 40 ("morph-b": the two waves); a page ("morph-1" to "morph-6":
+        // OSC, VOICE, FILTER, AMP, ENV, SOURCE); VOICE on UNISON 4 with B on, three keys ("morph-keys"); MAIN on the
         // widest of its names ("morph-long"); a key held ("morph-sounding": the still is taken before the
         // engine renders, so the sounding place does not show there).
         app.session().addTrack(TrackKind::Morph);
@@ -1273,6 +1273,24 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         } else if (std::strcmp(view, "morph-sounding") == 0) {
             app.session().auditionHeld(track, 60, kPlacedLevel, &app);
             app.morph().goTo(0, SynthScreen::kFirstMacro);
+        } else if (std::strncmp(view, "morph-own", 9) == 0) {
+            // A player's own table (batch 6), with --samples the first recording picked on SOURCE (TABLE A goes to
+            // OWN by itself), START 10% to END 60%, POSITION A 18, B on VOWEL behind it: MAIN's picture of OWN's
+            // frames ("morph-own"); SOURCE, on RECORDING ("morph-own-source"); OWN with no recording, ANALOG
+            // playing and the picture saying so ("morph-own-none").
+            const std::vector<std::string> names = app.session().sampleNames();
+            const bool none = std::strcmp(view, "morph-own-none") == 0;
+            if (!none && !names.empty()) app.session().setTrackSample(track, names[0]);
+            app.session().ownTableOn(track);
+            app.session().setSynthSetting(track, morph::TableA, morph::kOwnTable); // (with no recording too)
+            app.session().setSynthSetting(track, morph::Start, 100);
+            app.session().setSynthSetting(track, morph::End, 600);
+            app.session().setSynthSetting(track, morph::PositionA, 18);
+            app.session().setSynthSetting(track, morph::TableB, 1 + morph::Vowel);
+            app.session().setSynthSetting(track, morph::Mix, 30);
+            app.session().finishStretching(); // the table is made off the app thread: waited for, as FITs are
+            if (std::strcmp(view, "morph-own-source") == 0) app.morph().goTo(6, 0);
+            else app.morph().goTo(0, SynthScreen::kFirstMacro);
         } else if (view[5] == '-') {
             app.morph().goTo(std::atoi(view + 6), 0);
         } else {

@@ -39,6 +39,29 @@ struct MorphPatch {
     int value[morph::kSettingRoom] = {};
 };
 
+// A player's own table (batch 6, wavetable-plan.md section 2): the track's recording, START to END,
+// cut into 64 frames (morph_rule.hpp's ownSpan; morph/tables.hpp's tableFromRecording). Made off the
+// audio thread (the app's helper thread: about 20 ms on the desk), handed to the engine whole
+// (Engine::setTrackTable), which hands it to the synth (Instrument::setTable) and the old one back
+// through the trash.
+class OwnTable {
+public:
+    ~OwnTable();
+    // Made now: not for the audio thread. `right` null for a mono recording. Null for no recording.
+    static std::unique_ptr<OwnTable> make(const float* left, const float* right, long length, int start, int end);
+    static long long bytesOfOne(); // what one takes (the memory guard asks before it is made)
+    long long bytes() const;
+    int frames() const;
+    // Its wave at a place along it (frames, 0 .. frames - 1) and a place in its cycle (x, 0 .. 1), as
+    // Morph::tableRead reads a built-in.
+    float read(double place, double x) const;
+    const morph::Table& table() const { return *table_; }
+
+private:
+    OwnTable();
+    std::unique_ptr<morph::Table> table_;
+};
+
 class Morph : public Instrument {
 public:
     Morph();
@@ -61,6 +84,10 @@ public:
     void allNotesOff() override; // Play, panic: every key fades out over 5 ms
     void stopNotes() override;   // Stop: every key let go (RELEASE)
     void render(float* left, float* right, int frames) override;
+    // OWN's table (or nullptr: OWN plays ANALOG, kOwnFallback). A key sounding on OWN goes on reading
+    // the new one from its next sample, its place along it kept as a share of the table.
+    void setTable(const morph::Table* table) override;
+    bool hasOwnTable() const; // for the tests
     // The picture's readout (CLOUD's path): each sounding key's place in TABLE A as a share of the
     // table (0..1), newest first, then the same keys' places in TABLE B (-1 where B is OFF). The count
     // is twice the keys.

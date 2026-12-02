@@ -28,11 +28,11 @@ constexpr Uint32 kListPreviewMs = 1500, kListRestMs = 4000; // CLOUD's list of r
 // ---- what is on each page --------------------------------------------------------
 
 // (CLOUD's first page has RECORDING before its settings: SynthSpec::recording.)
-int SynthScreen::itemCount() const { return page_ == 0 ? kMainStops : spec_.itemCount(page_) + (spec_.recording && page_ == 1 ? 1 : 0); }
+int SynthScreen::itemCount() const { return page_ == 0 ? kMainStops : spec_.itemCount(page_) + (spec_.recording && page_ == spec_.recordingPage ? 1 : 0); }
 
 SynthScreen::Item SynthScreen::item(int index) const {
     Item it = {0, ""};
-    if (spec_.recording && page_ == 1) {
+    if (spec_.recording && page_ == spec_.recordingPage) {
         if (index == 0) return {kRecordingId, "RECORDING"};
         --index;
     }
@@ -265,6 +265,7 @@ void SynthScreen::stepRecording(int by) {
     const int to = now + by;
     if (to < 0 || to >= count) return;
     session_.setTrackSample(project_.track, to == 0 ? "" : names_[static_cast<std::size_t>(to - 1)]);
+    if (spec_.table) session_.ownTableOn(project_.track); // MORPH: A on OWN, unless A or B is
     hear();
 }
 
@@ -292,7 +293,10 @@ void SynthScreen::record() {
 void SynthScreen::openPicker() {
     const int track = project_.track;
     SamplePicker::Jobs jobs;
-    jobs.use = [this, track](const std::string& name) { session_.setTrackSample(track, name); };
+    jobs.use = [this, track](const std::string& name) {
+        session_.setTrackSample(track, name);
+        if (spec_.table) session_.ownTableOn(track); // MORPH: A on OWN, unless A or B is (batch 6)
+    };
     jobs.hear = [this](SamplePicker::Hear how) { hearFromList(how); };
     jobs.sounding = [this] { return session_.hearingOn(this); };
     jobs.sound = [this, track] { return &session_.trackSound(track); };
@@ -307,7 +311,8 @@ void SynthScreen::openPicker() {
     jobs.used = [this, track](const std::string& name) { return session_.sampleUses(name) - (name == project_.tracks[track].sample ? 1 : 0); };
     jobs.catchBar = [this] { catchBar(); }; // (an empty list: as Y and R1 on RECORDING)
     jobs.record = [this] { record(); };
-    picker_.open(session_.sampleNames(), session_.sampleFolders(), trk().sample, "CLOUD: PICK ITS RECORDING", "THE BUILT-IN TONE", jobs);
+    if (spec_.table) picker_.open(session_.sampleNames(), session_.sampleFolders(), trk().sample, "MORPH: PICK ITS RECORDING", "NONE: OWN PLAYS ANALOG", jobs);
+    else picker_.open(session_.sampleNames(), session_.sampleFolders(), trk().sample, "CLOUD: PICK ITS RECORDING", "THE BUILT-IN TONE", jobs);
     sampleFilesSeen_ = session_.sampleFiles();
 }
 
@@ -487,7 +492,7 @@ void SynthScreen::onButton(const ButtonEvent& event, const Input& input) {
     // Y on MAIN: a new sound from the dice, on a synth that has them (PHYSIC: SynthSpec::roll). At once,
     // and it is heard. Not with A held (turning), and on the pages nothing.
     // Y on CLOUD's first page: CATCH, the last bar the song played as this track's recording.
-    if (b == Button::Y && event.down && spec_.recording && page_ == 1 && !holding_) {
+    if (b == Button::Y && event.down && spec_.recording && page_ == spec_.recordingPage && !holding_) {
         catchKey_.down(); // (CATCH on its let go, if nothing was chosen meanwhile)
         return;
     }
@@ -707,24 +712,45 @@ void SynthScreen::drawPicture(SDL_Renderer* r, const Fonts& fonts) const {
 // places), and its place is a teal tick on the strip: a player who cannot hear sees the morph.
 // (The tables are made on a helper thread as the program starts; drawn before that is done, this
 // waits for it, as a MORPH track added before then does.)
+// OWN (batch 6) is drawn from the outline of the table the engine has (Session::LaneSound::ownOutline); with
+// none, ANALOG, which OWN plays then, and the name over the picture says why.
 void SynthScreen::drawTablePicture(SDL_Renderer* r, const Fonts& fonts) const {
     const int x = 8, y = kPictureY, w = kScreenW - 16, h = kPictureH;
     box(r, x, y, w, h, kPanel, kLine);
     Morph::makeTables();
     const TrackData& t = trk();
     const int* v = t.morph.value;
+    const Session::LaneSound& sound = session_.trackSound(project_.track);
+    const bool own = !sound.ownOutline.empty() && sound.ownFrames >= morph::kFramesLeast; // OWN has a table: its outline
+    const auto played = [&](int table) { return table == morph::kOwnTable && !own ? morph::kOwnFallback : table; }; // what plays for it
+    const auto framesOf = [&](int table) { return table == morph::kOwnTable && own ? sound.ownFrames : Morph::tableFrames(played(table)); };
+    const auto read = [&](int table, double place, double x) -> float {
+        if (table != morph::kOwnTable || !own) return Morph::tableRead(played(table), place, x);
+        int j = 0;
+        double toward = 0.0;
+        morph::framePlace(place, sound.ownFrames, &j, &toward);
+        const double at = (x - std::floor(x)) * Session::kOwnOutlinePoints;
+        int i = static_cast<int>(at);
+        if (i >= Session::kOwnOutlinePoints) i = Session::kOwnOutlinePoints - 1;
+        const double f = at - i;
+        const int k = (i + 1) % Session::kOwnOutlinePoints;
+        const float* a = sound.ownOutline.data() + static_cast<std::size_t>(j) * Session::kOwnOutlinePoints;
+        const float* b = a + Session::kOwnOutlinePoints;
+        const double va = a[i] + f * (a[k] - a[i]), vb = b[i] + f * (b[k] - b[i]);
+        return static_cast<float>(va + toward * (vb - va));
+    };
     const int tableA = v[morph::TableA], tableB = morph::tableOfB(v[morph::TableB]);
-    const int frames = Morph::tableFrames(tableA);
+    const int frames = framesOf(tableA), framesB = tableB >= 0 ? framesOf(tableB) : 2;
     const float macro = session_.automated(project_.track, morph::MacroPosition, t.macro[morph::MacroPosition]);
     const auto knob = [&](int id) { return morph::positionPlace(morph::macroBent(static_cast<float>(v[id]), macro, 0.f, 100.f), frames); };
     const double knobA = knob(morph::PositionA);
-    double placeA = knobA, placeB = knob(morph::PositionB);
+    double placeA = knobA, placeB = morph::positionPlace(morph::macroBent(static_cast<float>(v[morph::PositionB]), macro, 0.f, 100.f), framesB);
     float places[kGrainsShown];
     const int n = session_.engine.grainPlaces(project_.track, places, kGrainsShown);
     const bool sounding = n >= 2;
     if (sounding) {
         placeA = places[0] * (frames - 1);
-        if (places[n / 2] >= 0.f) placeB = places[n / 2] * (frames - 1);
+        if (places[n / 2] >= 0.f) placeB = places[n / 2] * (framesB - 1);
     }
     // The waves, each a line across the box.
     const int wx = x + 2, ww = w - 4, wy = y + 3, wh = h - 6 - kFrameStripH;
@@ -733,7 +759,7 @@ void SynthScreen::drawTablePicture(SDL_Renderer* r, const Fonts& fonts) const {
         SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 255);
         int lastX = wx, lastY = 0;
         for (int i = 0; i <= ww - 1; ++i) {
-            const float s = Morph::tableRead(table, place, static_cast<double>(i) / (ww - 1));
+            const float s = read(table, place, static_cast<double>(i) / (ww - 1));
             const int px = wx + i, py = wy + wh / 2 - static_cast<int>(std::lround(s * (wh / 2 - 1)));
             if (i > 0) SDL_RenderDrawLine(r, lastX, lastY, px, py);
             lastX = px, lastY = py;
@@ -747,10 +773,22 @@ void SynthScreen::drawTablePicture(SDL_Renderer* r, const Fonts& fonts) const {
     for (int f = 0; f < frames; ++f) fill(r, sx + (sw - 2) * f / (frames - 1), sy + 2, 1, kFrameStripH - 4, kDim);
     fill(r, sx + static_cast<int>(knobA / (frames - 1) * (sw - 2)), sy, 2, kFrameStripH, kBrass);
     if (sounding) fill(r, sx + static_cast<int>(places[0] * (sw - 2)), sy + 1, 2, kFrameStripH - 2, kTeal);
-    char label[40];
-    if (tableB >= 0) std::snprintf(label, sizeof label, "%s / %s", morph::tableName(tableA), morph::tableName(tableB));
-    else std::snprintf(label, sizeof label, "%s", morph::tableName(tableA));
-    fonts.fixed().small.draw(r, x + 8.f, y + 4.f, label, kText); // (a text over a picture: the tight row's lettering)
+    // The names over it. OWN says what it is made from, or why ANALOG plays in its place (as CLOUD's says the TONE).
+    std::string ownWords;
+    if (tableA == morph::kOwnTable || tableB == morph::kOwnTable) {
+        if (!t.sample[0]) ownWords = "OWN: NO RECORDING, ANALOG PLAYS";
+        else if (sound.noMemory || (sound.ownNoMemory && !own)) ownWords = "OWN: NO MEMORY, ANALOG PLAYS";
+        else if (sound.missing) ownWords = "OWN: FILE NOT FOUND, ANALOG PLAYS";
+        else if (!own) ownWords = "OWN: MAKING THE TABLE";
+        else {
+            ownWords = "OWN: " + sampleLabel(t.sample);
+            for (char& c : ownWords) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
+        }
+    }
+    const auto nameOf = [&](int table) { return table == morph::kOwnTable ? ownWords : std::string(morph::tableName(table)); };
+    const std::string label = tableB >= 0 ? nameOf(tableA) + " / " + nameOf(tableB) : nameOf(tableA);
+    const Font& lettering = fonts.fixed().small;
+    lettering.draw(r, x + 8.f, y + 4.f, cutToRoom(label, lettering, static_cast<float>(w - 16)).c_str(), kText); // (a text over a picture: the tight row's lettering)
 }
 
 void SynthScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
@@ -850,8 +888,8 @@ void SynthScreen::drawMain(SDL_Renderer* r, const Fonts& fonts) const {
         // A purple bar along the bottom: this macro has automation in the cell being worked on.
         if (session_.hasAutomation(project_.track, project_.scene, m)) fill(r, x + 1, y + macroH() - 3, kMacroW - 2, 2, kPurple);
     }
-    if (spec_.recording) drawPicture(r, fonts);
-    if (spec_.table) drawTablePicture(r, fonts);
+    if (spec_.table) drawTablePicture(r, fonts); // (MORPH's, though it holds a recording too)
+    else if (spec_.recording) drawPicture(r, fonts);
     if (tagging()) {
         // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
         tag("inst.folder", kFolderX, kPresetY, kFolderW, kPresetH);
@@ -920,13 +958,17 @@ void SynthScreen::drawSettingsPage(SDL_Renderer* r, const Fonts& fonts) const {
     for (int i = 0; i < itemCount(); ++i) {
         const Item it = item(i);
         const int x = 8 + (i % 4) * kMacroPitchX, y = settingY(rows, i / 4);
-        if (it.id == kRecordingId) { // CLOUD's recording: its name, cut to the box (or the TONE)
+        if (it.id == kRecordingId) { // CLOUD's or MORPH's recording: its name, cut to the box (or the TONE, or NONE)
             const Session::LaneSound& sound = session_.trackSound(project_.track);
-            std::string shown = !trk().sample[0] ? std::string("TONE") : sound.noMemory ? std::string("NO MEMORY") : sound.missing ? std::string("NOT FOUND") : sampleLabel(trk().sample);
+            std::string shown = !trk().sample[0] ? std::string(spec_.table ? "NONE" : "TONE") : sound.noMemory ? std::string("NO MEMORY") : sound.missing ? std::string("NOT FOUND") : sampleLabel(trk().sample);
             for (char& c : shown) c = static_cast<char>(c >= 'a' && c <= 'z' ? c - 32 : c);
-            const Font& valueFont = boxFonts.large;
-            while (shown.size() > 1 && valueFont.width(shown.c_str()) > kMacroW - 14.f) shown.pop_back();
-            valueBox(r, boxFonts, x, y, kMacroW, rowH, it.name, shown.c_str(), -1.f, i == cursor_, holding_, false, iconFor(it.name));
+            // A name too long for the box at the size chosen is cut in LARGE's lettering, so it reads the same words
+            // at every size (as a tight row's: CLAUDE.md), with no space left at its end.
+            const bool cut = boxFonts.large.width(shown.c_str()) > kMacroW - 14.f;
+            const Fonts& nameFonts = cut ? fonts.fixed() : boxFonts;
+            while (shown.size() > 1 && nameFonts.large.width(shown.c_str()) > kMacroW - 14.f) shown.pop_back();
+            while (shown.size() > 1 && shown.back() == ' ') shown.pop_back();
+            valueBox(r, nameFonts, x, y, kMacroW, rowH, it.name, shown.c_str(), -1.f, i == cursor_, holding_, false, iconFor(it.name));
             continue;
         }
         const int value = valueOf(it.id);

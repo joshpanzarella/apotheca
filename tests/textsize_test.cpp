@@ -1390,7 +1390,7 @@ void testTheOtherScreens() {
         rig.key(A, false);
         rig.frames(1);
     }
-    CHECK(pagesSeen == 10 + 6 + 9 + 6 + 3 + 4 + 6);
+    CHECK(pagesSeen == 10 + 6 + 9 + 6 + 3 + 4 + 7);
     {
         // Batch S3 (review): CLOUD's first page, Y held, the song playing: CATCH's choice at its longest (4 bars of a
         // track with a ten-letter name), drawn whole on the page's heading row (the top bar's room cut it short).
