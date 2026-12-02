@@ -5539,7 +5539,7 @@ void testTheEffectsScreen() {
     rig.tap(DOWN, last);
     rig.key(A, false);
     CHECK(rig.project().masterEffects[0].kind == static_cast<int>(EffectKind::Comp));
-    rig.tap(DOWN, 2);
+    rig.tap(DOWN, 3); // (MASTER 2, the master's MIX, then round)
     CHECK(fx.cursorRow() == 0);
     rig.tap(UP);
     CHECK(fx.cursorRow() == FxScreen::kRows - 1);
@@ -6677,7 +6677,7 @@ void testTheFxScreensList() {
     rig.frames(1);
     const int delay = static_cast<int>(EffectKind::Delay), tape = static_cast<int>(EffectKind::Tape), reverb = static_cast<int>(EffectKind::Reverb), hall = static_cast<int>(EffectKind::Hall);
     const int filter = static_cast<int>(EffectKind::Filter);
-    CHECK(FxScreen::kRows == 8 && FxScreen::kSendsRow == 3 && FxScreen::kBusRow == 4 && FxScreen::kMasterRow == 6);
+    CHECK(FxScreen::kRows == 9 && FxScreen::kSendsRow == 3 && FxScreen::kBusRow == 4 && FxScreen::kMasterRow == 6 && FxScreen::kMasterMixRow == 8);
     CHECK(fx.cursorRow() == 0 && fx.cursorColumn() == 0);
 
     // Down the list with nothing but DOWN: every line in turn, none hidden, and round; UP the same way back.
@@ -6705,16 +6705,19 @@ void testTheFxScreensList() {
     rig.key(A, false);
     CHECK(fx.cursorRow() == 1 && fx.cursorColumn() == 0 && project.tracks[0].effects[1].kind == 0);
 
-    // How many settings each line has: two sends; an effect's own; none beside an empty slot.
-    CHECK(fx.settings(0) == 0 && fx.settings(3) == 2 && fx.settings(4) == 4 && fx.settings(5) == 4 && fx.settings(6) == 0);
+    // How many settings each line has: the track's MIX four (two sends, LEVEL, PAN), the master's two; an effect's own;
+    // none beside an empty slot.
+    CHECK(fx.settings(0) == 0 && fx.settings(3) == 4 && fx.settings(4) == 4 && fx.settings(5) == 4 && fx.settings(6) == 0 && fx.settings(8) == 2);
     fx.goTo(3, 0);
     rig.tap(RIGHT);
     CHECK(fx.cursorRow() == 3 && fx.cursorColumn() == 1); // the ECHO send
-    rig.tap(DOWN, 3);
-    CHECK(fx.cursorRow() == 3 && fx.cursorColumn() == 2); // the SPACE send, below it, and the end (owner, 2026-11-28)
+    rig.tap(DOWN);
+    CHECK(fx.cursorRow() == 3 && fx.cursorColumn() == 2); // the SPACE send, below it (owner, 2026-11-28)
+    rig.tap(DOWN, 4);
+    CHECK(fx.cursorRow() == 3 && fx.cursorColumn() == 4); // then LEVEL and PAN (fx-mix), and the end
     rig.tap(RIGHT, 3);
-    CHECK(fx.cursorRow() == 3 && fx.cursorColumn() == 2); // (RIGHT on a send: nothing)
-    rig.tap(UP);
+    CHECK(fx.cursorRow() == 3 && fx.cursorColumn() == 4); // (RIGHT on a MIX stop: nothing)
+    rig.tap(UP, 3);
     CHECK(fx.cursorColumn() == 1);
     rig.tap(DOWN);
     rig.tap(LEFT);
@@ -6754,10 +6757,10 @@ void testTheFxScreensList() {
     fx.goTo(6, 3);
     CHECK(fx.cursorRow() == 6 && fx.cursorColumn() == 0);
     fx.goTo(3, 9);
-    CHECK(fx.cursorColumn() == 2);
+    CHECK(fx.cursorColumn() == 4);
     fx.goTo(-1, -4);
-    CHECK(fx.cursorRow() == 7 && fx.cursorColumn() == 0);
-    fx.goTo(8, 0);
+    CHECK(fx.cursorRow() == 8 && fx.cursorColumn() == 0);
+    fx.goTo(9, 0);
     CHECK(fx.cursorRow() == 0);
 
     // The sends. Hold A + the D-pad: a twentieth at a push, stopping at the ends.
@@ -6771,8 +6774,8 @@ void testTheFxScreensList() {
     CHECK(project.tracks[0].send[0] == 0.f && project.tracks[0].send[1] == 0.f && fx.cursorRow() == 3 && fx.cursorColumn() == 0);
     rig.key(A, false);
     rig.tap(RIGHT);
-    CHECK(fx.cursorColumn() == 2); // where the line was last (goTo, above)
-    rig.tap(UP);
+    CHECK(fx.cursorColumn() == 4); // where the line was last (goTo, above)
+    rig.tap(UP, 3);
     rig.key(A, true);
     rig.tap(UP, 3);
     CHECK(near(project.tracks[0].send[0], 0.15f) && project.tracks[0].send[1] == 0.f);
@@ -7133,16 +7136,17 @@ void testTheFxScreenAsDrawn() {
         draw();
     }
     // ...the tags and the three headings.
-    const char* tags[8] = {"1", "2", "3", "SENDS", "ECHO", "SPACE", "1", "2"};
-    for (int line = 0; line < 8; ++line) CHECK(inked(canvas, scratch, 0, F::kListX + 8.f, F::lineY(line) + smallMid, tags[line], line == 1 ? kText : kDim));
+    const char* tags[9] = {"1", "2", "3", "MIX", "ECHO", "SPACE", "1", "2", "MIX"};
+    for (int line = 0; line < 9; ++line) CHECK(inked(canvas, scratch, 0, F::kListX + 8.f, F::lineY(line) + smallMid, tags[line], line == 1 ? kText : kDim));
     CHECK(inked(canvas, scratch, 0, F::kListX + 1.f, F::lineY(0) - 16.f, "1 DRUMS", kText) && inked(canvas, scratch, 0, F::kListX + 1.f, F::lineY(4) - 16.f, "BUSES", kText));
     CHECK(inked(canvas, scratch, 0, F::kListX + 1.f, F::lineY(6) - 16.f, "MASTER", kText));
     CHECK(inked(canvas, scratch, 0, F::kListX + F::kListW - 1.f - fonts.small.width("THIS TRACK"), F::lineY(0) - 16.f, "THIS TRACK", kDim));
     CHECK(inked(canvas, scratch, 0, F::kListX + F::kListW - 1.f - fonts.small.width("EVERYTHING"), F::lineY(6) - 16.f, "EVERYTHING", kDim));
     // THE PAGE GOES DOWN TO THE HINTS BAR (owner, 2026-11-13: it stopped 40 short): the list's last line ends at the
-    // page's foot, 7 above the bar, as the page's top is 7 under the top bar. The same layout, taller.
-    CHECK(F::kPageBottom == kScreenH - kHintsH - 7 && F::kPageBottom == 449 && F::kLineH == 41 && F::kDialH == 168 && F::kPicH == 140 && F::kSendH == 193 && F::kPickLineH == 38 && F::kHeadH == 93);
-    CHECK(canvas.is(F::kListX + 50, F::kPageBottom - 1, kLine) && canvas.is(F::kListX + 50, F::kPageBottom, kBg) && canvas.is(F::kListX + 50, F::lineY(7), kLine));
+    // page's foot, 7 above the bar, as the page's top is 7 under the top bar. The same layout, taller. (A line is 36
+    // since fx-mix: nine lines, the master's MIX the ninth; the track's MIX rows kMixH.)
+    CHECK(F::kPageBottom == kScreenH - kHintsH - 7 && F::kPageBottom == 449 && F::kLineH == 36 && F::kDialH == 168 && F::kPicH == 140 && F::kSendH == 193 && F::kMixH == 92 && F::kPickLineH == 38 && F::kHeadH == 93);
+    CHECK(canvas.is(F::kListX + 50, F::kPageBottom - 1, kLine) && canvas.is(F::kListX + 50, F::kPageBottom, kBg) && canvas.is(F::kListX + 50, F::lineY(8), kLine));
     CHECK(canvas.is(F::kListX + 50, F::kPageBottom - 2, kPanel)); // (inside the box: the check can tell)
     for (int y = F::kPageBottom; y < kScreenH - kHintsH; ++y) CHECK(canvas.is(F::kListX + 50, y, kBg) && canvas.is(F::kPaneX + 50, y, kBg)); // nothing between the page and the bar
     // The cursor is the teal box round its line, and the tongue to the right.
@@ -7329,33 +7333,38 @@ void testTheFxScreenAsDrawn() {
     draw();
     CHECK(canvas.is(F::kListX + 50, F::lineY(0) + F::kLineH - 3, kPurple));
 
-    // THE SENDS, large: two rows, where each goes, and the automated one marked.
+    // THE MIX LINE, large (fx-mix: its sends over its LEVEL and PAN): four rows, where each send goes, and the
+    // automated one marked.
     session.setSend(0, 0, 0.35f);
     session.setSend(0, 1, 0.1f);
     session.setAutomation(0, 0, autoLaneOfSend(1), 0, 0.5f);
     fx.goTo(F::kSendsRow, 1);
     draw();
-    const auto sendY = [&](int b) { return F::kSendY + b * (F::kSendH + F::kSendGap); };
-    CHECK(inked(canvas, scratch, 0, F::kPaneX + 1.f, F::kPaneY + 2.f, "1 DRUMS, SENDS", kDim));
+    const auto sendY = [&](int b) { return F::mixRowY(F::kSendsRow, b); };
+    const int sendH = F::kMixH;
+    CHECK(inked(canvas, scratch, 0, F::kPaneX + 1.f, F::kPaneY + 2.f, "1 DRUMS, MIX", kDim));
     CHECK(inked(canvas, scratch, 0, F::kPaneX + 12.f, sendY(0) + 12.f, "ECHO", kDim) && inked(canvas, scratch, 0, F::kPaneX + 12.f, sendY(1) + 12.f, "SPACE", kDim));
-    CHECK(inked(canvas, scratch, 2, F::kPaneX + 12.f, sendY(0) + static_cast<float>(F::kSendValueY), "35%", kTeal) && inked(canvas, scratch, 2, F::kPaneX + 12.f, sendY(1) + static_cast<float>(F::kSendValueY), "10%", kText));
-    CHECK(canvas.run(F::kPaneX + 12, sendY(0) + F::kSendBarY + 6, kTeal) == static_cast<int>(std::round((F::kPaneW - 24) * 0.35f)) && canvas.run(F::kPaneX + 12, sendY(1) + F::kSendBarY + 6, kDim) == static_cast<int>(std::round((F::kPaneW - 24) * 0.1f)));
-    CHECK(canvas.run(F::kPaneX + 12, sendY(0) + F::kSendBarY - 1, kTeal) == 0 && canvas.run(F::kPaneX + 12, sendY(0) + F::kSendBarY + 14, kTeal) == 0); // the bar: 14 high, where the constant says
+    CHECK(inked(canvas, scratch, 2, F::kPaneX + 12.f, sendY(0) + static_cast<float>(F::sendValueY(sendH)), "35%", kTeal) && inked(canvas, scratch, 2, F::kPaneX + 12.f, sendY(1) + static_cast<float>(F::sendValueY(sendH)), "10%", kText));
+    CHECK(canvas.run(F::kPaneX + 12, sendY(0) + F::sendBarY(sendH) + 6, kTeal) == static_cast<int>(std::round((F::kPaneW - 24) * 0.35f)) && canvas.run(F::kPaneX + 12, sendY(1) + F::sendBarY(sendH) + 6, kDim) == static_cast<int>(std::round((F::kPaneW - 24) * 0.1f)));
+    CHECK(canvas.run(F::kPaneX + 12, sendY(0) + F::sendBarY(sendH) - 1, kTeal) == 0 && canvas.run(F::kPaneX + 12, sendY(0) + F::sendBarY(sendH) + 14, kTeal) == 0); // the bar: 14 high, where the constant says
     const char* toEcho = "to the ECHO bus: DELAY, TAPE";
     const char* toSpace = "to the SPACE bus: REVERB, ROOM";
     CHECK(inked(canvas, scratch, 0, F::kPaneX + F::kPaneW - 12.f - fonts.small.width(toEcho), sendY(0) + 12.f, toEcho, kDim));
     CHECK(inked(canvas, scratch, 0, F::kPaneX + F::kPaneW - 12.f - fonts.small.width(toSpace), sendY(1) + 12.f, toSpace, kDim));
-    CHECK(inked(canvas, scratch, 0, F::kPaneX + 12.f, sendY(1) + static_cast<float>(F::kSendWordsY), "moves with the pattern", kPurple) && !inked(canvas, scratch, 0, F::kPaneX + 12.f, sendY(0) + static_cast<float>(F::kSendWordsY), "moves with the pattern", kPurple));
-    CHECK(canvas.is(F::kPaneX + 50, sendY(1) + F::kSendLineY, kPurple) && !canvas.is(F::kPaneX + 50, sendY(0) + F::kSendLineY, kPurple) && canvas.is(F::kListX + 50, F::lineY(3) + F::kLineH - 3, kPurple));
+    const char* moving = "moves with the pattern"; // (a short row: on the value's line, at the right)
+    const float movingX = F::kPaneX + F::kPaneW - 12.f - fonts.small.width(moving);
+    CHECK(inked(canvas, scratch, 0, movingX, sendY(1) + F::sendValueY(sendH) + 2.f, moving, kPurple) && !inked(canvas, scratch, 0, movingX, sendY(0) + F::sendValueY(sendH) + 2.f, moving, kPurple));
+    CHECK(canvas.is(F::kPaneX + 50, sendY(1) + F::sendLineY(sendH), kPurple) && !canvas.is(F::kPaneX + 50, sendY(0) + F::sendLineY(sendH), kPurple) && canvas.is(F::kListX + 50, F::lineY(3) + F::kLineH - 3, kPurple));
     CHECK(canvas.is(F::kPaneX - 1, sendY(0) + 20, kTeal) && !canvas.is(F::kPaneX - 1, sendY(1) + 20, kTeal));
-    CHECK(sendY(1) + F::kSendH == F::kPageBottom && canvas.is(F::kPaneX + 50, F::kPageBottom - 1, kLine) && canvas.is(F::kPaneX + 50, F::kPageBottom, kBg)); // to the page's foot
+    CHECK(sendY(3) + sendH == F::kPageBottom && canvas.is(F::kPaneX + 50, F::kPageBottom - 1, kLine) && canvas.is(F::kPaneX + 50, F::kPageBottom, kBg)); // to the page's foot
     {
-        // In the taller row the value stands about midway between the row's name and its bar (within 10 pixels).
-        const float between = (12.f + fonts.small.capHeight() + F::kSendBarY) / 2.f, value = F::kSendValueY + fonts.large.capHeight() / 2.f;
+        // The value stands about midway between the row's name and its bar (within 10 pixels).
+        const float between = (12.f + fonts.small.capHeight() + F::sendBarY(sendH)) / 2.f, value = F::sendValueY(sendH) + fonts.large.capHeight() / 2.f;
         CHECK(std::fabs(value - between) <= 10.f);
     }
-    // The two little bars on the list's line say the same.
-    CHECK(canvas.run(F::kNameX + 14, F::lineY(3) + F::kLineH / 2, kText) == static_cast<int>(std::round(38 * 0.35f)) && canvas.run(F::kNameX + 62 + 14, F::lineY(3) + F::kLineH / 2, kText) == static_cast<int>(std::round(38 * 0.1f)));
+    // The two little bars on the list's line (its upper row) say the same.
+    const int upper = F::littleBarY(fonts, F::kSendsRow, true) + 2;
+    CHECK(canvas.run(F::kNameX + 14, upper, kText) == static_cast<int>(std::round(38 * 0.35f)) && canvas.run(F::kNameX + 62 + 14, upper, kText) == static_cast<int>(std::round(38 * 0.1f)));
     // An empty bus says so, where the send would go.
     session.setEffect(kEchoBus, 0, EffectKind::None);
     draw();
@@ -7389,10 +7398,13 @@ void testTheFxScreenAsDrawn() {
         CHECK(!hinted("settings") && hinted("effects")); // an empty slot has none to go into
         fx.goTo(F::kSendsRow, 0);
         draw();
-        CHECK(hinted("sends") && hinted("send nothing") && !hinted("effects"));
+        CHECK(hinted("mix") && hinted("send nothing") && !hinted("effects"));
         fx.goTo(F::kSendsRow, 2);
         draw();
-        CHECK(hinted("ECHO") && hinted("list") && hinted("turn") && hinted("none") && !hinted("default") && !hinted("dial"));
+        CHECK(hinted("mix") && hinted("list") && hinted("turn") && hinted("none") && !hinted("default") && !hinted("dial"));
+        fx.goTo(F::kSendsRow, 1);
+        draw();
+        CHECK(hinted("SPACE") && hinted("none"));
         fx.goTo(0, 2);
         draw();
         CHECK(hinted("dial") && hinted("turn, type") && hinted("default")); // (DELAY has types: HOLD A turns and switches)
@@ -7913,8 +7925,9 @@ void testTheFxScreenHoldsUp() {
     CHECK(project.tracks[0].send[0] == 0.f && project.tracks[0].send[1] == 0.f && fx.cursorRow() == F::kSendsRow && fx.cursorColumn() == 0);
     // On that line, still in the list, the two sends are already drawn on the right.
     draw();
-    CHECK(inked(canvas, scratch, 0, F::kPaneX + 12.f, F::kSendY + 12.f, "ECHO", kDim) && inked(canvas, scratch, 2, F::kPaneX + 12.f, F::kSendY + static_cast<float>(F::kSendValueY), "0%", kText));
-    CHECK(inked(canvas, scratch, 0, F::kPaneX + 12.f, F::kSendY + F::kSendH + F::kSendGap + 12.f, "SPACE", kDim));
+    CHECK(inked(canvas, scratch, 0, F::kPaneX + 12.f, F::kSendY + 12.f, "ECHO", kDim) && inked(canvas, scratch, 2, F::kPaneX + 12.f, F::kSendY + static_cast<float>(F::sendValueY(F::kMixH)), "0%", kText));
+    CHECK(inked(canvas, scratch, 0, F::kPaneX + 12.f, F::mixRowY(F::kSendsRow, 1) + 12.f, "SPACE", kDim));
+    CHECK(inked(canvas, scratch, 0, F::kPaneX + 12.f, F::mixRowY(F::kSendsRow, 2) + 12.f, "LEVEL", kDim) && inked(canvas, scratch, 0, F::kPaneX + 12.f, F::mixRowY(F::kSendsRow, 3) + 12.f, "PAN", kDim));
 
     // A let go while another screen was showing: the list of effects is not left open, and DOWN moves.
     fx.goTo(1, 0);
@@ -8076,18 +8089,18 @@ void testTheFxScreenSecondReview() {
     for (int step = 0; step < kAutoSteps; ++step) session.setAutomation(0, 0, autoLaneOfSend(0), step, 0.75f);
     rig.frames(1);
     const int wide = F::kPaneW - 24, small = 38;
-    const int bigY = F::kSendY + F::kSendBarY + 3, bigY2 = bigY + F::kSendH + F::kSendGap, smallY = F::lineY(F::kSendsRow) + F::kLineH / 2 - 1, smallX = F::kNameX + 14;
+    const int bigY = F::kSendY + F::sendBarY(F::kMixH) + 3, bigY2 = bigY + F::kMixH + F::kSendGap, smallY = F::littleBarY(fonts, F::kSendsRow, true) + 1, smallX = F::kNameX + 14;
     const auto part = [](int width, float v) { return static_cast<int>(std::round(static_cast<float>(width) * v)); };
     fx.goTo(F::kSendsRow, 0);
     draw();
     CHECK(canvas.run(F::kPaneX + 12, bigY, kDim) == part(wide, 0.25f) && canvas.run(smallX, smallY, kText) == part(small, 0.25f)); // stopped: the knob
-    CHECK(inked(canvas, scratch, 2, F::kPaneX + 12.f, F::kSendY + static_cast<float>(F::kSendValueY), "25%", kText));
+    CHECK(inked(canvas, scratch, 2, F::kPaneX + 12.f, F::kSendY + static_cast<float>(F::sendValueY(F::kMixH)), "25%", kText));
     rig.tap(START);
     rig.render(kStep + kStep / 2);
     rig.frames(1);
     draw();
     CHECK(project.playing && canvas.run(F::kPaneX + 12, bigY, kDim) == part(wide, 0.75f) && canvas.run(smallX, smallY, kText) == part(small, 0.75f));
-    CHECK(inked(canvas, scratch, 2, F::kPaneX + 12.f, F::kSendY + static_cast<float>(F::kSendValueY), "75%", kText));
+    CHECK(inked(canvas, scratch, 2, F::kPaneX + 12.f, F::kSendY + static_cast<float>(F::sendValueY(F::kMixH)), "75%", kText));
     CHECK(canvas.run(F::kPaneX + 12, bigY2, kDim) == part(wide, 0.5f) && canvas.run(smallX + 62, smallY, kText) == part(small, 0.5f)); // SPACE's is not automated: the knob
     fx.goTo(0, 0); // the cursor elsewhere: the small bar is dim, and still the pattern's
     draw();
@@ -12192,7 +12205,7 @@ void testFxSwitchesType() {
             CHECK(draw() && keyInk() == 0 && fx.typeKey() == nullptr && hintKeyed(canvas, scratch, "LEFT / RIGHT", fx.cursorColumn() == 1 ? "list, dial" : "dial"));
             // SENDS have no types: no key held or not, and HOLD A only turns.
             fx.goTo(F::kSendsRow, 2);
-            CHECK(draw() && hintKeyed(canvas, scratch, "UP", "ECHO") && hintKeyed(canvas, scratch, "HOLD A", "turn") && !hintKeyed(canvas, scratch, "HOLD A", "turn, type"));
+            CHECK(draw() && hintKeyed(canvas, scratch, "UP / DOWN", "mix") && hintKeyed(canvas, scratch, "HOLD A", "turn") && !hintKeyed(canvas, scratch, "HOLD A", "turn, type"));
             rig.key(A, true);
             CHECK(draw() && fx.typeKey() == nullptr && !hintKeyed(canvas, scratch, "RIGHT", "type"));
             rig.key(A, false);
@@ -12374,7 +12387,7 @@ void testFxDialsWalkAcross() {
         fx.goTo(FxScreen::kSendsRow, 1);
         CHECK(draw() && hintKeyed(canvas, scratch, "DOWN", "SPACE") && hintKeyed(canvas, scratch, "LEFT", "list") && !hintKeyed(canvas, scratch, "LEFT / RIGHT", "list, dial"));
         fx.goTo(FxScreen::kSendsRow, 2);
-        CHECK(draw() && hintKeyed(canvas, scratch, "UP", "ECHO") && hintKeyed(canvas, scratch, "LEFT", "list") && !hintKeyed(canvas, scratch, "LEFT", "dial"));
+        CHECK(draw() && hintKeyed(canvas, scratch, "UP / DOWN", "mix") && hintKeyed(canvas, scratch, "LEFT", "list") && !hintKeyed(canvas, scratch, "LEFT", "dial"));
         fx.goTo(FxScreen::kBusRow, 1);
         CHECK(draw() && hintKeyed(canvas, scratch, "LEFT / RIGHT", "list, dial"));
     }
@@ -12397,8 +12410,9 @@ void testFxSendsWalkUpAndDown() {
     const int S = FxScreen::kSendsRow;
     const auto at = [&](int column) { return fx.cursorRow() == S && fx.cursorColumn() == column; };
     const auto untouched = [&] { return project.tracks[0].send[0] == 0.35f && project.tracks[0].send[1] == 0.5f; };
-    // From the list: RIGHT is ECHO (never used yet). DOWN is SPACE; DOWN again stops; UP is ECHO; UP again stops,
-    // on SENDS (not the line above). RIGHT on either does nothing.
+    // From the list: RIGHT is ECHO (never used yet). DOWN is SPACE, then LEVEL, then PAN (fx-mix: the MIX line's four
+    // stops, stacked); DOWN again stops; UP walks back to ECHO; UP again stops, on the MIX line (not the line above).
+    // RIGHT on any does nothing.
     fx.goTo(S, 0);
     rig.tap(RIGHT);
     CHECK(at(1));
@@ -12406,9 +12420,15 @@ void testFxSendsWalkUpAndDown() {
     CHECK(at(1));
     rig.tap(DOWN);
     CHECK(at(2));
+    rig.tap(DOWN);
+    CHECK(at(3));
+    rig.tap(DOWN);
+    CHECK(at(4));
     rig.tap(DOWN, 2);
-    CHECK(at(2));
+    CHECK(at(4));
     rig.tap(RIGHT, 2);
+    CHECK(at(4));
+    rig.tap(UP, 2);
     CHECK(at(2));
     rig.tap(UP);
     CHECK(at(1));
@@ -12431,13 +12451,13 @@ void testFxSendsWalkUpAndDown() {
     CHECK(fx.cursorRow() == S + 1 && fx.cursorColumn() == 0);
     rig.tap(UP);
     CHECK(at(0));
-    // Held, DOWN runs to SPACE and stops; UP back to ECHO.
+    // Held, DOWN runs to PAN and stops; UP back to ECHO.
     fx.goTo(S, 1);
     rig.key(DOWN, true);
     rig.frames(90);
     rig.key(DOWN, false);
     rig.frames(1);
-    CHECK(at(2));
+    CHECK(at(4));
     rig.key(UP, true);
     rig.frames(90);
     rig.key(UP, false);
@@ -12463,7 +12483,7 @@ void testFxSendsWalkUpAndDown() {
     rig.tap(LEFT);
     rig.key(A, false);
     CHECK(at(1) && untouched());
-    // The stick, A up: down is SPACE, up ECHO, across to the right nothing, to the left the list.
+    // The stick, A up: down is the next stop, up the one before, across to the right nothing, to the left the list.
     fx.goTo(S, 1);
     rig.key(STICK_DOWN, true);
     rig.frames(1);
@@ -12484,7 +12504,7 @@ void testFxSendsWalkUpAndDown() {
     rig.frames(60);
     rig.key(STICK_DOWN, false);
     rig.frames(1);
-    CHECK(at(2) && untouched());
+    CHECK(at(4) && untouched());
     rig.key(STICK_LEFT, true);
     rig.frames(1);
     rig.key(STICK_LEFT, false);
@@ -12494,16 +12514,19 @@ void testFxSendsWalkUpAndDown() {
     rig.frames(1);
     rig.key(STICK_RIGHT, false);
     rig.frames(1);
-    CHECK(at(2) && untouched()); // (the send last used)
+    CHECK(at(4) && untouched()); // (the stop last used)
     // A bus's dials, side by side, still walk across: DOWN does nothing there.
     fx.goTo(FxScreen::kBusRow, 1);
     rig.tap(DOWN);
     CHECK(fx.cursorRow() == FxScreen::kBusRow && fx.cursorColumn() == 1);
     rig.tap(RIGHT);
     CHECK(fx.cursorRow() == FxScreen::kBusRow && fx.cursorColumn() == 2);
-    // The bar's key: DOWN on ECHO, UP on SPACE.
-    CHECK(FxScreen::sendWalkKeyFor(0) == nullptr);
-    CHECK(std::strcmp(FxScreen::sendWalkKeyFor(1), "DOWN") == 0 && std::strcmp(FxScreen::sendWalkKeyFor(2), "UP") == 0);
+    // The bar's key: DOWN on the first stop (ECHO), UP / DOWN between (SPACE, LEVEL), UP on the last (PAN); the master's
+    // two, DOWN and UP.
+    CHECK(FxScreen::mixWalkKeyFor(0, 4) == nullptr);
+    CHECK(std::strcmp(FxScreen::mixWalkKeyFor(1, 4), "DOWN") == 0 && std::strcmp(FxScreen::mixWalkKeyFor(2, 4), "UP / DOWN") == 0);
+    CHECK(std::strcmp(FxScreen::mixWalkKeyFor(3, 4), "UP / DOWN") == 0 && std::strcmp(FxScreen::mixWalkKeyFor(4, 4), "UP") == 0);
+    CHECK(std::strcmp(FxScreen::mixWalkKeyFor(1, 2), "DOWN") == 0 && std::strcmp(FxScreen::mixWalkKeyFor(2, 2), "UP") == 0);
     Canvas canvas, scratch;
     CHECK(canvas.ok && scratch.ok);
     if (!canvas.ok || !scratch.ok) return;
@@ -12522,8 +12545,20 @@ void testFxSendsWalkUpAndDown() {
             CHECK(draw() && hintKeyed(canvas, scratch, "DOWN", "SPACE") && hintKeyed(canvas, scratch, "LEFT", "list") && hintKeyed(canvas, scratch, "HOLD A", "turn"));
             CHECK(!hintKeyed(canvas, scratch, "UP", "ECHO") && !hintKeyed(canvas, scratch, "LEFT / RIGHT", "list, dial"));
             fx.goTo(S, 2);
-            CHECK(draw() && hintKeyed(canvas, scratch, "UP", "ECHO") && hintKeyed(canvas, scratch, "LEFT", "list") && hintKeyed(canvas, scratch, "B", "none"));
+            CHECK(draw() && hintKeyed(canvas, scratch, "UP / DOWN", "mix") && hintKeyed(canvas, scratch, "LEFT", "list") && hintKeyed(canvas, scratch, "B", "none"));
             CHECK(!hintKeyed(canvas, scratch, "DOWN", "SPACE") && !hintKeyed(canvas, scratch, "LEFT", "dial"));
+            fx.goTo(S, 3); // LEVEL (fx-mix)
+            CHECK(draw() && hintKeyed(canvas, scratch, "UP / DOWN", "mix") && hintKeyed(canvas, scratch, "A", "lane") && hintKeyed(canvas, scratch, "B", "0 DB"));
+            fx.goTo(S, 4); // PAN
+            CHECK(draw() && hintKeyed(canvas, scratch, "UP", "LEVEL") && hintKeyed(canvas, scratch, "A", "lane") && hintKeyed(canvas, scratch, "B", "middle"));
+            fx.goTo(FxScreen::kMasterMixRow, 1); // the master's LEVEL
+            CHECK(draw() && hintKeyed(canvas, scratch, "DOWN", "PAN") && hintKeyed(canvas, scratch, "A", "lane") && hintKeyed(canvas, scratch, "B", "0 DB"));
+            fx.goTo(FxScreen::kMasterMixRow, 2);
+            CHECK(draw() && hintKeyed(canvas, scratch, "UP", "LEVEL") && hintKeyed(canvas, scratch, "B", "middle"));
+            fx.goTo(FxScreen::kMasterMixRow, 0); // the master's MIX line, in the list
+            CHECK(draw() && hintKeyed(canvas, scratch, "RIGHT", "mix") && !hintKeyed(canvas, scratch, "B", "send nothing"));
+            fx.goTo(S, 0);
+            CHECK(draw() && hintKeyed(canvas, scratch, "RIGHT", "mix") && hintKeyed(canvas, scratch, "B", "send nothing"));
         }
     }
     if (project.playing) session.togglePlay(false);
@@ -14106,14 +14141,14 @@ void testMorphOnATrack() {
     rig.project().track = 1;
     char text[48];
     ui::trackName(rig.project(), 1, text, sizeof text);
-    CHECK(std::string(text) == "2 MORPH" && isSynth(track.kind) && !holdsRecording(track.kind));
+    CHECK(std::string(text) == "2 MORPH" && isSynth(track.kind) && holdsRecording(track.kind)); // (OWN's table is made from it: batch 6)
     const InstrumentInfo* info = instrument(TrackKind::Morph);
     CHECK(info && std::string(info->word) == "morph" && std::string(info->presetEnding) == ".morph" && info->synth == SynthKind::Morph);
     CHECK(&kInstruments[kInstrumentCount - 1] == info && trackKindFromWord("morph") == TrackKind::Morph);
     CHECK(std::string(info->about) == "wavetables, swept from wave to wave" && std::string(info->shortName) == "MRPH");
     const MorphPatch first = Morph::presetPatch(0);
     CHECK(track.preset == 0 && std::string(morphSpec().presetName(0)) == "Analog Sweep" && std::equal(first.value, first.value + morph::kSettings, track.morph.value));
-    CHECK(settingCount(TrackKind::Morph) == 29 && presetSettingCount(TrackKind::Morph) == 29 && shownSettingCount(TrackKind::Morph) == 29);
+    CHECK(settingCount(TrackKind::Morph) == 31 && presetSettingCount(TrackKind::Morph) == 31 && shownSettingCount(TrackKind::Morph) == 31);
     CHECK(builtInPresets(TrackKind::Morph) >= Morph::presetCount());
     session.audition(1, 60, 0.9f);
     CHECK(rig.listen(4000) > 0.01f);
@@ -14147,13 +14182,13 @@ void testMorphOnATrack() {
         rig.frames(1), rig.render(48000);
     }
 
-    // The device screen: MAIN, then ADVANCED: OSC (TABLE A first), VOICE, FILTER, AMP, ENV.
+    // The device screen: MAIN, then ADVANCED: OSC (TABLE A first), VOICE, FILTER, AMP, ENV, SOURCE.
     session.view = View::Device;
     rig.frames(2);
     SynthScreen& screen = rig.app.morph();
     screen.goTo(0, SynthScreen::kAdvanced);
     rig.tap(A);
-    CHECK(screen.page() == 1 && screen.pageCount() == 6 && screen.settingHere() == morph::TableA);
+    CHECK(screen.page() == 1 && screen.pageCount() == 7 && screen.settingHere() == morph::TableA);
     rig.key(A, true);
     rig.tap(UP); // ANALOG > PULSE: a choice, a click a press
     rig.key(A, false);
@@ -14171,7 +14206,8 @@ void testMorphOnATrack() {
             if (id >= 0 && id < morph::kSettings) ++seen[id];
         }
     for (int id = 0; id < morph::kSettings; ++id) CHECK(seen[id] == 1);
-    CHECK(spec.pages == 6 && std::string(spec.pageNames[1]) == "OSC" && std::string(spec.pageNames[5]) == "ENV" && spec.table && !spec.recording);
+    CHECK(spec.pages == 7 && std::string(spec.pageNames[1]) == "OSC" && std::string(spec.pageNames[5]) == "ENV" && std::string(spec.pageNames[6]) == "SOURCE" && spec.table &&
+          spec.recording && spec.recordingPage == 6);
     const char* const lanes[kSynthMacros] = {"POSITION", "MIX", "CUTOFF", "RESO", "ENV POS", "ENV CUT", "DETUNE", "RELEASE"}; // the engine's lanes (morph::Macro)
     for (int m = 0; m < kSynthMacros; ++m) CHECK(std::string(spec.macroNames[m]) == lanes[m]);
     CHECK(morph::macroSetting(morph::MacroEnvCutoff) == morph::EnvCutoff && morph::macroSetting(morph::MacroRelease) == morph::Release);
@@ -14267,11 +14303,11 @@ void testMorphsHintsAndPicture() {
     rig->project().track = 1;
     rig->app.session().view = View::Device;
     SynthScreen& screen = rig->app.morph();
-    CHECK(screen.pageCount() == 6);
+    CHECK(screen.pageCount() == 7);
     int states = 0;
     for (int menu = 0; menu < 2; ++menu)
         for (int page = 0; page < screen.pageCount(); ++page) {
-            const int stops = page == 0 ? SynthScreen::kMainStops : morphSpec().itemCount(page);
+            const int stops = page == 0 ? SynthScreen::kMainStops : morphSpec().itemCount(page) + (page == morphSpec().recordingPage ? 1 : 0); // (SOURCE's RECORDING)
             for (int cursor = 0; cursor < stops; ++cursor)
                 for (int held = 0; held < 2; ++held) {
                     screen.goTo(page, cursor);
@@ -14290,11 +14326,12 @@ void testMorphsHintsAndPicture() {
                         CHECK(hintKeyed(canvas, scratch, "Y", "new sound") == !macro);
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
+                    if (!held && page == morphSpec().recordingPage && cursor == 0) CHECK(hintKeyed(canvas, scratch, "A", "list") && hintKeyed(canvas, scratch, "R1", "record") && hintKeyed(canvas, scratch, "Y", "catch"));
                     if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
         }
-    CHECK(states == 2 * 2 * (SynthScreen::kMainStops + morph::kSettings));
+    CHECK(states == 2 * 2 * (SynthScreen::kMainStops + morph::kSettings + 1));
 
     // The picture: POSITION A's brass mark on the strip where the knob puts it (Analog Sweep: 30, frame
     // 10.3 of 32); the wave teal somewhere in each column's room; no purple with B off, purple with it on.
@@ -14343,6 +14380,222 @@ void testMorphsHintsAndPicture() {
     bool nearMiddle = false;
     for (int dy = -2; dy <= 2; ++dy) nearMiddle = nearMiddle || canvas.is(midX, midY + dy, ui::kTeal);
     CHECK(nearMiddle);
+}
+
+// MORPH's own table (batch 6): SOURCE is the last page, one L1 from OSC, landing past RECORDING; a tap of A there
+// is the list of recordings (MORPH's title), a pick puts TABLE A on OWN (one step of undo with it) and the table is
+// made off the app thread and handed to the engine; hold A + UP the next one; START and END read in tenths and make
+// it again; the song keeps the recording's name, START and END, and opens it made again; a missing file: ANALOG
+// plays and the picture says so; ROLL keeps OWN; MAIN's picture draws OWN's frames, not ANALOG's.
+void testMorphsOwnTable() {
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    const Fonts& fonts = *canvas.fonts;
+    std::unique_ptr<Rig> rig(new Rig);
+    Session& session = rig->app.session();
+    const std::string folder = tempFolder("morphown");
+    session.useSongFolder(folder + "/songs", 7u);
+    session.useSampleFolder(folder + "/samples");
+    mkdir((folder + "/samples").c_str(), 0755);
+    // A second at 192 Hz: 64 windows of 750 samples, three cycles each. And one at 320 Hz, five a window.
+    std::vector<float> three(48000), five(48000);
+    for (std::size_t i = 0; i < three.size(); ++i) {
+        three[i] = static_cast<float>(0.5 * std::sin(6.283185307179586 * 192.0 * i / 48000.0));
+        five[i] = static_cast<float>(0.5 * std::sin(6.283185307179586 * 320.0 * i / 48000.0));
+    }
+    CHECK(writeWav(folder + "/samples/three.wav", three, 48000) && writeWav(folder + "/samples/five.wav", five, 48000));
+    CHECK(session.addTrack(TrackKind::Morph));
+    const int t = rig->project().trackCount() - 1;
+    rig->project().track = t;
+    TrackData& track = rig->project().tracks[t];
+    session.view = View::Device;
+    rig->frames(2);
+    SynthScreen& screen = rig->app.morph();
+    const auto hasOwn = [&] { // (the engine's MORPH: a new one when the song is sent again, by undo and an open)
+        const Morph* m = dynamic_cast<const Morph*>(rig->engine->synthForTests(t));
+        return m && m->hasOwnTable();
+    };
+    rig->render(256);
+    CHECK(!hasOwn() && track.morph.value[morph::TableA] == morph::Analog);
+
+    // SOURCE, from OSC: L1 once (the pages go round), on START; LEFT is RECORDING (NONE).
+    screen.goTo(0, SynthScreen::kAdvanced);
+    rig->tap(A);
+    CHECK(screen.page() == 1);
+    rig->tap(L1);
+    CHECK(screen.page() == 6 && screen.settingHere() == morph::Start && !screen.onRecording());
+    rig->tap(LEFT);
+    CHECK(screen.onRecording());
+    const int steps = session.undoSteps();
+    rig->tap(A);
+    CHECK(screen.picker().isOpen());
+    while (screen.picker().under() && screen.picker().under()->name != "three") rig->tap(DOWN);
+    rig->tap(A);
+    rig->frames(2);
+    CHECK(!screen.picker().isOpen() && std::string(track.sample) == "three" && track.morph.value[morph::TableA] == morph::kOwnTable);
+    session.keepTables(true);
+    rig->frames(60);
+    rig->render(256);
+    CHECK(hasOwn() && session.trackSound(t).ownFrames == morph::kOwnFrames && session.undoSteps() == steps + 1);
+    session.letGoHeard();
+    session.audition(t, 48, 0.9f);
+    CHECK(rig->listen(4800) > 0.01f);
+    rig->render(48000);
+    // The picture: OWN's frame, three cycles, crosses the middle five times or more; ANALOG's first frame (a
+    // sine), once.
+    const auto crossings = [&] {
+        rig->frames(1);
+        canvas.clear();
+        rig->app.draw(canvas.r, fonts);
+        const int y0 = SynthScreen::kPictureY + 3, y1 = SynthScreen::kPictureY + SynthScreen::kPictureH - 3 - SynthScreen::kFrameStripH, mid = (y0 + y1) / 2;
+        int flips = 0, was = 0;
+        for (int x = 12; x < ui::kScreenW - 12; ++x)
+            for (int y = y0; y < y1; ++y)
+                if (std::abs(y - mid) > 3 && canvas.is(x, y, ui::kTeal)) {
+                    const int side = y < mid ? 1 : -1;
+                    flips += was != 0 && side != was;
+                    was = side;
+                    break;
+                }
+        return flips;
+    };
+    screen.goTo(0, SynthScreen::kPreset);
+    session.setSynthSetting(t, morph::PositionA, 0);
+    rig->frames(2);
+    const int ownFlips = crossings();
+    CHECK(ownFlips >= 5 && ownFlips <= 7);
+    session.setSynthSetting(t, morph::TableA, morph::Analog);
+    CHECK(crossings() <= 2);
+    session.setSynthSetting(t, morph::TableA, morph::kOwnTable);
+    // Undo: the pick and OWN go back together; the table goes with the recording.
+    session.undo();
+    session.undo();
+    session.undo();
+    rig->frames(3);
+    CHECK(!track.sample[0] && track.morph.value[morph::TableA] == morph::Analog);
+    rig->render(960);
+    CHECK(!hasOwn());
+    session.redo();
+    rig->frames(3);
+    session.keepTables(true);
+    rig->render(960);
+    CHECK(std::string(track.sample) == "three" && track.morph.value[morph::TableA] == morph::kOwnTable && hasOwn());
+
+    // Hold A + UP on RECORDING: the next one (five), made again; A is already on OWN, so B stays off.
+    screen.goTo(6, 0);
+    const std::vector<std::string> names = session.sampleNames();
+    session.setTrackSample(t, names.front()); // ("five", then "three")
+    session.keepTables(true);
+    rig->key(A, true);
+    rig->tap(UP);
+    rig->key(A, false);
+    session.keepTables(true);
+    CHECK(std::string(track.sample) == names[1] && morph::tableOfB(track.morph.value[morph::TableB]) < 0);
+    // START and END: tenths of a percent, each click another reading; turned, the table is made again.
+    const SynthSpec& spec = morphSpec();
+    char text[32];
+    spec.settingText(morph::Start, 125, text, sizeof text);
+    CHECK(std::string(text) == "12.5%");
+    spec.settingText(morph::End, 1000, text, sizeof text);
+    CHECK(std::string(text) == "100.0%");
+    screen.goTo(6, 1);
+    const std::vector<float> outlineWas = session.trackSound(t).ownOutline;
+    rig->key(A, true);
+    rig->tap(UP);
+    rig->key(A, false);
+    CHECK(track.morph.value[morph::Start] == 1);
+    // Turned while one is made: that one is dropped when done and the newest made (what a bounce waits for too).
+    session.setSynthSetting(t, morph::Start, 200);
+    session.keepTables(false);
+    CHECK(session.tableMaking(t));
+    session.setSynthSetting(t, morph::Start, 300);
+    while (!session.tableDone(t)) SDL_Delay(1);
+    session.keepTables(false); // START 200's, done: dropped, never handed in; START 300's started
+    CHECK(session.trackSound(t).ownOutline == outlineWas && session.tableMaking(t));
+    session.finishStretching();
+    rig->render(256);
+    CHECK(session.trackSound(t).ownOutline != outlineWas && hasOwn() && !session.tableMaking(t));
+    {
+        Clip file;
+        CHECK(readWav(folder + "/samples/" + track.sample + ".wav", file));
+        const std::unique_ptr<OwnTable> want = OwnTable::make(file.data(), nullptr, static_cast<long>(file.size()), 300, 1000);
+        const std::vector<float>& drawn = session.trackSound(t).ownOutline;
+        double worst = 0.0;
+        for (int f : {0, 31, 63})
+            for (int i = 0; i < Session::kOwnOutlinePoints; i += 17)
+                worst = std::max(worst, (double)std::fabs(drawn[static_cast<std::size_t>(f * Session::kOwnOutlinePoints + i)] - want->read(f, static_cast<double>(i) / Session::kOwnOutlinePoints)));
+        CHECK(worst == 0.0); // START 300's, not 200's
+    }
+    // B on OWN, A on a built-in: a pick leaves A where it is.
+    session.setSynthSetting(t, morph::TableA, morph::Fold);
+    session.setSynthSetting(t, morph::TableB, 1 + morph::kOwnTable);
+    screen.goTo(6, 0);
+    rig->key(A, true);
+    rig->tap(DOWN);
+    rig->key(A, false);
+    CHECK(track.morph.value[morph::TableA] == morph::Fold && std::string(track.sample) == names[0]);
+    session.finishStretching(); // (B alone on OWN: its table made for the new recording)
+    CHECK(!session.trackSound(t).ownOutline.empty() && !session.tableMaking(t));
+    // Neither on OWN: hold A + UP puts A on it, as the list's pick does.
+    session.setSynthSetting(t, morph::TableB, 0);
+    rig->key(A, true);
+    rig->tap(UP);
+    rig->key(A, false);
+    CHECK(track.morph.value[morph::TableA] == morph::kOwnTable && std::string(track.sample) == names[1]);
+    session.finishStretching();
+    // POSITION reads in OWN's 64 frames; B on OWN as well, its own.
+    spec.readingIn(track.morph.value, morph::PositionA, 100, text, sizeof text);
+    CHECK(std::string(text) == "FRAME 64.0");
+    spec.readingIn(track.morph.value, morph::PositionB, 100, text, sizeof text);
+    CHECK(std::string(text) == "FRAME 32.0");
+    spec.readingIn(track.morph.value, morph::EnvPosition, -100, text, sizeof text);
+    CHECK(std::string(text) == "-63.0 FRAMES");
+    // ROLL keeps OWN where it is on, and START and END.
+    std::unique_ptr<TrackData> rolled(new TrackData(track));
+    for (unsigned seed = 0; seed < 50; ++seed) {
+        spec.roll(*rolled, seed);
+        CHECK(rolled->morph.value[morph::TableA] == morph::kOwnTable && rolled->morph.value[morph::Start] == 300 && rolled->morph.value[morph::End] == 1000);
+    }
+
+    // The song keeps it: the recording's name (the sampler's line), START and END; opened, the table made again.
+    const std::string written = songText(rig->project());
+    CHECK(written.find("sound " + std::string(track.sample) + "\npreset") != std::string::npos);
+    std::unique_ptr<Project> again(new Project);
+    CHECK(parseSong(written, *again) && std::string(again->tracks[t].sample) == track.sample && again->tracks[t].morph.value[morph::Start] == 300 &&
+          again->tracks[t].morph.value[morph::TableA] == morph::kOwnTable);
+    // A song written before START and END: the whole recording.
+    std::string old = written;
+    const std::size_t at = old.find("\nsettings", old.find("track morph"));
+    const std::size_t lineEnd = old.find('\n', at + 1);
+    std::string line = old.substr(at + 1, lineEnd - at - 1);
+    line = line.substr(0, line.rfind(' ')), line = line.substr(0, line.rfind(' ')); // (the last two numbers off)
+    old.replace(at + 1, lineEnd - at - 1, line);
+    CHECK(parseSong(old, *again) && again->tracks[t].morph.value[morph::Start] == 0 && again->tracks[t].morph.value[morph::End] == 1000);
+    CHECK(session.saveNow());
+    const std::string song = session.songName();
+    CHECK(session.newSong() && session.openSong(song));
+    session.keepTables(true);
+    rig->frames(2);
+    const Morph* opened = dynamic_cast<const Morph*>(rig->engine->synthForTests(t));
+    CHECK(opened && hasOwn() && rig->project().tracks[t].morph.value[morph::Start] == 300);
+
+    // A missing recording: ANALOG plays, the picture says why, and nothing is made.
+    TrackData& now = rig->project().tracks[t];
+    CHECK(std::remove((folder + "/samples/" + now.sample + ".wav").c_str()) == 0);
+    session.applyProject();
+    session.keepTables(true);
+    rig->render(960);
+    CHECK(session.trackSound(t).missing && !session.tableMaking(t));
+    const Morph* sent = dynamic_cast<const Morph*>(rig->engine->synthForTests(t));
+    CHECK(sent && !hasOwn());
+    session.audition(t, 60, 0.9f);
+    CHECK(rig->listen(4800) > 0.01f); // (ANALOG)
+    screen.goTo(0, SynthScreen::kPreset);
+    rig->frames(1);
+    canvas.clear();
+    rig->app.draw(canvas.r, fonts);
+    CHECK(crossings() <= 2); // ANALOG's first frame
 }
 
 // ACID's hints fit the bar at 0 over, on MAIN and both pages, A held and not, with either help; MAIN
@@ -15436,6 +15689,7 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--morph") { // just MORPH's own
         testMorphOnATrack();
         testMorphsHintsAndPicture();
+        testMorphsOwnTable();
         std::printf(failures ? "%d check(s) failed\n" : "MORPH's tests passed\n", failures);
         return failures ? 1 : 0;
     }
@@ -15751,6 +16005,7 @@ int main(int argc, char** argv) {
     testAcidsHintsFit();
     testMorphOnATrack();
     testMorphsHintsAndPicture();
+    testMorphsOwnTable();
     testAcidsAccentMark();
     testAnAcidLine();
     testCloudOnATrack();

@@ -377,8 +377,8 @@ is read, Apotheca works out what it will take from the file itself:
 
 | What you did | What happens when it does not fit |
 | --- | --- |
-| Picked a recording (a lane, the sampler, CLOUD, a preset, a new take or CATCH) | Nothing changes: the lane keeps what it had. The box says `NO MEMORY: NEEDS 31 MB` |
-| Opened a song, put on a kit, undid a step | Every recording that fits is loaded. The rest are **NOT LOADED**, and the song keeps their names: a lane says NO MEMORY: / DRUM PLAYS, a sampler track is silent, CLOUD plays its TONE. The box says `NO MEMORY: 3 NOT LOADED` once |
+| Picked a recording (a lane, the sampler, CLOUD, MORPH, a preset, a new take or CATCH) | Nothing changes: the lane keeps what it had. The box says `NO MEMORY: NEEDS 31 MB` |
+| Opened a song, put on a kit, undid a step | Every recording that fits is loaded. The rest are **NOT LOADED**, and the song keeps their names: a lane says NO MEMORY: / DRUM PLAYS, a sampler track is silent, CLOUD plays its TONE, a MORPH on OWN plays ANALOG. The box says `NO MEMORY: 3 NOT LOADED` once |
 | A multisample | The notes that fit play; the box says how many did not |
 | An EDIT (PITCH down, GAIN...) | The edit is not made; `NO MEMORY: NEEDS ...` |
 | FIT | The lane plays the recording as it is, not fitted, until its FIT is changed |
@@ -401,8 +401,8 @@ A fourth screen, after INST. **Two columns, and everything is in view.**
 
 | Column | Holds |
 | --- | --- |
-| Left: the list | Eight lines, always there. **THIS TRACK**: its three effects, one after the other, then its **SENDS** (how much of it goes to ECHO, how much to SPACE). **BUSES**: what **ECHO** and **SPACE** hold, one effect each, shared by every track. **MASTER**: the two effects on everything, after the tracks are mixed. |
-| Right: the line picked | Large. A heading (where it is, the effect, its TYPE, what it is doing just now), a picture of what the effect does, then its settings as dials side by side: each its name and its value. For SENDS: the two sends. |
+| Left: the list | Nine lines, always there. **THIS TRACK**: its three effects, one after the other, then its **MIX**: how much of it goes to ECHO (E), how much to SPACE (S), its LEVEL (L) and its PAN (P). **BUSES**: what **ECHO** and **SPACE** hold, one effect each, shared by every track. **MASTER**: the two effects on everything, after the tracks are mixed, then its **MIX**: the LEVEL and PAN of everything. |
+| Right: the line picked | Large. A heading (where it is, the effect, its TYPE, what it is doing just now), a picture of what the effect does, then its settings as dials side by side: each its name and its value. For a MIX line: its rows one above the other (the track's ECHO, SPACE, LEVEL, PAN; the master's LEVEL, PAN). |
 
 Both columns go down to the hints bar.
 
@@ -416,22 +416,23 @@ they are doing to the sound just now (MASTER: both its sides together).
 
 | Where | Button | Does |
 | --- | --- | --- |
-| The list | Up / down | The next line. All eight, round the ends. |
+| The list | Up / down | The next line. All nine, round the ends. |
 | | Right | Into the line's settings, **at the one last used there**: the dial you came in to, walked right to, or pressed anything on. Walking out with left only passes the dials on the way, so right goes back to the dial you started the walk out from (not the first) |
 | | **Hold A** | **The list of effects opens on the right**: the seven families, each line naming its types. Up / down steps through it, and you **hear** each one at once, but it is only **tried**: the effect that was in the slot, its settings and its automation are kept aside. **Let go of A** and the one you are on goes in (another family at its usual settings, its automation gone). Let go on the effect you started on and it is back exactly as it was. |
 | | Hold A + left / right | The **TYPE**, for an effect that has types. Tried too, with the settings the two types share; let go and it goes in, its automation moved with it |
 | | Hold A, then **B** | **As it was**: nothing tried goes in. Leaving the screen or the track with A held does the same |
-| | Hold B | **Deletes the effect**, with its settings and its automation: a bar fills for half a second, and the heading says DELETING THIS EFFECT. Let go sooner and it stays. **SELECT + B brings it back**, its settings and automation with it. On SENDS a tap of B: nothing sent. |
+| | Hold B | **Deletes the effect**, with its settings and its automation: a bar fills for half a second, and the heading says DELETING THIS EFFECT. Let go sooner and it stays. **SELECT + B brings it back**, its settings and automation with it. On the track's MIX a tap of B: nothing sent (its LEVEL and PAN stay). |
 | | Hold Y + up / down | On one of the track's own three lines: **moves it** there, settings, automation and MODs with it. The cursor goes with it; the ends stop. One step of undo. The buses' and the master's never move. |
-| The settings | Left / right | The next dial, across: they sit side by side (on SENDS, see below). **Left from the first is back to the list**, on the same line. Right on the last stops. The stick across does the same. A dial left passes through is not remembered as the one last used |
+| The settings | Left / right | The next dial, across: they sit side by side (on a MIX line, see below). **Left from the first is back to the list**, on the same line. Right on the last stops. The stick across does the same. A dial left passes through is not remembered as the one last used |
 | | Up / down | Nothing, without A (hold A to turn the dial) |
 | | **Hold A + left / right** | **The TYPE before / after** (COMP to DUCK), at once, in the same grip that turns the value: the cursor stays on its row. The first and the last type stop. |
 | | Hold A + up / down | The stick turns it. The D-pad moves it a twentieth, or to the next choice (BAND's FREQ: a third of an octave). |
 | | **Hold Y** on BAND's FREQ, GAIN or Q | **Moves the band two ways at once**: left / right is FREQ, up / down is GAIN (on the Q dial, Q). The stick does both together (push it on a slant); the D-pad moves each a push (FREQ a third of an octave, GAIN or Q a twentieth). The cursor stays. Not on SHAPE, and with A held A's jobs stand (left / right is still the TYPE). With WRITE on, both are recorded. The bar says it only while Y is held: it has no room before. |
-| | B | Its usual value. A send: nothing sent. |
-| SENDS' two sends | Up / down | **ECHO and SPACE sit one above the other, so up / down goes between them**: down from ECHO to SPACE, up from SPACE to ECHO; the ends stop. The stick up / down the same |
-| | Left / right | **Left is back to the list** from either; right does nothing. Right from the list lands on the send last used |
-| | Hold A + up / down | Turns the send under the cursor, as a dial (hold A + left / right: nothing) |
+| | B | Its usual value. A send: nothing sent. LEVEL: 0 DB. PAN: the MIDDLE. |
+| A MIX line | Up / down | **Its rows sit one above the other, so up / down goes between them**: on the track's, ECHO, SPACE, LEVEL, PAN; on the master's, LEVEL, PAN; the ends stop. The stick up / down the same |
+| | Left / right | **Left is back to the list** from any; right does nothing. Right from the list lands on the one last used |
+| | Hold A + up / down | Turns the one under the cursor, as a dial (hold A + left / right: nothing). A send a twentieth; **LEVEL a dB, PAN a step (up is to the right)**: these are the SONG mixer's own LEVEL and PAN, the same values, so turning one here shows on SONG's card and the other way round |
+| | A (a tap) | Its lane, as on any knob (see "The lane" under Automation): a track's in its cell, the master's in the scene |
 
 **A slot remembers each type's own settings.** Turn a COMP, switch to the
 DUCK, then back: the COMP is exactly as you left it, not rebuilt from the
@@ -455,7 +456,7 @@ brings it back).
 cursor stays on the same line and setting, and the top bar names the new
 track. It stops at the first and the last track, as the SONG screen does.
 **With A held on a setting, A stays held** when the new track has the same
-effect in that slot (and always on SENDS): hold A, turn, R1, turn, R1... turns
+effect in that slot (and always on a MIX line): hold A, turn, R1, turn, R1... turns
 one dial across the tracks in one grip. Another effect there, or none, lets A
 go; press it again. An effect being tried in the list is called off, as before.
 
@@ -525,7 +526,7 @@ line too.
 
 A **send** is a copy of a track fed to a shared effect. ECHO holds a delay,
 SPACE holds a reverb. Each track says how much of itself goes to each, from
-0 to 100%, on its SENDS line. Both start at 0.
+0 to 100%, on its MIX line. Both start at 0.
 
 | | An effect on the track | A send |
 | --- | --- | --- |
@@ -548,7 +549,7 @@ SPACE holds a reverb. Each track says how much of itself goes to each, from
   nothing, and the echoes it already made ring on.
 - The master's effects come after, so they act on the echoes and the room too.
 - A send can be **automated** like any setting (see Automation).
-- **THROW** sends one drum hit or one note in full, whatever the SENDS line
+- **THROW** sends one drum hit or one note in full, whatever the MIX line
   says: hold X on it and press A. See "THROW" under PATTERN.
 - **A new song has DELAY (TAPE) on ECHO and REVERB (HALL) on SPACE.** So does a song made
   before there were sends: nothing in it is sent, so it sounds as it did, and
@@ -1134,8 +1135,9 @@ A macro, a setting of an effect, a send, or a level or pan on the mixer can be
 
 1. **SELECT + X** turns WRITE on. A red WRITE chip shows in the top bar.
 2. Play the song, and move the thing: hold A on a macro (INST), on an
-   effect's setting or a send (FX: the track's, the buses' and the master's
-   lines), or on a head on SONG for its LEVEL and PAN, and turn it.
+   effect's setting, a send, a LEVEL or a PAN (FX: the track's, the buses' and
+   the master's lines, and the two MIX lines), or on a head on SONG for its
+   LEVEL and PAN, and turn it.
 3. What you do is written step by step. Turn WRITE off (SELECT + X again) and
    it plays back every time round.
 
@@ -1146,8 +1148,9 @@ LEVEL and PAN, and what ECHO and SPACE hold**, is written into **the scene**
 that is playing: turn the master's GLUE with WRITE on, and it comes back every
 time that scene plays, whatever cell you were looking at. A scene's lanes run
 the scene's whole length (its longest cell), and copy, move and empty with the
-scene (NEXT SCENE, a scene pasted, REPEATS' hold B). COPY A BAR copies a cell,
-so it carries the track's lanes, never the scene's. A cell's FILL has its own
+scene (NEXT SCENE, a scene pasted, REPEATS' hold B). **COPY A BAR copies only
+the cell**, so it carries the track's lanes (its LEVEL and PAN too), never the
+scene's master and bus lanes. A cell's FILL has its own
 track lanes; the scene's lanes play their own bar under it.
 
 | | |
@@ -1156,7 +1159,7 @@ track lanes; the scene's lanes play their own bar under it.
 | Steps with nothing written | The setting rests where its knob is |
 | A mark | A purple line under a macro or setting that has automation in the cell being worked on. While it plays, the box shows the value the pattern has it at. |
 | Take it away | **B** on the macro, setting or send: back to its middle or default, and its automation in this cell is cleared |
-| See and change it step by step | **Tap A** on the knob, or **Y** with A held on a head on SONG for its LEVEL (PAN, if you just turned it): its lane (next section) |
+| See and change it step by step | **Tap A** on the knob: its lane (next section). LEVEL and PAN too, on FX's MIX lines |
 | What can be automated | A synth's eight macros; the four settings of each of a track's three effects; its two sends; its LEVEL and PAN on the mixer (a MOD on them moves about the automation). On the scene: the four settings of each of the master's two effects, the master's LEVEL and PAN, and the settings of what ECHO and SPACE hold (their LEVEL too). Not the settings on a synth's ADVANCED pages. |
 | Undo | SELECT + B takes back a recorded pass like any other edit |
 
@@ -1171,9 +1174,10 @@ ever written.
 send, on the track's lines, the buses' or the master's) and its **lane**
 fills the screen: what the pattern does with that knob, one step at a time,
 bar by bar. A tap is A down and up again quickly, with nothing turned; held,
-A still turns the knob as ever. **On SONG**, hold A on a head for the mixer
-and press **Y**: the lane of its LEVEL, or of its PAN if PAN is what you
-just turned (a tap of A on a head still changes the instrument).
+A still turns the knob as ever. **LEVEL and PAN are knobs like these** on
+FX's MIX lines (the track's, and the master's last in the list): a tap of A
+on either opens its lane. (On SONG a tap of A on a head changes the
+instrument, and Y with A held there does nothing.)
 
 A track's knob (a macro, its effects, its sends, its LEVEL and PAN) shows
 **the cell** you are working on: the cell's bars, and its FILL last. The
@@ -1240,13 +1244,15 @@ one of two kinds:
 
 Each track has **two MODs**. Each one is aimed at one knob: a macro (INST),
 a setting of one of the track's effects, a send (FX), or the track's LEVEL or
-PAN on the mixer (aimed from the MOD tab). On LEVEL a MOD at 100% swings from
+PAN on the mixer (aimed from the MOD tab, or with X held on LEVEL or PAN on
+FX's MIX line). On LEVEL a MOD at 100% swings from
 silence to twice the mixer's level; on PAN from the middle it reaches either
 side. The mixer still shows its own LEVEL and PAN. A setting that is a
 choice (a filter's TYPE, a delay's TIME, Phazed's CHORUS and OCTAVE) takes no MOD.
 
 **Hold X on the knob.** While X is held its MOD shows: on INST where LIVE
-OUTPUT was, on FX where the heading was (on SENDS, in the other send's row).
+OUTPUT was, on FX where the heading was (on a MIX line, in its pair's row:
+ECHO's in SPACE's and back, LEVEL's in PAN's and back).
 Each button's chip in the bottom bar stands under the field it sets.
 
 | With X held on a knob | Does |
@@ -1351,12 +1357,14 @@ and level.
   copies of one before them (kept so each bank is whole: `tools/fm6/README.md`).
   ROM 3A's LASERSWEEP rings about a minute after its keys go up, as the
   cartridge has it.
-- **73 more in twelve folders of their own, each a whole track sound** (the
+- **89 more in fourteen folders of their own, each a whole track sound** (the
   synth with its effects, sends and MODs, picked as one): **KEYS** (7: electric
   pianos, a clav through a wah, a worn celeste, vibes), **BASS** (6), **BELLS &
   METAL** (6), **PADS** (6), **LEADS** (6), **PLUCKS** (6), **FX & ATMOS** (6) and
   **MOVING** (6: a MOD is most of the sound); then 24 more, factory voices
-  given a room: **ORGANS**, **BRASS**, **DRONES** and **ARPS** (6 each). Some are factory voices dressed up,
+  given a room: **ORGANS**, **BRASS**, **DRONES** and **ARPS** (6 each), then **E.PIANOS** (8: tine
+  pianos through chorus, phaser, wah, tape) and **MALLETS** (8: marimba, vibes, steel pan,
+  celeste, tubular bells). Some are factory voices dressed up,
   some are new voices. Nobody has heard them yet: their levels, peaks and tails
   are measured, and each MOD is checked to change the sound. The ten to try first:
 
@@ -1452,7 +1460,7 @@ damps it (RELEASE; at RING letting go does nothing, as a marimba has no damper).
   starts on Marimba**, so notes placed at once play a marimba line. After
   them, presets that hold a track sound (effects, sends, MODs: "Presets"
   above), in folders of their own: SHIMMER (Glass Steps, a bell through
-  SHIMMER with a STEPPER on POSITION), then **79 more in ten folders**:
+  SHIMMER with a STEPPER on POSITION), then **95 more in twelve folders**:
   ATMOS (glass drawn by a breath, a singing bowl, pads that swell and beat),
   METAL (gongs, an anvil, a steel pan, a comb, a ring modulator), GAMELAN
   (bronze in pairs that beat), PREPARED (strings with bolts, paper, clips,
@@ -1461,7 +1469,10 @@ damps it (RELEASE; at RING letting go does nothing, as a marimba has no damper).
   bloom), TEXTURES (worn, crushed, fuzzed, backwards) and MOVING (a MOD is
   most of the sound: a STEPPER walking where a marimba is struck, wood
   turning to metal while it rings), then BASS and KEYS (eight each: plucked,
-  struck and buzzing basses; struck strings, tines and bars played as keys).
+  struck and buzzing basses; struck strings, tines and bars played as keys),
+  then GUITARS and BOWED (eight each: a string through the GUITAR body and a
+  pedal, nylon, steel, twelve-string, a funk wah, a surf spring; strings, a
+  bell, vibes and glass drawn by a long breath of noise).
   Ten to try first: Bowed Glass, Singing
   Bowl, Gong Wash, Ombak, Bolt Piano, Hand Pan, Dub Kalimba, Jawari, Timbre
   Walk, Wood To Metal. Nobody has heard them yet; each was measured to play
@@ -1560,7 +1571,7 @@ note at 100%, a slide is a note's GLIDE.
   slide takes the glide's own length (the roll's line), or 60 MS at SLIDE FIXED.
 - **One voice**: the newest note wins, and letting it go never goes back to a
   note still held. In a chord the last key to start sounds.
-- **64 presets in nine folders**: CLASSIC (Classic Saw, Classic Square,
+- **88 presets in twelve folders**: CLASSIC (Classic Saw, Classic Square,
   Rubber Saw, Hollow Square, Echo Line, Low Pulse, Echo Square, Bright
   Classic), SQUELCH (resonance up, short decays: Squelch, Rubber Duck, Wet
   Snap, Screamer, and four with a STEPPER walking the cutoff: Step Squelch,
@@ -1571,7 +1582,10 @@ note at 100%, a slide is a note's GLIDE.
   (a MOD plays the knob: Breathing, Wobble Reso, Semitone Steps, Drift), then
   CLEAN (round lines, little resonance), LEADS (an octave up, through an
   echo, a ring, a flanger or a vowel), DUB (into the delays and the rooms) and
-  HARD (folded, crushed, clipped, fuzzed), eight each. **A
+  HARD (folded, crushed, clipped, fuzzed), eight each, then MINIMAL (little
+  resonance, short notes, a room or a dub echo), RAVE (driven hard: saturated,
+  folded, phased, an octave under, a dub siren) and BLEEPS (an octave up, short,
+  through PING, PITCH, COMB, RING or STUTTER), eight each. **A
   new ACID track starts on Classic Saw.** Ten to try first: Rubber Saw, Echo
   Line, Squelch, Wet Snap, Step Squelch, Long Squelch, Sub Line, Burnt Rubber,
   Dub Smash, Drift. Each was measured playing a 16-step acid line: a sane
@@ -1662,16 +1676,17 @@ track makes a sound at once.
 - **Y on MAIN rolls a new cloud**: SPRAY, SIZE, DENSITY, SCATTER, SHAPE, PITCH
   SPRAY, PITCH STEPS, REVERSE and STEREO. It never changes the recording,
   POSITION, SCAN, PITCH, TUNE, the envelope or the levels. One step of undo.
-- **48 presets in eight folders**: STILL (one place, held: Soft Cloud, Glass
+- **80 presets in twelve folders**: STILL (one place, held: Soft Cloud, Glass
   Hold, Breath Pad, Frozen Shimmer, Still Water, Halo), DRIFT (the place moves:
   Slow Tide, Backwards River, Wander, Tape Scrub, Drifting Choir, Pendulum),
   DUST (short grains, sparse: Dust, Crackle, Rain on Glass, Embers, Static
   Specks, Step Dust) and CHOIR (pitched on octaves and fifths: Fifths Choir,
   Octave Ghosts, Cathedral, Low Choir, Bloom Choir, Choir Sweep), then PADS,
   DRONES, PLUCKS and RHYTHM (in time with the song: a STEPPER or an effect
-  plays it), six each. **A new
-  CLOUD track starts on Soft Cloud, on the TONE.** Thirteen carry a MOD, 23 an
-  effect or a send. A preset picked keeps the track's recording; **a preset of
+  plays it), six each, then TEXTURES (beds that keep changing), GLITCH (cut up,
+  backwards, crushed, by chance), AIR (breath, wind and vowels) and KEYS (tuned
+  grains played as an instrument), eight each. **A new
+  CLOUD track starts on Soft Cloud, on the TONE.** A preset picked keeps the track's recording; **a preset of
   your own saved on CLOUD keeps its recording's name**, and picked again puts
   that recording back (by its name, else the one recording of the same name in
   another folder, else it says RECORDING NOT FOUND and keeps the track's).
@@ -1739,10 +1754,20 @@ sound walks through the table while the note plays.
 - **16 built-in tables**: ANALOG, PULSE, SYNC, VOWEL, ORGAN, HARMONIC, FOLD,
   BEND, FM, RATIO, DRIVE, STEPS, GRIT, COMB, BELL, GLASS. They are made when
   the program starts (about a fifth of a second on a desk).
+- **OWN: a table from your own recording.** TABLE A and TABLE B have one more
+  choice after the 16, OWN. Its table is made from the track's recording,
+  picked on the last page, SOURCE (below): the part of it from START to END is
+  cut into **64 equal slices, and each slice is played as one wave**. No pitch
+  is guessed, so a voice becomes a buzzing, talking tone and a drum loop a
+  gritty one; turn POSITION (or let the MOD ENV or a MOD move it) and the sound
+  walks through the recording. A and B on OWN both read the one table.
 - **MAIN shows the waves**, between PRESET and the macros: A's wave in teal,
-  B's in purple behind it, and under them a strip of the 32 frames with
-  POSITION A in brass. While a key sounds, the wave is the one the newest key
-  reads, so you see the MOD ENV or a MOD moving it.
+  B's in purple behind it, and under them a strip of the 32 frames (OWN's 64)
+  with POSITION A in brass. While a key sounds, the wave is the one the newest
+  key reads, so you see the MOD ENV or a MOD moving it. On OWN the names over
+  it say the recording ("OWN: BREAK"), or why ANALOG plays in OWN's place:
+  NO RECORDING, FILE NOT FOUND, NO MEMORY, or MAKING THE TABLE for the moment
+  it is being made.
 - **UNISON** stacks up to four copies of each oscillator, spread by DETUNE and
   WIDTH. Six keys sound at once, fewer with UNISON up: the box says how many
   ("2, 6 KEYS"; "4, 3 KEYS" with B on).
@@ -1751,17 +1776,19 @@ sound walks through the table while the note plays.
   and CUTOFF.
 - **Y on MAIN rolls a new sound**: both tables and POSITIONs, MIX, B's tuning,
   SUB, UNISON, DETUNE, WIDTH, the filter, the MOD ENV and its two amounts.
-  OCTAVE, TUNE, the AMP envelope, KEY TRACK, VELOCITY and LEVEL stay. One step
-  of undo.
-- **64 presets in eleven folders**: BASIC (one table each, played plainly: Analog
+  OCTAVE, TUNE, the AMP envelope, KEY TRACK, VELOCITY and LEVEL stay, and so do
+  an oscillator on OWN and START and END. One step of undo.
+- **88 presets in fifteen folders**: BASIC (one table each, played plainly: Analog
   Sweep, Pulse Width, Sync Rise, Vowel Talk, Organ Stops, Harmonic Walk, Fold
   Grow, FM Bell), PADS, LEADS, BASS and MOVING (a MOD on POSITION in each: a
   table played as a sequence of waves, a free LFO, a step with chance), then
-  KEYS, PLUCKS (six each), BELLS, ARPS, DRONES and FX (five each). **A new
-  MORPH track starts on Analog Sweep.** Seventeen carry a MOD, 33 an effect or
-  a send.
+  KEYS, PLUCKS (six each), BELLS, ARPS, DRONES and FX (five each), then
+  STRINGS, BRASS, ORGANS and DIGITAL (FM, RATIO, STEPS, GRIT, BELL and GLASS
+  tables), six each. **A new MORPH track starts on Analog Sweep.**
 - **On the WiFi page** the TABLES section draws A's and B's: every frame of the
   table stacked, the one POSITION reads bright. Click or drag to move POSITION.
+  OWN is not drawn there (the page says it is on OWN), and the recording is
+  picked on the handheld.
 
 The macros. Each at +0 is the patch as it is; a preset puts all eight back.
 None is a choice, so each takes a MOD (hold X on it).
@@ -1777,7 +1804,8 @@ None is a choice, so each takes a MOD (hold X on it).
 | DETUNE | the unison's spread |
 | RELEASE | the AMP envelope's release |
 
-ADVANCED is five pages. L1 and R1 turn them.
+ADVANCED is six pages. L1 and R1 turn them, and go round: SOURCE, the last,
+is one L1 from OSC.
 
 | Page | Setting | Reads |
 | --- | --- | --- |
@@ -1802,15 +1830,51 @@ ADVANCED is five pages. L1 and R1 turn them.
 | | KEY TRACK | 0%: the cutoff stays put; 100%: it follows the key an octave an octave |
 | AMP | ATTACK, DECAY, SUSTAIN, RELEASE | the envelope below |
 | ENV | ATTACK, DECAY, SUSTAIN, RELEASE | the MOD ENV, the same scale |
-| | > POSITION | OFF, or +- up to 31 FRAMES at the envelope's top |
+| | > POSITION | OFF, or +- up to 31 FRAMES at the envelope's top (63 on OWN) |
 | | > CUTOFF | OFF, or +- up to 6 OCT at the envelope's top |
+| SOURCE | RECORDING | the track's recording, or NONE |
+| | START | 0.0% to 100.0% of the recording: where OWN's 64 slices begin |
+| | END | where they end (100.0% the recording's end) |
+
+**Your own sound on SOURCE** (as CLOUD's RECORDING, the same keys):
+
+| On RECORDING | Does |
+| --- | --- |
+| A (a tap) | the list of recordings (MORPH: PICK ITS RECORDING); each one you land on is heard at middle C |
+| Hold A + UP / DOWN | the next or the one before, heard at once when stopped |
+| B with A held | puts back the recording it had when A went down |
+| R1 | RECORD from the input (again to stop) |
+| Y | CATCH: the last bar the song played (hold Y + LEFT / RIGHT for 1, 2 or 4 bars, + UP / DOWN for the mix or one track) |
+
+Picking a recording puts TABLE A on OWN when neither A nor B is on it, so you
+hear your sound at once (one step of undo with the pick). The table is made in
+the background in about a twentieth of a second on a desk (a guess of half a
+second on the handheld); until it is ready the track plays what it had.
+Turning START or END makes it again. A slice shorter than 32 samples is
+widened to that, so START and END together still give 64 slices. A START past
+END takes the part between them all the same.
+
+- **Each slice is one wave**: its first 512 harmonics are kept, its join (where
+  the wave's end meets its start) is faded so it does not click, and every
+  slice takes the first slice's phases, so two slices never cancel each other
+  when POSITION is between them (their shapes change, their sound does not).
+- **Each slice is made as loud as it can go, but lifted no more than 24 dB
+  past the loudest one**: the tail of a hit is a wave to play; near silence
+  stays near silent (its hiss is not made loud).
+- **The song keeps the recording's name**, START and END, as CLOUD keeps its
+  recording, and the table is made again when the song opens. A recording
+  missing from the card: OWN plays ANALOG and MAIN says FILE NOT FOUND.
+- **It takes memory**: the recording as read and about 5 MB for the table. A
+  pick that would not fit is refused (`NO MEMORY: NEEDS 6 MB`); a table that
+  would not fit is not made and OWN plays ANALOG until START, END or the
+  recording changes.
 
 **Nobody has heard it**, on the desk or the handheld: the tests and the stills
 have seen it. The handheld makes the same tables and the same sound to the
-bit (tested under an emulator with its build, not on the device). Its cost on
-the desk: six keys about 0.5% of one core, every stream sounding about 0.7%;
-the handheld is about 13 to 17 times slower (not run there). The plan:
-`docs/plans/wavetable-plan.md`.
+bit (tested under an emulator with its build, not on the device; OWN's tables
+have not been tried there). Its cost on the desk: six keys about 0.5% of one
+core, every stream sounding about 0.7%, the same on OWN; the handheld is about
+13 to 17 times slower (not run there). The plan: `docs/plans/wavetable-plan.md`.
 
 ## The envelope
 
@@ -1977,8 +2041,7 @@ with the level and the pan, in words and as two bars.
 | LEFT / RIGHT | PAN, one step a press, from L 50 to R 50. MIDDLE is the usual. |
 | The stick | The same, in big moves. |
 | B | Back to the usual: 0 DB and MIDDLE. (B on a head without A still only deletes, held.) |
-| Y | The **lane** of LEVEL, step by step (of PAN, if PAN is what you turned last): see "The lane" under Automation. A tap of A comes back. |
-| START | Plays and stops, as always. X and L1 do nothing while A is held, and Y does not mute, so a track is not muted or soloed by mistake. |
+| START | Plays and stops, as always. X, Y and L1 do nothing while A is held, so a track is not muted or soloed by mistake. |
 
 - Pressing A while a track is being deleted (B held, its head filling)
   stops the delete, as any other button does. So does it on a cell.
@@ -2000,6 +2063,15 @@ with the level and the pan, in words and as two bars.
   The head always shows the mixer's own setting.
 - With eleven or twelve tracks the columns are a little narrower, since
   MASTER takes one: a drum track's head reads DRUM.
+- **LEVEL and PAN are on FX too**, on the track's **MIX** line (under its
+  three effects: ECHO, SPACE, LEVEL, PAN) and on the master's MIX line (the
+  last line of the list: LEVEL, PAN). They are the same two values: turn one
+  here and FX shows it, and the other way round. There they work as a send
+  does: UP / DOWN walks to them, **hold A** + UP / DOWN turns them (a dB, a
+  step of PAN; UP is to the right), B puts the one under the cursor back (0 DB,
+  the MIDDLE) and clears its automation in the cell, **a tap of A opens its
+  lane** (every step of it: see "The lane" under Automation), and **hold X**
+  is a track's LEVEL or PAN MOD, as on any knob. The master's take no MOD.
 
 ## Longer phrases
 
@@ -3327,11 +3399,13 @@ moment fade out once, and such a sound then plays four notes at a time
 instead of eight.
 
 Phazed's 65 presets are in seven folders (Keys, Bass, Brass & Leads, Strings &
-Pads, Bells & Plucks, Organs, Drums & FX). **48 more, in eight folders of their
+Pads, Bells & Plucks, Organs, Drums & FX). **72 more, in twelve folders of their
 own, are each a whole track sound** (the synth with its effects, sends and
 MODs: "Presets" above): STAGE KEYS (a tine piano through tremolo, a worn
 digital piano, a clav through a wah), DEEP BASS, LEADS, PADS, PLUCKS, BELLS,
-DRONES and TEXTURES, six each. Each starts from one of the 65 and bends it.
+DRONES and TEXTURES, six each; then 24 more: SYNTHWAVE, LO-FI (keys and
+pads off a worn tape), ARPS and CHIP (squares and noise with the bits cut
+down), six each. Each starts from one of the 65 and bends it.
 Nobody has heard them yet; each was measured to play at a sane level, not
 clip, end its tail and have every MOD change the sound (`presets_test
 --heard-phazed`).
@@ -3361,7 +3435,7 @@ pages are that synth's panel:
   String II, Organ I ... Planet, Jet). On FOLDER, hold A and press up or down
   to go from one bank to the other. A new JAX-EP track starts on the first.
   After them, presets that hold a track sound (effects, sends, MODs: "Presets"
-  above), **126 in fourteen folders of their own**: PADS (Warm Pad, then pads that
+  above), **142 in sixteen folders of their own**: PADS (Warm Pad, then pads that
   breathe, shimmer and bloom), STRINGS, BRASS, BASS (subs, an accented resonant
   line, sync growls, a dub sub), LEAD (single lines: sync, fuzz, vowels, a breath),
   KEYS (metal pianos, a rotor organ, a wah clavinet), PLUCK, SEQUENCE (for
@@ -3369,7 +3443,8 @@ pages are that synth's panel:
   SYNC & METAL (the two CROSS MODs), ATMOS (whistling noise, a worn radio, a
   haunted organ), CLASSIC 80S and MOVING (a MOD is most of the sound), then
   ORGAN and BELLS (eight each: drawbar, pipe and combo organs on the GATE;
-  METAL and SYNC rings). The first 110 have at least one MOD each. Ten to try first: Tidal Pad, Bowed Sync, Acid Line,
+  METAL and SYNC rings), then STABS and DRONES (eight each: chord hits through
+  a dub echo, a wah or a stutter; slow drones of two DCOs beating). The first 110 have at least one MOD each. Ten to try first: Tidal Pad, Bowed Sync, Acid Line,
   Dub Sub, Sync Scream, Suitcase Keys, Berlin Bass, Night Wind, Haunted Organ,
   Interval Walk. Nobody has heard them yet; each was measured to play at a
   sane level, never reach the VCA's clip (at full velocity too), end its tail

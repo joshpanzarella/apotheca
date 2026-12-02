@@ -10,6 +10,7 @@
 
 #include "tables.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <memory>
@@ -250,7 +251,7 @@ long sizeOffset(int m) {
 
 const float* Table::at(int frame, int m) const { return data.data() + static_cast<std::size_t>(frame) * frameFloats() + sizeOffset(m); }
 
-Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const std::vector<double>& sine) {
+Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const std::vector<double>& sine, double liftMost) {
     Table table;
     if (frames < kFramesLeast) frames = kFramesLeast;
     table.frames = frames;
@@ -258,28 +259,44 @@ Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const st
     table.amp.assign(static_cast<std::size_t>(frames) * (kTopHarmonics + 1), 0.f);
     std::vector<Point> a(kLengthMost);
     const std::size_t given = cosine.size() / (kTopHarmonics + 1);
+    const auto firstOf = [&](int f) { return static_cast<std::size_t>(f < static_cast<int>(given) ? f : static_cast<int>(given) - 1) * (kTopHarmonics + 1); };
+    // Size m of a frame, by an inverse FFT of the harmonics it holds: value(x) = sum c cos + s sin, so
+    // the bin n is (c - i s) / 2 and its mirror the other half.
+    const auto inverse = [&](std::size_t from, int m, double scale) {
+        const int length = sizeLength(m), h = sizeHarmonics(m);
+        for (int i = 0; i < length; ++i) a[i] = Point();
+        for (int n = 1; n <= h; ++n) {
+            a[n].re = 0.5 * cosine[from + n] * scale;
+            a[n].im = -0.5 * sine[from + n] * scale;
+            a[length - n].re = a[n].re;
+            a[length - n].im = -a[n].im;
+        }
+        fft().run(a, length, true);
+    };
+    // The top size's peak: every size of the frame is scaled so it is 1 (with liftMost, by no more than
+    // liftMost times what lifts the loudest frame to 1).
+    const auto peakOf = [&](std::size_t from) {
+        inverse(from, 0, 1.0);
+        double peak = 0.0;
+        for (int i = 0; i < sizeLength(0); ++i) peak = std::fabs(a[i].re) > peak ? std::fabs(a[i].re) : peak;
+        return peak;
+    };
+    std::vector<double> peaks(static_cast<std::size_t>(frames), 0.0);
+    double loudest = 0.0;
+    if (liftMost > 0.0)
+        for (int f = 0; f < frames; ++f) {
+            peaks[static_cast<std::size_t>(f)] = peakOf(firstOf(f));
+            loudest = peaks[static_cast<std::size_t>(f)] > loudest ? peaks[static_cast<std::size_t>(f)] : loudest;
+        }
     for (int f = 0; f < frames; ++f) {
-        const std::size_t from = static_cast<std::size_t>(f < static_cast<int>(given) ? f : static_cast<int>(given) - 1) * (kTopHarmonics + 1);
-        // Every size by an inverse FFT of the harmonics it holds: value(x) = sum c cos + s sin, so the
-        // bin n is (c - i s) / 2 and its mirror the other half.
-        double scale = 1.0;
-        for (int pass = 0; pass < 2; ++pass) {
-            for (int m = pass == 0 ? 0 : 0; m < (pass == 0 ? 1 : kSizes); ++m) {
-                const int length = sizeLength(m), h = sizeHarmonics(m);
-                for (int i = 0; i < length; ++i) a[i] = Point();
-                for (int n = 1; n <= h; ++n) {
-                    a[n].re = 0.5 * cosine[from + n] * scale;
-                    a[n].im = -0.5 * sine[from + n] * scale;
-                    a[length - n].re = a[n].re;
-                    a[length - n].im = -a[n].im;
-                }
-                fft().run(a, length, true);
-                if (pass == 0) { // the top size's peak: every size of the frame is scaled so it is 1
-                    double peak = 0.0;
-                    for (int i = 0; i < length; ++i) peak = std::fabs(a[i].re) > peak ? std::fabs(a[i].re) : peak;
-                    scale = peak > 1e-12 ? 1.0 / peak : 1.0;
-                    continue;
-                }
+        const std::size_t from = firstOf(f);
+        const double peak = liftMost > 0.0 ? peaks[static_cast<std::size_t>(f)] : peakOf(from);
+        double scale = peak > 1e-12 ? 1.0 / peak : 1.0;
+        if (liftMost > 0.0) scale = loudest > 1e-12 ? std::min(scale, liftMost / loudest) : 1.0;
+        {
+            for (int m = 0; m < kSizes; ++m) {
+                const int length = sizeLength(m);
+                inverse(from, m, scale);
                 float* d = table.data.data() + static_cast<std::size_t>(f) * frameFloats() + sizeOffset(m);
                 for (int i = 0; i < length; ++i) d[i] = static_cast<float>(a[i].re);
                 d[-1] = d[length - 1];
@@ -312,6 +329,116 @@ Table tableFromWaves(int frames, double (*wave)(double, double)) {
         }
     }
     return tableFromHarmonics(frames, c, s);
+}
+
+// ---- a player's own table (batch 6) ----------------------------------------------------------------
+
+namespace {
+// The recording at a place in samples, straight between two (its two sides' mean); a place past either
+// end goes round (only a seam's fade ever asks there, and only by a window's share).
+struct Recording {
+    const float* left;
+    const float* right;
+    long length;
+    double at(long i) const {
+        i %= length;
+        if (i < 0) i += length;
+        return right ? 0.5 * (static_cast<double>(left[i]) + right[i]) : static_cast<double>(left[i]);
+    }
+    double read(double place) const {
+        const double f = std::floor(place);
+        const long i = static_cast<long>(f);
+        const double part = place - f;
+        const double a = at(i);
+        return part > 0.0 ? a + part * (at(i + 1) - a) : a;
+    }
+    // A point's share of a window `step` samples wide: read where it starts, or, past one sample a
+    // point, the mean of reads a sample or less apart across it (a window longer than kRecipePoints
+    // samples would otherwise skip what is between its points, and fold it down).
+    double point(double place, double step) const {
+        if (step <= 1.0) return read(place);
+        const int n = static_cast<int>(std::ceil(step));
+        double sum = 0.0;
+        for (int k = 0; k < n; ++k) sum += read(place + step * k / n);
+        return sum / n;
+    }
+};
+} // namespace
+
+void ownCycle(const float* left, const float* right, long length, int start, int end, int frame, std::vector<double>& out) {
+    out.assign(kRecipePoints, 0.0);
+    double from = 0.0, window = 0.0;
+    ownSpan(length, start, end, &from, &window);
+    if (!left || window <= 0.0) return;
+    const Recording rec = {left, right, length};
+    const double at = from + window * frame, step = window / kRecipePoints;
+    const bool after = seamFromAfter(length, at, window);
+    for (int i = 0; i < kRecipePoints; ++i) {
+        const double x = static_cast<double>(i) / kRecipePoints;
+        double v = rec.point(at + window * x, step);
+        // The seam: from what comes after the window into the window (its first share), or from the window
+        // into what came before it (its last), so the cycle's end runs on into its start.
+        if (after && x < kSeamShare) {
+            const double t = x / kSeamShare;
+            v = (1.0 - t) * rec.point(at + window * (1.0 + x), step) + t * v;
+        } else if (!after && x > 1.0 - kSeamShare) {
+            const double t = (x - (1.0 - kSeamShare)) / kSeamShare;
+            v = (1.0 - t) * v + t * rec.point(at + window * (x - 1.0), step);
+        }
+        out[i] = v;
+    }
+}
+
+Table tableFromRecording(const float* left, const float* right, long length, int start, int end) {
+    const std::size_t row = kTopHarmonics + 1;
+    std::vector<double> c(static_cast<std::size_t>(kOwnFrames) * row, 0.0), s(c.size(), 0.0);
+    std::vector<Point> a(kRecipePoints);
+    std::vector<double> cycle;
+    for (int f = 0; f < kOwnFrames; ++f) {
+        ownCycle(left, right, length, start, end, f, cycle);
+        for (int i = 0; i < kRecipePoints; ++i) a[i].re = cycle[static_cast<std::size_t>(i)], a[i].im = 0.0;
+        fft().run(a, kRecipePoints, false);
+        for (int n = 1; n <= kTopHarmonics; ++n) { // (as tableFromWaves)
+            c[f * row + n] = 2.0 * a[n].re / kRecipePoints;
+            s[f * row + n] = -2.0 * a[n].im / kRecipePoints;
+        }
+    }
+    // Every frame's phases: frame 1's, or where frame 1 has none of a harmonic, the first frame's that has.
+    // Each harmonic keeps its size; its cosine and sine parts are that size along the phase taken.
+    for (int n = 1; n <= kTopHarmonics; ++n) {
+        double loudest = 0.0;
+        for (int f = 0; f < kOwnFrames; ++f) loudest = std::max(loudest, std::sqrt(c[f * row + n] * c[f * row + n] + s[f * row + n] * s[f * row + n]));
+        double pc = 0.0, ps = 1.0; // (none anywhere: a sine's, and every size is 0 anyway)
+        for (int f = 0; f < kOwnFrames; ++f) {
+            const double size = std::sqrt(c[f * row + n] * c[f * row + n] + s[f * row + n] * s[f * row + n]);
+            if (size > loudest * 1e-6 && size > 1e-12) {
+                pc = c[f * row + n] / size, ps = s[f * row + n] / size;
+                break;
+            }
+        }
+        for (int f = 0; f < kOwnFrames; ++f) {
+            const double size = std::sqrt(c[f * row + n] * c[f * row + n] + s[f * row + n] * s[f * row + n]);
+            c[f * row + n] = size * pc;
+            s[f * row + n] = size * ps;
+        }
+    }
+    return tableFromHarmonics(kOwnFrames, c, s, kOwnLiftMost);
+}
+
+float tableReadAt(const Table& t, double place, double x) {
+    int j = 0;
+    double toward = 0.0;
+    framePlace(place, t.frames, &j, &toward);
+    x = x - std::floor(x);
+    const int length = sizeLength(0);
+    const double at = x * length;
+    int i = static_cast<int>(at);
+    if (i >= length) i = length - 1;
+    const double f = at - i;
+    const float* a = t.at(j, 0);
+    const float* b = t.at(j + 1, 0);
+    const double va = a[i] + f * (a[i + 1] - a[i]), vb = b[i] + f * (b[i + 1] - b[i]);
+    return static_cast<float>(va + toward * (vb - va));
 }
 
 double makeBuiltInTables() {

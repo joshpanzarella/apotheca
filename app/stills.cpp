@@ -500,6 +500,17 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         s.view = View::Effects;
         FxScreen& fx = app.fx();
         if (std::strcmp(view, "fx-sends") == 0) fx.goTo(FxScreen::kSendsRow, 1);
+        else if (std::strcmp(view, "fx-mix") == 0) {
+            // (fx-mix) The track's MIX line on LEVEL: -6 DB, PAN at L 20, LEVEL written in the cell (purple).
+            s.setMix(0, -6, -20);
+            for (int step = 0; step < kSteps; step += 2) s.setLaneStep(trackLane(0, kAutoLevelLane), 0, step, mixLaneOfDb(static_cast<float>(-step)));
+            fx.goTo(FxScreen::kSendsRow, 3);
+        } else if (std::strcmp(view, "fx-master-mix") == 0) {
+            // (fx-mix) The master's MIX line on PAN: +2 DB, R 10, its PAN written in the scene (purple).
+            s.setMix(kMasterTrack, 2, 10);
+            for (int step = 0; step < kSteps; step += 4) s.setLaneStep(sceneLane(kScenePanLane), 0, step, 0.3f + 0.1f * static_cast<float>(step / 4));
+            fx.goTo(FxScreen::kMasterMixRow, 2);
+        }
         else if (std::strcmp(view, "fx-pick") == 0) {
             s.setEffect(0, 1, EffectKind::None);
             fx.goTo(1, 0);
@@ -572,11 +583,12 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             fx.goTo(0, 0);
             pushKey(SDLK_x, true);
             tapKey(SDLK_UP, 2);
-        } else if (std::strncmp(view, "fx-mod", 6) == 0 || std::strcmp(view, "fx-sends-mod-held") == 0) {
+        } else if (std::strncmp(view, "fx-mod", 6) == 0 || std::strcmp(view, "fx-sends-mod-held") == 0 || std::strcmp(view, "fx-mix-mod-held") == 0) {
             // X held on a setting of the track's TAPE (FEEDBACK), or on its ECHO send: its MOD's fields in
             // the heading's place (on SENDS, in the other send's row). fx-mod-held: an LFO (RAMP DOWN, -100%,
             // 1/2 STEP). fx-mod-stepper: a STEPPER. fx-mod-new: none on it yet. fx-mod-full: both MODs on
-            // other knobs. fx-sends-mod-held: a STEPPER on ECHO.
+            // other knobs. fx-sends-mod-held: a STEPPER on ECHO. fx-mix-mod-held (fx-mix): an LFO on the track's LEVEL,
+            // its fields in PAN's row.
             ModSettings lfo;
             lfo.kind = kModLfo, lfo.target = kModFirstEffect + 1, lfo.shape = kModRampDown, lfo.depth = -1.f, lfo.rate = kModRateHalfStep, lfo.phase = 3;
             ModSettings steps;
@@ -599,8 +611,12 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             } else if (std::strcmp(view, "fx-sends-mod-held") == 0) {
                 steps.target = kModFirstSend;
                 s.setMod(0, 0, steps);
+            } else if (std::strcmp(view, "fx-mix-mod-held") == 0) {
+                lfo.target = kModTargetLevel, lfo.depth = 0.5f;
+                s.setMod(0, 0, lfo);
             }
             if (std::strcmp(view, "fx-sends-mod-held") == 0) fx.goTo(FxScreen::kSendsRow, 1);
+            else if (std::strcmp(view, "fx-mix-mod-held") == 0) fx.goTo(FxScreen::kSendsRow, 3);
             else fx.goTo(0, 2);
             if (std::strcmp(view, "fx-modded") != 0) pushKey(SDLK_s, true); // X held
         } else if (std::strcmp(view, "fx-deleting") == 0) {
@@ -840,7 +856,8 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         // first slot of the drum track, its cell one bar. auto-lane-choice: DELAY TIME, a choice.
         Session& s = app.session();
         // auto-lane-master (auto-join): a SCENE's lane, MASTER's GLUE on the master's line of FX, the scene two bars,
-        // bar 1 a fall. auto-lane-level: a track's LEVEL from the mixer (Y with A held on track 2's head on SONG).
+        // bar 1 a fall. auto-lane-level: a track's LEVEL, opened by a tap of A on LEVEL on track 2's MIX line on FX (fx-mix;
+        // it was Y with A held on the head on SONG for a day).
         const bool fx = std::strcmp(view, "auto-lane-fx") == 0 || std::strcmp(view, "auto-lane-choice") == 0;
         if (std::strcmp(view, "auto-lane-master") == 0) {
             app.project().track = 0;
@@ -855,13 +872,11 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             app.fx().lane().open(glue, 0, 0, View::Effects, &app.fx());
             app.fx().lane().goTo(0, 9);
         } else if (std::strcmp(view, "auto-lane-level") == 0) {
-            s.view = View::Song;
+            app.project().track = 1;
+            s.view = View::Effects;
             for (int step = 0; step < kSteps; ++step) s.setLaneStep(trackLane(1, kAutoLevelLane), 0, step, mixLaneOfDb(static_cast<float>(-(step % 8) * 3)));
-            app.song().moveCursorTo(0, 1);
-            tapKey(SDLK_UP);       // onto its head
-            pushKey(SDLK_x, true); // A, held
-            tapKey(SDLK_a);        // Y: LEVEL's lane
-            pushKey(SDLK_x, false);
+            app.fx().goTo(FxScreen::kSendsRow, 3); // LEVEL
+            tapKey(SDLK_x);                         // a tap of A: its lane
         } else if (fx) {
             app.project().track = 0;
             s.view = View::Effects;
@@ -1231,8 +1246,8 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         }
     } else if (std::strncmp(view, "morph", 5) == 0) {
         // A MORPH track, added the way the Song screen adds one: MAIN with its picture, a macro lit
-        // ("morph"); B on, a fifth up, MIX 40 ("morph-b": the two waves); a page ("morph-1" to "morph-5":
-        // OSC, VOICE, FILTER, AMP, ENV); VOICE on UNISON 4 with B on, three keys ("morph-keys"); MAIN on the
+        // ("morph"); B on, a fifth up, MIX 40 ("morph-b": the two waves); a page ("morph-1" to "morph-6":
+        // OSC, VOICE, FILTER, AMP, ENV, SOURCE); VOICE on UNISON 4 with B on, three keys ("morph-keys"); MAIN on the
         // widest of its names ("morph-long"); a key held ("morph-sounding": the still is taken before the
         // engine renders, so the sounding place does not show there).
         app.session().addTrack(TrackKind::Morph);
@@ -1258,6 +1273,24 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         } else if (std::strcmp(view, "morph-sounding") == 0) {
             app.session().auditionHeld(track, 60, kPlacedLevel, &app);
             app.morph().goTo(0, SynthScreen::kFirstMacro);
+        } else if (std::strncmp(view, "morph-own", 9) == 0) {
+            // A player's own table (batch 6), with --samples the first recording picked on SOURCE (TABLE A goes to
+            // OWN by itself), START 10% to END 60%, POSITION A 18, B on VOWEL behind it: MAIN's picture of OWN's
+            // frames ("morph-own"); SOURCE, on RECORDING ("morph-own-source"); OWN with no recording, ANALOG
+            // playing and the picture saying so ("morph-own-none").
+            const std::vector<std::string> names = app.session().sampleNames();
+            const bool none = std::strcmp(view, "morph-own-none") == 0;
+            if (!none && !names.empty()) app.session().setTrackSample(track, names[0]);
+            app.session().ownTableOn(track);
+            app.session().setSynthSetting(track, morph::TableA, morph::kOwnTable); // (with no recording too)
+            app.session().setSynthSetting(track, morph::Start, 100);
+            app.session().setSynthSetting(track, morph::End, 600);
+            app.session().setSynthSetting(track, morph::PositionA, 18);
+            app.session().setSynthSetting(track, morph::TableB, 1 + morph::Vowel);
+            app.session().setSynthSetting(track, morph::Mix, 30);
+            app.session().finishStretching(); // the table is made off the app thread: waited for, as FITs are
+            if (std::strcmp(view, "morph-own-source") == 0) app.morph().goTo(6, 0);
+            else app.morph().goTo(0, SynthScreen::kFirstMacro);
         } else if (view[5] == '-') {
             app.morph().goTo(std::atoi(view + 6), 0);
         } else {

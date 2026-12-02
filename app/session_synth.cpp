@@ -432,7 +432,7 @@ std::string Session::designSpec(int track) const {
     for (int i = 0; i < spec->presetCount(); ++i)
         out += (i ? ",{\"name\":" : "{\"name\":") + jsonText(spec->presetName(i)) + ",\"folder\":" + jsonText(spec->presetCategory(i)) + "}";
     out += "]";
-    if (spec->recording) {
+    if (spec->recording && !spec->table) { // (MORPH holds a recording too, but its picture is its tables: below)
         // CLOUD: its recording (or the TONE's outline, "tone"), the list to pick one from, the key a PLAY
         // holds, and its picture's band: POSITION a mark, SPRAY the lit width about it (both settings;
         // the page reads their values from the state, as the device draws them, the macros left out).

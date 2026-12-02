@@ -153,14 +153,14 @@ public:
     static constexpr int kTickH = 8;
     // CLOUD's RECORDING stop: the first of its first page (not a setting: its id is kRecordingId).
     static constexpr int kRecordingId = -1;
-    bool onRecording() const { return spec_.recording && page_ == 1 && cursor_ == 0; }
+    bool onRecording() const { return spec_.recording && page_ == spec_.recordingPage && cursor_ == 0; }
     // Where ADVANCED opens, and where a page turn puts the cursor (gesture audit G13). Each track keeps
     // the page and stop it was last on, in memory only (as FX's last_): A on ADVANCED opens there, and the
     // first time on page 1 at firstStop. L1 / R1 keep the cursor's row and column where the next page
     // has them (FM-6: the same knob of the next operator), else the nearest. Neither lands on CLOUD's
     // RECORDING (where R1 records): firstStop is the stop after it, and a page turn that would land on
     // it lands there. A place remembered ON it opens on it.
-    int firstStop(int page) const { return spec_.recording && page == 1 ? 1 : 0; }
+    int firstStop(int page) const { return spec_.recording && page == spec_.recordingPage ? 1 : 0; }
     void turnPage(int to);
     SamplePicker& picker() { return picker_; }
     const SamplePicker& picker() const { return picker_; }

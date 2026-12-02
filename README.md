@@ -19,7 +19,7 @@ kit, a sampler, or one of seven synths: Phazed (phase distortion, 113 presets), 
 FM, after a classic 80s synth, 233 presets), PHYSIC (plucked and struck sounds that ring by
 themselves: strings, mallets, bells, 112 presets), ACID (a mono bass with accent and slide,
 after a classic bass line box, 64 presets), CLOUD (clouds of grains from your recordings,
-48 presets) or MORPH (wavetables, swept from wave to wave, 64 presets). Up to 64 scenes of
+48 presets) or MORPH (wavetables, swept from wave to wave, 64 presets, or a table made from your own recording). Up to 64 scenes of
 one to eight bars, each with its own repeat count. Four screens:
 
 - **SONG**: tracks across, scenes down. Add tracks, set how many times each
@@ -28,7 +28,7 @@ one to eight bars, each with its own repeat count. Four screens:
   a synth, a piano roll on its side (keys across, time down) with chords
   from chord packs.
 - **INST** (the instrument): for a synth, a main panel of folder, preset and eight macros,
-  with advanced pages behind it (nine for Phazed, five for JAX-EP, eight for FM-6, five for PHYSIC, three for CLOUD, five for MORPH).
+  with advanced pages behind it (nine for Phazed, five for JAX-EP, eight for FM-6, five for PHYSIC, three for CLOUD, six for MORPH).
   For drums, the kit: each lane plays its built-in drum or a recording.
 - **FX**: three effects on each track, two on the master, and two shared ones (ECHO and SPACE) that every track can send to.
 

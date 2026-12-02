@@ -96,7 +96,7 @@ const Rule kRules[] = {
     {"DRIVE", "clipped"}, {"FUZZ", "clipped"}, {"DIRT", "clipped"}, {"BUZZ", "clipped"},
     {"TIME", "echoes"}, {"PRE", "echoes"}, {"REPEATS", "loop"}, {"FEEDBACK", "loop"},
     {"SIZE", "space"}, {"BODY", "struck"}, {"MATERIAL", "struck"}, {"STRIKE", "struck"}, {"HARDNESS", "struck"}, {"STRETCH", "struck"},
-    {"POSITION", "place"}, {"SCAN", "place"}, {"START", "place"}, {"SCATTER", "dots"},
+    {"POSITION", "place"}, {"SCAN", "place"}, {"START", "place"}, {"END", "place"}, {"SCATTER", "dots"},
     {"DENSITY", "dots"}, {"GRAIN", "dots"}, {"SPRAY", "dots"},
     {"DICE", "die"}, {"CHANCE", "die"},
     {"BITS", "crush"},

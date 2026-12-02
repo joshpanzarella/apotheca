@@ -661,4 +661,71 @@ new ARPS / Piano Arp
 base ROM 2B / SYN-PIANO
 fx 1 stutter 0.4375 0.5 0.3 0.35   # LENGTH, REPEATS, CHANCE, MIX
 fx 2 ping 0.6875 0.3 0.45 0.15     # TIME 1/4
+
+# ---- More presets (2026-12-02, presets-plan.md, "More presets (2026-12-02)") -------------------------
+# Factory voices given their room, as ORGANS to ARPS were. FM-6 has no LEVEL of its own: a voice too
+# loud or quiet for the window gets an EQ or a LIMITER, or another voice.
+
+# E.PIANOS: the tine pianos of the first five cartridges, each with its own pedal.
+new E.PIANOS / Soft Tines
+base ROM 1B / E.PIANO 2
+fx 1 chorus 0.3 0.45 0.125 0.45     # RATE, DEPTH, TYPE, MIX
+fx 2 plate 0.15 0.45 0.5 0.2        # PRE, DECAY, TONE, MIX
+mod 1 1 0 0.65 9 0 0 0              # BRIGHT, +30%, 2 BARS, SINE: played harder, then softer
+new E.PIANOS / Grand Electric
+base ROM 3B / E.GRAND 1
+fx 1 plate 0.1 0.4 0.55 0.2
+send 2 0.15
+new E.PIANOS / Phase Piano
+base ROM 1B / E.PIANO 3
+fx 1 phaser 0.25 0.6 0.4 0.5        # RATE, DEPTH, FEEDBACK, MIX
+new E.PIANOS / Wah Piano
+base ROM 1B / E.PIANO 4
+fx 1 wah 0.6 0.35 0.55 0.8          # SENSE, SPEED, RESONANCE, MIX: each chord opens it
+new E.PIANOS / Ballad Tines
+base ROM 1A / E.PIANO 1
+fx 1 chorus 0.2 0.35 0.125 0.35
+fx 2 hall 0.55 0.45 0.5 0.25        # SIZE, DECAY, TONE, MIX
+new E.PIANOS / Tape Tines
+base ROM 3B / E.PIANO 3
+fx 1 wear 0.35 0.3 0.15 0.4         # WOW, DIRT, DROPS, TONE
+fx 2 tape 0.6875 0.3 0.5 0.2        # TIME 1/4, FEEDBACK, AGE, MIX
+new E.PIANOS / Bright Bark
+base ROM 3B / E.PIANO 2
+fx 1 drive 0.35 0.6 0.8 0.45        # DRIVE, TONE, MIX, OUTPUT
+mod 1 2 0 0.8 3 0 0 0               # a STEPPER on BRIGHT, +60%, an eighth each: some notes bark
+modsteps 1 8 0 0 1 -0.5 0 -1 0.6 -0.5 0.2 -1 0 0 0 0 0 0 0 0
+new E.PIANOS / Clav Piano
+base ROM 4B / CLAV-E.PNO
+fx 1 tremolo 0.45 0.3 0.125 1       # RATE 1/8, DEPTH, SINE, SPREAD: side to side
+
+# MALLETS: struck bars and drums: marimba, vibes, steel pan, celeste.
+new MALLETS / Soft Marimba
+base ROM 1A / MARIMBA
+fx 1 plate 0.1 0.35 0.45 0.2
+new MALLETS / Fan Vibes
+base ROM 1A / VIBE 1
+fx 1 tremolo 0.45 0.4 0.125 0.3     # RATE 1/8, DEPTH, SINE, SPREAD: the fans turning
+fx 2 reverb 0.4 0.5 0.2             # SIZE, DAMPING, MIX
+new MALLETS / Steel Pan Echo
+base ROM 1A / STEEL DRUM
+fx 1 ping 0.5625 0.35 0.55 0.25     # TIME 1/8 DOT, FEEDBACK, TONE, MIX
+new MALLETS / Music Box Celeste
+base ROM 1B / CELESTE
+fx 1 reverb 0.35 0.4 0.25
+mod 1 1 33 0.7 8 1 0 0              # an LFO on PAN, +40%, a bar, TRIANGLE
+new MALLETS / Tubular Hall
+base ROM 1A / TUB BELLS
+send 2 0.35                         # into SPACE (a new song's HALL)
+new MALLETS / Mallet Strings
+base ROM 4B / STRG-MARIM
+fx 1 ensemble 0.35 0.5 0.7 0.4      # RATE, DEPTH, SPREAD, MIX
+new MALLETS / Toy Mallets
+base ROM 1B / TOY PIANO
+fx 1 crush 0.55 0.65 0.35           # BITS, RATE, MIX
+new MALLETS / Chime Steps
+base ROM 1A / ORCH-CHIME
+mod 1 2 33 0.9 3 0 0 0              # a STEPPER on PAN, +80%, an eighth each: the chimes about the room
+modsteps 1 8 0 0 -1 0.6 -0.3 1 0.2 -0.8 0.7 0 0 0 0 0 0 0 0 0
+send 1 0.15
 )presets"

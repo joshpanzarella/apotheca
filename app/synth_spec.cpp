@@ -702,14 +702,16 @@ void roll(TrackData& t, unsigned seed) {
 } // namespace cl
 
 // ---- MORPH -----------------------------------------------------------------------------
-// The plan: docs/plans/wavetable-plan.md, sections 1 and 5. Twenty-nine settings on five pages, OSC,
-// VOICE, FILTER, AMP and ENV, each read in its unit. MAIN shows the wave POSITION reads
-// (SynthSpec::table).
+// The plan: docs/plans/wavetable-plan.md, sections 1 and 5. Thirty-one settings on six pages, OSC,
+// VOICE, FILTER, AMP, ENV and SOURCE, each read in its unit. MAIN shows the wave POSITION reads
+// (SynthSpec::table). SOURCE (batch 6) is the track's recording, OWN's table made from it: its
+// RECORDING stop (the screen's, as CLOUD's: SynthSpec::recordingPage), then START and END.
 
 namespace mo {
 using namespace morph;
 
-const char* const kPages[6] = {"MAIN", "OSC", "VOICE", "FILTER", "AMP", "ENV"};
+const char* const kPages[7] = {"MAIN", "OSC", "VOICE", "FILTER", "AMP", "ENV", "SOURCE"};
+constexpr int kSourcePage = 6;
 struct Item { int id; const char* name; };
 const Item kOsc[] = {{TableA, "TABLE A"}, {PositionA, "POSITION A"}, {TableB, "TABLE B"}, {PositionB, "POSITION B"},
                      {Mix, "MIX"}, {BSemi, "B SEMI"}, {BFine, "B FINE"}, {Sub, "SUB"}};
@@ -717,9 +719,10 @@ const Item kVoice[] = {{Octave, "OCTAVE"}, {Tune, "TUNE"}, {Unison, "UNISON"}, {
 const Item kFilter[] = {{morph::Filter, "FILTER"}, {Cutoff, "CUTOFF"}, {Resonance, "RESONANCE"}, {KeyTrack, "KEY TRACK"}};
 const Item kAmp[] = {{Attack, "ATTACK"}, {Decay, "DECAY"}, {Sustain, "SUSTAIN"}, {Release, "RELEASE"}};
 const Item kEnv[] = {{EnvAttack, "ATTACK"}, {EnvDecay, "DECAY"}, {EnvSustain, "SUSTAIN"}, {EnvRelease, "RELEASE"}, {EnvPosition, "> POSITION"}, {EnvCutoff, "> CUTOFF"}};
+const Item kSource[] = {{Start, "START"}, {End, "END"}};
 struct Page { const Item* items; int count; };
-const Page kPageItems[6] = {{nullptr, 0}, {kOsc, 8}, {kVoice, 7}, {kFilter, 4}, {kAmp, 4}, {kEnv, 6}};
-static_assert(8 + 7 + 4 + 4 + 6 == kSettings, "every setting is on one page");
+const Page kPageItems[7] = {{nullptr, 0}, {kOsc, 8}, {kVoice, 7}, {kFilter, 4}, {kAmp, 4}, {kEnv, 6}, {kSource, 2}};
+static_assert(8 + 7 + 4 + 4 + 6 + 2 == kSettings, "every setting is on one page");
 
 // A player's own preset is written over the FIRST preset's sound (as PHYSIC's, ACID's, CLOUD's).
 void loadPreset(TrackData& t, int index) {
@@ -784,11 +787,23 @@ void settingText(int id, int value, char* out, int size) {
         else std::snprintf(out, n, "%d%%", value);
         return;
     case Level: std::snprintf(out, n, "%+d DB", value); return;
+    case Start: case End: std::snprintf(out, n, "%.1f%%", value / 10.0); return; // of the recording
     default: std::snprintf(out, n, "%d%%", value); return; // WIDTH, RESONANCE, KEY TRACK, the SUSTAINs
     }
 }
-// UNISON reads with the keys the pool leaves at it (B on takes twice the streams): "2, 6 KEYS".
+// UNISON reads with the keys the pool leaves at it (B on takes twice the streams): "2, 6 KEYS". POSITION
+// and ENV > POSITION read in the frames of the table they move (OWN's 64).
 void readingIn(const int* values, int id, int value, char* out, int size) {
+    const std::size_t n = static_cast<std::size_t>(size);
+    const int framesA = values[TableA] == kOwnTable ? kOwnFrames : kTableFrames, framesB = tableOfB(values[TableB]) == kOwnTable ? kOwnFrames : kTableFrames;
+    if (id == PositionA || id == PositionB) {
+        std::snprintf(out, n, "FRAME %.1f", positionFrame(value, id == PositionA ? framesA : framesB));
+        return;
+    }
+    if (id == EnvPosition && value != 0) {
+        std::snprintf(out, n, "%+.1f FRAMES", envPositionFrames(value, framesA));
+        return;
+    }
     if (id == Unison) {
         const int keys = keysFor(value, tableOfB(values[TableB]) >= 0);
         std::snprintf(out, static_cast<std::size_t>(size), "%d, %d KEY%s", value, keys, keys == 1 ? "" : "S");
@@ -799,7 +814,7 @@ void readingIn(const int* values, int id, int value, char* out, int size) {
 // No macro is a choice: each reads -100 to +100 about the patch.
 void macroText(int, float v, char* out, int size) { plusMinus(v, out, size); }
 bool envelopePage(int) { return false; }
-int itemCount(int page) { return page >= 1 && page < 6 ? kPageItems[page].count : 0; }
+int itemCount(int page) { return page >= 1 && page < 7 ? kPageItems[page].count : 0; }
 void item(int page, int index, int& id, const char*& name) {
     const Item& it = kPageItems[page].items[index];
     id = it.id;
@@ -810,12 +825,13 @@ void item(int page, int index, int& id, const char*& name) {
 // one's place (PHYSIC's rule). Both TABLEs (B off one time in four), both POSITIONs, MIX, B's tuning (on
 // octaves and fifths mostly, a few cents off), SUB (off half the time), UNISON (one mostly), DETUNE,
 // WIDTH, the FILTER (a low-pass mostly), CUTOFF, RESONANCE (low mostly), the MOD ENV and its two
-// amounts. OCTAVE, TUNE, the AMP envelope (a pad stays a pad), KEY TRACK, VELOCITY and LEVEL stay.
+// amounts. OCTAVE, TUNE, the AMP envelope (a pad stays a pad), KEY TRACK, VELOCITY and LEVEL stay; so do an
+// oscillator on OWN (the recording picked is the player's) and START and END (batch 6).
 void roll(TrackData& t, unsigned seed) {
     int* v = t.morph.value;
     static const int kSemis[8] = {0, 0, 0, 12, -12, 7, 19, 5};
-    v[TableA] = ps::between(seed, 0, 0, kTables - 1);
-    v[TableB] = ps::unit(seed, 1) < 0.25 ? 0 : 1 + ps::between(seed, 2, 0, kTables - 1);
+    if (v[TableA] != kOwnTable) v[TableA] = ps::between(seed, 0, 0, kTables - 1);
+    if (tableOfB(v[TableB]) != kOwnTable) v[TableB] = ps::unit(seed, 1) < 0.25 ? 0 : 1 + ps::between(seed, 2, 0, kTables - 1);
     v[PositionA] = ps::between(seed, 3, 0, 100);
     v[PositionB] = ps::between(seed, 4, 0, 100);
     v[Mix] = ps::between(seed, 5, 20, 80);
@@ -977,11 +993,12 @@ const SynthSpec& cloudSpec() {
 
 // MORPH's macros are the engine's eight (morph::Macro), none a choice. Its WiFi page reads every
 // setting as the device does. Y on MAIN rolls a new sound (mo::roll); MAIN shows the wave POSITION reads.
+// It plays the track's recording too (batch 6: OWN's table is made from it), picked on its last page, SOURCE.
 const SynthSpec& morphSpec() {
     static const SynthSpec spec = {"MORPH", Presets<Morph, TrackKind::Morph>::count, Presets<Morph, TrackKind::Morph>::name, Presets<Morph, TrackKind::Morph>::category, mo::loadPreset, mo::values,
                                    morph::settingMin, morph::settingMax, mo::settingText,
                                    {"POSITION", "MIX", "CUTOFF", "RESO", "ENV POS", "ENV CUT", "DETUNE", "RELEASE"}, mo::macroText,
-                                   6, mo::kPages, mo::itemCount, mo::item, mo::envelopePage, nullptr, true, nullptr, mo::readingIn, mo::roll, false, true};
+                                   7, mo::kPages, mo::itemCount, mo::item, mo::envelopePage, nullptr, true, nullptr, mo::readingIn, mo::roll, true, true, 0, mo::kSourcePage};
     return spec;
 }
 

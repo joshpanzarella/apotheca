@@ -715,7 +715,7 @@ void putTrack(std::string& out, const TrackData& track) {
                 out += "\n";
             }
         } else {
-            if (track.kind == TrackKind::Cloud && track.sample[0]) out += std::string("sound ") + track.sample + "\n"; // (CLOUD's recording: the sampler's line)
+            if (holdsRecording(track.kind) && track.sample[0]) out += std::string("sound ") + track.sample + "\n"; // (CLOUD's and MORPH's recording: the sampler's line)
             put(out, "preset %.0f\n", track.preset + 1);
             out += "macros";
             for (float m : track.macro) put(out, " %.6g", m);

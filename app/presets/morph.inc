@@ -207,4 +207,111 @@ modsteps 1 16 0 0 1 -1 0.6 -0.6 0.2 -0.9 0.9 -0.3 0.4 -1 1 -0.5 0.7 -0.7 0.1 0.5
 new FX / Rise
 set 0 2  1 0  10 2  11 30  12 80  13 1  14 70  17 0  18 60  19 100  20 55  21 70  22 70  23 100  24 55  25 100  26 30  28 -5
 fx 1 reverse 0.6875 0.3 0.3      # TIME 1/4, FEEDBACK, MIX
+
+# ---- More presets (2026-12-02, presets-plan.md, "More presets (2026-12-02)") -------------------------
+# Written as `settings` (ids 0 to 27 in order: TABLE A, POSITION A, TABLE B, POSITION B, MIX, B SEMI,
+# B FINE, SUB, OCTAVE, TUNE, UNISON, DETUNE, WIDTH, FILTER, CUTOFF, RESONANCE, KEY TRACK, A D S R,
+# the MOD ENV's A D S R, ENV > POSITION, ENV > CUTOFF, VELOCITY), then LEVEL (28) on its own.
+
+# ---- STRINGS: many streams spread wide, a slow AMP, a soft top ------------------------------------------
+new STRINGS / Bowed Section
+settings 0 20 6 30 40 0 6 0 0 0 4 35 90 1 62 10 50 65 60 90 65 60 70 60 65 25 15 50
+set 28 -2
+fx 1 ensemble 0.35 0.55 0.8 0.5        # RATE, DEPTH, SPREAD, MIX
+new STRINGS / Chamber Strings
+settings 0 35 0 0 0 0 0 0 0 0 3 28 80 2 58 15 50 55 60 85 60 50 60 50 60 0 20 50
+set 28 -7
+fx 1 plate 0.15 0.5 0.5 0.25           # PRE, DECAY, TONE, MIX
+new STRINGS / Glass Strings
+settings 15 30 1 25 50 12 4 0 0 0 3 30 85 1 70 5 50 60 60 85 65 60 70 50 60 30 0 50
+set 28 -1
+fx 1 shimmer 0.4 0.5 0.55 0.25         # SHIMMER, DECAY, TONE, MIX
+new STRINGS / Tremolo Strings
+settings 0 25 6 40 35 0 5 0 0 0 3 30 85 1 64 10 50 20 60 90 50 30 60 60 50 15 10 50
+set 28 0
+fx 1 tremolo 0.25 0.55 0.125 0.3       # RATE 1/16, DEPTH, SINE, SPREAD: bowed fast
+new STRINGS / Dark Strings
+settings 0 15 0 0 0 0 0 20 0 0 3 32 80 2 50 15 40 60 60 90 65 60 60 50 60 0 10 50
+set 28 -7
+mod 1 1 2 0.7 10 0 0 0                 # an LFO on CUTOFF, +40%, 4 BARS, SINE: the section leans in
+new STRINGS / Swelling Strings
+settings 0 10 6 60 30 0 7 0 0 0 3 30 90 1 60 10 50 80 60 90 70 80 70 80 65 40 20 50
+set 28 -1
+mod 1 1 1 0.75 9 1 0 0                 # an LFO on MIX, +50%, 2 BARS, TRIANGLE: from one table to the other
+
+# ---- BRASS: the MOD ENV opens the filter on each note, the AMP a little late ----------------------------
+new BRASS / Brass Section
+settings 0 40 0 0 0 0 0 0 0 0 2 20 70 1 45 15 50 30 60 80 45 35 60 40 45 0 50 50
+set 28 -6
+send 2 0.2
+new BRASS / Soft Horns
+settings 0 30 0 0 0 0 0 10 0 0 2 18 60 2 40 10 50 40 60 85 50 45 60 50 50 0 35 50
+set 28 -5
+fx 1 ensemble 0.3 0.4 0.6 0.4          # RATE, DEPTH, SPREAD, MIX
+new BRASS / Bright Brass
+settings 1 30 0 0 0 0 0 0 0 0 2 22 70 1 50 20 50 25 55 75 40 30 55 30 40 15 70 50
+set 28 -4
+fx 1 plate 0.1 0.35 0.65 0.2           # PRE, DECAY, TONE, MIX
+new BRASS / Fold Brass
+settings 6 15 0 0 0 0 0 0 0 0 2 20 70 1 55 15 50 30 60 80 45 30 60 40 45 40 40 50
+set 28 -4
+new BRASS / Brass Swell
+settings 0 45 0 0 0 0 0 0 0 0 2 20 75 1 42 15 50 65 60 90 55 65 60 70 55 0 45 50
+set 28 -6
+mod 1 1 5 0.75 9 0 0 0                 # an LFO on ENV > CUTOFF, +50%, 2 BARS, SINE
+new BRASS / Stab Brass
+settings 0 40 0 0 0 0 0 0 0 0 2 20 70 1 48 20 50 8 50 40 30 10 50 20 35 0 60 60
+set 28 -2
+fx 1 hall 0.45 0.35 0.5 0.2            # SIZE, DECAY, TONE, MIX
+
+# ---- ORGANS: ORGAN's frames as drawbars, no filter, the AMP a gate --------------------------------------
+new ORGANS / Drawbar Organ
+settings 4 50 0 0 0 0 0 0 0 0 1 20 50 0 100 0 50 4 50 100 25 8 60 0 50 0 0 30
+set 28 -4
+fx 1 chorus 0.55 0.35 0.375 0.5        # RATE, DEPTH, TYPE (the third), MIX
+new ORGANS / Spin Organ
+settings 4 70 0 0 0 0 0 0 0 0 1 20 50 0 100 0 50 4 50 100 25 8 60 0 50 0 0 30
+set 28 -2
+fx 1 phaser 0.6 0.5 0.3 0.45           # RATE, DEPTH, FEEDBACK, MIX
+mod 1 1 33 0.7 3 0 0 0                 # an LFO on PAN, +40%, 1/8, SINE: a speaker turning
+new ORGANS / Church Organ
+settings 4 90 5 60 30 12 0 30 0 0 2 10 70 0 100 0 50 25 50 100 50 8 60 0 50 0 0 30
+set 28 -2
+send 2 0.4                             # into SPACE (a new song's HALL)
+new ORGANS / Reed Organ
+settings 1 30 5 40 50 0 0 0 0 0 1 20 60 1 70 5 50 10 50 100 30 8 60 0 50 0 0 30
+set 28 -4
+new ORGANS / Click Organ
+settings 4 40 0 0 0 0 0 0 0 0 1 20 50 0 100 0 50 4 50 100 25 0 25 0 20 -35 0 30
+set 28 -4
+new ORGANS / Rock Organ
+settings 4 60 0 0 0 0 0 20 0 0 1 20 60 1 85 0 50 4 50 100 25 8 60 0 50 0 0 30
+set 28 -4
+fx 1 saturate 0.5 0.375 0.6 0.7        # DRIVE, TYPE (the second), TONE, MIX
+
+# ---- DIGITAL: FM, RATIO, STEPS, GRIT, BELL and GLASS, hard and bright ------------------------------------
+new DIGITAL / Ratio Tines
+settings 9 20 0 0 0 0 0 0 0 0 1 20 50 1 90 0 50 4 55 40 45 0 50 0 40 45 0 60
+set 28 0
+new DIGITAL / Step Digits
+settings 11 30 0 0 0 0 0 0 0 0 1 20 60 1 85 10 50 4 50 70 35 8 60 0 50 0 0 50
+set 28 -4
+mod 1 2 0 0.85 3 0 0 0                 # a STEPPER on POSITION, +70%, an eighth each
+modsteps 1 8 0 0 -1 0.6 -0.3 1 -0.7 0.2 0.8 -0.5 0 0 0 0 0 0 0 0
+new DIGITAL / Grit Glass
+settings 12 40 16 50 50 12 0 0 0 0 1 20 60 1 85 10 50 4 50 70 40 8 55 0 45 30 0 50
+set 28 2
+fx 1 crush 0.6 0.6 0.4                 # BITS, RATE, MIX
+new DIGITAL / FM Clang
+settings 8 60 15 30 40 7 0 0 0 0 1 20 50 1 95 0 50 2 60 0 55 0 50 0 50 -40 0 60
+set 28 2
+fx 1 ping 0.5625 0.3 0.6 0.2           # TIME 1/8 DOT, FEEDBACK, TONE, MIX
+new DIGITAL / Comb Sweep
+settings 13 20 0 0 0 0 0 0 0 0 2 15 70 1 80 10 50 10 50 85 45 8 60 0 50 0 0 50
+set 28 -3
+mod 1 1 0 0.75 9 2 0 0                 # an LFO on POSITION, +50%, 2 BARS, RAMP UP
+new DIGITAL / Bit Bell
+settings 14 30 0 0 0 0 0 0 0 0 1 20 50 1 95 0 50 2 60 0 55 0 50 0 50 30 0 60
+set 28 1
+fx 1 stutter 0.3125 0.3 0.35 0.6       # LENGTH 1/16, REPEATS 3, CHANCE, MIX
 )presets"

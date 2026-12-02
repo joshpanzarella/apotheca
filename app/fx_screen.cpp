@@ -2,6 +2,7 @@
 
 #include "fx_picture.hpp"
 #include "icons.hpp"
+#include "song_screen.hpp" // (the mixer's words and its stick's pace: LEVEL and PAN read and turn the same here)
 
 #include "mods.hpp"
 
@@ -32,7 +33,7 @@ float pushed(float now, int by, int pushes) {
 }
 
 int FxScreen::bandGrip() const {
-    if (!yHeld_ || holding_ || column_ < 1 || column_ > kBandQ + 1 || sends(row_) || tryRow_ >= 0 || modKnob_.held()) return -1;
+    if (!yHeld_ || holding_ || column_ < 1 || column_ > kBandQ + 1 || mixLine(row_) || tryRow_ >= 0 || modKnob_.held()) return -1;
     if (static_cast<EffectKind>(data(row_).kind) != EffectKind::Band) return -1;
     return column_ == kBandQ + 1 ? kBandQ : kBandGain;
 }
@@ -413,16 +414,16 @@ void FxScreen::goTo(int row, int column) {
 
 void FxScreen::cursorWords(char* out, int size) const {
     if (!out || size <= 0) return;
-    static const char* const tags[kRows] = {"1", "2", "3", "SENDS", "ECHO", "SPACE", "MASTER 1", "MASTER 2"};
-    const bool line = !sends(row_);
+    static const char* const tags[kRows] = {"1", "2", "3", "MIX", "ECHO", "SPACE", "MASTER 1", "MASTER 2", "MASTER MIX"};
+    const bool line = !mixLine(row_);
     const EffectInfo& info = effectInfo(line ? static_cast<EffectKind>(data(row_).kind) : EffectKind::None);
     const char* what = line ? (info.name ? info.name : "?") : "";
-    const char* dial = column_ < 1 ? "the list" : (line ? (column_ - 1 < info.params && info.paramNames[column_ - 1] ? info.paramNames[column_ - 1] : "?") : (column_ == 1 ? "ECHO" : "SPACE"));
+    const char* dial = column_ < 1 ? "the list" : (line ? (column_ - 1 < info.params && info.paramNames[column_ - 1] ? info.paramNames[column_ - 1] : "?") : mixName(mixStop(row_, column_)));
     std::snprintf(out, static_cast<std::size_t>(size), ", FX track %d line %s %s, dial %d %s%s", project_.track + 1, tags[row_], what, column_, dial, holding_ ? ", A held" : "");
 }
 
 float FxScreen::meterOf(int row, int which) const {
-    if (row < 0 || row >= kRows || sends(row)) return 0.f;
+    if (row < 0 || row >= kRows || mixLine(row)) return 0.f;
     return session_.engine.effectMeter(trackOf(row), slotOf(row), which);
 }
 
@@ -475,6 +476,57 @@ void FxScreen::emptySend(int bus) {
     session_.setWriting(writing);
 }
 
+// ---- the MIX lines (fx-mix, owner 2026-12-02) -----------------------------------------------
+//
+// The track's ECHO, SPACE, LEVEL and PAN, and the master's LEVEL and PAN, each a stop on its line, as a send was. LEVEL
+// and PAN are the SONG mixer's own values (Session::setMix, whole dB and steps of 50), so the card and FX show one
+// value; WRITE records them (Session::recordMix), and a tap of A opens their lane (a track's 24 and 25, the master's
+// the scene's).
+
+AutoLane FxScreen::mixLane(Mix m) const {
+    if (m == Mix::Echo || m == Mix::Space) return trackLane(project_.track, kModFirstSend + (m == Mix::Echo ? 0 : 1));
+    if (row_ == kMasterMixRow) return sceneLane(m == Mix::Level ? kSceneLevelLane : kScenePanLane);
+    return trackLane(project_.track, m == Mix::Level ? kAutoLevelLane : kAutoPanLane);
+}
+
+void FxScreen::mixShown(int* db, int* pan) const {
+    // While the song plays an automated LEVEL or PAN shows where the pattern has it (as the mixer card does).
+    const int track = trackOf(row_);
+    const float level = session_.laneNow(mixLane(Mix::Level), -1.f), place = session_.laneNow(mixLane(Mix::Pan), -1.f);
+    *db = level >= 0.f ? static_cast<int>(std::lround(mixDbOfLane(level))) : session_.mixDb(track);
+    *pan = place >= 0.f ? static_cast<int>(std::lround(panOfLane(place) * kPanMost)) : session_.mixPan(track);
+}
+
+void FxScreen::mixPush(int by) {
+    const Mix m = mixStop(row_, column_);
+    if (m == Mix::Echo || m == Mix::Space) {
+        // A send: a twentieth at a push.
+        const int bus = m == Mix::Echo ? 0 : 1;
+        const float notches = send(bus) / kNotch;
+        session_.setSend(project_.track, bus, (by > 0 ? std::floor(notches + 1.001f) : std::ceil(notches - 1.001f)) * kNotch);
+        return;
+    }
+    // LEVEL a whole dB, PAN a step (UP is to the right), as the mixer card's UP / DOWN and LEFT / RIGHT.
+    const int track = trackOf(row_);
+    const bool level = m == Mix::Level;
+    const int db = session_.mixDb(track) + (level ? by : 0), pan = session_.mixPan(track) + (level ? 0 : by);
+    session_.recordMix(track, level, db, pan); // WRITE
+    session_.setMix(track, db, pan);
+}
+
+void FxScreen::mixUsual() {
+    const Mix m = mixStop(row_, column_);
+    if (m == Mix::Echo || m == Mix::Space) {
+        emptySend(m == Mix::Echo ? 0 : 1);
+        return;
+    }
+    // 0 DB or the middle, and whatever automation it had in this cell (the master's: this scene) goes. (Nothing here is
+    // written by WRITE: setMix never records, only a turn does, mixPush. So no setWriting round it, as a send needs.)
+    const int track = trackOf(row_);
+    session_.clearLane(mixLane(m), project_.scene);
+    session_.setMix(track, m == Mix::Level ? 0 : session_.mixDb(track), m == Mix::Pan ? 0 : session_.mixPan(track));
+}
+
 // A direction. Without A: the cursor. With A held: change the thing under it by one notch.
 void FxScreen::press(Button b) {
     const bool upDown = b == Button::Up || b == Button::Down;
@@ -499,11 +551,11 @@ void FxScreen::press(Button b) {
             if (b == Button::Up) goTo(row_ - 1, 0);
             if (b == Button::Down) goTo(row_ + 1, 0);
             if (b == Button::Right && settings(row_) > 0) goTo(row_, last_[row_]);
-        } else if (sends(row_)) {
-            // The sends are drawn one above the other, so UP / DOWN walk them (owner, 2026-11-28: "it feels weird
-            // switching between the ECHO and SPACE sends because it's left/right, when I think it should be
-            // up/down"): DOWN from ECHO is SPACE, UP from SPACE is ECHO, the ends stop. LEFT from either is the
-            // list, on the same line (it passes through: last_ keeps the send it left); RIGHT does nothing.
+        } else if (mixLine(row_)) {
+            // A MIX line's stops are drawn one above the other, so UP / DOWN walk them (owner, 2026-11-28, of the
+            // sends: "it feels weird switching between the ECHO and SPACE sends because it's left/right, when I
+            // think it should be up/down"): DOWN is the next, UP the one before, the ends stop. LEFT from any is
+            // the list, on the same line (it passes through: last_ keeps the stop it left); RIGHT does nothing.
             if (b == Button::Down) goTo(row_, column_ + 1);
             if (b == Button::Up && column_ > 1) goTo(row_, column_ - 1);
             if (b == Button::Left) column_ = 0;
@@ -526,7 +578,7 @@ void FxScreen::press(Button b) {
         return;
     }
     if (column_ == 0) {
-        if (sends(row_)) return; // the sends are turned one at a time, on the right: the D-pad is dead here, and the bar says so
+        if (mixLine(row_)) return; // a MIX line's stops are turned one at a time, on the right: the D-pad is dead here, and the bar says so
         const EffectKind kind = static_cast<EffectKind>(data(row_).kind);
         const int bus = busOf(row_);
         if (tryRow_ != row_) startTrying();
@@ -550,15 +602,12 @@ void FxScreen::press(Button b) {
     if (!upDown) {
         // A held on a setting, LEFT / RIGHT: the slot's TYPE before / after, in the same grip that turns the
         // value with UP / DOWN (as LEFT / RIGHT is the TYPE with A held in the list). The ends stop.
-        if (!sends(row_) && stepType(b == Button::Right ? 1 : -1) && !project_.playing) hear();
+        if (!mixLine(row_) && stepType(b == Button::Right ? 1 : -1) && !project_.playing) hear();
         return;
     }
     const int by = b == Button::Up ? 1 : -1;
-    if (sends(row_)) {
-        // A send: a twentieth at a push.
-        const int bus = column_ - 1;
-        const float notches = send(bus) / kNotch;
-        session_.setSend(project_.track, bus, (by > 0 ? std::floor(notches + 1.001f) : std::ceil(notches - 1.001f)) * kNotch);
+    if (mixLine(row_)) {
+        mixPush(by);
         return;
     }
     const EffectKind kind = static_cast<EffectKind>(data(row_).kind);
@@ -575,26 +624,42 @@ void FxScreen::press(Button b) {
     }
 }
 
-// The stick with A held on a setting: turn it smoothly.
-void FxScreen::turn(float amount) {
-    if (amount == 0.f || column_ == 0) return;
-    if (sends(row_)) {
-        session_.setSend(project_.track, column_ - 1, send(column_ - 1) + amount);
+// The stick with A held on a setting: turn it smoothly, however far it is pushed. LEVEL and PAN in whole steps, at the
+// mixer card's pace (the part of a step not yet taken is kept: mixSaved_).
+void FxScreen::turn(float way, float dt) {
+    if (column_ == 0) return;
+    if (way == 0.f) {
+        mixSaved_ = 0.f;
+        return;
+    }
+    if (mixLine(row_)) {
+        const Mix m = mixStop(row_, column_);
+        if (m == Mix::Level || m == Mix::Pan) {
+            mixSaved_ += way * (m == Mix::Level ? kMixDbPerSecond : kMixPanPerSecond) * dt;
+            for (; mixSaved_ >= 1.f; mixSaved_ -= 1.f) mixPush(1);
+            for (; mixSaved_ <= -1.f; mixSaved_ += 1.f) mixPush(-1);
+            return;
+        }
+        const int bus = m == Mix::Echo ? 0 : 1;
+        session_.setSend(project_.track, bus, send(bus) + way * kTurnPerSecond * dt);
         return;
     }
     const int index = column_ - 1;
-    session_.setEffectParam(trackOf(row_), slotOf(row_), index, data(row_).param[index] + amount);
+    session_.setEffectParam(trackOf(row_), slotOf(row_), index, data(row_).param[index] + way * kTurnPerSecond * dt);
 }
 
 AutoLane FxScreen::laneHere() const {
     if (column_ < 1) return trackLane(project_.track, -1); // the list: no lane (laneKnown says no)
-    if (sends(row_)) return trackLane(project_.track, kModFirstSend + (column_ - 1));
+    if (mixLine(row_)) return mixLane(mixStop(row_, column_)); // a send's, LEVEL's or PAN's (the master's: the scene's)
     return effectLane(trackOf(row_), slotOf(row_), column_ - 1); // a track's own, or (the master, a bus) the scene's
 }
 
 int FxScreen::knobHere() const {
-    if (column_ < 1) return -1;
-    if (sends(row_)) return kModFirstSend + (column_ - 1);
+    if (column_ < 1) return -1; // (the master's MIX line falls to the -1 below: its LEVEL and PAN take no MOD, a MOD is a track's)
+    if (sends(row_)) {
+        const Mix m = mixStop(row_, column_);
+        return m == Mix::Level ? kModTargetLevel : m == Mix::Pan ? kModTargetPan : kModFirstSend + (m == Mix::Echo ? 0 : 1);
+    }
     if (row_ < kTrackSlots) return kModFirstEffect + row_ * 4 + (column_ - 1);
     return -1; // a bus's or the master's setting: nothing there is automated or modulated
 }
@@ -659,8 +724,8 @@ void FxScreen::onButton(const ButtonEvent& event, const Input& input) {
         if (!event.down) aTap_ = false;
         if (!event.down && tryRow_ >= 0) letGo(); // what is tried goes in (or, on the one it started on, it is as it was)
         holding_ = event.down;
-        if (event.down && column_ == 0 && !sends(row_)) startTrying();
-        saved_ = 0.f;
+        if (event.down && column_ == 0 && !mixLine(row_)) startTrying();
+        saved_ = mixSaved_ = 0.f;
         stickWas_ = false;
         return;
     }
@@ -679,10 +744,12 @@ void FxScreen::onButton(const ButtonEvent& event, const Input& input) {
         // B with A held calls it off: the slot is as it was, and A does nothing more until it is pressed again.
         if (tryRow_ >= 0) callOff(), holding_ = false;
     } else if (b == Button::B) {
-        if (sends(row_)) {
-            // On the line: nothing sent to either bus. On a send: that one.
-            for (int bus = 0; bus < kBuses; ++bus)
-                if (column_ == 0 || column_ == bus + 1) emptySend(bus);
+        if (mixLine(row_)) {
+            // On the track's MIX line: nothing sent to either bus (its LEVEL and PAN are left: B on each gives its
+            // usual). On a stop: that one's usual. On the master's line, nothing.
+            if (column_ > 0) mixUsual();
+            else if (sends(row_))
+                for (int bus = 0; bus < kBuses; ++bus) emptySend(bus);
         } else if (column_ == 0) {
             // Held, it deletes the effect for good (update(), when the bar is full); a tap does nothing.
             deleting_ = data(row_).kind != static_cast<int>(EffectKind::None);
@@ -704,7 +771,7 @@ void FxScreen::onButton(const ButtonEvent& event, const Input& input) {
 }
 
 bool FxScreen::stepType(int by) {
-    if (sends(row_)) return false;
+    if (mixLine(row_)) return false;
     const EffectKind kind = static_cast<EffectKind>(data(row_).kind);
     const EffectKind next = effectTypeAt(kind, effectTypeIndex(kind) + by); // (None past an end, and for nothing)
     if (next == EffectKind::None || kind == EffectKind::None) return false;
@@ -724,15 +791,15 @@ const char* FxScreen::walkKeyFor(int column, int last) {
     return column < last ? "LEFT / RIGHT" : "LEFT";
 }
 
-const char* FxScreen::sendWalkKeyFor(int column) {
+const char* FxScreen::mixWalkKeyFor(int column, int last) {
     if (column < 1) return nullptr;
-    return column > 1 ? "UP" : "DOWN";
+    return column == 1 ? "DOWN" : (column < last ? "UP / DOWN" : "UP");
 }
 
 // With A held on a slot's setting: the direction(s) that switch its TYPE, or nullptr (not held, the list,
-// SENDS, a family of one).
+// a MIX line, a family of one).
 const char* FxScreen::typeKey() const {
-    if (!holding_ || column_ == 0 || sends(row_)) return nullptr;
+    if (!holding_ || column_ == 0 || mixLine(row_)) return nullptr;
     const EffectKind kind = static_cast<EffectKind>(data(row_).kind);
     return typeKeyFor(column_, effectTypes(kind), effectTypeIndex(kind));
 }
@@ -742,16 +809,17 @@ const char* FxScreen::typeKey() const {
 // setting is kept where the new track's line holds the same effect (gesture audit G44: one dial turned across
 // the tracks, a press each), so the stick and the D-pad turn the same setting there; another effect, or none,
 // lets A go: its setting under the cursor could be a choice, another job, or the list (an empty slot), where a
-// push would try effects. The sends are the same two on every track, and a bus's or the master's line is the
+// push would try effects. A MIX line is the same four on every track, and a bus's or the master's line is the
 // same whatever the track.
 void FxScreen::stepTrack(int by) {
     const bool turning = holding_ && tryRow_ < 0 && column_ > 0;
-    const int was = sends(row_) ? -1 : data(row_).kind;
+    const int was = mixLine(row_) ? -1 : data(row_).kind;
     callOff();
     holding_ = false;
     const int to = project_.track + by;
     if (to >= 0 && to < project_.trackCount()) project_.track = to; // (the line stays; a setting it no longer has: the nearest, in update())
-    holding_ = turning && (sends(row_) ? -1 : data(row_).kind) == was;
+    holding_ = turning && (mixLine(row_) ? -1 : data(row_).kind) == was;
+    mixSaved_ = 0.f; // (another track's LEVEL: the stick's part of a step is not carried to it)
 }
 
 void FxScreen::update(const Input& input, Uint32 nowMs) {
@@ -775,7 +843,7 @@ void FxScreen::update(const Input& input, Uint32 nowMs) {
     if (tryRow_ >= 0 && (!holding_ || trackOf(tryRow_) != tryTrack_ || row_ != tryRow_)) callOff(), holding_ = false;
     // B held on an effect's line: the bar fills for half a second (G29), then the effect is deleted. Let go,
     // moved off the line, or A held: nothing is deleted.
-    if (!input.held(Button::B) || holding_ || column_ != 0 || row_ != deleteRow_ || sends(row_)) deleting_ = false;
+    if (!input.held(Button::B) || holding_ || column_ != 0 || row_ != deleteRow_ || mixLine(row_)) deleting_ = false;
     if (!deleting_) deletePart_ = 0.f;
     else {
         if (!deleteTimed_) deleteTimed_ = true, deleteSince_ = nowMs;
@@ -817,7 +885,7 @@ void FxScreen::update(const Input& input, Uint32 nowMs) {
     // choice to the next, at once, and held on, the stick runs at twice the LIST's pace (the standard's for choices:
     // CLAUDE.md, "choices click once per push; they are not sliders"), not twice the cursor's its held D-pad was left
     // at (gesture audit G08, the owner's question): at the cursor's, a push passed several types.
-    const bool onSend = sends(row_);
+    const bool onSend = mixLine(row_);
     const bool choice = !onSend && column_ > 0 && effectChoices(static_cast<EffectKind>(data(row_).kind), column_ - 1) > 0;
     if (const int along = bandGrip(); along >= 0) {
         // Y held on BAND's FREQ, GAIN or Q (gesture audit G18): the stick moves the bell both ways at once, as
@@ -830,9 +898,9 @@ void FxScreen::update(const Input& input, Uint32 nowMs) {
         saved_ = 0.f;
         stickWas_ = false;
     } else if (holding_ && column_ > 0 && !choice) {
-        // A setting or a send: the stick turns it, however far it is pushed (the D-pad for exact steps); up / down
+        // A setting or a MIX stop: the stick turns it, however far it is pushed (the D-pad for exact steps); up / down
         // only, and not by a sideways push that drifts (ui::stickAxes).
-        turn(-stickWay(stickAxes(x, y).y) * kTurnPerSecond * dt);
+        turn(-stickWay(stickAxes(x, y).y), dt);
     } else {
         // Moving, or stepping through the effects or the types: one at once, then at twice the pace a held D-pad
         // runs the same way (runs(), above), however far it is pushed; a choice with A held at twice the list's.
@@ -887,6 +955,14 @@ int whichChoice(float value, int count) {
 
 } // namespace
 
+float FxScreen::littleTy(const Fonts& fonts, int row, bool upper) {
+    const Fonts& tight = fonts.fixed();
+    const float cap = tight.small.capHeight(), gap = 4.f, y = static_cast<float>(lineY(row));
+    if (row != kSendsRow) return y + (kLineH - cap) / 2.f - 1.f; // one row, in the middle
+    const float top = y + (kLineH - (2.f * cap + gap)) / 2.f - 1.f;
+    return upper ? top : top + cap + gap;
+}
+
 // The list down the left: always all of it.
 void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
     char name[24];
@@ -907,7 +983,20 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
     heading(kBusRow, "BUSES", "ALL TRACKS");
     heading(kMasterRow, "MASTER", "EVERYTHING");
 
-    static const char* const tags[kRows] = {"1", "2", "3", "SENDS", "ECHO", "SPACE", "1", "2"};
+    static const char* const tags[kRows] = {"1", "2", "3", "MIX", "ECHO", "SPACE", "1", "2", "MIX"};
+    // A MIX line's little bars, one a stop: a send filled from the left, LEVEL from the bottom of its range with a tick
+    // at the usual (0 DB), PAN from the middle out with a tick at the middle (as the mixer card draws them).
+    const Fonts& tight = fonts.fixed(); // (a tight line: its letters held at LARGE, as CLAUDE.md asks of tight rows)
+    const auto little = [&](int x, float ty, const char* letter, float part, bool fromMiddle, float usual, bool here) {
+        const int by = static_cast<int>(ty + tight.small.capHeight() / 2.f) - 2, bx = x + kLittleBarX, bw = kLittleW;
+        tight.small.draw(r, static_cast<float>(x), ty, letter, kDim);
+        fill(r, bx, by, bw, 4, kLine);
+        const SDL_Color lit = here ? kText : kDim;
+        const int at = static_cast<int>(std::round(static_cast<float>(bw) * (part < 0.f ? 0.f : (part > 1.f ? 1.f : part))));
+        if (fromMiddle) fill(r, bx + (at < bw / 2 ? at : bw / 2), by, at < bw / 2 ? bw / 2 - at : at - bw / 2, 4, lit);
+        else if (at > 0) fill(r, bx, by, at, 4, lit); // (a rectangle 0 wide is a pixel on some renderers)
+        if (usual >= 0.f) fill(r, bx + static_cast<int>(std::round(static_cast<float>(bw) * usual)), by - 2, 1, 8, kText);
+    };
     for (int row = 0; row < kRows; ++row) {
         const int y = lineY(row);
         const bool here = row == row_, cursor = here && column_ == 0;
@@ -917,16 +1006,23 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
         const float my = y + (kLineH - fonts.medium.capHeight()) / 2.f - 1.f;
         fonts.within(&Fonts::small, tags[row], kNameX - 5.f - (kListX + 8.f)).draw(r, kListX + 8.f, ty, tags[row], here ? kText : kDim); // ("SENDS" at XL: held at LARGE)
         bool moves = false; // something on the line moves with the pattern, in this scene
-        if (sends(row)) {
-            // Two little bars: how much of the track goes to each bus.
-            for (int b = 0; b < kBuses; ++b) {
-                const int bx = kNameX + b * 62;
-                const float shown = session_.automated(project_.track, autoLaneOfSend(b), send(b));
-                fonts.small.draw(r, static_cast<float>(bx), ty, b == 0 ? "E" : "S", kDim);
-                fill(r, bx + 14, y + kLineH / 2 - 2, 38, 4, kLine);
-                fill(r, bx + 14, y + kLineH / 2 - 2, static_cast<int>(std::round(38.f * shown)), 4, here ? kText : kDim);
-                moves = moves || session_.hasAutomation(project_.track, project_.scene, autoLaneOfSend(b));
-            }
+        if (mixLine(row)) {
+            // The track's: two rows of little bars, how much of it goes to each bus over its LEVEL and PAN. The
+            // master's: its LEVEL and PAN in one row, in the same places.
+            const int track = row == kSendsRow ? project_.track : kMasterTrack;
+            const AutoLane levelLane = row == kSendsRow ? trackLane(track, kAutoLevelLane) : sceneLane(kSceneLevelLane);
+            const AutoLane panLane = row == kSendsRow ? trackLane(track, kAutoPanLane) : sceneLane(kScenePanLane);
+            const float lowTy = littleTy(fonts, row, false);
+            if (row == kSendsRow)
+                for (int b = 0; b < kBuses; ++b) {
+                    const float shown = session_.automated(project_.track, autoLaneOfSend(b), send(b));
+                    little(kNameX + b * kLittleStep, littleTy(fonts, row, true), b == 0 ? "E" : "S", shown, false, -1.f, here);
+                    moves = moves || session_.hasAutomation(project_.track, project_.scene, autoLaneOfSend(b));
+                }
+            const float usualLevel = mixLaneOfDb(0.f);
+            little(kNameX, lowTy, "L", session_.laneNow(levelLane, mixLaneOfDb(static_cast<float>(session_.mixDb(track)))), false, usualLevel, here);
+            little(kNameX + kLittleStep, lowTy, "P", session_.laneNow(panLane, panLaneOf(panAmount(session_.mixPan(track)))), true, 0.5f, here);
+            moves = moves || session_.laneWritten(levelLane, project_.scene) || session_.laneWritten(panLane, project_.scene);
         } else {
             const EffectData& d = data(row);
             const EffectKind kind = static_cast<EffectKind>(d.kind);
@@ -973,7 +1069,7 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
             tag(id, kListX, top, kListW, lineY(last) + kLineH - top);
         };
         block("fx.track", 0, kTrackSlots - 1, true);
-        block("fx.sends", kSendsRow, kSendsRow, false);
+        block("fx.mix", kSendsRow, kSendsRow, false);
         block("fx.buses", kBusRow, kBusRow + kBuses - 1, true);
         block("fx.master", kMasterRow, kRows - 1, true);
     }
@@ -981,43 +1077,77 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
     fill(r, kListX + kListW, lineY(row_) + kLineH / 2 - 1, kPaneX - (kListX + kListW), 2, column_ == 0 ? (holding_ ? kBrass : kTeal) : kDim);
 }
 
-// The SENDS line, large: the two sends.
-void FxScreen::drawSends(SDL_Renderer* r, const Fonts& fonts) const {
+// A MIX line, large: its stops one above the other (the track's ECHO, SPACE, LEVEL, PAN; the master's LEVEL, PAN).
+void FxScreen::drawMix(SDL_Renderer* r, const Fonts& fonts) const {
     char text[64], name[24];
+    const bool master = row_ == kMasterMixRow;
     trackName(project_, project_.track, name, sizeof name);
     const SDL_Color accent = holding_ ? kBrass : kTeal;
-    std::snprintf(text, sizeof text, "%s, SENDS", name);
+    if (master) std::snprintf(text, sizeof text, "MASTER (EVERYTHING), MIX");
+    else std::snprintf(text, sizeof text, "%s, MIX", name);
     fonts.small.draw(r, kPaneX + 1.f, kPaneY + 2.f, text, column_ == 0 ? kText : kDim);
-    for (int b = 0; b < kBuses; ++b) {
-        const int y = kSendY + b * (kSendH + kSendGap), lane = autoLaneOfSend(b);
-        const bool cursor = column_ == b + 1;
-        box(r, kPaneX, y, kPaneW, kSendH, kPanel, kLine);
-        fonts.small.draw(r, kPaneX + 12.f, y + 12.f, b == 0 ? "ECHO" : "SPACE", kDim);
-        // Where it goes: what the bus holds just now.
-        const EffectKind holds = static_cast<EffectKind>(project_.busEffects[b].kind);
-        if (holds == EffectKind::None) std::snprintf(text, sizeof text, "the %s bus is EMPTY", b == 0 ? "ECHO" : "SPACE");
-        else std::snprintf(text, sizeof text, "to the %s bus: %s%s%s", b == 0 ? "ECHO" : "SPACE", effectFamily(holds), effectTypeShown(holds)[0] ? ", " : "", effectTypeShown(holds));
-        fonts.small.drawRight(r, kPaneX + kPaneW - 12.f, y + 12.f, text, kDim);
-        // While the song plays an automated send shows where the pattern has it.
-        const float shown = session_.automated(project_.track, lane, send(b));
-        std::snprintf(text, sizeof text, "%d%%", static_cast<int>(shown * 100.f + 0.5f));
-        fonts.large.draw(r, kPaneX + 12.f, static_cast<float>(y + kSendValueY), text, cursor ? accent : kText);
-        wideBar(r, kPaneX + 12, y + kSendBarY, kPaneW - 24, 14, shown, 0, 0, cursor ? accent : kDim);
-        drawModMark(r, kPaneX + 12, y + kSendBarY, kPaneW - 24, 14, modMarkAt(session_, project_.track, lane, shown)); // a MOD on it runs (batch 6)
-        if (session_.hasAutomation(project_.track, project_.scene, lane)) {
-            fill(r, kPaneX + 12, y + kSendLineY, kPaneW - 24, 2, kPurple);
-            fonts.small.draw(r, kPaneX + 12.f, static_cast<float>(y + kSendWordsY), "moves with the pattern", kPurple);
+    int db = 0, pan = 0;
+    mixShown(&db, &pan);
+    const int h = mixRowH(row_);
+    for (int i = 0; i < mixStops(row_); ++i) {
+        const Mix m = mixStop(row_, i + 1);
+        const int y = mixRowY(row_, i);
+        const AutoLane lane = mixLane(m);
+        const bool cursor = column_ == i + 1, isSend = m == Mix::Echo || m == Mix::Space;
+        const SDL_Color lit = cursor ? accent : kDim;
+        box(r, kPaneX, y, kPaneW, h, kPanel, kLine);
+        const bool moves = session_.laneWritten(lane, project_.scene);
+        fonts.small.draw(r, kPaneX + 12.f, y + 12.f, mixName(m), kDim);
+        const int barX = kPaneX + 12, barW = kPaneW - 24, barY = y + sendBarY(h);
+        if (isSend) {
+            // Where it goes: what the bus holds just now.
+            const int b = m == Mix::Echo ? 0 : 1;
+            const EffectKind holds = static_cast<EffectKind>(project_.busEffects[b].kind);
+            if (holds == EffectKind::None) std::snprintf(text, sizeof text, "the %s bus is EMPTY", mixName(m));
+            else std::snprintf(text, sizeof text, "to the %s bus: %s%s%s", mixName(m), effectFamily(holds), effectTypeShown(holds)[0] ? ", " : "", effectTypeShown(holds));
+            fonts.small.drawRight(r, kPaneX + kPaneW - 12.f, y + 12.f, text, kDim);
+            // While the song plays an automated send shows where the pattern has it.
+            const float shown = session_.automated(project_.track, lane.lane, send(b));
+            std::snprintf(text, sizeof text, "%d%%", static_cast<int>(shown * 100.f + 0.5f));
+            fonts.large.draw(r, kPaneX + 12.f, static_cast<float>(y + sendValueY(h)), text, cursor ? accent : kText);
+            wideBar(r, barX, barY, barW, 14, shown, 0, 0, lit);
+            drawModMark(r, barX, barY, barW, 14, modMarkAt(session_, project_.track, lane.lane, shown)); // a MOD on it runs (batch 6)
+        } else {
+            // LEVEL and PAN, as the mixer card says and draws them: LEVEL filled from the bottom of its range with a
+            // tick at the usual (0 DB), PAN from the middle out with a tick at the middle. (No brass MOD mark: the card
+            // has none either.)
+            const bool level = m == Mix::Level;
+            if (level) mixLevelWords(db, text, sizeof text);
+            else mixPanWords(pan, text, sizeof text);
+            fonts.large.draw(r, kPaneX + 12.f, static_cast<float>(y + sendValueY(h)), text, cursor ? accent : kText);
+            fill(r, barX, barY, barW, 14, kLine);
+            if (level) {
+                if (db > kMixLeastDb) fill(r, barX, barY, barW * (db - kMixLeastDb) / (kMixMostDb - kMixLeastDb), 14, lit); // (none at the bottom: a rectangle 0 wide is a pixel on some renderers)
+                fill(r, barX + barW * (0 - kMixLeastDb) / (kMixMostDb - kMixLeastDb), barY - 3, 1, 20, kText);
+            } else {
+                const int middle = barX + barW / 2, at = middle + (barW / 2) * pan / kPanMost;
+                if (pan != 0) fill(r, at < middle ? at : middle, barY, at < middle ? middle - at : at - middle, 14, lit);
+                fill(r, middle, barY - 3, 1, 20, kText);
+            }
         }
-        if (cursor) outline(r, kPaneX - 1, y - 1, kPaneW + 2, kSendH + 2, accent, 3);
-        if (!modKnob_.held()) tag(b == 0 ? "fx.send-echo" : "fx.send-space", kPaneX, y, kPaneW, kSendH); // (the hot spots)
+        if (moves) {
+            // Purple: it moves with the pattern (in this cell; the master's in this scene).
+            fill(r, barX, y + sendLineY(h), barW, 2, kPurple);
+            if (h >= kSendH) fonts.small.draw(r, kPaneX + 12.f, static_cast<float>(y + kSendWordsY), "moves with the pattern", kPurple);
+            else fonts.small.drawRight(r, kPaneX + kPaneW - 12.f, static_cast<float>(y + sendValueY(h)) + 2.f, "moves with the pattern", kPurple);
+        }
+        if (cursor) outline(r, kPaneX - 1, y - 1, kPaneW + 2, h + 2, accent, 3);
+        static const char* const tags[] = {"fx.send-echo", "fx.send-space", "fx.level", "fx.pan"};
+        if (!modKnob_.held()) tag(tags[static_cast<int>(m)], kPaneX, y, kPaneW, h); // (the hot spots)
     }
-    if (modKnob_.held()) drawModPanel(r, fonts); // X held on a send: its MOD in the other send's row
+    if (modKnob_.held()) drawModPanel(r, fonts); // X held on a stop: its MOD in its pair's row
 }
 
 void FxScreen::drawModPanel(SDL_Renderer* r, const Fonts& fonts) const {
     const int target = modKnob_.target(), y = modPanelY();
     const char* knob = modTargetIsSend(target) ? (target == kModFirstSend ? "ECHO" : "SPACE")
-                                               : effectInfo(static_cast<EffectKind>(data(row_).kind)).paramNames[modTargetSetting(target)];
+                       : modTargetIsMix(target) ? (target == kModTargetLevel ? "LEVEL" : "PAN")
+                                                : effectInfo(static_cast<EffectKind>(data(row_).kind)).paramNames[modTargetSetting(target)];
     modKnob_.drawFields(r, fonts, kFxModPlaces, static_cast<float>(y), kPaneX, y, kPaneW, modPanelH(), knob);
 }
 
@@ -1217,13 +1347,13 @@ void FxScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     trackName(project_, project_.track, name, sizeof name);
     topBar(r, fonts, View::Effects, name, project_);
     drawList(r, fonts);
-    if (sends(row_)) drawSends(r, fonts);
+    if (mixLine(row_)) drawMix(r, fonts);
     else drawSlot(r, fonts);
 
     Hint list[8];
     int count = 0;
     const auto hint = [&](const char* key, const char* does) { list[count].key = key; list[count].does = does; ++count; };
-    const bool onSends = sends(row_);
+    const bool onSends = mixLine(row_); // (a MIX line: the track's or the master's)
     const EffectKind kind = onSends ? EffectKind::None : static_cast<EffectKind>(data(row_).kind);
     if (modKnob_.held()) {
         modKnob_.drawHints(r, fonts, kFxModPlaces); // each button under its field in the panel
@@ -1246,9 +1376,9 @@ void FxScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     } else if (yHeld_ && column_ == 0 && row_ < kTrackSlots) {
         hint("UP / DOWN", "move it");
     } else if (column_ == 0) {
-        if (settings(row_) > 0) hint("RIGHT", onSends ? "sends" : "settings");
+        if (settings(row_) > 0) hint("RIGHT", onSends ? "mix" : "settings");
         if (!onSends) hint("HOLD A", "effects");
-        if (onSends) hint("B", "send nothing");
+        if (sends(row_)) hint("B", "send nothing");
         else if (kind != EffectKind::None) hint("HOLD B", "delete");
         // A filled track line has all five it can hold: START yields to the move (it is on
         // every other line, and the top bar shows playing).
@@ -1257,12 +1387,15 @@ void FxScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         hint("L1 / R1", "track");
         if (!move) hint("START", project_.playing ? "stop" : "play");
     } else if (onSends) {
-        // The sends' walk is up and down (owner, 2026-11-28): the one way that goes to the other send, and LEFT the list.
-        hint(sendWalkKeyFor(column_), column_ > 1 ? "ECHO" : "SPACE");
+        // A MIX line's walk is up and down (owner, 2026-11-28, of the sends): at an end the one stop it goes to, between
+        // "mix"; and LEFT the list.
+        const int stops = settings(row_);
+        hint(mixWalkKeyFor(column_, stops), column_ == 1 ? mixName(mixStop(row_, 2)) : column_ == stops ? mixName(mixStop(row_, stops - 1)) : "mix");
         hint("LEFT", "list");
         hint("HOLD A", "turn");
         hint("A", "lane"); // (a tap: the step editor)
-        hint("B", "none");
+        const Mix m = mixStop(row_, column_);
+        hint("B", m == Mix::Level ? "0 DB" : m == Mix::Pan ? "middle" : "none");
         hint("L1 / R1", "track");
         // (No START: it yields to A's lane, as on a filled track line to the move; the top bar shows playing.)
     } else {

@@ -31,7 +31,7 @@ an oscillator-sample on the desk**, under half of a cubic read.
 | Keys | **6**, newest wins, the oldest let go stolen first (a 5 ms fade) |
 | Oscillators | **A and B** (B can be OFF) and a **SUB** sine an octave under A. **UNISON 1 to 4** streams an oscillator |
 | What it costs | **A pool of 24 streams** (a stream is one oscillator's read): 6 keys at UNISON 1 or 2 with A and B, fewer keys past that (section 3). The cost never passes the pool's |
-| Tables | **16 built in**, made in code (recipes: section 2), **32 frames each**, shared and never changed (as `DrumKit::builtIn`). A player's own table from a recording: **later** (batch 6, the owner's call) |
+| Tables | **16 built in**, made in code (recipes: section 2), **32 frames each**, shared and never changed (as `DrumKit::builtIn`). A player's own table from a recording: **batch 6, built 2026-12-02** (section 15: OWN) |
 | Band-limiting | Each frame kept at **18 sizes, one per half octave**: the size a key reads holds only harmonics that fold back above 20 kHz. Lengths 2048 down to 128, **8 times more points than harmonics** (measured: the clean one) |
 | Settings | **29** (room for 40), 8 macros, MAIN + 5 pages |
 | Cost target | **6 keys, A + B + SUB, one filter: ≤ 0.3% of a desk core** (measured prototype 0.26 to 0.29%; about 4% of a handheld core). **The pool full: ≤ 0.5%** (prototype 0.48 to 0.54%; about 8% of a handheld core, as JAX-EP's 6 notes). Ceiling 0.7% |
@@ -421,7 +421,7 @@ killed. **Every figure in batches 1 to 4 is SELF until someone hears it.**
 | **3** | **The 32 presets** (8 in `kPresets`, 24 in `morph.inc`) | `presets_test` (no problems; `--heard-morph`: level, peak, tail, every MOD heard), no clip as written and with macros full | presets judged by numbers only |
 | **4** | **The designer page**: the frames' outlines in the spec, the frame at POSITION, the stack, a click sets POSITION, ROLL | `design_test testMorphFromThePage`; the script tried in a browser (Playwright) | the page's script has no `ctest` |
 | **5** | **Review**: a fresh read of the branch, mutation testing on the rule, the tables, the voice and the app, `bench` again; docs: README's MORPH page, CLAUDE.md (Adding an instrument's lists, Measured, MORPH's rules) | `ctest`, mutants | |
-| 6 | **Later, the owner's call 7**: a player's own table from the recording (`holdsRecording`, `Instrument::setTable`, made on the helper thread when the song opens) | the frames' harmonics against the recording's windows; the seam; the phases held to frame 1's; the table swapped while keys sound (ASan) | an engine change |
+| 6 | **The owner's call 7, built 2026-12-02 (section 15)**: a player's own table from the recording (`holdsRecording`, `Instrument::setTable`, made on the helper thread when the song opens) | the frames' harmonics against the recording's windows; the seam; the phases held to frame 1's; the table swapped while keys sound (ASan) | an engine change |
 
 Batches 2 and 4 can run side by side after 1; 3 needs 2.
 
@@ -648,5 +648,42 @@ ENV 0.45%, A alone 0.30%, the pool full 0.62 to 0.66%, UNISON 4 0.41 to 0.43%, a
 keys, the filter and envelopes, ROLL, the 32 presets, the WiFi page, the macros, every setting's
 reading); the list of instruments at the top and + TRACK's row name it.
 
-**Left**: batch 6 (a player's own table from a recording, the owner's call 7). The owner's 17 calls
+**Left**: batch 6 (a player's own table from a recording, the owner's call 7): built, section 15. The owner's 17 calls
 (section 7) are at their picks; any "no" is one constant or one row.
+
+## 15. Batch 6, as built (2026-12-02): a player's own table, OWN
+
+The owner asked (2026-12-02): "the ability to select your own sound in the MORPH instrument". **Built on branch
+`morph-own` and tested on the desk; nobody has heard it, not run on the handheld.** docs/dev/instruments.md ("MORPH's
+own table") says what is where.
+
+| Plan (section 2) | Built | Why |
+| --- | --- | --- |
+| The track's recording through `holdsRecording` | **as planned**: MORPH is `holdsRecording`, its recording picked as CLOUD's (the same RECORDING stop, list, hold A + UP / DOWN, R1 RECORD, Y CATCH) | the same gestures, no new ones |
+| Where it is picked (not said) | **SOURCE, a sixth page and the last** (RECORDING, START, END), one L1 from OSC; `SynthSpec::recordingPage` | OSC is two full rows of four; the five pages, their stills and tests stay where they were |
+| How a table is chosen (not said) | **OWN, one more choice after the 16** in TABLE A and TABLE B (ids appended: 16 and 17) | each oscillator chooses; B on OWN beside A on a built-in |
+| (not said) | **A pick puts TABLE A on OWN unless A or B is on it**, one step of undo with the pick | heard at once: the fastest path is A, L1, LEFT, A, the list (Claude's pick, open to the owner) |
+| START..END | **START and END, settings 29 and 30** (0..1000, tenths of a percent; END usually 100%) | every click reads another way; a preset gives them their usual, so no preset's sound moved |
+| 64 frames, one window each, no pitch guessed | **as planned**; a window at least 32 samples (a short span widened from START) | |
+| The seam faded | **an eighth of the cycle crossfaded from what follows the window** (at the recording's end, into what came before), so the end runs on into the start | 0.7 of a point's step at the seam at worst, against 399 cut |
+| First 512 harmonics by FFT | **as planned**, the window resampled to 4096 points (averaged over each point's share when longer) | |
+| Phases set to frame 1's | **as planned**; where frame 1 has none of a harmonic, the first frame's that has | a recording starting in silence would give every harmonic one phase (a spike) |
+| (not said) | **each frame to its own peak, lifted no more than 24 dB past the loudest** | one peak for the table left a drum loop's tails 20 to 30 dB down; each to its own lifted hiss to full |
+| Made on the helper thread when the song opens | **on a thread of its own, one a track, whenever a MORPH on OWN has its recording read and its table is not for it** (polled each frame: a pick, a song opened, undo, a preset, START or END), and waited for before a bounce | one path for every way it can change |
+| `Instrument::setTable(osc, table)` | **`setTable(table)`**: one a track | one recording a track; A and B on OWN read the same table |
+| 3.2 MB a track | **5.1 MB** (80 KB a frame since batch 1's 32 points a harmonic) | |
+| The memory guard (not in the plan) | a pick asks for the file and the table; the table alone (OWN on later, START moved) is refused alone, NO MEMORY said, OWN plays ANALOG | the house way |
+| A missing recording | **OWN plays ANALOG and the picture says why** (FILE NOT FOUND, NO RECORDING, NO MEMORY, MAKING THE TABLE) | as CLOUD's TONE |
+
+**Measured** (desk, busy): a table from 20 s of stereo **39 ms** (a guess of 0.5 to 0.8 s on the handheld, on its own
+thread); 6 keys with A and B on OWN **0.57%** of a core against 0.56% on GRIT and VOWEL in the same run. The
+built-in tables and every sound are the same to the bit (`morph_test --sums`).
+
+**Mutants: 47, 46 killed** (26 on the engine, run under ASan; 21 on the app). Seven survived the first run and got
+checks (a slide kept as a share mid-tick, START and END in every preset, the read between samples, two sides' mean,
+a stale table never handed in, B alone on OWN, hold A + UP putting A on OWN). **One kept**: `sendSong` not handing its
+jobs off (`dropTables`); the recording's version, moved by the song sent, already keeps a stale table out.
+
+**Not done**: the WiFi page neither draws OWN nor picks its recording; OWN's tables not checked under qemu; no
+crossfade when a table is swapped under a sounding key (the wave jumps; only while START, END or the recording
+changes with a key held). The handheld: nothing run there.

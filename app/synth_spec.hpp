@@ -47,8 +47,9 @@ struct SynthSpec {
     // Y on MAIN: a new sound from the dice, `seed` deciding it (PHYSIC's: a new strike and ring on the
     // same MODEL, its levels and dice left; physic-plan.md, section 3). Null: Y does nothing there.
     void (*roll)(TrackData& track, unsigned seed);
-    // The synth plays the track's recording (CLOUD: holdsRecording): MAIN shows its picture, and its
-    // first page's first stop is RECORDING (the list of recordings, CATCH and RECORD, as the sampler's).
+    // The synth plays the track's recording (CLOUD, MORPH: holdsRecording): page recordingPage's first stop
+    // is RECORDING (the list of recordings, CATCH and RECORD, as the sampler's), and MAIN shows its picture
+    // (unless `table`: MORPH's picture is its wave).
     bool recording;
     // The synth plays wavetables (MORPH): MAIN shows its picture of the wave POSITION reads, in the room
     // a recording's picture takes.
@@ -56,6 +57,9 @@ struct SynthSpec {
     // The page whose free box (the one after its last setting) shows a picture of the ALGORITHM's
     // wiring (FM-6's VOICE AND LFO, fm6_wiring.hpp); 0: none.
     int wiringPage = 0;
+    // With `recording`: the page whose first stop is RECORDING (CLOUD's SOURCE, its first; MORPH's SOURCE,
+    // its last: batch 6, the pages before it as they were).
+    int recordingPage = 1;
 };
 
 // What JAX-EP's folders say (jx3p-plan.md, section 4): the two banks are from a booklet of 1983 and may

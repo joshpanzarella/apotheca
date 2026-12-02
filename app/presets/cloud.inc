@@ -156,4 +156,123 @@ new RHYTHM / Chance Steps
 set 0 25  1 15  2 50  3 60  4 30  5 20  9 80  13 0  14 40
 mod 1 2 2 0.85 1 0 0 0                 # a STEPPER on SIZE, +70%, a step each, a third rolled afresh
 modsteps 1 16 0 0.3 -1 0.6 -0.4 1 -0.8 0 0.7 -0.2 -1 0.9 -0.6 0.3 1 -0.5 0.2 -0.9
+
+# ---- More presets (2026-12-02, presets-plan.md, "More presets (2026-12-02)") -------------------------
+
+# ---- TEXTURES: beds of grains that keep changing under a part ------------------------------------------
+new TEXTURES / Woven Grains
+set 0 35  1 30  2 55  3 75  4 70  5 50  9 90  13 30  14 60  15 80
+fx 1 ensemble 0.35 0.5 0.8 0.5         # RATE, DEPTH, SPREAD, MIX
+new TEXTURES / Paper Texture
+set 0 50  1 45  2 25  3 70  4 100  5 30  8 20  9 90  13 20  14 50  15 98
+fx 1 wear 0.2 0.5 0.3 0.45             # WOW, DIRT, DROPS, TONE
+new TEXTURES / Shifting Sand
+set 0 30  1 25  2 40  3 70  4 80  5 40  9 80  10 55  13 30  14 60  15 65
+mod 1 1 1 0.8 9 1 0 0                  # an LFO on SPRAY, +60%, 2 BARS, TRIANGLE: the grains spread and gather
+new TEXTURES / Fog Bank
+set 0 45  1 20  2 85  3 45  4 60  5 80  9 90  13 60  14 75  15 65
+fx 1 bloom 0.45 0.4 0.4 0.3            # BLOOM, DECAY, TONE, MIX
+new TEXTURES / Glass Shards
+set 0 60  1 35  2 20  3 60  4 90  5 10  6 50  7 1  9 100  13 10  14 45  15 100
+fx 1 ping 0.3125 0.3 0.7 0.2           # TIME 1/8, FEEDBACK, TONE, MIX
+new TEXTURES / Under Water
+set 0 40  1 15  2 70  3 65  5 60  9 70  13 40  14 70  15 80
+fx 1 filter 0.35 0.55 0.3 1            # CUTOFF, RESONANCE, LOW 24, MIX
+mod 1 1 8 0.75 9 0 0 0                 # the filter's CUTOFF, +50%, 2 BARS, SINE: the surface far, then near
+new TEXTURES / Folded Grains
+set 0 30  1 15  2 50  3 70  5 40  9 70  13 20  14 55  15 47
+fx 1 fold 0.45 0.55 0.6 0.6            # DRIVE, SYMMETRY, TONE, MIX
+mod 1 1 8 0.7 10 6 0 0                 # FOLD's DRIVE, +40%, 4 BARS, DRIFT
+new TEXTURES / Moving Weave
+set 0 30  1 10  2 60  3 70  4 50  5 50  9 80  13 30  14 60  15 57
+mod 1 2 0 0.75 5 0 0 0                 # a STEPPER on POSITION, +50%, a quarter each, slid into each step
+modsteps 1 8 0.7 0 -0.6 0.2 0.8 -0.2 0.4 -1 0.6 0 0 0 0 0 0 0 0 0
+
+# ---- GLITCH: short grains cut up, backwards, crushed, by chance ----------------------------------------
+new GLITCH / Bit Grains
+set 0 40  1 20  2 25  3 65  4 60  5 20  9 70  13 0  14 35  15 100
+fx 1 crush 0.4 0.5 0.5                # BITS, RATE, MIX
+new GLITCH / Stutter Grains
+set 0 30  1 10  2 35  3 70  5 20  9 60  13 0  14 40  15 80
+fx 1 stutter 0.3125 0.7 0.6 1          # LENGTH 1/16, REPEATS 6, CHANCE, MIX
+new GLITCH / Skip Steps
+set 0 30  1 5  2 30  3 75  4 0  5 20  9 60  13 0  14 35  15 66
+mod 1 2 0 0.95 1 4 0 0                 # a STEPPER on POSITION, +90%, a step each, four in ten rolled afresh
+modsteps 1 16 0 0.4 -1 1 -0.6 0.4 0.9 -0.9 0 0.6 -0.3 1 -1 0.2 0.7 -0.5 0.3 -0.8
+new GLITCH / Reverse Chop
+set 0 50  1 15  2 40  3 65  5 30  8 60  9 80  13 0  14 40  15 80
+fx 1 reverse 0.3125 0.3 0.45           # TIME 1/8, FEEDBACK, MIX
+new GLITCH / Broken Tape
+set 0 35  1 10  2 45  3 65  5 40  9 60  13 0  14 45  15 80
+fx 1 tape 0.3125 0.45 0.9 0.35         # TIME 1/8, FEEDBACK, AGE, MIX: worn to the bone
+mod 1 2 4 0.75 1 0 0 0                 # a STEPPER on SCAN, +50%: runs on and stops
+modsteps 1 8 0 0 1 0 -1 1 0 1 -1 0 0 0 0 0 0 0 0 0
+new GLITCH / Ring Glitch
+set 0 40  1 20  2 30  3 70  4 70  5 20  9 80  13 0  14 40  15 100
+fx 1 ring 0.5 0.8333 0.3 0.5           # FREQ, SQUARE, SPREAD, MIX
+mod 1 1 8 0.8 2 5 0 0                  # RING's FREQ, +60%, 1/8 TRIP, RANDOM: a new metal every note
+new GLITCH / Scatter Code
+set 0 50  1 60  2 18  3 85  4 100  5 20  6 60  9 100  13 0  14 30  15 100
+mod 1 2 3 0.9 1 0 0 0                  # a STEPPER on DENSITY, +80%, a step each
+modsteps 1 16 0 0.25 1 -1 -1 0.5 -1 1 -0.5 -1 1 -1 0 -1 0.8 -1 -1 0.4
+new GLITCH / Gate Glitch
+set 0 35  1 10  2 50  3 70  5 40  9 70  13 0  14 30  15 52
+mod 1 2 32 0.9 0 4 0 0                 # a STEPPER on LEVEL, +80%, a half step each: cut to pieces
+modsteps 1 16 0 0.3 1 -1 1 1 -1 1 -1 -1 1 1 -1 1 -1 1 1 -1
+
+# ---- AIR: breath, wind and voices: wide grains, much spray, a vowel or a hall --------------------------
+new AIR / Breath
+set 0 50  1 60  2 60  3 70  4 90  5 70  8 30  9 100  13 50  14 65  15 80
+fx 1 eq 0.35 0.45 0.6 0.7              # LOW, MID, MID FREQ, HIGH: the low end out, the air up
+new AIR / Wind Tunnel
+set 0 40  1 80  2 70  3 80  4 100  5 60  9 100  13 60  14 75  15 80
+fx 1 band 0.6 0.85 0.65 0.125          # FREQ, GAIN +8 DB, Q, BELL: one band of wind
+mod 1 1 8 0.7 10 0 0 0                 # BAND's FREQ, +40%, 4 BARS, SINE: the wind turns
+new AIR / Whisper Vowel
+set 0 45  1 40  2 55  3 75  4 80  5 50  9 90  13 30  14 60  15 56
+fx 1 vowel 0.3 0.5 0.6 1               # VOWEL, SHIFT, RESONANCE, MIX
+mod 1 1 8 0.75 9 1 0 0                 # VOWEL's VOWEL, +50%, 2 BARS, TRIANGLE: the mouth moves
+new AIR / Ah Voices
+set 0 40  1 15  2 80  3 60  5 80  6 20  9 80  13 50  14 70  15 65
+fx 1 vowel 0 0.45 0.45 0.8             # VOWEL A, SHIFT, RESONANCE, MIX
+fx 2 ensemble 0.3 0.5 0.8 0.5          # RATE, DEPTH, SPREAD, MIX: many mouths
+new AIR / Open Air
+set 0 55  1 30  2 75  3 60  4 70  5 70  9 100  13 45  14 70  15 80
+send 2 0.45                            # into SPACE (a new song's HALL)
+new AIR / Thin Air
+set 0 60  1 25  2 60  3 70  5 60  6 15  9 90  13 40  14 70  15 80
+fx 1 shimmer 0.55 0.45 0.65 0.3        # SHIMMER, DECAY, TONE, MIX
+new AIR / Sigh
+set 0 35  1 20  2 80  3 55  5 90  6 10  9 80  13 70  14 80  15 100
+mod 1 1 5 0.8 8 3 0 0                  # an LFO on PITCH SPRAY, +60%, a bar, RAMP DOWN: each bar a falling breath
+new AIR / Breathing Wah
+set 0 45  1 30  2 50  3 75  4 70  5 50  9 80  13 20  14 55  15 100
+fx 1 wah 0.7 0.5 0.5 0.6               # SENSE, SPEED, RESONANCE, MIX: opens as the grains swell
+
+# ---- KEYS: tuned grains played as an instrument: no spray of pitch, a quick start ----------------------
+new KEYS / Grain Piano
+set 0 25  1 5  2 45  3 70  5 20  9 50  13 0  14 45  15 80
+fx 1 plate 0.1 0.35 0.55 0.2           # PRE, DECAY, TONE, MIX
+new KEYS / Soft Keys
+set 0 30  1 5  2 55  3 65  5 50  9 60  13 5  14 50  15 80
+fx 1 chorus 0.3 0.45 0.125 0.5         # RATE, DEPTH, TYPE, MIX
+new KEYS / Grain Organ
+set 0 40  1 3  2 60  3 85  4 20  5 50  9 40  13 3  14 20  15 100
+fx 1 phaser 0.35 0.5 0.4 0.4           # RATE, DEPTH, FEEDBACK, MIX: a turning speaker, near enough
+new KEYS / Glass Keys
+set 0 45  1 5  2 40  3 70  5 15  6 30  7 1  9 70  13 0  14 50  15 100
+fx 1 ping 0.5625 0.3 0.65 0.2          # TIME 1/8 DOT, FEEDBACK, TONE, MIX
+new KEYS / Tine Grains
+set 0 20  1 3  2 30  3 75  5 10  9 50  13 0  14 40  15 80
+fx 1 tremolo 0.45 0.35 0.125 0.6       # RATE 1/8, DEPTH, SINE, SPREAD
+new KEYS / Worn Keys
+set 0 35  1 8  2 50  3 65  5 40  9 60  13 0  14 50  15 80
+fx 1 wear 0.4 0.35 0.2 0.35            # WOW, DIRT, DROPS, TONE
+new KEYS / Wide Keys
+set 0 30  1 6  2 50  3 70  5 40  9 100  13 0  14 50  15 66
+fx 1 ensemble 0.4 0.55 1 0.6           # RATE, DEPTH, SPREAD, MIX
+mod 1 1 33 0.65 9 0 0 0                # an LFO on PAN, +30%, 2 BARS, SINE
+new KEYS / Octave Keys
+set 0 25  1 5  2 45  3 70  5 30  9 60  13 0  14 45  15 95
+fx 1 pitch 0.02 0.5 0.5 0.35           # PITCH -12 ST, FINE, GRAIN, MIX: an octave under each key
 )presets"

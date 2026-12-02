@@ -147,6 +147,7 @@ Engine::~Engine() {
         if (command.type == Command::ScenesMoved) delete static_cast<SceneMove*>(command.pointer);
         if (command.type == Command::GiveSceneLanes) delete static_cast<SceneLaneStore*>(command.pointer);
         if (command.type == Command::SetSceneLanes) delete static_cast<SceneLaneSet*>(command.pointer);
+        if (command.type == Command::SetTrackTable) delete static_cast<OwnTable*>(command.pointer);
     }
     if (holding_.load(std::memory_order_relaxed)) { // a command waiting for a fade that never ended
         if (held_.type == Command::InstallSynth) delete static_cast<Instrument*>(held_.pointer);
@@ -159,6 +160,7 @@ Engine::~Engine() {
         if (held_.type == Command::ScenesMoved) delete static_cast<SceneMove*>(held_.pointer);
         if (held_.type == Command::GiveSceneLanes) delete static_cast<SceneLaneStore*>(held_.pointer);
         if (held_.type == Command::SetSceneLanes) delete static_cast<SceneLaneSet*>(held_.pointer);
+        if (held_.type == Command::SetTrackTable) delete static_cast<OwnTable*>(held_.pointer);
     }
     collectGarbage();
     freeBig((1LL << 62)); // a set freed in slices: the rest of it now (no frames to come)
@@ -167,6 +169,7 @@ Engine::~Engine() {
         for (SampleData* sample : track.laneSamples) delete sample;
     for (Track& track : tracks_) delete track.trackSample;
     for (Track& track : tracks_) delete track.trackZones;
+    for (Track& track : tracks_) delete track.trackTable;
     for (Track& track : tracks_) delete track.frozen_;
     for (SceneLaneStore* lanes : sceneLanes_) delete writtenLanes(lanes);
 }
@@ -183,6 +186,11 @@ void Engine::destroy(const Trash& trash) {
         sampleBytes_.fetch_sub(bytes, std::memory_order_relaxed);
         sampleBytesFreed_.fetch_add(bytes, std::memory_order_relaxed);
         delete static_cast<sampler::SampleZoneSet*>(trash.pointer);
+    } else if (trash.isTable) {
+        const long long bytes = static_cast<OwnTable*>(trash.pointer)->bytes();
+        sampleBytes_.fetch_sub(bytes, std::memory_order_relaxed);
+        sampleBytesFreed_.fetch_add(bytes, std::memory_order_relaxed);
+        delete static_cast<OwnTable*>(trash.pointer);
     } else if (trash.isFrozen) {
         const long long bytes = trash.pointer ? bytesOf(*static_cast<FrozenTake*>(trash.pointer)) : 0;
         sampleBytes_.fetch_sub(bytes, std::memory_order_relaxed);
@@ -316,6 +324,19 @@ bool Engine::setTrackSample(int track, std::unique_ptr<SampleData> sample) {
     const long long bytes = sample ? bytesOf(*sample) : 0;
     if (!send(c)) return false; // counted: a loss is mended by sending the song again
     sample.release();
+    sampleBytes_.fetch_add(bytes, std::memory_order_relaxed);
+    return true;
+}
+
+bool Engine::setTrackTable(int track, std::unique_ptr<OwnTable> table) {
+    if (track < 0 || track >= kNumTracks || !claimed_[track] || claimedDrums_[track]) return false;
+    Command c;
+    c.type = Command::SetTrackTable;
+    c.track = track;
+    c.pointer = table.get();
+    const long long bytes = table ? table->bytes() : 0;
+    if (!send(c)) return false; // counted: a loss is mended by sending the song again
+    table.release();
     sampleBytes_.fetch_add(bytes, std::memory_order_relaxed);
     return true;
 }
@@ -1641,6 +1662,21 @@ bool Engine::applyDrums(const Command& c) {
 // apply()'s one switch (2026-11-24, the quality review: it was 592 lines). This one: notes, keys and a synth's sound (presets, macros, settings), a synth or a sampler put in.
 bool Engine::applySound(const Command& c) {
     switch (c.type) {
+    case Command::SetTrackTable: { // MORPH's own table: the synth reads the new one from here, the old one goes back
+        OwnTable* incoming = static_cast<OwnTable*>(c.pointer);
+        Trash trash;
+        trash.isTable = true;
+        if (validTrack(c.track) && tracks_[c.track].synth) {
+            Track& track = tracks_[c.track];
+            trash.pointer = track.trackTable;
+            track.trackTable = incoming;
+            track.synth->setTable(incoming ? &incoming->table() : nullptr);
+        } else {
+            trash.pointer = incoming; // nowhere to put it
+        }
+        bin(trash);
+        break;
+    }
     case Command::SetTrackSample: {
         SampleData* incoming = static_cast<SampleData*>(c.pointer);
         Trash trash;
@@ -2976,6 +3012,13 @@ void Engine::takeAway(int t) {
         trash.isZones = true;
         trash.pointer = track.trackZones;
         track.trackZones = nullptr;
+        bin(trash);
+    }
+    if (track.trackTable) { // ...and MORPH's own table
+        Trash trash;
+        trash.isTable = true;
+        trash.pointer = track.trackTable;
+        track.trackTable = nullptr;
         bin(trash);
     }
     if (track.frozen_) { // FROZEN: the file goes with the instrument (a new one plays no stranger's take)

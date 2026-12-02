@@ -9,7 +9,7 @@
 // state-variable filter, an AMP and a MOD ENV.
 //
 // What is here:
-//   the settings (29, room 40) and the macros            settingMin/Max/Usual/Held, macroSetting
+//   the settings (31, room 40) and the macros            settingMin/Max/Usual/Held, macroSetting
 //   the readings, each in its unit                       positionPlace, detuneCents, cutoffHz ...
 //   the SIZES a frame is kept at, one per half octave    sizeHarmonics, sizeLength, sizeFor
 //   POSITION to the two frames read and the crossfade    framePlace
@@ -18,12 +18,14 @@
 //   the stream pool and the keys it leaves               streamsPerKey, keysFor
 //   UNISON's spread in pitch and in the sides            streamCents, streamSide, sideGains
 //   the rolls (unison phases), by place, never walked    streamPhase, liveSeed
+//   a player's own table (batch 6): OWN, START, END      kOwnTable, ownSpan, seamFromAfter
 //
 // Every figure is SELF (the plan's own choice; nobody has heard any of it): a test of it only says
 // the code does what was chosen.
 
 #include <cmath>
 #include <cstdint>
+#include <utility>
 
 #include "chord_rule.hpp"
 #include "mod_rule.hpp"
@@ -38,13 +40,20 @@ constexpr int kFramesMost = 64;   // a player's own (batch 6)
 constexpr int kFramesLeast = 2;   // a table has two frames at least, so a pair is always there
 enum TableKind { Analog, Pulse, Sync, Vowel, Organ, Harmonic, Fold, Bend, Fm, Ratio, Drive, Steps, Grit, Comb, Bell, Glass, kTables };
 static_assert(kTables == kBuiltInTables, "a name for every built-in table");
+// A player's own table (batch 6): TABLE A's choice after the 16 built-ins (TABLE B's after OFF and
+// them), made from the track's recording, kOwnFrames frames. A track has one, which A and B both read
+// when both are on OWN. With none (no recording, its file missing, no memory) OWN plays kOwnFallback.
+constexpr int kOwnTable = kTables;
+constexpr int kOwnFrames = kFramesMost;
+constexpr int kOwnFallback = Analog;
 inline const char* tableName(int t) {
     static const char* const names[kTables] = {"ANALOG", "PULSE", "SYNC", "VOWEL", "ORGAN", "HARMONIC", "FOLD", "BEND",
                                                "FM",     "RATIO", "DRIVE", "STEPS", "GRIT",  "COMB",     "BELL", "GLASS"};
+    if (t == kOwnTable) return "OWN";
     return names[t < 0 || t >= kTables ? 0 : t];
 }
-// TABLE B's value: 0 is OFF, 1 + t is table t.
-inline int tableOfB(int value) { return value <= 0 || value > kTables ? -1 : value - 1; }
+// TABLE B's value: 0 is OFF, 1 + t is table t (OWN's is 1 + kOwnTable).
+inline int tableOfB(int value) { return value <= 0 || value > kOwnTable + 1 ? -1 : value - 1; }
 inline const char* tableBName(int value) { return tableOfB(value) < 0 ? "OFF" : tableName(tableOfB(value)); }
 
 // ---- settings ------------------------------------------------------------------------------
@@ -79,10 +88,13 @@ enum Setting {
     EnvCutoff,    // -100..100: the MOD ENV on CUTOFF, read +- OCT (envCutoffOctaves)
     Velocity,     // 0..100: how much a key's velocity sets its level, 0 OFF
     Level,        // -24..6 dB
+    Start,        // 0..1000: where OWN's frames begin in the recording, tenths of a percent (batch 6)
+    End,          // 0..1000: where they end (START past END: the span between them all the same)
     kSettings
 };
-constexpr int kSettingRoom = 40; // a patch has room for eleven more, at 0
-static_assert(kSettings == 29, "ids are appended, never reordered");
+constexpr int kSettingRoom = 40; // a patch has room for nine more, at 0
+static_assert(kSettings == 31, "ids are appended, never reordered");
+constexpr int kSpanMost = 1000; // START and END at the recording's end
 enum FilterKind { kFilterOff, kLow12, kLow24, kBand, kHigh, kFilters };
 inline const char* filterName(int f) {
     static const char* const names[kFilters] = {"OFF", "LOW 12", "LOW 24", "BAND", "HIGH"};
@@ -105,8 +117,9 @@ inline int settingMin(int id) {
 }
 inline int settingMax(int id) {
     switch (id) {
-    case TableA: return kTables - 1;
-    case TableB: return kTables;
+    case TableA: return kOwnTable;
+    case TableB: return kOwnTable + 1;
+    case Start: case End: return kSpanMost;
     case BSemi: return 24;
     case BFine: return 50;
     case Octave: return 2;
@@ -120,7 +133,7 @@ inline int settingMax(int id) {
 // DECAY / RELEASE / ENV RELEASE 50 read 200 MS, ENV DECAY 60 reads 502 MS.
 inline int settingUsual(int id) {
     static const int usual[kSettings] = {Analog, 0,  0,   0,  50, 0, 0,  0, 0, 0, 1,  20, 50, kLow12, 100,
-                                         0,      50, 8,   50, 100, 50, 8, 60, 0, 50, 0, 0,  50, 0};
+                                         0,      50, 8,   50, 100, 50, 8, 60, 0, 50, 0, 0,  50, 0, 0, kSpanMost};
     return id < 0 || id >= kSettings ? 0 : usual[id];
 }
 inline int settingHeld(int id, int value) {
@@ -314,6 +327,44 @@ inline void sideGains(double side, double* left, double* right) {
     const double angle = (s + 1.0) * (3.14159265358979323846 / 4.0);
     *left = std::cos(angle);
     *right = std::sin(angle);
+}
+
+// ---- a player's own table (batch 6) ------------------------------------------------------------------
+// The track's recording from START to END is cut into kOwnFrames equal WINDOWS, one a frame, and each
+// window is taken as ONE CYCLE of its frame: no pitch is guessed (a voice becomes a buzzing formant, a
+// drum loop a gritty table). Its SEAM (where the cycle's end meets its start) is faded: over the
+// cycle's first kSeamShare it crossfades from what the recording plays just after the window to the
+// window itself, so the end runs on into the start. A window too near the recording's end for that
+// fades its last kSeamShare into what came just before it instead. A window is at least kLeastWindow
+// samples: a span shorter than kOwnFrames of them is widened from START (back from the end if it must).
+constexpr double kSeamShare = 0.125;
+constexpr int kLeastWindow = 32;
+// Each frame is lifted to peak at 1, as a built-in's, but no more than 16 times (24 dB) what lifts the
+// table's loudest frame: a drum loop's tail between two hits is a wave to play, its silence stays silence.
+constexpr double kOwnLiftMost = 16.0;
+// Where frame 0's window starts in the recording and how long each window is, in samples (rarely a
+// whole number of them). A recording of no length: 0 and 0.
+inline void ownSpan(long length, int start, int end, double* from, double* window) {
+    *from = *window = 0.0;
+    if (length <= 0) return;
+    int a = start < 0 ? 0 : (start > kSpanMost ? kSpanMost : start);
+    int b = end < 0 ? 0 : (end > kSpanMost ? kSpanMost : end);
+    if (a > b) std::swap(a, b);
+    const double whole = static_cast<double>(length);
+    double at = whole * a / kSpanMost;
+    double span = whole * b / kSpanMost - at;
+    const double least = static_cast<double>(kOwnFrames) * kLeastWindow;
+    if (span < least) {
+        span = least < whole ? least : whole;
+        if (at + span > whole) at = whole - span;
+    }
+    *from = at;
+    *window = span / kOwnFrames;
+}
+// Which side a window's seam is faded from: what comes after it (true) where the recording has it,
+// else what came before it.
+inline bool seamFromAfter(long length, double windowStart, double window) {
+    return windowStart + window * (1.0 + kSeamShare) <= static_cast<double>(length);
 }
 
 // ---- the rolls ---------------------------------------------------------------------------------------

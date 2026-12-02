@@ -541,6 +541,17 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.press(X);
     rig.run(4000);
 
+    // MORPH's own table (wavetable-plan.md, batch 6): made on a thread of its own, it lands with no button held,
+    // and MAIN's picture goes from OWN: MAKING THE TABLE to its frame.
+    rig.part = "a MORPH's own table landing on MAIN's picture";
+    rig.byHand([&] {
+        s.setTrackSample(rig.project().track, "long");
+        s.ownTableOn(rig.project().track);
+        rig.app->morph().goTo(0, SynthScreen::kPreset);
+    });
+    rig.run(2000);
+    CHECK(!s.tableMaking(rig.project().track) && !s.trackSound(rig.project().track).ownOutline.empty());
+
     rig.part = "a synth's key heard on its page";
     rig.byHand([&] {
         s.addTrack(TrackKind::Phazed);

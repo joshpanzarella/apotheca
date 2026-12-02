@@ -219,4 +219,104 @@ base Classic Square
 set 3 20  4 85  5 85  6 15  9 20  13 -20
 fx 1 snap 0.75 0.3 1                # ATTACK, SUSTAIN, MIX: the front of each note harder
 mod 1 1 0 0.7 9 0 0 0               # CUTOFF, +40%, 2 BARS, SINE
+
+# ---- More presets (2026-12-02, presets-plan.md, "More presets (2026-12-02)") -------------------------
+
+# ---- MINIMAL: low resonance, short amp, little sweep, room around it ----------------------------------
+new MINIMAL / Dry Pulse
+set 3 30  4 40  5 35  6 15  7 40  8 30  10 15  13 6
+new MINIMAL / Click Line
+base Classic Square
+set 3 35  4 35  5 45  6 10  7 50  10 8  13 0
+fx 1 snap 0.8 0.35 1                # ATTACK, SUSTAIN, MIX: a click at the front of each note
+new MINIMAL / Dub Minimal
+set 3 26  4 55  5 40  6 25  7 45  8 40  10 20  13 4
+fx 1 dub 0.5625 0.5 0.4 0.3         # TIME 1/8 DOT, FEEDBACK, TONE, MIX
+new MINIMAL / Room Line
+set 3 32  4 50  5 45  6 20  10 25  13 1
+fx 1 reverb 0.35 0.6 0.25           # SIZE, DAMPING, MIX: a small room
+new MINIMAL / Hollow Pulse
+base Classic Square
+set 1 -1  3 28  4 45  5 35  6 30  10 30  13 2
+fx 1 band 0.45 0.3 0.4 0.125        # FREQ 400 HZ, GAIN -5 DB, Q, BELL: a scoop out of the middle
+new MINIMAL / Slow Filter
+set 3 18  4 60  5 30  6 30  10 25  13 -14
+mod 1 1 0 0.75 10 0 0 0             # CUTOFF, +50%, 4 BARS, SINE: it opens over four bars
+new MINIMAL / Tick Steps
+base Classic Square
+set 3 30  4 50  5 40  6 12  10 10  13 5
+mod 1 2 3 0.8 1 0 0 0               # a STEPPER on DECAY, +60%, a step each: long and short notes
+modsteps 1 16 0 0 -1 -1 1 -1 -1 0.5 -1 -1 1 -1 -1 -1 0.5 -1 1 -1
+new MINIMAL / Space Bleep
+set 3 34  4 55  5 50  6 18  10 18  13 0
+send 1 0.3                          # into ECHO
+send 2 0.25                         # into SPACE
+
+# ---- RAVE: driven hard, an octave on, the room big ---------------------------------------------------
+new RAVE / Warehouse
+set 3 20  4 85  5 75  6 30  7 80  8 75  9 60  13 -16
+fx 1 saturate 0.5 0.125 0.6 0.8     # DRIVE, WARM, TONE, MIX
+send 2 0.2
+new RAVE / Siren Line
+set 3 22  4 88  5 70  6 25  7 75  8 85  13 -10
+fx 1 dub 0.3125 0.8 0.55 0.35       # TIME 1/8, FEEDBACK, TONE, MIX: echoes that ring on
+mod 1 1 11 0.7 9 1 0 0              # DUB's TONE, +40%, 2 BARS, TRIANGLE: the echoes swept
+new RAVE / Octave Rush
+set 3 25  4 80  5 70  6 25  7 80  8 70  9 40  13 -10
+fx 1 pitch 0.02 0.5 0.4 0.4         # PITCH -12 ST, FINE, GRAIN, MIX: an octave under it
+new RAVE / Phase Storm
+set 3 20  4 85  5 80  6 25  7 80  8 80  9 50  13 -15
+fx 1 phaser 0.4 0.85 0.75 0.8       # RATE, DEPTH, FEEDBACK, MIX
+fx 2 drive 0.4 0.6 1 0.45           # DRIVE, TONE, MIX, OUTPUT
+new RAVE / Strobe Line
+base Classic Square
+set 3 24  4 80  5 70  6 20  7 75  9 40  13 -11
+fx 1 tremolo 0.25 0.9 0.375 0.6     # RATE 1/16, DEPTH, SQUARE, SPREAD: chopped side to side
+new RAVE / Folded Rave
+set 3 22  4 75  5 65  6 25  7 80  8 75  13 -11
+fx 1 fold 0.6 0.6 0.55 0.8          # DRIVE, SYMMETRY, TONE, MIX
+mod 1 1 9 0.7 8 3 0 0               # FOLD's SYMMETRY, +40%, a bar, RAMP DOWN
+new RAVE / Fuzz Stab
+base Classic Square
+set 3 30  4 70  5 60  6 15  7 85  10 25  13 -6
+fx 1 fuzz 0.75 0.55 0.2 0.9         # FUZZ, TONE, GATE, MIX
+send 2 0.25
+new RAVE / Peak Time
+set 3 18  4 90  5 85  6 30  7 90  8 90  9 70  13 -22
+fx 1 limiter 0.3 0.75 0.3           # GAIN, CEILING, RELEASE: pressed flat
+mod 1 1 1 0.7 10 6 0 0              # RESONANCE, +40%, 4 BARS, DRIFT
+
+# ---- BLEEPS: an octave or two up, short and bright, echoes in time ---------------------------------
+new BLEEPS / First Bleep
+base Classic Square
+set 1 1  3 45  4 45  5 40  6 10  10 10  13 4
+fx 1 ping 0.3125 0.4 0.6 0.3        # TIME 1/8, FEEDBACK, TONE, MIX
+new BLEEPS / Sine Bleep
+base Classic Square
+set 1 1  3 20  4 30  5 20  6 20  10 12  13 6
+fx 1 tape 0.5625 0.35 0.3 0.25      # TIME 1/8 DOT, FEEDBACK, AGE, MIX
+new BLEEPS / Comb Bleep
+set 1 1  3 35  4 50  5 45  6 12  10 10  13 6
+fx 1 comb 0.7 0.75 0.6 0.4          # PITCH, FEEDBACK, TONE, MIX
+new BLEEPS / Fifth Bleep
+base Classic Square
+set 1 1  3 50  4 40  5 45  6 10  10 10  13 5
+fx 1 pitch 0.78 0.5 0.3 0.4         # PITCH +7 ST, FINE, GRAIN, MIX: a fifth over it
+new BLEEPS / Ring Bleep
+set 1 1  3 50  4 45  5 45  6 10  10 8  13 1
+fx 1 ring 0.55 0.1667 0.4 0.4       # FREQ, SINE, SPREAD, MIX
+mod 1 1 8 0.7 8 1 0 0               # RING's FREQ, +40%, a bar, TRIANGLE
+new BLEEPS / Shimmer Bleep
+base Classic Square
+set 1 1  3 30  4 40  5 30  6 10  10 10  13 6
+fx 1 shimmer 0.5 0.45 0.55 0.25     # SHIMMER, DECAY, TONE, MIX
+new BLEEPS / Step Bleep
+set 1 1  3 35  4 50  5 45  6 10  10 8  13 5
+mod 1 2 7 0.75 1 4 0 0              # a STEPPER on TUNE, +50%, a step each: some notes pulled off key
+modsteps 1 8 0 0 0 1 0 -1 0 0.5 0 -0.5 0 0 0 0 0 0 0 0
+fx 1 ping 0.0625 0.35 0.55 0.25     # TIME 1/16, FEEDBACK, TONE, MIX
+new BLEEPS / Stutter Bleep
+base Classic Square
+set 1 1  3 40  4 45  5 40  6 10  10 10  13 6
+fx 1 stutter 0.3125 0.5 0.4 0.8     # LENGTH 1/16, REPEATS, CHANCE, MIX
 )presets"
