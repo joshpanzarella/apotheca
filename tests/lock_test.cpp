@@ -16,6 +16,7 @@
 #include "apotheca/engine.hpp"
 #include "app.hpp"
 #include "canvas.hpp"
+#include "lock_pick.hpp"
 #include "song_file.hpp"
 
 using namespace apotheca;
@@ -156,14 +157,23 @@ void testPick() {
     rig.tap(B);
     rig.tap(R2);
     CHECK(has(1, 4) && !has(2, 4));
-    // Past the end it stops: the last is SPACE (empty slots offer nothing).
+    // Past the end it stops (empty slots offer nothing). Since auto-reach the track's own end with SPACE SEND, LEVEL and
+    // PAN, and the scene's lanes follow: the last is a setting of what SPACE holds.
     roll.moveCursorTo(60, 5);
     rig.tap(Y);
-    for (int i = 0; i < 30; ++i) rig.tap(DOWN);
+    for (int i = 0; i < 40; ++i) rig.tap(DOWN);
     rig.tap(A);
-    CHECK(rig.said() == "LOCK SPACE SEND");
+    int picks[kLockLanes];
+    const int last = picks[lockLanes(rig.project(), 1, picks) - 1];
+    char name[48];
+    lockName(rig.project(), 1, last, name, sizeof name);
+    CHECK(last >= kLockScenePicks + kSceneBusLane + 4 && rig.said() == std::string("LOCK ") + name && std::string(name).find(", SPACE") != std::string::npos);
     rig.tap(R2);
-    CHECK(has(21, 5));
+    CHECK(rig.session().laneStep(lockAddress(1, last), 0, 5) >= 0.f);
+    // ...and the track's own last three before the scene's: SPACE SEND, LEVEL, PAN.
+    int at = 0;
+    while (picks[at] != kAutoSendLane + 1) ++at;
+    CHECK(picks[at + 1] == kAutoLevelLane && picks[at + 2] == kAutoPanLane && picks[at + 3] == kLockScenePicks + kSceneLevelLane);
 }
 
 // Drums have no macros and empty slots offer nothing: the first that fits is a send.
@@ -177,7 +187,7 @@ void testPickDrums() {
     rig.tap(R2);
     CHECK(rig.dialedLane(0) == 20);
     rig.tap(Y);
-    for (int i = 0; i < 30; ++i) rig.tap(DOWN);
+    rig.tap(DOWN);
     rig.tap(A);
     CHECK(rig.said() == "LOCK SPACE SEND");
 }

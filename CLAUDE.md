@@ -119,6 +119,9 @@ file gets only a new hard rule.**
 - **A new roll in the engine goes through `takeSeed(seed, take_)`** (the dice start from `setTake`): a bounce is a
   TAKE, and a roll that skips it bounces the same in every take. Take 0 is the live song, to the bit. (`wifi-and-bounce.md`)
 - **Nothing on the app thread holds an `Effect` in a slot**; the WiFi server's thread never touches the `Project`.
+- **What has no track (the master's effects, LEVEL and PAN; ECHO's and SPACE's) is automated by the SCENE**
+  (`kSceneLanes`, `ProjectHead::sceneAuto`, read by the scene's bar and step), and any lane, a track's or the scene's,
+  is named one way: `AutoLane` (`app/auto_lane.hpp`). (`notes-and-mods.md`, "Automation's reach")
 - **Anything below zero is not a track** (-1 master, -2 and -3 the buses): test `track >= 0`. (`screens.md`)
 - **Which bar of a cell plays goes through `fill_rule.hpp`** (`Engine::slotOf`, `Project::cellBarPlaying`),
   never `bar % bars`: a cell's FILL plays in place of its own bar. (`songs-and-undo.md`)

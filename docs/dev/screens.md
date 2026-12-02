@@ -9,7 +9,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`slotsOf(track)` bounds the slot). Test `track >= 0` before touching
   `project.tracks[track]` or automation, never `track != kMasterTrack`: a bus
   would then index the array at -2. A bus takes only its own kind
-  (`effectBus`), and nothing on a bus or the master is automated.
+  (`effectBus`). A bus's and the master's settings are automated by the SCENE (auto-reach, 2026-12-02:
+  `effectLane`, notes-and-mods.md "Automation's reach"), never through `project.tracks`.
 - **The FX screen is two columns: a list of eight lines, always all in view,
   and the line picked drawn large** (owner, 2026-11-12; the EVERYTHING page
   was never found, so there is no second page and Y does nothing there).

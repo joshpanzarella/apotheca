@@ -15,8 +15,13 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 - **Ids are appended, never reordered or reused**: `Command::Type`, every
   synth's settings and macros, effect kinds, effect settings, automation lanes
   (0..7 macros, `8 + slot * 4 + setting` effects for slots 1 to 3, 20 and 21
-  the ECHO and SPACE sends, 22 and 23 spare). Songs and presets store them by
-  number.
+  the ECHO and SPACE sends, 22 and 23 the MODs' DEPTH, 24 and 25 the mixer's
+  LEVEL and PAN), the scene's lanes (`kSceneLanes`: 0..7 the master's slots,
+  8 and 9 its LEVEL and PAN, 10..13 ECHO's, 14..17 SPACE's). Songs and presets
+  store them by number.
+- **`sceneauto SCENE LANE INDEX VALUE ...`** (auto-reach, 2026-12-02): the scene's lanes, among the song's own
+  lines, the shape of `auto`; left out where none is written. A track's LEVEL and PAN are `auto` lines on lanes
+  24 and 25. notes-and-mods.md, "Automation's reach".
 - **A song file with no `busfx` line is an old song.** Its buses get what a
   new song's do (`kNewSongBus` in `app/project.hpp`: TAPE and HALL), its
   sends are 0, and it sounds as it did. Old songs get the same as new ones on

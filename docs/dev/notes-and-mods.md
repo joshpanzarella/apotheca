@@ -422,7 +422,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`testTheDepthLanes`: WRITE, undo, the file, NEXT SCENE), `modtab_test`, `modknob_test`. Still
   `mod-depth`.
 - **LEVEL and PAN are MOD targets 32 and 33** (batch 8, 2026-11-15, call 14; **TREMOLO stays**, the
-  owner: an effect taken out would break the songs that use it). Not lanes, not automated, every
+  owner: an effect taken out would break the songs that use it). Not lanes themselves (since auto-reach, 2026-12-02,
+  LEVEL and PAN are ALSO lanes 24 and 25, which the MOD moves about: "Automation's reach" below), every
   track. The engine keeps the mixer's own (`Track::levelSet`, `panSet`, what `SetTrackLevel` /
   `SetTrackPan` say) apart from what is given (`level`, `panL`, `panR`: `Engine::giveMix`):
   `modLevelGiven` (gain times 1 + added, held to 0..2) and `modPanGiven` (place plus added, held to
@@ -501,3 +502,99 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`GLIDE_PRINT=1 ./build/glideapp_test`; not timed on the handheld). `glideapp_test`
   reads the lines and the strip **off the drawn screen**
   (`testTheLinesOnTheScreen`, a software renderer and the real lettering).
+
+## Automation's reach: LEVEL, PAN, the master and the buses (auto-reach, 2026-12-02)
+
+Owner: make a track's LEVEL and PAN, the master's effects (and its LEVEL and PAN) and what ECHO and SPACE hold
+automatable, the same way as the lanes before. **Nothing here has been heard or run on the handheld.**
+
+**Where the lanes live.**
+- **A track's LEVEL and PAN are lanes 24 and 25 of the track** (`kAutoLevelLane`, `kAutoPanLane`; `kAutoLanes` 24 to
+  26, appended). They are the track's own, so they are in its cell like every other lane: WRITE, undo, COPY A BAR, a
+  cell copied, NEXT SCENE, a FILL's own bar and the song file (`auto SCENE 24 ...`) carry them with nothing new. The
+  lane is LEVEL in dB from the usual on the mixer's range (`mixLaneOfDb`: 0 is -40 dB, 1 is +6), so a glide is even
+  to the ear; PAN's 0 is hard left, 1 hard right (`panLaneOf`).
+- **What has no track is automated by the SCENE** (`kSceneLanes` 18: the master's two slots' settings 0..7, its LEVEL
+  8 and PAN 9, ECHO's effect 10..13, SPACE's 14..17; numbers appended, never reordered). One set a scene, read by
+  **the scene's own bar and step** (`bar * 16 + step`, the scene's longest cell, at most 8 bars: the same 128 steps
+  as a cell), whichever cell plays.
+- **Why the scene, not a chosen track or cell** (the brief's two options):
+  - It is what the player means: "I turn the master's GLUE while the song plays with WRITE on, and it comes back every
+    time that scene plays". With a track's cell, the master would follow that cell's length and FILL, stop when that
+    track is deleted or given another instrument, and a one-bar drum cell under a four-bar scene would repeat the
+    master's move four times.
+  - Every scene-wide gesture already exists: NEXT SCENE, a scene put in or taken out (`moveScenesHere`, the engine's
+    `ScenesMoved`), a scene copied and pasted (`copyScene` / `pasteScene`), REPEATS' hold B (`clearScene`). Each
+    carries the scene lanes the way it carries a scene's repeats and tempo.
+  - A FILL is a cell's: the scene's lanes play their own bar under it (`Engine::fireStep` reads `bar_`, never
+    `slotOf`). Clock divide is a track's: the scene's lanes run on the song's clock.
+  - **COPY A BAR does not carry them**: it copies a cell's bar, and the scene's lanes are not the cell's (another
+    track's copy would otherwise move the master). Said in the manual.
+- **No MOD reaches the scene's lanes** (a MOD is a track's). LEVEL and PAN keep their MODs (targets 32, 33), which now
+  move about the lane's value: `giveLane` sets `levelSet` / `panSet` and `giveMix` adds the MOD as before.
+
+**The engine** (`engine.hpp`, `engine.cpp`):
+- A track's LEVEL lane gives `levelSet`; **at its knob it gives the knob's own gain exactly** (`Track::levelKnob`,
+  what `SetTrackLevel` said; `panKnob` likewise), not the lane's dB worked out again, so a song with no LEVEL lane
+  gives what it gave to the bit. `SetTrackLevel` / `SetTrackPan` set the lane's rest (`autoBase`), as `SetSend` does.
+- The scene's lanes: `SceneLaneStore` (18 x 128 floats, 9 KB) a scene, only where one is written; the rest read
+  ONE blank store (`blankLanes`), as a track's scenes do. `SetSceneAutomation` / `ClearSceneAutomation` /
+  `GiveSceneLanes` (made by `send()`, counted in `lanesGiven_`) / `SetSceneLanes` (every scene at once, from
+  `Session::sendSong`: `Engine::setSceneLanes` builds the stores on the app thread; the audio thread swaps pointers
+  and hands the old ones back in the trash). `moveScenes` takes the new scene's lanes and the move swaps pointers.
+  Nothing allocates or frees on the audio thread.
+- Each scene lane has a rest, a centre and a glide as a track's (`sceneBase_`, `sceneNow_`...), given by
+  `giveSceneLane`: the master's LEVEL and PAN (at the knob, the knob exactly), a bus's LEVEL (its effect's MIX: the
+  engine's `busLevel_`), or `setParam` on the master's or bus's effect. **The rest is the knob**: `SetEffectParam` on
+  the master or a bus sets it (after the same `setParam` call as before, so no sound moved), and an effect put in
+  the slot rests at its usual settings (read off its `madeAs`: no command added). Stop puts every lane back
+  (`settleAutomation`). `HoldEffectAutomation` now holds the master's slots and the buses' too (`sceneHeld_`), so
+  the FX screen trying effects there is not moved by the lanes.
+- `frozenDrops` lets a frozen track's LEVEL and PAN lanes through (the file plays through the live level and pan,
+  as through a MOD on them); a freeze run takes those lanes and the master's out of its copy of the song (the
+  buses' stay: the bus is in the file, as live). **Known limit**: a frozen track's patterns are not sent
+  (`SetTrackImage` is dropped), so undo putting back a frozen track's LEVEL lane reaches the engine only at the next
+  song send.
+- **Glide timing and block cutting**: as every lane before, the eight glide moves land on the chunk after each
+  sixteenth of the step, so WHERE in the first half they fall follows how render() is called; WHERE they land by the
+  step's middle never does (`autoreach_test testBlocks`; a track effect's lane was the same before, checked).
+
+**The app**:
+- `ProjectHead::sceneAuto` (`SceneCells<SceneAutoLanes>`, a piece a scene where written), with the song's own lines,
+  so undo reads it with them (`restorePatterns` compares `sceneLanesText` and sends all of them once when they
+  differ) and `moveScenesHere` carries it (`take`, and the made scene's from `last->head`).
+- The song file: `sceneauto SCENE LANE INDEX VALUE ...`, among the song's own lines (`cutSongAt` knows it), the shape
+  of `auto`; none written, no line, so an old song is written as it was. `auto` keeps its meaning; lanes 24 and 25
+  are new numbers on it (a program from before skips them: it reads up to its own `kAutoLanes`).
+- Session: `setSceneAutomation`, `clearSceneAutomation`, `hasSceneAutomation`, `sceneAutomated`,
+  `recordSceneAutomation` (WRITE: the playing scene, `playBar * 16 + playStep`); `setEffectParam` on the master or
+  a bus records into it; `setEffect` there clears the slot's lanes in every scene; `changeEffectType` carries them by
+  name. The mixer card: `recordMix` (each press, at its end too, writes the one turned) and `resetMix` (B: both back
+  and their lanes in the cell worked on, the master's in the scene worked on, cleared). The card shows the pattern's
+  value while playing and a purple LEVEL / PAN where automated; the head keeps the mixer's own.
+- LOCK: a pick is a number, below `kLockScenePicks` (100) the track's lane, from it the scene's (`lockAddress`);
+  the list has the track's LEVEL and PAN after its sends, then the scene's lanes that fit (no choices, as MOD's
+  rule). A lock on a scene lane lands on **the scene's bar the grid's bar stands in** (`lockIndex`: a FILL's is the
+  scene's last bar), so the scene's other bars are reached from a longer cell or WRITE.
+
+**THE LANE ADDRESS, for the step editor** (`app/auto_lane.hpp`): `AutoLane {owner, lane}`, `owner` a track
+(0..11) or `kSceneOwner` (-4); `trackLane(t, l)`, `sceneLane(l)`, `effectLane(track, slot, setting)` (a track's own,
+or the master's / a bus's scene lane). Read with no Session: `laneKnown`, `laneFits(song, lane, choices)`,
+`laneName` ("CUTOFF, FX 1", "LEVEL", "GLUE, MASTER 2", "MASTER PAN", "SIZE, SPACE"), `laneKnob` (0..1),
+`laneSteps(song, lane, scene)` (a cell's bars or the scene's, x 16), `laneStepIn`, `laneWrittenIn`. Through the
+Session (a step of undo, the engine told): `setLaneStep`, `clearLane`, `laneStep`, `laneWritten`, `laneKnobNow`,
+`laneNow` (the playing value), `lanePlaying` (the step playing, -1), `recordLane`. A track lane's index is the
+CELL's (its FILL's bar is `kFillSlot`), a scene lane's the SCENE's.
+
+**Memory**: an Engine grows by about 1.4 KB (64 pointers, the scene lanes' rests and glides, two lanes' state on
+each track); each scene store and each app automation piece by 1 KB (two lanes of 128 steps: 12 to 13 KB); each scene
+with scene lanes written 9 KB in the engine and 9 KB in the song; the scene copy (and its undo copy) 9 KB each, always;
+a `Project` 512 bytes. A song of 64 scenes, every one with scene lanes: 1.2 MB, the desk's largest bench song with every
+track lane: +0.8 MB.
+
+Tests: `autoreach_test` (the engine: each lane glides, rests at its knob exactly, Stop, a MOD on LEVEL about the lane,
+a FILL's own LEVEL lane, the scene's own bars, a scene move with the new scene's lanes and while playing, a held master
+slot, a bus's LEVEL, the master's FILTER heard, every scene sent whole, block cutting, nothing written as it was) and
+`autoreachapp_test` (the lane address, WRITE from the mixer card and from FX's master and bus lines, the card's
+purple and B, undo, COPY A BAR, NEXT SCENE and its undo, a scene pasted and emptied, LOCK through the list, the song
+file and an old song). `effects_test`, `engine_test`, `mod_test`, `mixer_test`, `lock_test`, `app_test` unchanged.

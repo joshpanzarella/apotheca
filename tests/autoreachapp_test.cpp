@@ -310,6 +310,7 @@ void testWriteFromTheFxLines() {
     rig.tap(UP);
     rig.key(A, false);
     CHECK(near(rig.project().sceneAuto[0][0][kSteps + 2], session.effectData(kMasterTrack, 0).param[0]));
+    CHECK(near(session.laneNow(sceneLane(0), -1.f), rig.project().sceneAuto[0][0][kSteps + 2]) && session.lanePlaying(sceneLane(0)) == kSteps + 2); // shown as written
     // The screen shows the scene's lanes: the master's line has the purple line, the CUTOFF dial a purple name,
     // and while it plays the setting reads as the lane has it on the step.
     if (canvas.ok) {
@@ -326,7 +327,7 @@ void testWriteFromTheFxLines() {
     }
     rig.render(kStep);
     rig.frames(1);
-    CHECK(near(session.laneNow(sceneLane(0), -1.f), rig.project().sceneAuto[0][0][kSteps + 3]) || session.laneNow(sceneLane(0), -1.f) == -1.f);
+    CHECK(session.laneNow(sceneLane(0), -1.f) == -1.f && session.lanePlaying(sceneLane(0)) == kSteps + 3); // the next step: nothing written, the knob
     // B on the master's CUTOFF: its default, and its lane in this scene goes (WRITE on: not written again).
     rig.stop();
     session.setSceneAutomation(1, 0, 0, 0.4f); // another scene's: kept
@@ -408,9 +409,14 @@ void testUndoAndScenes() {
         rig.engine->send(play);
         rig.render(3 * kStep / 4);
         CHECK(near(rig.engine->masterLevelGiven(), mixGainOfLane(0.7f, 1.f)));
-        rig.engine->send(Command{});
         Command stop;
         stop.type = Command::Stop;
+        rig.engine->send(stop);
+        rig.render(kStep);
+        play.a = 1; // the copy: the engine was given its lanes with the move
+        rig.engine->send(play);
+        rig.render(3 * kStep + 3 * kStep / 4);
+        CHECK(near(rig.engine->sceneLaneCentre(0), 0.2f));
         rig.engine->send(stop);
         rig.render(kStep);
         rig.frames(1);
