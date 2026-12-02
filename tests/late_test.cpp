@@ -166,7 +166,10 @@ void testCursorWords() {
     CHECK(std::strcmp(words, ", FX track 1 line 1 FILTER, dial 0 the list") == 0);
     rig.app.fx().goTo(3, 1);
     rig.app.fx().cursorWords(words, sizeof words);
-    CHECK(std::strstr(words, "line SENDS") != nullptr && std::strstr(words, "dial 1 ECHO") != nullptr);
+    CHECK(std::strstr(words, "line MIX") != nullptr && std::strstr(words, "dial 1 ECHO") != nullptr); // (the SENDS line is MIX since fx-mix)
+    rig.app.fx().goTo(8, 2);
+    rig.app.fx().cursorWords(words, sizeof words);
+    CHECK(std::strstr(words, "line MASTER MIX") != nullptr && std::strstr(words, "dial 2 PAN") != nullptr);
 }
 
 } // namespace

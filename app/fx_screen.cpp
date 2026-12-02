@@ -996,7 +996,7 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
         const SDL_Color lit = here ? kText : kDim;
         const int at = static_cast<int>(std::round(static_cast<float>(bw) * (part < 0.f ? 0.f : (part > 1.f ? 1.f : part))));
         if (fromMiddle) fill(r, bx + (at < bw / 2 ? at : bw / 2), by, at < bw / 2 ? bw / 2 - at : at - bw / 2, 4, lit);
-        else fill(r, bx, by, at, 4, lit);
+        else if (at > 0) fill(r, bx, by, at, 4, lit); // (a rectangle 0 wide is a pixel on some renderers)
         if (usual >= 0.f) fill(r, bx + static_cast<int>(std::round(static_cast<float>(bw) * usual)), by - 2, 1, 8, kText);
     };
     for (int row = 0; row < kRows; ++row) {
@@ -1124,7 +1124,7 @@ void FxScreen::drawMix(SDL_Renderer* r, const Fonts& fonts) const {
             fonts.large.draw(r, kPaneX + 12.f, static_cast<float>(y + sendValueY(h)), text, cursor ? accent : kText);
             fill(r, barX, barY, barW, 14, kLine);
             if (level) {
-                fill(r, barX, barY, barW * (db - kMixLeastDb) / (kMixMostDb - kMixLeastDb), 14, lit);
+                if (db > kMixLeastDb) fill(r, barX, barY, barW * (db - kMixLeastDb) / (kMixMostDb - kMixLeastDb), 14, lit); // (none at the bottom: a rectangle 0 wide is a pixel on some renderers)
                 fill(r, barX + barW * (0 - kMixLeastDb) / (kMixMostDb - kMixLeastDb), barY - 3, 1, 20, kText);
             } else {
                 const int middle = barX + barW / 2, at = middle + (barW / 2) * pan / kPanMost;
