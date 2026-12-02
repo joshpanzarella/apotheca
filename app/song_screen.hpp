@@ -47,7 +47,7 @@
 #include <string>
 #include <vector>
 
-#include "auto_editor.hpp"
+#include "auto_lane.hpp"
 #include "input.hpp"
 #include "session.hpp"
 #include "ui.hpp"
@@ -63,6 +63,9 @@ extern const int kTrackNameCount;
 // What the mixer card says: "-6 DB", "0 DB", "+3 DB"; "L 30", "MIDDLE", "R 12".
 void mixLevelWords(int db, char* out, int size);
 void mixPanWords(int pan, char* out, int size);
+// The stick turning LEVEL and PAN (A held on a head here, or on FX's MIX line): whole dB, and pan steps, a second,
+// however far it is pushed (times STICK SPEED).
+constexpr float kMixDbPerSecond = 24.f, kMixPanPerSecond = 60.f;
 
 class SongScreen : public Screen {
 public:
@@ -112,7 +115,7 @@ public:
     // On a song's row while B is held on it.
     static constexpr const char* kSongDeletingWords = "CANNOT BE UNDONE"; // (short: the song's name shares the row)
     float trackDeletePart() const { return trackHoldPart_; }
-    explicit SongScreen(Session& session) : session_(session), project_(session.project), cellBeforeCopy_(new CellClip), lane_(session, session.project) {}
+    explicit SongScreen(Session& session) : session_(session), project_(session.project), cellBeforeCopy_(new CellClip) {}
 
     void onButton(const ButtonEvent& event, const Input& input) override;
     void update(const Input& input, Uint32 nowMs) override;
@@ -164,12 +167,6 @@ public:
     // scenes (a track's head, + TRACK, MASTER). SELECT + Y and SELECT + L2 / R2 act on it here (the App).
     int sceneUnderCursor() const { return onHead_ || onMaster_ || column_ == addColumn() ? -1 : scene_; }
     void selectWasUsed() { cancelSelectTap(); } // SELECT did something else: letting go is not a tap
-    // The automation step editor on the mixer's LEVEL or PAN (auto-join): Y with A held on a head opens the lane of
-    // the one last turned in this hold (LEVEL until LEFT / RIGHT turns PAN); a track's in its cell, the master's the
-    // scene's. Shut when another screen is up (App::update) or another scene is picked.
-    const AutoEditor& lane() const { return lane_; }
-    AutoEditor& lane() { return lane_; }
-    void closeLane() { lane_.close(); }
     void callOffDelete() { dropTrackHold(true); } // (the App, while another screen is up: B held through a tab and back deletes nothing; a quick tap then a tab is a tap)
     // AT END: the REPEATS box of the first empty row, just past the song's last scene, is where the
     // song ends. It shows a loop (LOOP) or a stop square (STOP), and A there switches them.
@@ -241,7 +238,6 @@ private:
     bool onMaster_ = false; // ...or on MASTER, the head at the right-hand end
     bool addFromHeads_ = false; // on + TRACK, come to along the heads: left goes back to the last head, not its cell
     bool mixing_ = false;   // A is held on a head: the directions turn its level and pan
-    bool mixPanLast_ = false; // ...and PAN was the last turned in this hold (Y opens its lane, else LEVEL's)
     bool mixTurned_ = false; // ...and something was turned, so letting go is not a tap (a tap on a track's head names it)
     bool mixShown_ = false, mixTimed_ = false; // ...held kMixCardMs: the card is up, and letting go is not a tap either
     Uint32 mixSince_ = 0;
@@ -321,7 +317,6 @@ private:
     int scenePaste_ = 0;           // ...on this scene (where it went down, wherever the cursor is now)
     int copyTrack_ = 0, copyScene_ = 0;
     std::unique_ptr<CellClip> cellBeforeCopy_; // (on the heap: eight bars of a cell)
-    AutoEditor lane_; // (after cellBeforeCopy_: the constructor's order)
     unsigned cellCopies_ = 0;
 
     Button repeating_ = Button::None;

@@ -431,8 +431,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   render's at-rest path as it always did (`effects_test --print` the same; `mixer_test`
   `testTheMiddleIsUntouched`). `runMods` keeps their offsets in `Track::modMix`; `stillLane` lets
   them go too. The mixer's card, its file line and undo are the mixer's own, never the wobble. The
-  MOD tab's list of targets has a sixth line, MIXER. No knob gesture (the mixer is A held on a head)
-  and no brass mark on the mixer's card. `mod_test` (`testTheMixRule`, `testLevelAndPan`,
+  MOD tab's list of targets has a sixth line, MIXER. **X held on LEVEL or PAN on FX's MIX line is their knob
+  gesture** since fx-mix (2026-12-02: before it there was none, the mixer being A held on a head); no brass mark on
+  the mixer's card, nor on FX's LEVEL and PAN rows. `mod_test` (`testTheMixRule`, `testLevelAndPan`,
   `testLevelAndPanHeard`: silence at -100%, hard left, the same in any blocks and helpers),
   `mixer_test` `testAModOnLevelAndPan`. Still `mod-mixer`.
 - **THE AUTOMATION STEP EDITOR: a tap of A on a knob opens its LANE** (owner, 2026-12-02: "an automation step
@@ -513,14 +514,20 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   - **On every lane kind** (auto-join): INST's macros and FX's track settings and sends as before; **FX's master
     and bus lines open their SCENE lane** (the top bar says SCENE n / LANE; the bars are the scene's
     `sceneBars`, no FILL, L1 / R1 and the cursor walk them; what is written goes to `sceneAuto`; the step
-    playing is the scene's bar's); **SONG's mixer: Y with A held on a head opens LEVEL's lane**, or PAN's if PAN
-    was the last turned in that hold (`mixPanLast_`), a track's in its cell, MASTER's the scene's. **Why Y, not
-    a tap of A**: a tap of A on a track's head names the track (the instrument list, owner 2026-11-14), the
-    mixer has no knob cursor (UP / DOWN is LEVEL, LEFT / RIGHT PAN, both at once), and with A held every other
-    button did nothing; Y is the standards' "screen's special" and was the one free key that is not hear (X),
-    copy (R1) or the bar key (L1). The card's bar says `Y level's lane` / `Y pan's lane`. A's let go after Y
-    goes to the editor and is no tap (it never saw A go down), so the editor stays; a tap of A goes back to
-    SONG with the cursor on the head. Not heard on the handheld.
+    playing is the scene's bar's); **LEVEL and PAN open from FX's MIX lines, by a tap of A as any knob** (fx-mix,
+    below), a track's in its cell, the master's the scene's.
+  - **LEVEL and PAN moved to FX (fx-mix; owner, 2026-12-02)**: for a day (auto-join) SONG's mixer opened LEVEL's lane
+    with **Y with A held on a head** (PAN's if PAN was the last turned). The owner's call, as the brief gave it: "an odd combo. Instead: put a
+    track's LEVEL and PAN on the FX screen ... so a tap of A on LEVEL or PAN opens its lane in the step editor,
+    exactly as a tap of A on any knob does" (one rule everywhere). So the track's SENDS line on FX became its
+    **MIX** line (ECHO, SPACE, LEVEL, PAN) and the master got its own MIX line (LEVEL, PAN), each stop a knob as a
+    send is: hold A turns it (the mixer's own whole dB and pan steps, `Session::setMix`), B its usual, WRITE
+    records (`recordMix`), purple where written, X held a track's MOD on it, and **a tap of A its lane** (screens.md
+    has the layout and the keys). **Y with A held on a head does nothing again** (as before auto-join): the
+    mixer's `mixPanLast_`, its Y and SongScreen's own step editor are gone, and the card's bar has no Y. The card
+    still turns LEVEL and PAN as before; the card and FX read one value. The buses' LEVEL was already on FX (a
+    bus's MIX dial reads LEVEL, its scene lane opened by a tap of A since auto-join), so nothing changed there. Not
+    heard on the handheld; seen in stills (`fx-mix`, `fx-master-mix`, `fx-mix-mod-held`, `auto-lane-level`).
   - Tests: `autolane_test` (the interface, what opens it and what does not on INST and FX, looking writes
     nothing, UP / DOWN from the knob, a choice, the two-bar cell and its FILL, the pen's line and ramp and a rest
     inside one pass, A + RIGHT carrying, B with A held, hold B and SEL + B, undo a gesture at a time, the dice,
@@ -528,8 +535,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     stills `auto-lane`, `-drawing`, `-deleting`, `-fx`, `-choice`, `-master`, `-level` in `textviews` and
     `themeviews`, hot spots `auto-lane`; auto-join's `testTheJoinedInterface`, `testASceneLaneOnFx` (L1 / R1
     through the scene's four bars, writes in `sceneAuto` and no track's, the pen across them, hold B, undo),
-    `testLevelAndPanFromTheMixer` (Y opens LEVEL / PAN / MASTER's, a dB a push, undo, another scene or tab
-    shuts it), `testFrozenLevelAndPan` (reach's surviving mutant: the frozen guard's LEVEL / PAN exceptions in
+    `testLevelAndPanFromFx` (fx-mix: a tap of A on FX's LEVEL / PAN / the master's opens their lanes, a dB a
+    push, undo, another scene or tab shuts it; it was `testLevelAndPanFromTheMixer`, Y with A held on SONG),
+    `testFrozenLevelAndPan` (reach's surviving mutant: the frozen guard's LEVEL / PAN exceptions in
     `setAutomation` and `clearAutomation`). **The bars that changed for it**: MAIN's macro says `A lane` after `HOLD A turn`; an FX dial
     and a send say `A lane` and give up `START` (the top bar shows playing; START still plays), as a filled
     track line gives START to the move.
@@ -627,7 +635,9 @@ automatable, the same way as the lanes before. **Nothing here has been heard or 
   - A FILL is a cell's: the scene's lanes play their own bar under it (`Engine::fireStep` reads `bar_`, never
     `slotOf`). Clock divide is a track's: the scene's lanes run on the song's clock.
   - **COPY A BAR does not carry them**: it copies a cell's bar, and the scene's lanes are not the cell's (another
-    track's copy would otherwise move the master). Said in the manual.
+    track's copy would otherwise move the master). Said in the manual. **The owner's decision (2026-12-02, asked
+    "COPY A BAR copies only the cell, not the scene's master and bus lanes?": "yes")**: COPY A BAR copies only the
+    cell (its track lanes, LEVEL and PAN included), never the scene's master and bus lanes.
 - **No MOD reaches the scene's lanes** (a MOD is a track's). LEVEL and PAN keep their MODs (targets 32, 33), which now
   move about the lane's value: `giveLane` sets `levelSet` / `panSet` and `giveMix` adds the MOD as before.
 

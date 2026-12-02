@@ -788,59 +788,52 @@ void testASceneLaneOnFx() {
     rig.tap(A);
 }
 
-void testLevelAndPanFromTheMixer() {
+// LEVEL and PAN from FX's MIX lines (fx-mix, owner 2026-12-02; for a day, auto-join, it was Y with A held on SONG's
+// mixer): a tap of A on LEVEL or PAN opens its lane as on any knob, a track's in its cell (lanes 24 and 25), the
+// master's in the scene.
+void testLevelAndPanFromFx() {
     Rig rig;
     const int t = rig.phazed;
-    rig.session().view = View::Song;
+    FxScreen& fx = rig.fx(FxScreen::kSendsRow, 3); // LEVEL, on the drum track
+    rig.project().track = t;
     rig.frames(1);
-    SongScreen& song = rig.app.song();
-    song.moveCursorTo(0, t);
-    rig.tap(SDLK_UP); // onto its head
-    rig.frames(1);
+    rig.rest(); // (a burst of the setting up ends first)
     const int undoBefore = rig.session().undoSteps();
-    // A held, then Y: LEVEL's lane (nothing turned yet).
-    rig.key(A, true), rig.frames(2);
-    rig.tap(Y);
-    AutoEditor& e = song.lane();
+    CHECK(fx.laneOpens() && fx.laneHere() == trackLane(t, kAutoLevelLane));
+    rig.tap(A);
+    AutoEditor& e = fx.lane();
     CHECK(e.isOpen() && e.lane() == trackLane(t, kAutoLevelLane) && e.scene() == 0 && e.track() == t);
-    rig.key(A, false), rig.frames(1); // (A's let go, from the mixer: no tap, the editor stays)
-    CHECK(e.isOpen() && !song.choosing());
     // UP: a dB up from the knob (0 DB), in the track's cell.
     rig.tap(SDLK_UP);
     CHECK(near(rig.step(t, kAutoLevelLane, 0), mixLaneOfDb(1.f)));
     rig.tap(SDLK_DOWN, 3);
     CHECK(near(rig.step(t, kAutoLevelLane, 0), mixLaneOfDb(-2.f)));
-    // Drawn: the value as the card says it.
     rig.draw();
-    rig.tap(A); // back to SONG, no instrument list
-    CHECK(!e.isOpen() && !song.choosing());
-    // A held, RIGHT (PAN turned), Y: PAN's lane.
-    rig.key(A, true), rig.frames(2);
-    rig.tap(SDLK_RIGHT);
-    rig.tap(Y);
+    rig.tap(A); // back to FX, on LEVEL
+    CHECK(!e.isOpen() && rig.session().view == View::Effects && fx.cursorRow() == FxScreen::kSendsRow && fx.cursorColumn() == 3);
+    // DOWN: PAN, and its lane.
+    rig.tap(SDLK_DOWN);
+    CHECK(fx.cursorColumn() == 4 && fx.laneHere() == trackLane(t, kAutoPanLane));
+    rig.tap(A);
     CHECK(e.isOpen() && e.lane() == trackLane(t, kAutoPanLane));
-    rig.key(A, false), rig.frames(1);
+    rig.tap(SDLK_UP);
+    CHECK(near(rig.step(t, kAutoPanLane, 0), 0.55f)); // (a twentieth: from the middle, 0.5)
     rig.tap(A);
-    // RIGHT then UP: LEVEL again (the last turned).
-    rig.key(A, true), rig.frames(2);
-    rig.tap(SDLK_RIGHT), rig.tap(SDLK_UP);
-    rig.tap(Y);
-    CHECK(e.isOpen() && e.lane() == trackLane(t, kAutoLevelLane));
-    rig.key(A, false), rig.frames(1);
-    rig.tap(A);
-    // Y with A not held does what it did (no lane).
-    rig.tap(Y);
-    CHECK(!e.isOpen());
     rig.rest();
-    // MASTER: the scene's LEVEL.
-    song.moveToMaster();
-    rig.key(A, true), rig.frames(2);
-    rig.tap(Y);
-    CHECK(e.isOpen() && e.lane() == sceneLane(kSceneLevelLane) && e.scene() == 0 && e.track() == kMasterTrack);
-    rig.key(A, false), rig.frames(1);
+    // MASTER's MIX: the scene's LEVEL and PAN.
+    fx.goTo(FxScreen::kMasterMixRow, 1);
+    rig.frames(1);
+    CHECK(fx.laneHere() == sceneLane(kSceneLevelLane));
+    rig.tap(A);
+    CHECK(e.isOpen() && e.lane() == sceneLane(kSceneLevelLane) && e.scene() == 0 && e.track() == t);
     rig.tap(SDLK_UP);
     CHECK(rig.project().sceneAuto.has(0) && near(rig.project().sceneAuto[0][kSceneLevelLane][0], mixLaneOfDb(1.f)));
-    rig.tap(X); // (nothing to hear on the master's head: no track)
+    CHECK(near(rig.step(t, kAutoLevelLane, 0), mixLaneOfDb(-2.f))); // (the track's own lane untouched)
+    rig.tap(A);
+    rig.tap(SDLK_DOWN);
+    CHECK(fx.cursorRow() == FxScreen::kMasterMixRow && fx.cursorColumn() == 2 && fx.laneHere() == sceneLane(kScenePanLane));
+    rig.tap(A);
+    CHECK(e.isOpen() && e.lane() == sceneLane(kScenePanLane));
     rig.tap(A);
     CHECK(!e.isOpen());
     rig.rest();
@@ -850,15 +843,16 @@ void testLevelAndPanFromTheMixer() {
     while (rig.session().undoSteps() > undoBefore) rig.undo(), rig.rest();
     CHECK(!rig.session().hasAutomation(t, 0, kAutoLevelLane) && !rig.session().hasAutomation(t, 0, kAutoPanLane));
     // Another scene shuts it; another tab shuts it.
-    song.moveCursorTo(0, t);
-    rig.tap(SDLK_UP);
-    rig.key(A, true), rig.frames(2), rig.tap(Y), rig.key(A, false), rig.frames(1);
+    fx.goTo(FxScreen::kSendsRow, 3);
+    rig.frames(1);
+    rig.tap(A);
     CHECK(e.isOpen());
     rig.project().scene = 1;
     rig.frames(1);
     CHECK(!e.isOpen());
     rig.project().scene = 0;
-    rig.key(A, true), rig.frames(2), rig.tap(Y), rig.key(A, false), rig.frames(1);
+    rig.frames(1);
+    rig.tap(A);
     CHECK(e.isOpen());
     rig.tap(SDLK_2), rig.frames(2);
     CHECK(!e.isOpen());
@@ -886,13 +880,12 @@ void testFrozenLevelAndPan() {
     CHECK(!s.hasAutomation(t, 0, kAutoLevelLane) && s.hasAutomation(t, 0, kAutoPanLane));
     s.clearAutomation(t, 0, kAutoPanLane);
     CHECK(!s.hasAutomation(t, 0, kAutoPanLane));
-    // ...and the editor on SONG writes a frozen track's LEVEL.
-    s.view = View::Song;
+    // ...and the editor, opened from FX's MIX line, writes a frozen track's LEVEL.
+    rig.fx(FxScreen::kSendsRow, 3);
+    rig.project().track = t;
     rig.frames(1);
-    rig.app.song().moveCursorTo(0, t);
-    rig.tap(SDLK_UP);
-    rig.key(A, true), rig.frames(2), rig.tap(Y), rig.key(A, false), rig.frames(1);
-    CHECK(rig.app.song().lane().isOpen());
+    rig.tap(A);
+    CHECK(rig.app.fx().lane().isOpen());
     rig.tap(SDLK_UP);
     CHECK(near(rig.step(t, kAutoLevelLane, 0), mixLaneOfDb(1.f)));
     rig.tap(A);
@@ -916,7 +909,7 @@ int main() {
     testWhatIsDrawn();
     testTheJoinedInterface();
     testASceneLaneOnFx();
-    testLevelAndPanFromTheMixer();
+    testLevelAndPanFromFx();
     testFrozenLevelAndPan();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
