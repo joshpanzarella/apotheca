@@ -64,3 +64,5 @@ branch `jx3p`; each batch's "what it learned" is there. The owner's calls
 (plan section 8) are taken at the recommended answers, each one constant in
 `jx3p.hpp` ("THE OWNER'S CALLS") or one named place. The engine stays at
 48 kHz: 44.1 would save about 8%, which the owner judged not worth it.
+
+16. **Apotheca on the iPhone** (owner, 2026-12-02: "more powerful, especially from a DSP perspective"; an iPhone 16 Pro in a clip-on controller): planned in `docs/plans/iphone-plan.md`, with layout pictures in `docs/plans/iphone/`. Not started; the owner's five calls are in its section 7. The RG505 was sold out, so the iPhone goes first.
