@@ -192,7 +192,8 @@ manual keeps the full word. **INST** is the instrument: the track's synth, its
 sampler or its drum kit (the tab read DVICE before).
 **SELECT**, tapped by itself, goes to SONG from anywhere (and on SONG opens
 the list of songs). **START** plays and stops: the song from
-the SONG screen, the scene being worked on from the others. A stop fades
+the SONG screen, the scene being worked on from the others. **On SONG, START on an empty scene below the AT
+END row plays that scene alone, round and round** (the song from there would only start again at its top). A stop fades
 sounding samples fast, so nothing plays on. **SELECT + START**
 quits.
 
@@ -674,7 +675,7 @@ track's name is typed L1 and R1 are the keys'.
 | PIANO ROLL SHOWS | 1, 2 or 3 octaves | |
 | RECORD | OFF, or ON: while the song plays, what you play is written: the PADS tab, X on the piano roll or the drum grid, a USB keyboard. **Hold START on the PADS tab** turns it on or off too. (It was USB KEYBOARD until 2026-12-01) | |
 | CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with RECORD ON). It is never in a bounce, and CATCH never takes it | |
-| COUNT IN | OFF, or ONE BAR: with RECORD ON, START clicks a bar first (the box above the bar counts 4, 3, 2, 1) and the song starts after it. START again calls it off | |
+| COUNT IN | OFF, 1 BAR or 2 BARS: **only before a recording**. With RECORD ON, START clicks one or two bars first (the box above the bar counts down the beats) and the song starts after it. START again calls it off. **A plain listen never counts in**: RECORD OFF, START plays at once. A take from the PADS tab's held START turns RECORD off again at its stop, so the next START just plays | |
 | MUTES | AT ONCE, or NEXT BAR: a mute or a solo pressed while the song plays lands on the next bar line. Until then its M or S is drawn hollow on the track's head and the track sounds as it did. Stop lands it at once; pressing it back before the line calls it off | |
 | WIFI PAGE | | On / off. On Apotheca's own system the row reads the page's name (`ON apotheca.local/4821`), with the address beside it (`or 192.168.1.5/4821`) |
 | NETWORK | | **Only on Apotheca's own system.** Which WiFi network the handheld is on: **hold A + up / down** through those found, let go to join (see "Joining a network" below). **Hold B** a second forgets the one joined |
@@ -1859,7 +1860,8 @@ keyboard: a take is a take, whatever played it.)
 - **L1 / R1** play the track before / after. **START** plays and stops the
   song. **Hold START half a second: RECORD.** From stopped, holding it turns RECORD on and *then* starts the song,
   so COUNT IN (SET) counts you in: one hold, and you are recording from the top. A bar fills under the word top
-  right while you hold. A tap plays (on its let-go). While the song plays, a hold turns RECORD on or off and the
+  right while you hold. **The take ends at the stop: RECORD goes back off** (unless it was already on from SET),
+  so the next tap of START only listens, with no count. A tap plays (on its let-go). While the song plays, a hold turns RECORD on or off and the
   song plays on; a tap stops it. Holding one pad does not cut the others.
 - A frozen track's pads say UNFREEZE FIRST instead of writing; they still
   sound while stopped, as X does.

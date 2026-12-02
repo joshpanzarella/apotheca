@@ -334,10 +334,10 @@ std::string Session::volumeText() const { return std::to_string(static_cast<int>
 
 std::string Session::settingsText() const {
     return "stick " + std::to_string(static_cast<int>(std::round(ui::gStickSpeed * 100.f))) + "\noctaves " +
-                                                        std::to_string(octaves_) + "\nmidirec " + (midiRecord_ ? "1" : "0") + "\ntext " + std::to_string(textSize_) +
+                                                        std::to_string(octaves_) + "\nmidirec " + (midiRecord_ && !takeOnly_ ? "1" : "0") + "\ntext " + std::to_string(textSize_) +
                                                         "\ntheme " + std::to_string(theme_) + "\nbrightness " + std::to_string(brightness_) +
                                                         "\nlight " + std::to_string(stickLight_) + "\nclick " + std::to_string(click_) +
-                                                        "\ncountin " + (countIn_ ? "1" : "0") + "\n" +
+                                                        "\ncountin " + std::to_string(countIn_) + "\n" +
                                                         (lightColour_ != kLightTheme ? "lightcolour " + std::to_string(lightColour_) + "\n" : "") +
                                                         (mutes_ != kMutesAtOnce ? "mutes " + std::to_string(mutes_) + "\n" : "") +
                                                         (ringLevel_ != kBrightUsual ? "ringlevel " + std::to_string(ringLevel_) + "\n" : "") +
@@ -441,7 +441,7 @@ void Session::applySettings(const std::string& text) {
         if (name == "brightness" && value >= kBrightLeast && value <= kBrightMost) setBrightness(value); // (none: kBrightUsual)
         if (name == "light" && value >= 0 && value < kRingModes) setStickLight(value); // (none: ON)
         if (name == "click" && value >= 0 && value < kClickModes) setClick(value); // (none: OFF)
-        if (name == "countin" && (value == 0 || value == 1)) setCountIn(value == 1);
+        if (name == "countin" && value >= 0 && value <= kCountInBarsMost) setCountIn(value); // (1 was ONE BAR before 2 BARS)
         if (name == "mutes" && value >= 0 && value < kMutesModes) setMutes(value); // (none: AT ONCE)
         if (name == "lightcolour" && value >= 0 && value < kLightColours) setLightColour(value); // (none: THEME)
         if (name == "ringlevel" && value >= kBrightLeast && value <= kBrightMost) setRingLevel(value); // (none: 70, as the screen)

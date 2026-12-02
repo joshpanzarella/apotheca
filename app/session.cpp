@@ -38,7 +38,7 @@ void Session::togglePlay(bool song) {
     c.type = project.playing ? Command::Play : Command::Stop;
     c.a = project.scene;
     c.b = project.playing ? (song ? 0 : 1) : 1; // a stop by hand (not a bounce, not the song's end): its samples fade out fast
-    if (c.type == Command::Play && countsIn()) c.d = project.barMeterOf(project.scene, 0); // COUNT IN: the first bar's clicks first
+    if (c.type == Command::Play && countsIn()) c.d = project.barMeterOf(project.scene, 0) * countIn_; // COUNT IN: the first bar's clicks, once or twice
     syncClick(); // (CLICK at RECORDING: on before the Play, so its first beat clicks)
     if (engine.send(c) && c.type == Command::Play) ++playsSent_;
     project.playLoop = !song;
@@ -438,6 +438,7 @@ void Session::update(Uint32 nowMs) {
     writePending(); // hits and keys played in a step's second half, for the step that has now begun
     // AT END STOP: the engine has stopped the playing it was last sent, by itself, at the song's end.
     if (project.playing && playsSent_ != 0 && engine.songEnded() == playsSent_) project.playing = false;
+    if (takeOnly_ && !project.playing) setMidiRecording(false); // a held START's take ends however it stopped (its end, a load)
     syncClick();
     project.silenced = engine.silenced();
     // The screen's brightness and the light round the stick (nothing, where they are not the program's).

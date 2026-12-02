@@ -440,7 +440,7 @@ void testTheClickInTheApp() {
         Session& session = rig.session();
         session.useProgramFolder(folder);
         // Off at first: the engine is not told on.
-        CHECK(session.click() == Session::kClickOff && !session.countIn());
+        CHECK(session.click() == Session::kClickOff && session.countIn() == 0);
         rig.frames(2);
         CHECK(!rig.engine->clickOn());
         session.setClick(Session::kClickOn);
@@ -462,7 +462,7 @@ void testTheClickInTheApp() {
         rig.frames(2);
         CHECK(!rig.engine->clickOn());
         // COUNT IN: only with RECORD on. START counts a bar first; the box says so.
-        session.setCountIn(true);
+        session.setCountIn(1);
         rig.frames(1);
         rig.tap(START);
         rig.frames(2);
@@ -470,6 +470,15 @@ void testTheClickInTheApp() {
         rig.tap(START); // called off
         rig.frames(2);
         CHECK(!rig.project().playing && rig.engine->countingIn() == 0);
+        // 2 BARS: eight beats to go.
+        session.setCountIn(2);
+        rig.tap(START);
+        rig.frames(2);
+        CHECK(rig.project().playing && rig.engine->countingIn() == 8 && rig.engine->playStep() == -1);
+        rig.tap(START);
+        rig.frames(2);
+        CHECK(!rig.project().playing && rig.engine->countingIn() == 0);
+        session.setCountIn(1);
         session.setMidiRecording(false);
         rig.tap(START);
         rig.frames(2);
@@ -481,11 +490,21 @@ void testTheClickInTheApp() {
     // Kept in settings.txt, and read back.
     {
         std::string text;
-        CHECK(readTextFile(folder + "/settings.txt", text) && text.find("click 1") != std::string::npos && text.find("countin 1") != std::string::npos);
+        CHECK(readTextFile(folder + "/settings.txt", text) && text.find("click 1") != std::string::npos && text.find("countin 1") != std::string::npos && text.find("midirec 1") != std::string::npos);
         Rig rig;
         rig.session().useProgramFolder(folder);
         rig.session().loadSettings();
-        CHECK(rig.session().click() == Session::kClickOn && rig.session().countIn() && rig.session().midiRecording());
+        CHECK(rig.session().click() == Session::kClickOn && rig.session().countIn() == 1 && rig.session().midiRecording());
+        // A held START's take is never kept on: RECORD reads OFF next time. 2 BARS is kept as 2.
+        rig.session().setMidiRecording(false);
+        rig.session().recordTake();
+        rig.session().setCountIn(2);
+        rig.session().keepSettingsNow();
+        CHECK(readTextFile(folder + "/settings.txt", text) && text.find("midirec 0") != std::string::npos && text.find("countin 2") != std::string::npos);
+        Rig again;
+        again.session().useProgramFolder(folder);
+        again.session().loadSettings();
+        CHECK(again.session().countIn() == 2 && !again.session().midiRecording());
     }
     // A bounce has none: one rim shot, CLICK ON, and nothing at the second beat.
     {
@@ -493,7 +512,7 @@ void testTheClickInTheApp() {
         Session& session = rig.session();
         session.useBounceFolder(folder + "/bounces");
         session.setClick(Session::kClickOn);
-        session.setCountIn(true);
+        session.setCountIn(2);
         session.setMidiRecording(true);
         rig.frames(2);
         rig.app.drums().setStep(6, 0, 1.f);

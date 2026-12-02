@@ -883,7 +883,10 @@ void SongScreen::directionButton(Button b) {
 
 void SongScreen::playFromCursor() {
     project_.scene = scene_;
-    session_.togglePlay(true); // the song, from this scene
+    // Past the song's end (an empty scene below the AT END row): that scene alone, looped, as the other tabs play
+    // one. The song from there would start again at its top (the engine's rule), and what played made no sense.
+    const bool pastEnd = !project_.playing && scene_ >= project_.sceneCount();
+    session_.togglePlay(!pastEnd); // the song, from this scene
 }
 
 void SongScreen::update(const Input& input, Uint32 nowMs) {

@@ -945,10 +945,16 @@ public:
     enum { kClickOff, kClickOn, kClickRecording, kClickModes };
     int click() const { return click_; }
     void setClick(int mode);
-    bool countIn() const { return countIn_; }
-    void setCountIn(bool on);
+    // COUNT IN: OFF, or the bars of clicks (1 or 2) before a play that records. Never before a play that only
+    // listens: RECORD off, or left on by a take of the PADS tab's held START (which ends at its stop).
+    static constexpr int kCountInBarsMost = 2;
+    int countIn() const { return countIn_; }
+    void setCountIn(int bars);
     bool clickWanted() const { return click_ == kClickOn || (click_ == kClickRecording && midiRecord_ && project.playing); }
-    bool countsIn() const { return countIn_ && midiRecord_; } // START counts in a bar first
+    bool countsIn() const { return countIn_ > 0 && midiRecord_; } // START counts in first
+    // The PADS tab's held START: RECORD for one take, off again at the stop (so a plain START after it listens).
+    void recordTake();
+    bool takeOnly() const { return takeOnly_; }
     void syncClick(); // tell the engine what clickWanted() says now, if it has changed (update() does, every frame)
     // The last key played and not yet asked about, or -1. The piano roll's cursor goes to it.
     int takeMidiKey() { const int key = midiKey_; midiKey_ = -1; return key; }
@@ -1380,7 +1386,8 @@ private:
     Wifi wifi_;
     std::string pretendAddress_;
     int click_ = kClickOff;
-    bool countIn_ = false;
+    int countIn_ = 0;
+    bool takeOnly_ = false; // RECORD is a held START's take: off at the stop, and never saved on
     int sentClick_ = -1; // what the engine was last told (SetClick); -1: nothing yet
     int midiKey_ = -1;
     unsigned midiHeard_ = 0;

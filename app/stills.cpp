@@ -1062,7 +1062,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         // The METRONOME's row (easywins batch 2): CLICK at RECORDING, COUNT IN at ONE BAR.
         app.session().view = View::Settings;
         app.session().setClick(Session::kClickRecording);
-        app.session().setCountIn(true);
+        app.session().setCountIn(1);
         app.settings().goTo(SettingsScreen::kClick);
     } else if (std::strcmp(view, "scale-roll") == 0 || std::strcmp(view, "setup-scale") == 0) {
         // SCALE LOCK (easywins batch 4): D DORIAN; the roll on the demo's synth track (the keys out of it dim),

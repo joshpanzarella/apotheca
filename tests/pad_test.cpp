@@ -965,7 +965,7 @@ void testPadsStartHoldRecords() {
     rig.key(START, false);
     rig.key(SELECT, false);
     rig.frames(2);
-    CHECK(session.midiRecording()); // (untouched: RECORD stays as the hold left it)
+    CHECK(!session.midiRecording() && !rig.project().playing); // (untouched: the take ended at its stop, and SEL + START did not start one)
 }
 
 // The RECORD line (owner, 2026-12-02): where the pads write, BAR n/m, while the song plays (not stopped), clear of
@@ -1107,17 +1107,44 @@ void testPadsNearestStep() {
 void testPadsHoldCountsIn() {
     Rig rig(TrackKind::Drums);
     rig.app.session().view = View::Pads;
-    rig.session().setCountIn(true);
+    rig.session().setCountIn(1);
     rig.frames(1);
     rig.key(START, true);
     rig.frames(34);
     rig.key(START, false);
     rig.frames(2);
-    CHECK(rig.session().midiRecording() && rig.project().playing && rig.engine->countingIn() > 0);
+    CHECK(rig.session().midiRecording() && rig.session().takeOnly() && rig.project().playing && rig.engine->countingIn() > 0);
+    // A tap stops it, and the take ends: RECORD goes off, so the next tap only listens (no count).
+    rig.key(START, true);
+    rig.frames(2);
+    rig.key(START, false);
+    rig.frames(2);
+    CHECK(!rig.project().playing && !rig.session().midiRecording() && !rig.session().takeOnly());
+    rig.key(START, true);
+    rig.frames(2);
+    rig.key(START, false);
+    rig.frames(2);
+    CHECK(rig.project().playing && rig.engine->countingIn() == 0 && rig.engine->playStep() >= 0);
+    rig.key(START, true);
+    rig.frames(2);
+    rig.key(START, false);
+    rig.frames(2);
+    // RECORD turned on by hand (SET) stays on through a held START's stop, and counts in each time.
+    rig.session().setMidiRecording(true);
+    rig.key(START, true);
+    rig.frames(34);
+    rig.key(START, false);
+    rig.frames(2);
+    CHECK(rig.project().playing && !rig.session().takeOnly() && rig.engine->countingIn() > 0);
+    rig.key(START, true);
+    rig.frames(2);
+    rig.key(START, false);
+    rig.frames(2);
+    CHECK(!rig.project().playing && rig.session().midiRecording());
     // A tap from stopped with RECORD off: no count, it plays (on the let-go).
     Rig plain(TrackKind::Drums);
     plain.app.session().view = View::Pads;
-    plain.session().setCountIn(true);
+    plain.session().setCountIn(2);
     plain.frames(1);
     plain.key(START, true);
     plain.frames(2);
