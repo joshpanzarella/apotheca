@@ -931,7 +931,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`APOTHECA_OFF_MARK`, which only our `run` sets) and the file can be written (Apotheca is root there).
   `APOTHECA_TURBO` names another file (the tests). The port touches nothing and has no row. The row (HANDHELD,
   after STICK SPEED) shows the clock now beside ON / OFF (`scaling_cur_freq`), so whether this chip's speed grade
-  has the step at all shows on the handheld (the step's `opp-supported-hw` is 0x2a: **not known yet**). Kept in
+  has the step at all shows on the handheld (the step's `opp-supported-hw` is 0x2a). **The owner's handheld has no 1512 step** (2026-12-02: its speed grade is bin 0 or 2, which the H616/H700 table holds to 1416; the stock firmware ran it at 1512 regardless). Letting it in would mean a new card image (1512 for bins 0 and 2 at 1.16 V): **the owner said leave it** (2026-12-02); look again only if SPEED TEST says the busiest songs need it. Kept in
   settings.txt only when ON (`turbo 1`); put to the switch when the program starts. A reboot puts the kernel's
   own OFF back until Apotheca starts. Still: `setup-turbo`.
 - **The METRONOME is added after Catch and before the volume, and never reaches a bounce**
