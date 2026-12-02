@@ -345,10 +345,14 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         fill(r, static_cast<int>(leftOf), static_cast<int>(lineY) + 1, d, d, project_.playing && !beat ? kLine : kStop);
     }
     const int barNow = project_.playing ? project_.cellBarPlaying(project_.track) : -1;
-    if (barNow >= 0 && *arm && project_.playScene >= 0) {
+    // Stopped after a take that wrote something: how to take it back (owner, 2026-12-02: "a quick undo recording
+    // button"; the take is one step of undo, Session::takeToUndo).
+    const bool undoTake = !project_.playing && session_.takeToUndo() && *arm;
+    if ((barNow >= 0 && *arm && project_.playScene >= 0) || undoTake) {
         char where[24];
-        const int bars = track.bars[project_.playScene] < 1 ? 1 : track.bars[project_.playScene];
-        if (barNow >= bars) std::snprintf(where, sizeof where, "FILL");
+        const int bars = barNow < 0 ? 1 : (track.bars[project_.playScene] < 1 ? 1 : track.bars[project_.playScene]);
+        if (undoTake) std::snprintf(where, sizeof where, "SEL+B: UNDO TAKE");
+        else if (barNow >= bars) std::snprintf(where, sizeof where, "FILL");
         else std::snprintf(where, sizeof where, "BAR %d/%d", barNow + 1, bars);
         const float w = fonts.small.width(where), x = leftOf - 14.f - w;
         float headEnd = 8.f;
@@ -357,7 +361,7 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
             padHeadLine(padSetupOf(project_, track), headNow, sizeof headNow);
             headEnd += fonts.small.width(headNow);
         }
-        if (x > headEnd + 14.f) fonts.small.draw(r, x, lineY, where, kDim);
+        if (x > headEnd + 14.f) fonts.small.draw(r, x, lineY, where, undoTake ? kBrass : kDim);
     }
     // START held towards RECORD: a bar under the word fills (the house's hold bar).
     const float hold = recordHoldPart();

@@ -747,6 +747,12 @@ public:
     int undoSteps() const;
     int redoSteps() const { return static_cast<int>(redo_.size()); }
     void noteEdit(); // something in a pattern has just changed
+    // A TAKE (owner, 2026-12-02: "a quick undo recording button on the PADS page"): from the moment the song plays
+    // with RECORD on to the moment it stops or RECORD goes off, everything written is ONE step of undo, however long
+    // the pauses between hits (a burst otherwise ends after 0.7 s still). SEL + B then takes the whole take back.
+    // takeToUndo: a take just ended having written something, and nothing has been edited or undone since (the PADS
+    // line says SEL+B UNDOES THE TAKE).
+    bool takeToUndo() const { return takeToUndo_ && !taking_; }
     // A list of recordings is open on the screen shown (the App says so each frame, before update). What
     // it puts on as the cursor goes is not watched for undo until it closes, however long it rests on
     // each: a visit is one step of undo (from before it opened to what A kept), or none where the sound
@@ -1320,6 +1326,8 @@ private:
     bool editing_ = false, restoring_ = false, undoReady_ = false;
     bool browsing_ = false; // a list of recordings is open on the screen shown
     Uint32 editedAt_ = 0;
+    bool taking_ = false;      // a TAKE: RECORD on and the song playing (its edits are one step of undo)
+    bool takeToUndo_ = false;  // the last take wrote something, and SEL + B would take back exactly it
     std::uint64_t cellMark_ = 0;
     void serveDesigner();
     void serveKit(const DesignRequest& r); // a KIT's requests (serveDesigner)

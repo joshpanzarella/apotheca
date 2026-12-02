@@ -1801,6 +1801,11 @@ the dot beats with it, lit on each beat, and **BAR 2/4** beside it says which ba
 writing into (FILL in a cell's FILL bar). On a synth track the left of the line is the PLAY mode, the key and the
 octave; where the two would meet, the bar is left out.
 
+**A take is one step of undo.** Everything written from the moment the song plays with RECORD on until it stops
+(or RECORD goes off) comes back with **one SEL + B**, however long you paused between hits. Once the song stops
+after a take that wrote something, the line says **SEL+B: UNDO TAKE**. (The same goes for X on the grids and a USB
+keyboard: a take is a take, whatever played it.)
+
 - **A drum track: the eight lanes, in order.** What is held sounds; with
   recording on (SET: RECORD ON, or hold START here) and the song playing,
   each hit is written into the cell that is playing, on the step it was

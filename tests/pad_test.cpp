@@ -1002,6 +1002,50 @@ void testPadsRecordLine() {
     CHECK(dashed);
 }
 
+// A TAKE is one step of undo (owner, 2026-12-02: "a quick undo recording button on the PADS page"): hits far apart
+// in one take (pauses longer than a burst's 0.7 s) all go with one SEL + B, and the line says so once it stops.
+void testPadsTakeUndoesWhole() {
+    Rig rig(TrackKind::Drums);
+    rig.app.session().view = View::Pads;
+    rig.frames(60);
+    rig.arm();
+    rig.play();
+    rig.frames(3);
+    const auto hits = [&]() {
+        int n = 0;
+        for (int lane = 0; lane < kDrumLanes; ++lane)
+            for (int s = 0; s < kSteps; ++s) n += rig.drums().level[lane][s] > 0.f ? 1 : 0;
+        return n;
+    };
+    const int before = hits();
+    rig.tap(B);
+    rig.frames(70); // more than a burst's 0.7 s: without the take these would be two steps
+    rig.tap(X);
+    rig.frames(70);
+    CHECK(hits() == before + 2 && !rig.session().takeToUndo());
+    rig.tap(START); // stop: the take ends
+    rig.frames(2);
+    CHECK(!rig.project().playing && rig.session().takeToUndo());
+    Canvas canvas;
+    if (canvas.ok) {
+        DrawLog log;
+        gDrawLog = &log;
+        rig.app.draw(canvas.r, *canvas.fonts);
+        gDrawLog = nullptr;
+        bool said = false;
+        for (const DrawLog::Text& t : log.texts) said = said || t.words == "SEL+B: UNDO TAKE";
+        CHECK(said);
+    }
+    rig.undo();
+    CHECK(hits() == before && !rig.session().takeToUndo());
+    // A take that wrote nothing offers nothing.
+    rig.play();
+    rig.frames(30);
+    rig.tap(START);
+    rig.frames(2);
+    CHECK(!rig.session().takeToUndo());
+}
+
 int main() {
     testPadWritesNote();
     testPadHoldLengthens();
@@ -1034,6 +1078,7 @@ int main() {
     testPadsModeIsNotUndone();
     testPadsStartHoldRecords();
     testPadsRecordLine();
+    testPadsTakeUndoesWhole();
     if (failures == 0) std::printf("pad: all passed\n");
     return failures == 0 ? 0 : 1;
 }
