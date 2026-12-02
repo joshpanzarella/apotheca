@@ -965,6 +965,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   has the step at all shows on the handheld (the step's `opp-supported-hw` is 0x2a). **The owner's handheld has no 1512 step** (2026-12-02: its speed grade is bin 0 or 2, which the H616/H700 table holds to 1416; the stock firmware ran it at 1512 regardless). Letting it in would mean a new card image (1512 for bins 0 and 2 at 1.16 V): **the owner said leave it** (2026-12-02); look again only if SPEED TEST says the busiest songs need it. Kept in
   settings.txt only when ON (`turbo 1`); put to the switch when the program starts. A reboot puts the kernel's
   own OFF back until Apotheca starts. Still: `setup-turbo`.
+  **The row is shown only where the kernel lists a faster step** (`scaling_boost_frequencies`; owner, 2026-12-02,
+  SPEED TEST with TURBO on, every core still 1416: "I don't think that this chipset can run at 1512 MHZ"), so on the
+  owner's handheld it is gone; `lights_test` holds it.
 - **The METRONOME is added after Catch and before the volume, and never reaches a bounce**
   (easywins batch 2, `docs/plans/easywins-plan.md`; `Command::SetClick`, `Engine::addClick`). Off
   with nothing sounding it adds nothing: the output is as it was, to the bit. Only the live engine

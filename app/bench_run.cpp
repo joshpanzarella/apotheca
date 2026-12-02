@@ -691,10 +691,26 @@ static void recordingsOnLanes(Engine& e, int channels) {
 // as the program's audio thread does (`realtime`), and the helpers as the program's do.
 // `merged`: 0 the song alone; 1 with CATCH's ring following a track; 2 with that and a FILL too (mergedLanes).
 // `recordings`: the drum lanes on recordings, 1 mono, 2 stereo (recordingsOnLanes); 0 the kit's drums.
-static WholeSongTimes playWholeSong(int helpers, double seconds, bool realtime, int mods = 0, bool heaviest = false, bool typical = false, int merged = 0, int recordings = 0) {
+// `pinned`: the timing thread alone on the audio core and each helper on a core of its own, as the program
+// does (realtime.hpp); off, every thread may run on any core (as before 2026-12-02). Only with `realtime`.
+static std::atomic<int> gBenchHelperIndex{0}, gBenchHelpersPinned{0};
+static int gBenchHelperFirst = 0; // 1: the helpers start at the second core, the first left to the screen and the rest
+static void benchHelperStart() {
+    makeThreadRealtime(69);
+    if (pinThisThread(helperCoreFor(gBenchHelperIndex.fetch_add(1) + gBenchHelperFirst, std::thread::hardware_concurrency()))) gBenchHelpersPinned.fetch_add(1);
+}
+static void benchHelperStartFree() {
+    makeThreadRealtime(69);
+    unpinThisThread();
+}
+static WholeSongTimes playWholeSong(int helpers, double seconds, bool realtime, int mods = 0, bool heaviest = false, bool typical = false, int merged = 0, int recordings = 0, bool pinned = true) {
     WholeSongTimes times;
     std::thread player([&] {
         if (realtime) times.realtime = makeThreadRealtime(70);
+        const bool pin = realtime && pinned;
+        if (pin) times.pinned += pinThisThread(audioCoreFor(std::thread::hardware_concurrency())) ? 1 : 0;
+        else if (realtime) unpinThisThread();
+        gBenchHelperIndex.store(0), gBenchHelpersPinned.store(0);
         std::unique_ptr<Engine> engine(new Engine);
         if (typical) typicalSong(*engine);
         else busiestSong(*engine), busiestMods(*engine, mods);
@@ -705,7 +721,7 @@ static WholeSongTimes playWholeSong(int helpers, double seconds, bool realtime, 
             engine->render(out.data(), 256);
             engine->collectGarbage();
         }
-        if (helpers > 0) engine->useWorkers(helpers, realtime ? static_cast<void (*)()>([] { makeThreadRealtime(69); }) : nullptr);
+        if (helpers > 0) engine->useWorkers(helpers, realtime ? (pin ? benchHelperStart : benchHelperStartFree) : nullptr);
         engine->setHeaviestFirst(heaviest);
         times.helpers = engine->workers();
         const double blockMs = 256.0 / 48.0;
@@ -726,6 +742,7 @@ static WholeSongTimes playWholeSong(int helpers, double seconds, bool realtime, 
             else due = std::chrono::steady_clock::now(); // behind: the card asks for the next at once
         }
         times.blocks = blocks;
+        times.pinned += gBenchHelpersPinned.load();
         if (blocks == 0) return;
         times.chunksPerSecond = static_cast<double>(engine->chunksRendered() - chunksBefore) / (blocks * 256.0 / 48000.0);
         double sum = 0.0;
@@ -1137,6 +1154,11 @@ int apotheca::runProfile(const char* name, double seconds) {
 static void wholeSongRows() {
     const int helpers = helpersFor(std::thread::hardware_concurrency());
     std::printf("the busiest song (12 tracks, chords, throws, 3 effects a track, buses), in real time, a block %.2f ms:\n", 256.0 / 48.0);
+    {
+        const unsigned cores = std::thread::hardware_concurrency();
+        if (audioCoreFor(cores) >= 0) std::printf("  (pinned as the program is: the sound alone on core %d, helpers on cores 1 to %d)\n", audioCoreFor(cores) + 1, audioCoreFor(cores));
+        else std::printf("  (nothing pinned on %u cores)\n", cores);
+    }
     for (int h : {0, helpers}) {
         ClockWatch watch;
         const WholeSongTimes t = playWholeSong(h, 10.0, true);
@@ -1146,6 +1168,29 @@ static void wholeSongRows() {
                     t.blocks, t.chunksPerSecond, t.realtime ? "" : " (no realtime priority)");
         sayClocks(watch);
         if (h == helpers) break; // a machine of one core has no helpers: one row
+    }
+    // Pinning (realtime.hpp, 2026-12-02): the rows above are pinned as the program is; the same with every
+    // thread free to run on any core, as before, beside them. The owner's SPEED TEST says which wins.
+    if (audioCoreFor(std::thread::hardware_concurrency()) >= 0) {
+        for (int h : {0, helpers}) {
+            const WholeSongTimes t = playWholeSong(h, 10.0, true, 0, false, false, 0, 0, false);
+            char name[40];
+            std::snprintf(name, sizeof name, h == 0 ? "alone, NOT pinned" : "%d helper%s, NOT pinned", t.helpers, t.helpers == 1 ? "" : "s");
+            std::printf("  %-28s %5.1f%% of a block, 1 in 100 over %.2f ms, worst %.2f ms, %d of %d too late%s\n", name, 100.0 * t.meanMs / (256.0 / 48.0), t.p99Ms, t.worstMs, t.over,
+                        t.blocks, t.realtime ? "" : " (no realtime priority)");
+            if (h == helpers) break;
+        }
+        // The owner's question (2026-12-02): two helpers on cores of their own and the first core left to the screen
+        // and everything else, so no sound thread ever shares a core. Fewer hands, no neighbours.
+        if (helpers >= 3) {
+            gBenchHelperFirst = 1;
+            const WholeSongTimes t = playWholeSong(helpers - 1, 10.0, true);
+            gBenchHelperFirst = 0;
+            char name[40];
+            std::snprintf(name, sizeof name, "%d helpers, screen alone", t.helpers);
+            std::printf("  %-28s %5.1f%% of a block, 1 in 100 over %.2f ms, worst %.2f ms, %d of %d too late%s\n", name, 100.0 * t.meanMs / (256.0 / 48.0), t.p99Ms, t.worstMs, t.over,
+                        t.blocks, t.realtime ? "" : " (no realtime priority)");
+        }
     }
     // The same song with what came in on 2026-11-25 (integration review): CATCH's ring following a track (against
     // none: the rows above), then that and a FILL on the track's cell. Five seconds each.

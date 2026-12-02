@@ -588,6 +588,12 @@ def main():
               "ROCKNIX's joypad module loads into this kernel (no joypad to bind to here)")
         out, _ = m.run("grep -c 'rocknix-singleadc-joypad' /lib/modules/*/modules.alias")
         check(out != "0", "its device-tree name is in modules.alias, so S02modules loads it on the handheld")
+        # Pinning (S02modules, 2026-12-02): the devices' interrupts kept off the last core, where the sound runs.
+        out, _ = m.run("cat /proc/irq/default_smp_affinity; n=0; for f in /proc/irq/[0-9]*/smp_affinity; do "
+                       "[ \"$(cat $f)\" = 7 ] && n=$((n + 1)); done; echo $n")
+        lines = out.split()
+        check(len(lines) == 2 and lines[0].lstrip("0") == "7" and int(lines[1]) > 0,
+              "interrupts kept off the sound's core: the default, and those there at boot (%s)" % lines)
         out, _ = m.run("ifconfig lo | grep -c 127.0.0.1")
         check(out == "1", "loopback is up")
 

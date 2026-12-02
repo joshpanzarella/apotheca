@@ -123,7 +123,9 @@ bool SettingsScreen::here(int row) const {
     if (row == kBrightness) return session_.screenHere();
     if (row == kLight || row == kLightColour || row == kRingLevel) return session_.ringHere();
     if (row == kNetwork || row == kHotspot) return session_.wifiHere();
-    if (row == kTurbo) return session_.turboHere();
+    // TURBO only where there is a faster step to let in (owner, 2026-12-02, SPEED TEST with TURBO on: "I don't think
+    // that this chipset can run at 1512 MHZ": the kernel listed no step past 1416, so the row did nothing).
+    if (row == kTurbo) return session_.turboHere() && session_.turboStepMhz() > 0;
     return row >= 0 && row < kRows;
 }
 

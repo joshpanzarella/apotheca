@@ -107,11 +107,16 @@ struct AudioState {
     Engine* engine = nullptr;
     bool priorityAsked = false;
     std::atomic<int> realtime{-1}; // -1 not asked yet, 0 refused, 1 granted
+    std::atomic<int> pinned{-1};   // -1 not asked yet, 0 not pinned, 1 alone on gAudioCore
     int rate = 48000;               // the card's, as opened (set before the sound starts)
     LateBlocks late;                // blocks that came late (late_blocks.hpp): written down on the handheld
     AudioTap* tap = nullptr;        // a clip being recorded (--record): what was rendered, for its WAV
 };
 std::atomic<int> gHelpersRealtime{0}; // the helpers that were given realtime priority
+int gAudioCore = -1;                    // the core the audio thread runs on alone (realtime.hpp); -1: not pinned
+bool gKeptOff = false;                  // the program's other threads were kept off it
+std::atomic<int> gHelperIndex{0};       // the next helper's number, for its core
+std::atomic<int> gHelpersPinned{0};     // the helpers that were pinned to a core of their own
 
 std::int64_t steadyUs() {
     return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -136,6 +141,7 @@ void audioCallback(void* userdata, Uint8* stream, int bytes) {
     if (!state->priorityAsked) {
         state->priorityAsked = true;
         state->realtime.store(makeThreadRealtime(70) ? 1 : 0);
+        state->pinned.store(pinThisThread(gAudioCore) ? 1 : 0);
     }
     const int frames = bytes / static_cast<int>(2 * sizeof(float));
     state->engine->render(reinterpret_cast<float*>(stream), frames);
@@ -278,6 +284,11 @@ void fillDemoSong(App& app) {
 } // namespace
 
 int main(int argc, char** argv) {
+    // Pinning (realtime.hpp): the audio thread will run alone on the last core; this thread and every
+    // thread started from it (SDL's, the screen's, MORPH's tables, the WiFi page, the jobs) stay off it.
+    // First of all, before any thread is started, so they all inherit it.
+    gAudioCore = audioCoreFor(std::thread::hardware_concurrency());
+    gKeptOff = keepThisThreadOff(gAudioCore);
     memory::settle(); // first: a recording let go gives its memory back (the memory guard reads what is left)
     // MORPH's 16 tables (wavetable-plan.md, section 2) are made on a thread of their own from the start:
     // seconds on the handheld (a guess), so the first MORPH track does not wait. Joined at the end.
@@ -514,7 +525,11 @@ int main(int argc, char** argv) {
     {
         const unsigned cores = std::thread::hardware_concurrency();
         const int helpers = helpersFor(cores);
-        if (!smoke && !shot) engine.useWorkers(helpers, [] { if (makeThreadRealtime(69)) gHelpersRealtime.fetch_add(1); });
+        if (!smoke && !shot)
+            engine.useWorkers(helpers, [] {
+                if (makeThreadRealtime(69)) gHelpersRealtime.fetch_add(1);
+                if (pinThisThread(helperCoreFor(gHelperIndex.fetch_add(1), std::thread::hardware_concurrency()))) gHelpersPinned.fetch_add(1);
+            });
         // The heaviest tracks to the helpers first (owner, 2026-11-28: "yes", on the freeze measurement: the busiest song
         // modelled at about 56% of a block in track order, 49% heaviest first). The same to the bit either way (the mix
         // walks the tracks in order: speed_test holds both); two clock reads a track a chunk. The SPEED TEST's rows still
@@ -789,6 +804,9 @@ int main(int argc, char** argv) {
         if (!reported && audio.realtime.load() >= 0) {
             reported = true;
             std::printf("realtime priority: %s\n", audio.realtime.load() == 1 ? "granted" : "not granted");
+            std::printf("pinning: the audio thread %s, %d helper%s on cores of their own, the rest %s\n",
+                        audio.pinned.load() == 1 ? "alone on its core" : "not pinned", gHelpersPinned.load(),
+                        gHelpersPinned.load() == 1 ? "" : "s", gKeptOff ? "kept off it" : "not kept off it");
             char line[240];
             soundFirstLine(line, sizeof line, kVersion, have.freq, have.samples, SDL_GetCurrentAudioDriver(), audio.realtime.load() == 1,
                            gHelpersRealtime.load(), engine.workers());

@@ -15,6 +15,9 @@
 #include <cmath>
 #include <memory>
 #include <mutex>
+#include <vector>
+#include <thread>
+#include <atomic>
 
 #include "../jx3p/ir3109.hpp" // exp2Poly, sinPoly, cosPoly: the house's own polynomials
 
@@ -446,7 +449,19 @@ double makeBuiltInTables() {
     if (gTables) return 0.0;
     const auto t0 = std::chrono::steady_clock::now();
     std::unique_ptr<Table>* made = new std::unique_ptr<Table>[kTables];
-    for (int t = 0; t < kTables; ++t) made[t].reset(new Table(makeTable(kRecipes[t], kTableFrames)));
+    // The 16 tables are made side by side, one thread a core (SPEED TEST on BUILD 1238: 2.4 s on the handheld
+    // made one after another, the first MORPH track waiting for them). Each table is its own work (the FFT's
+    // own state is only read), so the tables are the same to the bit however many threads make them.
+    unsigned threads = std::thread::hardware_concurrency();
+    threads = threads < 1 ? 1 : (threads > static_cast<unsigned>(kTables) ? static_cast<unsigned>(kTables) : threads);
+    std::atomic<int> next{0};
+    const auto work = [&] {
+        for (int t = next.fetch_add(1); t < kTables; t = next.fetch_add(1)) made[t].reset(new Table(makeTable(kRecipes[t], kTableFrames)));
+    };
+    std::vector<std::thread> others;
+    for (unsigned i = 1; i < threads; ++i) others.emplace_back(work);
+    work();
+    for (std::thread& other : others) other.join();
     gTables = made;
     gSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     return gSeconds;

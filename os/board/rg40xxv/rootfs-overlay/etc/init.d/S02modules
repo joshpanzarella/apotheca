@@ -10,6 +10,19 @@ case "$1" in
         find /sys/devices -name modalias -type f -exec cat {} + 2>/dev/null \
             | sort -u | xargs -r modprobe -a -q 2>/dev/null
         say "modules: $(cut -d' ' -f1 /proc/modules | tr '\n' ' ')"
+        # Keep the devices' interrupts off the last core, where Apotheca's sound runs alone
+        # (app/realtime.hpp, 2026-12-02): the default for new ones, then every one there now. An
+        # interrupt that belongs to one core (the timers) refuses, and stays where it is.
+        n=$(grep -c '^processor' /proc/cpuinfo)
+        if [ "$n" -ge 4 ]; then
+            mask=$(printf '%x' $(( (1 << (n - 1)) - 1 )))
+            echo "$mask" > /proc/irq/default_smp_affinity 2>/dev/null
+            moved=0
+            for f in /proc/irq/[0-9]*/smp_affinity; do
+                echo "$mask" > "$f" 2>/dev/null && moved=$((moved + 1))
+            done
+            say "interrupts: $moved kept off core $n (mask $mask)"
+        fi
         ;;
     stop) ;;
     *) echo "usage: $0 start|stop" ;;
