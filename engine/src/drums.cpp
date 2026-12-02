@@ -1,4 +1,5 @@
 #include "apotheca/drums.hpp"
+#include "apotheca/hermite.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -407,10 +408,10 @@ int DrumMachine::renderVoice(Voice& v, const float* sample, const float* sampleR
         const int at = static_cast<int>(v.position);
         float value = sample[at];
         float valueR = kStereo ? sampleR[at] : 0.f;
-        if (v.rate != 1.0) { // between two samples: a straight line from one to the next
+        if (v.rate != 1.0) { // between samples: a 4-point read (hermite.hpp; 2026-12-02, was a straight line), silence past either end
             const float part = static_cast<float>(v.position - at);
-            value += part * ((at + 1 < length ? sample[at + 1] : 0.f) - value);
-            if constexpr (kStereo) valueR += part * ((at + 1 < length ? sampleR[at + 1] : 0.f) - valueR);
+            value = hermiteAt(sample, length, at, part);
+            if constexpr (kStereo) valueR = hermiteAt(sampleR, length, at, part);
         }
         v.position += v.rate;
         left[i] += value * v.gain * v.fade * v.rise * laneLevel;

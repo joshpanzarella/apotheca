@@ -1,5 +1,7 @@
 #include "apotheca/sampler.hpp"
 
+#include "apotheca/hermite.hpp"
+
 #include <cmath>
 
 namespace apotheca {
@@ -195,19 +197,21 @@ void Sampler::renderVoice(Voice& v, float* left, float* right, int frames) {
             v.fade -= v.fadeStep;
             if (v.fade <= 0.f) { v.note = -1; return; }
         }
+        // Between samples, a 4-point read (hermite.hpp; 2026-12-02, was a straight line between two). On a
+        // whole sample (a note at its root from the top) the sample itself, as the file has it.
         const int at = static_cast<int>(v.position);
         const float part = static_cast<float>(v.position - at);
-        float s = v.data[at] + part * (v.data[at + 1] - v.data[at]);
-        float sr = kStereo ? v.right[at] + part * (v.right[at + 1] - v.right[at]) : 0.f;
+        float s = part == 0.f ? v.data[at] : hermiteAt(v.data, v.length, at, part);
+        float sr = kStereo ? (part == 0.f ? v.right[at] : hermiteAt(v.right, v.length, at, part)) : 0.f;
         if (v.position >= edge) {
             if (loop) { // blended into what follows LOOP START, by how far into the blend it is
                 const double into = v.position - edge, from = loopFrom + into;
                 const int to = static_cast<int>(from);
                 const float toPart = static_cast<float>(from - to);
-                const float head = v.data[to] + toPart * (v.data[to + 1] - v.data[to]);
+                const float head = hermiteAt(v.data, v.length, to, toPart);
                 s += static_cast<float>(into / blend) * (head - s);
                 if constexpr (kStereo) {
-                    const float headR = v.right[to] + toPart * (v.right[to + 1] - v.right[to]);
+                    const float headR = hermiteAt(v.right, v.length, to, toPart);
                     sr += static_cast<float>(into / blend) * (headR - sr);
                 }
             } else { // faded to nothing at END
