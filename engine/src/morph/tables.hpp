@@ -35,10 +35,26 @@ struct Table {
 long sizeOffset(int m);
 
 // A table from its frames' harmonics: re[f][n] is the cosine part, im[f][n] the sine part of
-// harmonic n (1 .. kTopHarmonics; [0] is not read), as frames x (kTopHarmonics + 1).
-Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const std::vector<double>& sine);
+// harmonic n (1 .. kTopHarmonics; [0] is not read), as frames x (kTopHarmonics + 1). Each frame's top
+// size peaks at 1; with `onePeak`, the table's loudest frame does, and the others keep their levels
+// against it (a player's own: a quiet part of the recording stays quiet, and silence stays silent).
+Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const std::vector<double>& sine, bool onePeak = false);
 // A table from a wave worked out at kRecipePoints points of a cycle, frame by frame.
 Table tableFromWaves(int frames, double (*wave)(double frameShare, double x));
+
+// A player's own table (batch 6; morph_rule.hpp's ownSpan says how the recording is cut): kOwnFrames
+// frames, each window of START..END taken as one cycle at kRecipePoints points (straight between
+// samples, a window longer than that averaged over each point's share), its seam faded, its first
+// kTopHarmonics harmonics by the FFT; then every frame's harmonics given frame 1's phases (where frame
+// 1 has none of a harmonic, the first frame's that has), so two frames never cancel where they are
+// crossfaded; one peak for the table (onePeak). `right` may be null (mono); a stereo recording is
+// taken as its two sides' mean. Not for the audio thread: about 20 ms on the desk.
+Table tableFromRecording(const float* left, const float* right, long length, int start, int end);
+// One window as the cycle it is taken as (out: kRecipePoints points), before the FFT: for the tests.
+void ownCycle(const float* left, const float* right, long length, int start, int end, int frame, std::vector<double>& out);
+// A table's wave at a place along it (frames, 0 .. frames - 1, the two either side crossfaded) and a
+// place in its cycle (x, 0 .. 1), read from the largest size straight between points.
+float tableReadAt(const Table& t, double place, double x);
 
 // The built-in table t (morph::TableKind): made with the rest the first time any is asked for.
 const Table& builtInTable(int t);
