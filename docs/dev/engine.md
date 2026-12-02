@@ -1072,3 +1072,21 @@ or run on the handheld.**
   the release SPEED reads (the release after it is 12 ms shorter), so the pinned 51 / 119 / 431 ms still hold. A steady
   100 Hz at SPEED 0% moved its gain 0.251 dB and made a -48 dB third harmonic; now 0.000 dB and -168. 40 Hz at SPEED
   0%: -123 dB of harmonics.
+
+## Pinning: the sound alone on its core (2026-12-02)
+
+The owner's SPEED TEST on BUILD 1238 (our firmware, 1416 MHz) showed the busiest songs' blocks at about 4 ms
+typically, but 1 to 3 in 937 late at 9 to 10 ms against a 5.33 ms block: spikes, not load. So (`app/realtime.hpp`):
+
+- On four or more cores **the audio thread runs alone on the last core** (`audioCoreFor`), pinned on its first callback.
+- **Every other thread is kept off that core**: `main()` calls `keepThisThreadOff` before anything starts a thread, and
+  threads inherit it (SDL's, the screen's, MORPH's tables, the WiFi page, the jobs).
+- **Each helper has a core of its own** among the rest (`helperCoreFor`: 0, 1, 2).
+- **On our firmware the devices' interrupts are kept off it too** (`S02modules`: the default and every IRQ at boot to
+  mask 7; `qemu-test.py` checks it). That part needs a new card image; the app file alone pins the threads.
+- The log says it: `pinning: the audio thread alone on its core, 3 helpers on cores of their own, the rest kept off it`.
+- SPEED TEST times the busiest song pinned (as the program is) and, beside it, **NOT pinned** (every thread free, as
+  before): the owner's next run says whether it helped. `bench_test` `testPinning` holds the numbers and the calls.
+- Nothing pinned on fewer than four cores, or off Linux (the iPhone's own scheduler decides there).
+- MORPH's 16 tables are made one a thread (`makeBuiltInTables`), the same to the bit: 2.4 s on the handheld one after
+  another (that SPEED TEST); about a third of that on three cores (desk: 220 to 80 ms).

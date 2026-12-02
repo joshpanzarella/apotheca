@@ -892,6 +892,12 @@ void testTurbo() {
         rig.tap(LEFT);
         CHECK(!rig.session().turbo() && rig.session().clockMhz() == 1416);
     }
+    {
+        // A chip with no step past 1416 (the owner's, 2026-12-02): the switch is there, but the row is not shown.
+        Rig rig;
+        rig.session().useTurbo(Turbo::pretend(1416, 0));
+        CHECK(rig.session().turboHere() && !rig.setup().here(S::kTurbo));
+    }
     const std::string folder = tempFolder("turboset");
     const Cpu cpu;
     {

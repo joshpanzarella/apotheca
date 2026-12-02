@@ -3,10 +3,16 @@
 // song the docs say it is, and that the real-time rows count what they say. Nothing here times
 // anything: a slow machine passes.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <thread>
+#if defined(__linux__)
+#include <pthread.h>
+#include <sched.h>
+#endif
 #include <string>
 #include <vector>
 
@@ -129,6 +135,46 @@ void testTheRowsCountWhatTheySay() {
 }
 
 
+// Pinning (realtime.hpp, 2026-12-02): on four cores the sound alone on the last, the helpers on the
+// others in turn; on fewer, nothing pinned. And on Linux the calls do what they say: a thread pinned
+// runs on that core alone, one kept off a core may run on every other, one let go on all of them.
+static std::vector<int> coresOf() {
+    std::vector<int> cores;
+#if defined(__linux__)
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (pthread_getaffinity_np(pthread_self(), sizeof set, &set) == 0)
+        for (int c = 0; c < CPU_SETSIZE; ++c)
+            if (CPU_ISSET(c, &set)) cores.push_back(c);
+#endif
+    return cores;
+}
+void testPinning() {
+    CHECK(audioCoreFor(4) == 3 && audioCoreFor(8) == 7 && audioCoreFor(3) == -1 && audioCoreFor(1) == -1);
+    CHECK(helperCoreFor(0, 4) == 0 && helperCoreFor(1, 4) == 1 && helperCoreFor(2, 4) == 2 && helperCoreFor(3, 4) == 0);
+    CHECK(helperCoreFor(0, 2) == -1 && helperCoreFor(-1, 4) == -1);
+    CHECK(!pinThisThread(-1) && !pinThisThread(100000) && !keepThisThreadOff(-1));
+#if defined(__linux__)
+    const unsigned online = std::thread::hardware_concurrency();
+    std::thread([online] {
+        CHECK(pinThisThread(0));
+        CHECK(coresOf() == std::vector<int>{0});
+        CHECK(unpinThisThread());
+        CHECK(static_cast<unsigned>(coresOf().size()) == online);
+        if (online >= 2) {
+            CHECK(keepThisThreadOff(static_cast<int>(online) - 1));
+            const std::vector<int> left = coresOf();
+            CHECK(static_cast<unsigned>(left.size()) == online - 1);
+            CHECK(std::find(left.begin(), left.end(), static_cast<int>(online) - 1) == left.end());
+            std::vector<int> inherited; // a thread started now inherits it
+            std::thread([&inherited] { inherited = coresOf(); }).join();
+            CHECK(inherited == left);
+        }
+    }).join();
+    std::printf("  pinning: %u cores; the sound on core %d\n", online, audioCoreFor(online));
+#endif
+}
+
 // The 24 MODs the timing rows run on the busiest song (batch 9): two on every track, every kind of
 // target a MOD takes, the DEPTH lanes written. Each runs; LEVEL and PAN move; the DEPTH lanes take
 // their written values; and the rows count the chunks the tick cuts.
@@ -171,6 +217,7 @@ void testTheModsAreWhatTheySay() {
 int main() {
     testTheSongIsWhatItSays();
     testTheRowsCountWhatTheySay();
+    testPinning();
     testTheModsAreWhatTheySay();
     if (failures) {
         std::printf("%d bench test failure(s)\n", failures);
