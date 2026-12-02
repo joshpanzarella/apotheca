@@ -113,6 +113,10 @@ bool FmCore::is_carrier(int algorithm, int op) {
   return (algorithms[algorithm & 31].ops[op] & 3) == 0;
 }
 
+int FmCore::algorithm_flags(int algorithm, int op) {
+  return algorithms[algorithm & 31].ops[op < 0 ? 0 : (op > 5 ? 5 : op)];
+}
+
 void FmCore::compute(int32_t *output, FmOpParams *params, int algorithm,
                      int32_t *fb_buf, int32_t fb_gain, int from, int count) {
   const FmAlgorithm alg = algorithms[algorithm];

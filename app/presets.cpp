@@ -253,7 +253,7 @@ PresetData readPresetData(TrackKind kind, const std::string& text) {
                 continue;
             }
             bool engineFolder = folder == "USER";
-            for (int i = 0; i < engine && !engineFolder; ++i) engineFolder = folder == apotheca::engineFolder(kind, i);
+            for (int i = 0; i < engine + laterEnginePresets(kind) && !engineFolder; ++i) engineFolder = folder == apotheca::engineFolder(kind, i);
             if (engineFolder) {
                 problem("a folder of the engine's own, or USER: an added preset goes in a folder of its own");
                 continue;

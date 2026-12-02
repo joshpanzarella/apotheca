@@ -1,5 +1,6 @@
 #include "synth_screen.hpp"
 
+#include "fm6_wiring.hpp"
 #include "icons.hpp"
 
 #include "mods.hpp"
@@ -42,6 +43,14 @@ SynthScreen::Item SynthScreen::item(int index) const {
 int SynthScreen::columns() const { return envelopePage() ? kEnvSteps : 4; }
 
 int SynthScreen::settingHere() const { return page_ == 0 ? -1 : item(cursor_).id; }
+
+bool SynthScreen::wiringBox(SDL_Rect& out) const {
+    if (page_ == 0 || page_ != spec_.wiringPage || envelopePage()) return false;
+    const int count = itemCount(), rows = (count + 3) / 4;
+    if (count >= rows * 4) return false; // (no box free: a page grown full would lose the picture, not overlap)
+    out = {8 + (count % 4) * kMacroPitchX, settingY(rows, count / 4), kMacroW, settingH(rows)};
+    return true;
+}
 
 void SynthScreen::goTo(int page, int cursor) {
     page_ = page < 0 ? 0 : (page >= spec_.pages ? spec_.pages - 1 : page);
@@ -761,6 +770,8 @@ void SynthScreen::drawScreen(SDL_Renderer* r, const Fonts& fonts) const {
         if (!envelopePage()) {
             const int rows = (itemCount() + 3) / 4, top = settingY(rows, 0);
             tag("inst.settings", 8, top, 3 * kMacroPitchX + kMacroW, settingY(rows, rows - 1) + settingH(rows) - top);
+            SDL_Rect wiring;
+            if (wiringBox(wiring)) tag("inst.wiring", wiring.x, wiring.y, wiring.w, wiring.h); // FM-6's ALGORITHM drawn
         } else {
             tag("env.picture", 8, 58, 624, 150);
             tag("env.speeds", 8, 216, 7 * 78 + 74, 236 + 54 - 216);
@@ -893,6 +904,8 @@ void SynthScreen::drawSettingsPage(SDL_Renderer* r, const Fonts& fonts) const {
         const float part = isChoice(it.id) ? -1.f : range > 0 ? static_cast<float>(value - spec_.settingMin(it.id)) / range : 0.f; // a choice has no bar
         valueBox(r, boxFonts, x, y, kMacroW, rowH, it.name, text, part, i == cursor_, holding_, false, iconFor(it.name));
     }
+    SDL_Rect wiring;
+    if (wiringBox(wiring)) drawWiring(r, boxFonts, wiring.x, wiring.y, wiring.w, wiring.h, valueOf(fm6::Algorithm), valueOf(fm6::OpsOn));
     scopeStrip(r, fonts, session_.engine);
 }
 

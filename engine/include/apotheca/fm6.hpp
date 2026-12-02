@@ -14,9 +14,10 @@
 // A sound is an Fm6Patch: the original's 155 voice parameters in its own
 // order and numbering (0 to 125 the operators, OP6 first; 126 to 144 the
 // voice's), less the name, plus which operators are on. So a sound from any
-// bank of the original goes straight in, setting for setting. The 160 built-in
-// sounds are five factory banks, ROM 1A then 1B, 2B, 3B and 4B, each its own
-// folder (engine/src/fm6/roms.hpp, made by tools/fm6_rom.py; appended). The macros bend what is played; they never change the patch.
+// bank of the original goes straight in, setting for setting. The 256 built-in
+// sounds are the eight factory banks, ROM 1A then 1B, 2B, 3B and 4B, then 2A, 3A
+// and 4A (2026-12-02), each its own folder (engine/src/fm6/roms.hpp, made by
+// tools/fm6_rom.py; appended). The macros bend what is played; they never change the patch.
 
 #include <cstdint>
 #include <memory>
@@ -26,6 +27,12 @@
 namespace apotheca {
 
 namespace fm6 {
+
+// The built-ins the app lists before its own added presets: the five banks there were
+// when those were added (ROM 1A to 4B). A preset's place is in songs, so the three banks
+// added after them (ROM 2A, 3A, 4A) are listed after the app's added ones
+// (app/synth_spec.cpp, enginePresets and laterEnginePresets): no place a song holds moves.
+constexpr int kPresetsListedFirst = 160;
 
 // An operator's 21 settings, in the original's order.
 enum OpSetting {
@@ -71,6 +78,19 @@ constexpr int kPatchSettings = kSettings; // what a preset holds: all of them (n
 int settingMin(int id);
 int settingMax(int id);
 
+// How ALGORITHM `algorithm` (0..31) wires the six operators, worked out from msfa's own table (the
+// one that is played: FmCore::algorithm_flags), never typed again. Indexes are operators 1..6 ([0]
+// unused). An operator that is heard is a carrier; `bends[m][c]`: operator m bends operator c.
+// The feedback: from `feedbackFrom` back into `feedbackTo` (the same operator for a loop on itself;
+// algorithms 4 and 6 mark a loop of three and two, from OP4 or OP5 back into OP6, which msfa does
+// not play: its FEEDBACK does nothing there).
+struct Wiring {
+    bool carrier[7] = {};
+    bool bends[7][7] = {};
+    int feedbackFrom = 0, feedbackTo = 0;
+};
+Wiring wiring(int algorithm);
+
 // The macros (docs/plans/fm6-plan.md, section 3). Each at 0.5 is the patch as it is.
 enum Macro {
     MacroBright,   // the modulators' levels: down to none (plain sines), up to 12 dB more
@@ -107,7 +127,7 @@ public:
 
     static int presetCount();
     static const char* presetName(int index);     // as the cartridge has it, its gaps closed up: "BRASS 1"
-                                                  // (folder: its bank, "ROM 1A" to "ROM 4B")
+                                                  // (folder: its bank, "ROM 1A" to "ROM 4A")
     static const char* presetCategory(int index);
     static Fm6Patch presetPatch(int index);
     static Fm6Patch startPatch(); // what a synth is made with: OP1 alone, a plain sine (not a preset)

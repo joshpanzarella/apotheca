@@ -53,6 +53,9 @@ struct SynthSpec {
     // The synth plays wavetables (MORPH): MAIN shows its picture of the wave POSITION reads, in the room
     // a recording's picture takes.
     bool table;
+    // The page whose free box (the one after its last setting) shows a picture of the ALGORITHM's
+    // wiring (FM-6's VOICE AND LFO, fm6_wiring.hpp); 0: none.
+    int wiringPage = 0;
 };
 
 // What JAX-EP's folders say (jx3p-plan.md, section 4): the two banks are from a booklet of 1983 and may
@@ -101,10 +104,14 @@ struct UserPreset {
 };
 void setUserPresets(TrackKind kind, std::vector<UserPreset> presets);
 const std::vector<UserPreset>& userPresets(TrackKind kind);
-int builtInPresets(TrackKind kind); // how many presets the synth comes with: the engine's, then the app's added ones
-int enginePresets(TrackKind kind);  // how many of them the engine has itself (Command::SelectPreset takes those)
-// The preset at `index` of the synth's list when the app holds its values (an added built-in or the
-// player's own); null for one of the engine's (or no preset).
+// The synth's list: the engine's own, the app's added ones, the engine's later ones, the player's own.
+int builtInPresets(TrackKind kind); // how many presets the synth comes with: all but the player's own
+int enginePresets(TrackKind kind);  // how many of the engine's own come first (Command::SelectPreset takes those)
+// How many of the engine's own come after the added ones: banks added after them (FM-6's ROM 2A,
+// 3A and 4A), since a preset's place is in songs. The app holds their values, as an added one's.
+int laterEnginePresets(TrackKind kind);
+// The preset at `index` of the synth's list when the app holds its values (an added built-in, an
+// engine's later one, or the player's own); null for one of the engine's first (or no preset).
 const UserPreset* listedPreset(TrackKind kind, int index);
 int settingCount(TrackKind kind);   // how many settings it has (what a song keeps for a track)
 // How many of them, from id 0, a preset holds: what picking one writes and what saving one keeps. All

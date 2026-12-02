@@ -265,11 +265,19 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   `borrowedFrom` and lists its notes outside in `outside`), spells its root as the scale does (a flat
   root needs a `legacyName`: Db9, never C#9), 1 to 6 voices, and fits every name to its 88-pixel
   tile on the strip (`testTheNamesFitTheStrip`).
-- **FM-6's built-ins are five factory banks** (2026-11-16): ROM 1A, 1B, 2B, 3B, 4B,
-  160 voices, a folder each, written by `tools/fm6_rom.py` into
+- **FM-6's built-ins are the eight factory banks** (ROM 1A, 1B, 2B, 3B, 4B on 2026-11-16; ROM 2A, 3A,
+  4A on 2026-12-02), 256 voices, a folder each, written by `tools/fm6_rom.py` into
   `engine/src/fm6/roms.hpp` (`kRom`, each with its folder). A bank is appended, never
-  put before another. ROM 3B's three values past their range are held by the script
-  (`HELD`); any other stops it. `fm6_pins.inc` pins all 160.
+  put before another. Eight values past their range are let through by the script, each as `HELD` says
+  (a level or rate held to its top; KEY SYNC read as its own bit, the stray bits above it let go); any
+  other stops it. `fm6_pins.inc` pins all 256.
+  - **The three banks added last are LISTED after the app's added presets** (`fm6::kPresetsListedFirst`,
+    160; `laterEnginePresets`, `listedPreset`): a preset's place is in songs, and the added ones already
+    stood at 161 on. So FM-6's list is the engine's first 160, the added folders, ROM 2A, 3A, 4A (96),
+    then USER. The app holds those 96 as it holds an added one (their values from the engine's table,
+    macros in the middle, no track sound): picked, every setting is sent; `SelectPreset` takes only the
+    first 160. A `base` line can name only the first 160 (the later ones come after the data).
+    `presets_test testFm6sLaterBanks`.
 - **The FILTER type order is fixed** (`int(v * 5)`: low 12, low 24, band, DJ,
   high). It was chosen so old songs' three types still land right.
 - **The pin is lifted (owner, 2026-12-01)**: nothing is shipped, so no old song is owed its sound. The old five

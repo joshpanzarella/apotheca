@@ -25,6 +25,7 @@
 #include "apotheca/engine.hpp"
 #include "apotheca/fm6.hpp"
 #include "measure.hpp"
+#include "msfa/fm_core.h"
 
 using namespace apotheca;
 using namespace apotheca::fm6;
@@ -90,11 +91,14 @@ static void testPresets() {
                                    "PIANO 2", "PIANO 3", "E.PIANO 1", "GUITAR 1", "GUITAR 2", "SYN-LEAD 1", "BASS 1", "BASS 2",
                                    "E.ORGAN 1", "PIPES 1", "HARPSICH 1", "CLAV 1", "VIBE 1", "MARIMBA", "KOTO", "FLUTE 1",
                                    "ORCH-CHIME", "TUB BELLS", "STEEL DRUM", "TIMPANI", "REFS WHISL", "VOICE 1", "TRAIN", "TAKE OFF"};
-    // Then ROM 1B, 2B, 3B and 4B (2026-11-16), appended: each bank's first and last, its folder.
-    CHECK(Fm6::presetCount() == 160);
-    const char* const folders[5] = {"ROM 1A", "ROM 1B", "ROM 2B", "ROM 3B", "ROM 4B"};
-    const char* const ends[5][2] = {{"BRASS 1", "TAKE OFF"}, {"PIANO 4", "BASS 4"}, {"SYN-LEAD 2", "EXPLOSION"}, {"PIANO 2", "PLUCK BASS"}, {"CLAV-E.PNO", "EXPLOSION"}};
-    for (int b = 0; b < 5; ++b) {
+    // Then ROM 1B, 2B, 3B and 4B (2026-11-16), then ROM 2A, 3A and 4A (2026-12-02), appended: each
+    // bank's first and last, its folder.
+    CHECK(Fm6::presetCount() == 256);
+    const char* const folders[8] = {"ROM 1A", "ROM 1B", "ROM 2B", "ROM 3B", "ROM 4B", "ROM 2A", "ROM 3A", "ROM 4A"};
+    const char* const ends[8][2] = {{"BRASS 1", "TAKE OFF"}, {"PIANO 4", "BASS 4"}, {"SYN-LEAD 2", "EXPLOSION"}, {"PIANO 2", "PLUCK BASS"}, {"CLAV-E.PNO", "EXPLOSION"},
+                                    {"PICCOLO", "LOG DRUM"}, {"FLUTE 1", "TAKE OFF"}, {"PICCOLO", "VIBE"}};
+    CHECK(kPresetsListedFirst == 160); // the five banks the app lists before its added presets
+    for (int b = 0; b < 8; ++b) {
         CHECK(std::strcmp(Fm6::presetName(b * 32), ends[b][0]) == 0 && std::strcmp(Fm6::presetName(b * 32 + 31), ends[b][1]) == 0);
         for (int i = b * 32; i < b * 32 + 32; ++i) CHECK(std::strcmp(Fm6::presetCategory(i), folders[b]) == 0);
     }
@@ -120,6 +124,16 @@ static void testPresets() {
     CHECK(std::strcmp(Fm6::presetName(96 + 1), "E.GRAND 1") == 0 && Fm6::presetPatch(96 + 1).value[opSetting(6, OpR1)] == 99);
     CHECK(std::strcmp(Fm6::presetName(96 + 3), "HONKY TONK") == 0 && Fm6::presetPatch(96 + 3).value[KeySync] == 1);
     CHECK(std::strcmp(Fm6::presetName(96 + 14), "60-S ORGAN") == 0 && Fm6::presetPatch(96 + 14).value[opSetting(1, OpFine)] == 99);
+    // ...and ROM 3A's and 4A's: a level held to its top (TIMPANI's OP2 L3, HORNS' OP5 L4: 127), and
+    // KEY SYNC read as its own bit, the stray bits above it let go (HARPSICH 1's 3 and BRIGHT BOW's 11
+    // are ON, JAZZ GUIT1's 4 is OFF).
+    const int a3 = 192, a4 = 224;
+    CHECK(std::strcmp(Fm6::presetName(a3 + 19), "TIMPANI") == 0 && Fm6::presetPatch(a3 + 19).value[opSetting(2, OpL3)] == 99);
+    CHECK(std::strcmp(Fm6::presetName(a4 + 7), "HORNS") == 0 && Fm6::presetPatch(a4 + 7).value[opSetting(5, OpL4)] == 99);
+    CHECK(std::strcmp(Fm6::presetName(a3 + 1), "HARPSICH 1") == 0 && Fm6::presetPatch(a3 + 1).value[KeySync] == 1);
+    CHECK(std::strcmp(Fm6::presetName(a3 + 3), "BRIGHT BOW") == 0 && Fm6::presetPatch(a3 + 3).value[KeySync] == 1);
+    CHECK(std::strcmp(Fm6::presetName(a3 + 14), "JAZZ GUIT1") == 0 && Fm6::presetPatch(a3 + 14).value[KeySync] == 0);
+    CHECK(std::strcmp(Fm6::presetName(160 + 11), "BRASS 4") == 0); // ROM 2A's "BRASS   4", its gaps closed up
     // The settings' ranges are the original's.
     CHECK(settingMax(opSetting(1, OpCoarse)) == 31 && settingMax(opSetting(1, OpDetune)) == 14 && settingMax(opSetting(3, OpLeftCurve)) == 3);
     CHECK(settingMax(opSetting(2, OpRateScaling)) == 7 && settingMax(opSetting(2, OpMode)) == 1 && settingMax(opSetting(4, OpLevel)) == 99);
@@ -206,7 +220,9 @@ static void testPitch() {
 // and a half, then let go: a number every sample, its loudest tenth of a second between -40 and
 // -6 dB (four keys; TAKE OFF and EVOLUTION swell for seconds, so they are given ten; PERC BRASS
 // is -4.3), no sample past 1.5, and every voice free within forty seconds of the keys going up
-// (EXPLOSION, in ROM 2B and 4B, rings 29.4; every other 12.1 at most), after which it is exact silence.
+// (EXPLOSION, in ROM 2B and 4B, rings 29.4; every other 15.7 at most, ROM 3A's TUB ERUPT), after which
+// it is exact silence. ROM 3A's LASERSWEEP is given eighty: its carriers let go at rate 15 to 18 from
+// 98, so it rings 63.0 s as the cartridge has it.
 static void testEveryPresetPlaysAndEnds(bool print) {
     const int keys[4] = {48, 55, 60, 64};
     for (int p = 0; p < Fm6::presetCount(); ++p) {
@@ -220,11 +236,12 @@ static void testEveryPresetPlaysAndEnds(bool print) {
         for (float x : v) numbers = numbers && std::isfinite(x);
         const double most = loudest(v);
         CHECK(numbers);
-        CHECK(dB(most) > -40.0 && dB(most) < (name == "PERC BRASS" ? -4.0 : -6.0)); // (ROM 4B's PERC BRASS: -4.3 dB, the loudest of the 160)
+        CHECK(dB(most) > -40.0 && dB(most) < (name == "PERC BRASS" ? -4.0 : -6.0)); // (ROM 4B's PERC BRASS: -4.3 dB, the loudest of the 256)
         CHECK(peakOf(v) < 1.5f);
         for (int k : keys) s->noteOff(k);
         int tenths = 0;
-        while (s->voicesSounding() > 0 && tenths < 400) {
+        const int tenthsMost = name == "LASERSWEEP" ? 800 : 400;
+        while (s->voicesSounding() > 0 && tenths < tenthsMost) {
             const std::vector<float> t = play(*s, kRate / 10);
             for (float x : t) numbers = numbers && std::isfinite(x);
             ++tenths;
@@ -617,6 +634,58 @@ static void testPinned(bool print) {
     }
 }
 
+// FAITHFUL: the wiring read out of msfa's table (fm6::wiring, what the ALGORITHM picture draws) is
+// the original's 32 as its manual draws them, typed here from that chart, not from the table: each
+// "m>c" an operator bending another, the carriers, and the feedback (from > to). And msfa's own
+// is_carrier agrees.
+static void testWiring() {
+    struct Alg { const char* bends; const char* carriers; int from, to; };
+    const Alg algs[32] = {
+        {"6>5 5>4 4>3 2>1", "13", 6, 6}, {"6>5 5>4 4>3 2>1", "13", 2, 2}, {"6>5 5>4 3>2 2>1", "14", 6, 6}, {"6>5 5>4 3>2 2>1", "14", 4, 6},
+        {"6>5 4>3 2>1", "135", 6, 6}, {"6>5 4>3 2>1", "135", 5, 6}, {"6>5 5>3 4>3 2>1", "13", 6, 6}, {"6>5 5>3 4>3 2>1", "13", 4, 4},
+        {"6>5 5>3 4>3 2>1", "13", 2, 2}, {"6>4 5>4 3>2 2>1", "14", 3, 3}, {"6>4 5>4 3>2 2>1", "14", 6, 6}, {"6>3 5>3 4>3 2>1", "13", 2, 2},
+        {"6>3 5>3 4>3 2>1", "13", 6, 6}, {"6>4 5>4 4>3 2>1", "13", 6, 6}, {"6>4 5>4 4>3 2>1", "13", 2, 2}, {"6>5 5>1 4>3 3>1 2>1", "1", 6, 6},
+        {"6>5 5>1 4>3 3>1 2>1", "1", 2, 2}, {"6>5 5>4 4>1 3>1 2>1", "1", 3, 3}, {"6>5 6>4 3>2 2>1", "145", 6, 6}, {"6>4 5>4 3>2 3>1", "124", 3, 3},
+        {"6>5 6>4 3>2 3>1", "1245", 3, 3}, {"6>5 6>4 6>3 2>1", "1345", 6, 6}, {"6>5 6>4 3>2", "1245", 6, 6}, {"6>5 6>4 6>3", "12345", 6, 6},
+        {"6>5 6>4", "12345", 6, 6}, {"6>4 5>4 3>2", "124", 6, 6}, {"6>4 5>4 3>2", "124", 3, 3}, {"5>4 4>3 2>1", "136", 5, 5},
+        {"6>5 4>3", "1235", 6, 6}, {"5>4 4>3", "1236", 5, 5}, {"6>5", "12345", 6, 6}, {"", "123456", 6, 6},
+    };
+    for (int a = 0; a < 32; ++a) {
+        const Wiring w = wiring(a);
+        bool bends[7][7] = {}, carrier[7] = {};
+        for (const char* s = algs[a].bends; *s; ++s)
+            if (s[1] == '>') bends[s[0] - '0'][s[2] - '0'] = true;
+        for (const char* s = algs[a].carriers; *s; ++s) carrier[*s - '0'] = true;
+        bool same = w.feedbackFrom == algs[a].from && w.feedbackTo == algs[a].to;
+        for (int m = 1; m <= 6; ++m) {
+            same = same && w.carrier[m] == carrier[m] && w.carrier[m] == msfa::FmCore::is_carrier(a, 6 - m);
+            for (int c = 1; c <= 6; ++c) same = same && w.bends[m][c] == bends[m][c];
+        }
+        if (!same) std::printf("  ALGORITHM %d is not wired as the chart has it\n", a + 1);
+        CHECK(same);
+    }
+    CHECK(wiring(-1).carrier[1] && wiring(32).carrier[1]); // held to the table (& 31): never read past it
+}
+
+// FAITHFUL to msfa, not to the original: ALGORITHMS 4 and 6 mark a loop through two or three operators,
+// which msfa does not play ("more than one op in a feedback loop" is its own to-do), so their FEEDBACK
+// changes nothing, to the bit; on ALGORITHM 5 (a loop on OP6 alone) it is heard.
+static void testFeedbackOfALoop() {
+    for (int alg : {3, 4, 5}) {
+        std::vector<float> heard[2];
+        for (int fb = 0; fb < 2; ++fb) {
+            Fm6 s;
+            s.selectPreset(0);
+            for (int op = 1; op <= 6; ++op) s.setSetting(opSetting(op, OpLevel), 99);
+            s.setSetting(Algorithm, alg);
+            s.setSetting(Feedback, fb * 7);
+            s.noteOn(60, 0.8f);
+            heard[fb] = play(s, kRate / 4);
+        }
+        CHECK((heard[0] == heard[1]) == (alg != 4));
+    }
+}
+
 // The audio thread never allocates: everything a track does to its synth while the song plays.
 static void testNoAllocation() {
     std::unique_ptr<Fm6> s = preset(3);
@@ -667,6 +736,7 @@ int main(int argc, char** argv) {
         {"testVoices", testVoices}, {"testRetriggerHasNoClick", testRetriggerHasNoClick}, {"testGlide", testGlide}, {"testMacros", testMacros},
         {"testAmplitudeModulation", testAmplitudeModulation}, {"testEnvelopeTimes", testEnvelopeTimes}, {"testACarrierAlwaysEnds", testACarrierAlwaysEnds},
         {"testPinned", [] { testPinned(false); }}, {"testNoAllocation", testNoAllocation}, {"testThroughTheEngine", testThroughTheEngine},
+        {"testWiring", testWiring}, {"testFeedbackOfALoop", testFeedbackOfALoop},
     };
     bool any = false;
     for (int a = 1; a < argc; ++a) {

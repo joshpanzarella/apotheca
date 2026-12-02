@@ -148,7 +148,7 @@ if(APOTHECA_BUILD_TESTS)
   # FM-6 (docs/plans/fm6-plan.md): the 32 factory sounds, the pitch, the macros, the house rules.
   add_executable(fm6_test tests/fm6_test.cpp)
   target_link_libraries(fm6_test PRIVATE apotheca_engine)
-  target_include_directories(fm6_test PRIVATE tests)
+  target_include_directories(fm6_test PRIVATE tests third_party) # (msfa's table, for testWiring)
   add_test(NAME fm6 COMMAND fm6_test)
   # PHYSIC (docs/plans/physic-plan.md): the rule header, the modes, the string, the strike, the voices, the
   # dice and the house rules. It reads the synth's own parts (engine/src/physic/) and the measuring tools.
@@ -195,7 +195,7 @@ if(APOTHECA_BUILD_APP)
   find_package(Threads REQUIRED)
   # Everything of the app but main(): compiled ONCE, and linked by the program and by every test
   # of it. (It used to be compiled again for each of the nine tests: ten times in all.)
-  add_library(apotheca_app STATIC app/app.cpp app/crash_report.cpp app/lane_edit.cpp app/edit_view.cpp app/bench_run.cpp app/chords.cpp app/controls.cpp app/sampler_screen.cpp app/settings_screen.cpp app/samples.cpp app/stretch.cpp app/stretch_smooth.cpp app/fx_screen.cpp app/fx_picture.cpp app/icons.cpp app/stills.cpp app/clip_record.cpp app/input.cpp app/kit_screen.cpp app/catch_key.cpp app/note_screen.cpp app/pattern_screen.cpp app/pattern_slices.cpp
+  add_library(apotheca_app STATIC app/app.cpp app/crash_report.cpp app/lane_edit.cpp app/edit_view.cpp app/bench_run.cpp app/chords.cpp app/controls.cpp app/sampler_screen.cpp app/settings_screen.cpp app/samples.cpp app/stretch.cpp app/stretch_smooth.cpp app/fx_screen.cpp app/fx_picture.cpp app/fm6_wiring.cpp app/icons.cpp app/stills.cpp app/clip_record.cpp app/input.cpp app/kit_screen.cpp app/catch_key.cpp app/note_screen.cpp app/pattern_screen.cpp app/pattern_slices.cpp
       app/instruments.cpp app/synth_screen.cpp app/mod_knob.cpp app/mod_screen.cpp app/recorder.cpp app/session.cpp app/session_songs.cpp app/session_synth.cpp app/session_samples.cpp app/kits.cpp app/sampler_presets.cpp app/song_file.cpp app/song_screen.cpp app/synth_spec.cpp app/presets.cpp app/drum_voices.cpp app/transfer.cpp app/wifi.cpp app/midi.cpp app/bounce.cpp app/freeze.cpp app/pad_screen.cpp app/pad_play.cpp app/sample_picker.cpp app/name_keys.cpp app/designer.cpp app/design_page.cpp app/web_look.cpp app/backup.cpp
       app/text.cpp app/ui.cpp app/realtime.cpp app/memory.cpp app/redraw.cpp app/lights.cpp
       app/version.cpp)

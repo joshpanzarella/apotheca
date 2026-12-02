@@ -76,10 +76,10 @@
      "about": "The LFO, the chorus, and the track's own BRILLIANCE and VELOCITY."},
     {"id": "fm6", "view": "fm6", "title": "MAIN", "tab": "INST", "group": "FM-6",
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "inst.folder", "inst.preset", "inst.macros", "inst.advanced", "signal", "hints", "hints.help"],
-     "about": "FM-6's MAIN: six-operator FM, 160 factory sounds in five banks, eight macros and eight pages."},
+     "about": "FM-6's MAIN: six-operator FM, 256 factory sounds in eight banks, eight macros and eight pages."},
     {"id": "fm6-voice", "view": "fm6-1", "title": "VOICE AND LFO", "tab": "INST", "group": "FM-6",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "signal", "inst.page", "inst.settings", "hints", "hints.help"],
-     "about": "The whole voice: its ALGORITHM, FEEDBACK, TRANSPOSE and the LFO."},
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "signal", "inst.page", "inst.settings", "inst.wiring", "hints", "hints.help"],
+     "about": "The whole voice: its ALGORITHM, drawn, FEEDBACK, TRANSPOSE and the LFO."},
     {"id": "fm6-op", "view": "fm6-2", "title": "OPERATOR", "tab": "INST", "group": "FM-6",
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "signal", "inst.page", "inst.settings", "hints", "hints.help"],
      "about": "One operator, all of it. Six pages alike, OPERATOR 1 to 6."},
@@ -996,6 +996,13 @@
       "overview": "ALGORITHM (1 to 32: which operator bends which), FEEDBACK, TRANSPOSE, KEY SYNC, and the LFO: its WAVE, SPEED, DELAY, SYNC and depths.",
       "buttons": [{"key": "HLD-A", "does": "up / down: change it"}, {"key": "L1 / R1", "does": "the page before / after"}, {"key": "B", "does": "back to MAIN"}],
       "tip": "A setting is heard from the next key played; the LFO's at once.",
+      "manual": "#inst-a-synth"
+    },
+    "fm6-voice:inst.wiring": {
+      "title": "THE ALGORITHM", "shows": "ALGORITHM 22",
+      "overview": "Which operator bends which, drawn: the ones heard on the bottom row, each one that bends another over it, the brass loop its FEEDBACK. An operator turned off is faded.",
+      "buttons": [{"key": "HLD-A", "does": "on ALGORITHM: up / down, and the picture turns with it"}],
+      "tip": "More boxes on the bottom row is more sounds side by side; a tall stack is one bright, bent sound.",
       "manual": "#inst-a-synth"
     },
     "fm6-op:inst.settings": {
