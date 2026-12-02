@@ -391,6 +391,53 @@ void testABounceStopsForWantOfMemory() {
 
 // ---- the system's figure, and the words ------------------------------------------------------------------------
 
+// MORPH's own table (batch 6): a pick asks for the file and the table (5 MB) together, and is refused whole; a
+// table asked for later (TABLE A turned to OWN) is refused alone, said NO MEMORY, and OWN plays ANALOG; asked again
+// when the room is there and START moves; the tables made count while they are made and while the engine holds them.
+void testMorphsOwnTable() {
+    const std::string folder = tempFolder("memory");
+    writeMono(folder, "one", 48000);
+    Rig rig(folder);
+    Session& s = rig.session();
+    CHECK(s.addTrack(TrackKind::Morph));
+    const int t = rig.app.project().trackCount() - 1;
+    const long long table = OwnTable::bytesOfOne(), need = kOneSecond - kHeld / 2 + table; // (its file read and kept: no engine copy)
+    CHECK(Session::morphNeeds(WavSize{}) == table);
+    rig.roomFor(need - 1);
+    unsigned said = s.saidCount();
+    s.setTrackSample(t, "one");
+    rig.frames(2);
+    CHECK(rig.app.project().tracks[t].sample[0] == 0 && s.saidCount() == said + 1 && std::string(s.saidText()) == Session::noMemoryWords(need));
+    rig.roomFor(need);
+    s.setTrackSample(t, "one");
+    CHECK(std::string(rig.app.project().tracks[t].sample) == "one" && s.trackSound(t).recording);
+    // OWN off (the screen's pick turns it on; this was not the screen): no table yet. On, with no room: refused.
+    rig.roomFor(table - 1);
+    said = s.saidCount();
+    s.setSynthSetting(t, morph::TableA, morph::kOwnTable);
+    rig.frames(2);
+    const Morph* synth = dynamic_cast<const Morph*>(rig.engine->synthForTests(t));
+    CHECK(synth && !synth->hasOwnTable() && s.trackSound(t).ownNoMemory && s.trackSound(t).ownOutline.empty());
+    CHECK(s.saidCount() == said + 1 && std::string(s.saidText()) == Session::noMemoryWords(table));
+    rig.frames(5); // not asked again by itself
+    CHECK(s.saidCount() == said + 1 && !s.tableMaking(t));
+    // Room, and START moved: asked again, made, handed in. Counted while made, and while the engine holds it.
+    rig.roomFor(table);
+    const long long before = s.recordingBytes();
+    s.setSynthSetting(t, morph::Start, 100);
+    s.keepTables(false);
+    CHECK(s.tableMaking(t) && s.recordingBytes() == before + table);
+    s.keepTables(true);
+    rig.frames(2);
+    CHECK(synth->hasOwnTable() && !s.trackSound(t).ownNoMemory && s.trackSound(t).ownOutline.size() == 64u * Session::kOwnOutlinePoints);
+    CHECK(rig.engine->sampleBytes() >= table - 4096 && rig.engine->sampleBytes() <= table + 4096);
+    // The recording let go: the table goes with it.
+    s.setTrackSample(t, "");
+    rig.frames(3);
+    rig.engine->collectGarbage();
+    CHECK(!synth->hasOwnTable() && rig.engine->sampleBytes() == 0 && s.recordingBytes() == 0);
+}
+
 void testTheFigureAndTheWords() {
     memory::pretend(nullptr);
 #if defined(__linux__)
@@ -436,7 +483,7 @@ int main(int argc, char** argv) {
         {"testAPickThatDoesNotFitChangesNothing", testAPickThatDoesNotFitChangesNothing}, {"testAnEditAndAFitThatDoNotFit", testAnEditAndAFitThatDoNotFit},
         {"testASongOpenLoadsWhatFits", testASongOpenLoadsWhatFits}, {"testASongSentAgainWaitsForTheOldOnes", testASongSentAgainWaitsForTheOldOnes},
         {"testAKitAndAMultisample", testAKitAndAMultisample}, {"testABounceStopsForWantOfMemory", testABounceStopsForWantOfMemory},
-        {"testTheFigureAndTheWords", testTheFigureAndTheWords},
+        {"testTheFigureAndTheWords", testTheFigureAndTheWords}, {"testMorphsOwnTable", testMorphsOwnTable},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

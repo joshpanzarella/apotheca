@@ -480,6 +480,7 @@ public:
     int notLoaded() const;                   // lanes, samplers and CLOUDs left NOT LOADED for want of memory
     unsigned refusals() const { return refusals_; } // loads and copies refused for memory, ever (a bounce stops on one)
     static std::string noMemoryWords(long long need); // "NO MEMORY: NEEDS 180 MB": a pick, an edit or a FIT refused
+    static long long morphNeeds(const WavSize& file); // a MORPH's recording: its file read and kept, and its own table made from it
     static std::string notLoadedWords(int count);     // "NO MEMORY: 3 NOT LOADED": a song, a kit, a multisample
     static const char* const kNoMemoryToBounce;      // "NO MEMORY TO BOUNCE"
     static const char* const kNoMemoryToFreeze;      // "NO MEMORY TO FREEZE"
@@ -1536,7 +1537,6 @@ private:
     struct Make { bool source = true, shape = true, fit = true, install = true; };
     long long laneNeeds(std::size_t frames, int channels, const LaneEdit& edit, int fitSteps, Make make) const;
     long long loadNeeds(const WavSize& file, const LaneEdit& edit, int fitSteps) const; // a lane's, or a sampler's, from its file
-    static long long morphNeeds(const WavSize& file); // a MORPH's recording: its file read, kept, and its own table made from it
     long long heldBy(int track, int lane) const; // copies only this lane (or sampler) holds: freed when it is given another
     bool recordingSize(const std::string& name, WavSize& out) const; // its file's WavSize (.wav or .WAV)
     bool sameMultisample(int track, const std::string& name) const; // another note of the set the sampler plays, the same set
