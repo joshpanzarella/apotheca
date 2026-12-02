@@ -191,6 +191,7 @@ void testPadUndo() {
     rig.play();
     rig.frames(60); // the set-up still 700 ms: the note opens a burst of its own
     rig.tap(X);
+    rig.frames(10); // (in a step's second half it is written once the next step begins)
     CHECK(rig.notes().used() == 1);
     rig.frames(60); // still 700 ms: the burst settles into a step of undo
     rig.undo();
@@ -279,6 +280,7 @@ void testControllerPadsDrums() {
     rig.frames(3);
     const SDL_Keycode keys[PadsScreen::kPads] = {B, A, X, Y, UP, RIGHT, DOWN, LEFT};
     for (int i = 0; i < PadsScreen::kPads; ++i) rig.tap(keys[i]);
+    rig.frames(10); // (a hit in a step's second half is written once the next step begins: a step is 8 frames)
     for (int lane = 0; lane < kDrumLanes; ++lane) {
         bool hit = false;
         for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[lane][step] > 0.f;
@@ -950,6 +952,7 @@ void testPadsStartHoldRecords() {
     int before = 0, after = 0;
     for (int s = 0; s < kSteps; ++s) before += rig.drums().level[0][s] > 0.f ? 1 : 0;
     rig.tap(B);
+    rig.frames(10); // (written on the nearest step: in a step's second half, once the next begins)
     for (int s = 0; s < kSteps; ++s) after += rig.drums().level[0][s] > 0.f ? 1 : 0;
     CHECK(after == before + 1);
     // SELECT + START is never this screen's.
@@ -1046,6 +1049,58 @@ void testPadsTakeUndoesWhole() {
     CHECK(!rig.session().takeToUndo());
 }
 
+// ON THE NEAREST STEP (owner, 2026-12-02: "not start on the one for the next measure"): a hit in a step's first half
+// is written on it at once; in its second half, on the next step, once that step has begun (not before: the engine
+// would play it again on the way). A hit just before the bar's end lands on step 1 of the next bar.
+void testPadsNearestStep() {
+    Rig rig(TrackKind::Drums);
+    rig.app.session().view = View::Pads;
+    rig.arm();
+    rig.play();
+    const auto waitFor = [&](int step, bool secondHalf) {
+        for (int i = 0; i < 2000; ++i) {
+            rig.frames(1);
+            const float part = rig.engine->playPart();
+            if (rig.project().playStep == step && (secondHalf ? part > 0.6f : part < 0.4f)) return true;
+        }
+        return false;
+    };
+    const auto lane0 = [&]() {
+        std::vector<int> at;
+        for (int s = 0; s < kSteps; ++s) if (rig.drums().level[0][s] > 0.f) at.push_back(s);
+        return at;
+    };
+    for (int s = 0; s < kSteps; ++s) rig.drums().level[0][s] = 0.f;
+    // Early in step 5: on step 5, at once.
+    CHECK(waitFor(5, false));
+    rig.key(B, true);
+    rig.key(B, false);
+    CHECK(lane0() == std::vector<int>({5}));
+    // Late in step 15, the bar's last: not on 15, and on step 1 (0) of the next bar once it begins.
+    CHECK(waitFor(15, true));
+    rig.key(B, true);
+    rig.key(B, false);
+    CHECK(lane0() == std::vector<int>({5})); // (its step has not begun yet)
+    for (int i = 0; i < 20 && rig.project().playStep == 15; ++i) rig.frames(1);
+    rig.frames(1);
+    CHECK(lane0() == std::vector<int>({0, 5}));
+    // A synth's key late in a step: its note on the next step, a step long when let go before it began.
+    Rig synth(TrackKind::Phazed);
+    synth.arm();
+    synth.play();
+    for (int i = 0; i < 2000; ++i) {
+        synth.frames(1);
+        if (synth.project().playStep == 7 && synth.engine->playPart() > 0.6f) break;
+    }
+    synth.session().padNoteOn(60, 0.8f);
+    synth.session().padNoteOff(60);
+    CHECK(findNote(synth.notes(), 60) < 0);
+    for (int i = 0; i < 20 && synth.project().playStep == 7; ++i) synth.frames(1);
+    synth.frames(1);
+    const int at = findNote(synth.notes(), 60);
+    CHECK(at >= 0 && synth.notes().notes[at].step == 8 && synth.notes().notes[at].length == 1.f);
+}
+
 int main() {
     testPadWritesNote();
     testPadHoldLengthens();
@@ -1079,6 +1134,7 @@ int main() {
     testPadsStartHoldRecords();
     testPadsRecordLine();
     testPadsTakeUndoesWhole();
+    testPadsNearestStep();
     if (failures == 0) std::printf("pad: all passed\n");
     return failures == 0 ? 0 : 1;
 }

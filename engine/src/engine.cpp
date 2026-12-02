@@ -2981,7 +2981,11 @@ void Engine::render(float* interleaved, int frames) {
             }
             if (kModTick - into < chunk) chunk = kModTick - into;
         }
-        if (playing_) untilStep_ -= chunk;
+        if (playing_) {
+            untilStep_ -= chunk;
+            const double part = samplesPerStep_ > 0.0 ? 1.0 - untilStep_ / samplesPerStep_ : 0.0;
+            playPart_.store(static_cast<float>(part < 0.0 ? 0.0 : (part > 1.0 ? 1.0 : part)), std::memory_order_relaxed);
+        }
         if (countSteps_ > 0) untilCount_ -= chunk;
         for (Track& track : tracks_) {
             if (track.synth && playing_) {

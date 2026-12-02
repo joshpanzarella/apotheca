@@ -435,6 +435,7 @@ void Session::update(Uint32 nowMs) {
         project.playBar = engine.playBar();
         if (engine.playStep() == step) { project.playStep = step; break; }
     }
+    writePending(); // hits and keys played in a step's second half, for the step that has now begun
     // AT END STOP: the engine has stopped the playing it was last sent, by itself, at the song's end.
     if (project.playing && playsSent_ != 0 && engine.songEnded() == playsSent_) project.playing = false;
     syncClick();

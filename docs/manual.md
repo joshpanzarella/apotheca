@@ -673,7 +673,7 @@ track's name is typed L1 and R1 are the keys'.
 | THEME | The colours: BROWN, DRACULA, NORD, GRUVBOX, TOKYO, MONOKAI, SOLARIZED, GITHUB, LATTE or ONE, kept for next time | |
 | PIANO ROLL SHOWS | 1, 2 or 3 octaves | |
 | RECORD | OFF, or ON: while the song plays, what you play is written: the PADS tab, X on the piano roll or the drum grid, a USB keyboard. **Hold START on the PADS tab** turns it on or off too. (It was USB KEYBOARD until 2026-12-01) | |
-| CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with RECORD ONRD). It is never in a bounce, and CATCH never takes it | |
+| CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with RECORD ON). It is never in a bounce, and CATCH never takes it | |
 | COUNT IN | OFF, or ONE BAR: with RECORD ON, START clicks a bar first (the box above the bar counts 4, 3, 2, 1) and the song starts after it. START again calls it off | |
 | MUTES | AT ONCE, or NEXT BAR: a mute or a solo pressed while the song plays lands on the next bar line. Until then its M or S is drawn hollow on the track's head and the track sounds as it did. Stop lands it at once; pressing it back before the line calls it off | |
 | WIFI PAGE | | On / off. On Apotheca's own system the row reads the page's name (`ON apotheca.local/4821`), with the address beside it (`or 192.168.1.5/4821`) |
@@ -1800,6 +1800,10 @@ it as a chip in the same colour.
 the dot beats with it, lit on each beat, and **BAR 2/4** beside it says which bar of the cell your pads are
 writing into (FILL in a cell's FILL bar). On a synth track the left of the line is the PLAY mode, the key and the
 octave; where the two would meet, the bar is left out.
+
+**Hits and keys go on the nearest step.** One played in the first half of a step is written on that step; one
+in its second half, on the next step (a hit just before the one lands on the one of the next bar, not the last
+step of this one). It sounds when you play it either way.
 
 **A take is one step of undo.** Everything written from the moment the song plays with RECORD on until it stops
 (or RECORD goes off) comes back with **one SEL + B**, however long you paused between hits. Once the song stops

@@ -1386,8 +1386,27 @@ private:
     unsigned midiHeard_ = 0;
     int midiKeyboards_ = 0; // the thread's count, as of the last frame (hearMidi)
     // Notes being recorded: where each was written, until its key is let go.
-    struct Recording { bool on = false; int track = 0, scene = 0, bar = 0, slot = 0, startedAt = 0; };
+    struct Recording {
+        bool on = false;
+        int track = 0, scene = 0, bar = 0, slot = 0, startedAt = 0;
+        // Played in the second half of a step: written on the next, once it begins (writePending).
+        bool pending = false, letGo = false;
+        int pendingStep = 0, pendingScene = 0;
+        float velocity = 0.f;
+    };
     Recording recordingNote_[128];
+    // A drum hit played in the second half of a step, for the next (as a note's pending).
+    struct PendingHit { int track = 0, lane = 0, step = 0, scene = 0; float velocity = 0.f; };
+    static constexpr int kPendingHits = 16;
+    PendingHit pendingHits_[kPendingHits];
+    int pendingHitCount_ = 0, pendingNotes_ = 0;
+    // Recording ON THE NEAREST STEP (owner, 2026-12-02: "it doesn't start on the one for the next measure"): a hit or
+    // a key played in the first half of a step is written on it; in the second half, on the step after, written
+    // once that step has begun (so the engine does not play it a second time on the way: it was heard as played).
+    bool forNextStep() const;
+    void writeDrumHit(int track, int lane, float velocity);
+    void writeNoteOn(int track, int pitch, float velocity);
+    void writePending(); // once a frame: what waits for its step, written once the step has begun (or let go if stopped)
     static float ui_stickSpeed();
     void keepSettings(); // settings.txt is owed, if what it would say is not what the card has
     std::string settingsText() const;
