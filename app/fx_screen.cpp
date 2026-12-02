@@ -57,20 +57,22 @@ bool changeEffectType(Session& session, int track, int slot, EffectKind to) {
     // What the pattern holds for the settings that are kept, taken before the old effect's lanes are cleared.
     struct Kept { int scene, index, step; float value; };
     std::vector<Kept> kept;
-    if (track >= 0) {
-        const TrackData& t = session.project.tracks[track];
-        for (int i = 0; i < info.params; ++i) {
-            const int had = effectCarryFrom(from, to, i);
-            if (had < 0) continue;
-            std::map<float, float> known; // a lane is mostly a few values many times
-            for (int scene = 0; scene < kMaxScenes; ++scene)
-                for (int step = 0; step < kAutoSteps && t.automation.has(scene); ++step) {
-                    const float v = t.automation[scene][autoLaneOfEffect(slot, had)][step];
-                    if (!(v >= 0.f)) continue;
-                    auto found = known.find(v);
-                    if (found == known.end()) found = known.emplace(v, effectCarryValue(from, had, to, i, v)).first;
-                    kept.push_back({scene, i, step, found->second});
-                }
+    // (A track's lanes, or the master's and a bus's scene lanes: auto-reach. The same carry by name.)
+    for (int i = 0; i < info.params; ++i) {
+        const int had = effectCarryFrom(from, to, i);
+        if (had < 0) continue;
+        const AutoLane lane = effectLane(track, slot, had);
+        if (!laneKnown(lane)) continue;
+        std::map<float, float> known; // a lane is mostly a few values many times
+        for (int scene = 0; scene < kMaxScenes; ++scene) {
+            if (lane.ofScene() ? !session.project.sceneAuto.has(scene) : !session.project.tracks[track].automation.has(scene)) continue;
+            for (int step = 0; step < kAutoSteps; ++step) {
+                const float v = session.laneStep(lane, scene, step);
+                if (!(v >= 0.f)) continue;
+                auto found = known.find(v);
+                if (found == known.end()) found = known.emplace(v, effectCarryValue(from, had, to, i, v)).first;
+                kept.push_back({scene, i, step, found->second});
+            }
         }
     }
 
@@ -92,7 +94,7 @@ bool changeEffectType(Session& session, int track, int slot, EffectKind to) {
     float now[kEffectParams];
     effectCarry(from, to, was.param, busOfTrack(track) >= 0, now);
     for (int i = 0; i < info.params; ++i) session.setEffectParam(track, slot, i, now[i]);
-    for (const Kept& k : kept) session.setAutomation(track, k.scene, autoLaneOfEffect(slot, k.index), k.step, k.value);
+    for (const Kept& k : kept) session.setLaneStep(effectLane(track, slot, k.index), k.scene, k.step, k.value);
     if (track >= 0)
         for (int m = 0; m < kModsPerTrack; ++m)
             if (mods[m].target != kModTargetNone) session.setMod(track, m, mods[m]);
@@ -270,9 +272,9 @@ void FxScreen::sendSlot(const EffectData& d) {
 }
 
 void FxScreen::holdAutomation(bool held) {
-    // (The master and the buses have no automation.) A hold is said again with every slot tried: a song sent
-    // again in the middle (a full queue) let the engine's go.
-    if ((!held && !held_) || tryTrack_ < 0) return;
+    // (The master's and the buses' slots hold their scene lanes the same way: auto-reach.) A hold is said again with
+    // every slot tried: a song sent again in the middle (a full queue) let the engine's go.
+    if ((!held && !held_) || slotsOf(tryTrack_) == 0) return;
     held_ = held;
     Command c;
     c.type = Command::HoldEffectAutomation;
@@ -672,7 +674,7 @@ void FxScreen::onButton(const ButtonEvent& event, const Input& input) {
             // Its default value (on a bus, LEVEL's is full), and whatever automation it had in this cell goes.
             const bool writing = session_.writing();
             session_.setWriting(false);
-            if (trackOf(row_) >= 0) session_.clearAutomation(trackOf(row_), project_.scene, autoLaneOfEffect(slotOf(row_), column_ - 1));
+            session_.clearLane(effectLane(trackOf(row_), slotOf(row_), column_ - 1), project_.scene); // (the master's and a bus's: the scene's lane, auto-reach)
             session_.setEffectParam(trackOf(row_), slotOf(row_), column_ - 1, effectDefault(kind, column_ - 1, busOf(row_) >= 0));
             session_.setWriting(writing);
         }
@@ -917,7 +919,7 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
                 // a meter (COMP, DUCK) what it is doing just now, down from the top.
                 const int mh = kLineH - 14, top = y + 7, mix = effectMixParam(kind), track = trackOf(row);
                 if (mix >= 0) {
-                    const float level = track >= 0 && !tryingOn(row) ? session_.automated(track, autoLaneOfEffect(slotOf(row), mix), d.param[mix]) : d.param[mix];
+                    const float level = !tryingOn(row) ? session_.laneNow(effectLane(track, slotOf(row), mix), d.param[mix]) : d.param[mix];
                     const int lit = static_cast<int>(std::round(static_cast<float>(mh) * level));
                     fill(r, kMarkX, top, 4, mh, kLine);
                     fill(r, kMarkX, top + mh - lit, 4, lit, here ? kText : kDim);
@@ -926,7 +928,7 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
                     fill(r, kMarkX - 7, top, 4, mh, kLine);
                     fill(r, kMarkX - 7, top, 4, meterPixels(meterOf(row) + meterOf(row, 1), mh), kBrass); // (MASTER: both sides together)
                 }
-                for (int p = 0; p < effectInfo(kind).params && track >= 0 && !tryingOn(row); ++p) moves = moves || session_.hasAutomation(track, project_.scene, autoLaneOfEffect(slotOf(row), p));
+                for (int p = 0; p < effectInfo(kind).params && !tryingOn(row); ++p) moves = moves || session_.laneWritten(effectLane(track, slotOf(row), p), project_.scene);
             }
         }
         if (moves) fill(r, kListX + 1, y + kLineH - 3, kListW - 2, 2, kPurple);
@@ -1068,7 +1070,7 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
     }
     // While the song plays an automated setting shows where the pattern has it.
     float shown[kEffectParams];
-    for (int i = 0; i < kEffectParams; ++i) shown[i] = track >= 0 ? session_.automated(track, autoLaneOfEffect(slot, i), d.param[i]) : d.param[i];
+    for (int i = 0; i < kEffectParams; ++i) shown[i] = session_.laneNow(effectLane(track, slot, i), d.param[i]); // (the master's and a bus's: the scene's lanes)
     // What it does, drawn from those settings.
     // Playing, the picture moves with the song: where it is (the part of the step gone counted from when the step
     // came, so a line glides between steps) and how loud this track comes out (held, falling a fifth a pass).
@@ -1106,7 +1108,7 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
         }
         const int choices = effectChoices(kind, p);
         const bool cursor = column_ == p + 1;
-        const bool automated = track >= 0 && session_.hasAutomation(track, project_.scene, autoLaneOfEffect(slot, p));
+        const bool automated = session_.laneWritten(effectLane(track, slot, p), project_.scene);
         box(r, x, kDialY, kDialW, kDialH, kPanel, kLine);
         // On a bus the MIX is how loud the bus comes back: it reads LEVEL. Purple: it moves with the pattern.
         const char* named = bus >= 0 && p == effectMixParam(kind) ? "LEVEL" : info.paramNames[p];

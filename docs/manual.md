@@ -1129,13 +1129,26 @@ recordings; deleting its track leaves it on the card, to delete there.
 
 ## Automation
 
-A macro, or a setting of a track's effect, can be **moved by the pattern**.
+A macro, a setting of an effect, a send, or a level or pan on the mixer can be
+**moved by the pattern**.
 
 1. **SELECT + X** turns WRITE on. A red WRITE chip shows in the top bar.
-2. Play the song, and move the thing: hold A on a macro (INST) or on an
-   effect's setting or a send (FX) and turn it.
-3. What you do is written into the cell that is playing, step by step.
-   Turn WRITE off (SELECT + X again) and it plays back every time round.
+2. Play the song, and move the thing: hold A on a macro (INST), on an
+   effect's setting or a send (FX: the track's, the buses' and the master's
+   lines), or on a head on SONG for its LEVEL and PAN, and turn it.
+3. What you do is written step by step. Turn WRITE off (SELECT + X again) and
+   it plays back every time round.
+
+**Where it is written.** What belongs to a track (its macros, its effects, its
+sends, its LEVEL and PAN) is written into **the track's cell** that is playing,
+as a hit or a note is. What belongs to no track, **the master's effects, its
+LEVEL and PAN, and what ECHO and SPACE hold**, is written into **the scene**
+that is playing: turn the master's GLUE with WRITE on, and it comes back every
+time that scene plays, whatever cell you were looking at. A scene's lanes run
+the scene's whole length (its longest cell), and copy, move and empty with the
+scene (NEXT SCENE, a scene pasted, REPEATS' hold B). COPY A BAR copies a cell,
+so it carries the track's lanes, never the scene's. A cell's FILL has its own
+track lanes; the scene's lanes play their own bar under it.
 
 | | |
 | --- | --- |
@@ -1143,7 +1156,7 @@ A macro, or a setting of a track's effect, can be **moved by the pattern**.
 | Steps with nothing written | The setting rests where its knob is |
 | A mark | A purple line under a macro or setting that has automation in the cell being worked on. While it plays, the box shows the value the pattern has it at. |
 | Take it away | **B** on the macro, setting or send: back to its middle or default, and its automation in this cell is cleared |
-| What can be automated | A synth's eight macros; the four settings of each of a track's three effects; its two sends. Not the master's effects, not what ECHO and SPACE hold, and not the settings on a synth's ADVANCED pages. |
+| What can be automated | A synth's eight macros; the four settings of each of a track's three effects; its two sends; its LEVEL and PAN on the mixer (a MOD on them moves about the automation). On the scene: the four settings of each of the master's two effects, the master's LEVEL and PAN, and the settings of what ECHO and SPACE hold (their LEVEL too). Not the settings on a synth's ADVANCED pages. |
 | Undo | SELECT + B takes back a recorded pass like any other edit |
 
 With WRITE off, moving a knob is only moving a knob. Stopped, nothing is
@@ -1156,7 +1169,10 @@ chip in the top bar; X on BARS again leaves it). Pick a knob with **Y**, then di
 its value on the cursor's step with **L2 / R2** (a tenth a press, from
 where the knob is). **B** takes the step's value away, back to the knob.
 **X** rolls the dice for the knob's values across the whole bar. One knob
-at a time; a synth's eight macros, an effect's settings, a send. Locks
+at a time; a synth's eight macros, an effect's settings, a send, the track's
+LEVEL and PAN, and, at the end of the list, the scene's: the master's
+settings, its LEVEL and PAN, ECHO's and SPACE's (a lock there is on the
+scene's step under the cursor: the scene's bar that the cell's bar stands in). Locks
 are automation, so they glide, rest at the knob, record over WRITE, and
 are kept and undone the same way — and they play on empty steps too, with
 no hit or note needed.
@@ -1925,7 +1941,13 @@ with the level and the pan, in words and as two bars.
   effect with its CEILING on, last on the master leaves out. Its level and pan work as a track's.
 - A change is a step of undo (SEL + B), and the song keeps it. A song from
   before the mixer opens with every track at 0 DB in the middle.
-- **Not automated**: a level or pan cannot be written as knob moves yet.
+- **Automated with WRITE** (see "Automation"): with WRITE on and the song
+  playing, UP / DOWN writes the LEVEL and LEFT / RIGHT the PAN where the song
+  is. A track's go into its cell; the MASTER's into the scene that plays. While
+  the song plays the card shows where the pattern has them, and LEVEL or PAN
+  is purple where it is automated in the cell worked on. **B** with A held puts
+  both back and clears their automation in that cell (on MASTER, that scene).
+  The head always shows the mixer's own setting.
 - With eleven or twelve tracks the columns are a little narrower, since
   MASTER takes one: a drum track's head reads DRUM.
 

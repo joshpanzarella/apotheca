@@ -74,6 +74,7 @@ void SongScreen::mixStep(Button direction) {
     if (direction == Button::Down) --db;
     if (direction == Button::Right) ++pan;
     if (direction == Button::Left) --pan;
+    session_.recordMix(track, direction == Button::Up || direction == Button::Down, db, pan); // WRITE (auto-reach)
     session_.setMix(track, db, pan);
     mixTurned_ = true;
 }
@@ -675,7 +676,7 @@ bool SongScreen::mixerButton(const ButtonEvent& event, const Input& input, bool 
         return true;
     }
     if (mixing_ && b == Button::B) {
-        if (event.down) session_.setMix(mixTrack(), 0, 0), mixTurned_ = true; // back to the usual: 0 DB, the middle
+        if (event.down) session_.resetMix(mixTrack()), mixTurned_ = true; // back to the usual: 0 DB, the middle (and its automation in the cell cleared)
         return true;
     }
     // Any other button with A held on a head: letting go of A is then no tap (no instrument list),
@@ -1394,12 +1395,22 @@ void SongScreen::drawMixCard(SDL_Renderer* r, const Fonts& fonts) const {
         const Place card = mixCard();
         const Fonts& tight = fonts.fixed();
         const int track = mixTrack();
-        const int db = session_.mixDb(track), pan = session_.mixPan(track);
+        // LEVEL and PAN are lanes (auto-reach): while the song plays, the card shows where the pattern has them (as FX's
+        // boxes do), and a purple line under each that is automated in the cell worked on (the master's: the scene's).
+        const AutoLane levelLane = track == kMasterTrack ? sceneLane(kSceneLevelLane) : trackLane(track, kAutoLevelLane);
+        const AutoLane panLane = track == kMasterTrack ? sceneLane(kScenePanLane) : trackLane(track, kAutoPanLane);
+        const int ownDb = session_.mixDb(track), ownPan = session_.mixPan(track);
+        const float dbLane = session_.laneNow(levelLane, -1.f), panLaneValue = session_.laneNow(panLane, -1.f);
+        const int db = dbLane >= 0.f ? static_cast<int>(std::lround(mixDbOfLane(dbLane))) : ownDb;
+        const int pan = panLaneValue >= 0.f ? static_cast<int>(std::lround(panOfLane(panLaneValue) * kPanMost)) : ownPan;
+        const bool levelMoves = session_.laneWritten(levelLane, project_.scene), panMoves = session_.laneWritten(panLane, project_.scene);
         box(r, card.x, card.y, kMixCardW, kMixCardH, kPanel, kBrass);
+        if (levelMoves) fill(r, card.x + 8, card.y + 18, 28, 2, kPurple);
+        if (panMoves) fill(r, card.x + 8, card.y + 46, 20, 2, kPurple);
         const float left = card.x + 8.f, right = card.x + kMixCardW - 8.f;
         const int barX = card.x + 8, barW = kMixCardW - 16;
         mixLevelWords(db, text, sizeof text);
-        tight.small.draw(r, left, card.y + 6.f, "LEVEL", kDim);
+        tight.small.draw(r, left, card.y + 6.f, "LEVEL", levelMoves ? kPurple : kDim);
         tight.small.drawRight(r, right, card.y + 6.f, text, db != 0 ? kBrass : kText);
         // LEVEL: filled from the bottom of its range, with a mark where the usual is.
         const int usualAt = barW * (0 - kMixLeastDb) / (kMixMostDb - kMixLeastDb);
@@ -1407,7 +1418,7 @@ void SongScreen::drawMixCard(SDL_Renderer* r, const Fonts& fonts) const {
         fill(r, barX, card.y + 24, barW * (db - kMixLeastDb) / (kMixMostDb - kMixLeastDb), 5, db != 0 ? kBrass : kDim);
         fill(r, barX + usualAt, card.y + 22, 1, 9, kText);
         mixPanWords(pan, text, sizeof text);
-        tight.small.draw(r, left, card.y + 34.f, "PAN", kDim);
+        tight.small.draw(r, left, card.y + 34.f, "PAN", panMoves ? kPurple : kDim);
         tight.small.drawRight(r, right, card.y + 34.f, text, pan != 0 ? kBrass : kText);
         // PAN: a line with the middle marked, filled from the middle out to where it stands.
         const int middle = barX + barW / 2, at = middle + (barW / 2) * pan / kPanMost;

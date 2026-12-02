@@ -4267,7 +4267,7 @@ static void testSends() {
 
 // A send is automated like any setting: lane 20 is ECHO's, lane 21 SPACE's.
 static void testSendLanes() {
-    CHECK(autoLaneOfSend(0) == 20 && autoLaneOfSend(1) == 21 && kAutoLanes == 24 && autoLaneOfEffect(2, 3) == 19);
+    CHECK(autoLaneOfSend(0) == 20 && autoLaneOfSend(1) == 21 && kAutoLanes == 26 && autoLaneOfEffect(2, 3) == 19);
     const int step = 6000;
     for (int bus = 0; bus < kBuses; ++bus) {
         SendRig rig;

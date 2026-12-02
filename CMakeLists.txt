@@ -70,6 +70,11 @@ if(APOTHECA_BUILD_TESTS)
   # In two halves (--part), each about half the time: whole, it was near its two minutes on a busy machine.
   add_test(NAME effects1 COMMAND effects_test --part 1)
   add_test(NAME effects2 COMMAND effects_test --part 2)
+  # Automation's reach (auto-reach): a track's LEVEL and PAN lanes, and the scene's lanes (the master, the buses).
+  add_executable(autoreach_test tests/autoreach_test.cpp)
+  target_link_libraries(autoreach_test PRIVATE apotheca_engine)
+  add_test(NAME autoreach COMMAND autoreach_test)
+  set_tests_properties(autoreach PROPERTIES TIMEOUT 120)
   # The reverb study (docs/plans/reverb-quality.md): renders and timings of the REVERB types and a candidate.
   add_executable(reverb_study tools/reverb_study.cpp)
   target_link_libraries(reverb_study PRIVATE apotheca_engine)
@@ -221,13 +226,13 @@ if(APOTHECA_BUILD_APP)
 
   if(APOTHECA_BUILD_TESTS)
     # The app driven without a window or a sound card: one test program for each part of it.
-    foreach(name ui app save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory carry stress heartbeat pad lock backup)
+    foreach(name ui app save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory carry stress heartbeat pad lock backup autoreachapp)
       add_executable(${name}_test tests/${name}_test.cpp)
       target_link_libraries(${name}_test PRIVATE apotheca_app)
       add_test(NAME ${name} COMMAND ${name}_test)
     endforeach()
     # A test that hangs is a failed test in two minutes, not a run that never ends.
-    set_tests_properties(ui app save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock backup PROPERTIES TIMEOUT 120)
+    set_tests_properties(ui app save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock backup autoreachapp PROPERTIES TIMEOUT 120)
     # The WiFi page's folder planner (planFolders in app/transfer.cpp), run where node exists.
     find_program(NODE_EXECUTABLE node)
     if(NODE_EXECUTABLE)

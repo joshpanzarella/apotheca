@@ -855,7 +855,7 @@ bool NoteScreen::lockButton(const ButtonEvent& event, const Input& input) {
     if (lockPick_.open) {
         if (!event.down) return false;
         if (b == Button::A || b == Button::B || b == Button::Y || isDirection(b)) {
-            const int picked = lockPick_.press(b, project_.current());
+            const int picked = lockPick_.press(b, project_, project_.track);
             if (picked >= 0) {
                 lockLane_ = picked;
                 sayLock(-1.f);
@@ -867,7 +867,7 @@ bool NoteScreen::lockButton(const ButtonEvent& event, const Input& input) {
     }
     if (!event.down) return false;
     if (b == Button::Y) {
-        lockPick_.toggle(project_.current(), lockLane_);
+        lockPick_.toggle(project_, project_.track, lockLane_);
         return true; // let go: endPick with nothing picked (beginPick never ran)
     }
     if (b == Button::B) {
@@ -895,13 +895,13 @@ void NoteScreen::toggleLock() {
 }
 
 int NoteScreen::ensureLockLane() {
-    if (lockLane_ >= 0 && modTargetFits(project_.current(), lockLane_)) return lockLane_;
-    return lockLane_ = lockFirstLane(project_.current());
+    if (lockFits(project_, project_.track, lockLane_)) return lockLane_;
+    return lockLane_ = lockFirstLane(project_, project_.track);
 }
 
 void NoteScreen::sayLock(float value) const {
     char name[32], text[64];
-    if (lockLane_ >= 0) lockName(project_.current(), lockLane_, name, sizeof name);
+    if (lockLane_ >= 0) lockName(project_, project_.track, lockLane_, name, sizeof name);
     else std::snprintf(name, sizeof name, "-");
     if (value >= 0.f) std::snprintf(text, sizeof text, "LOCK %s %d%%", name, static_cast<int>(std::round(value * 100.f)));
     else std::snprintf(text, sizeof text, "LOCK %s", name);
@@ -915,13 +915,13 @@ void NoteScreen::lockDial(int by) {
     }
     const int lane = ensureLockLane();
     if (lane < 0) return;
-    const int index = project_.bar * kSteps + step_;
-    const TrackData& t = project_.current();
-    const float now = t.automation.has(project_.scene) ? t.automation[project_.scene][lane][index] : kAutoNone;
-    const float from = now >= 0.f ? now : lockKnob(t, lane);
+    const AutoLane at = lockAddress(project_.track, lane); // (the track's lane, or the scene's: auto-reach)
+    const int index = lockIndex(project_, project_.track, lane, project_.scene, project_.bar, step_);
+    const float now = session_.laneStep(at, project_.scene, index);
+    const float from = now >= 0.f ? now : lockKnob(project_, project_.track, lane);
     float to = std::round((from + by * 0.1f) * 10.f) / 10.f;
     to = to < 0.f ? 0.f : (to > 1.f ? 1.f : to);
-    session_.setAutomation(project_.track, project_.scene, lane, index, to);
+    session_.setLaneStep(at, project_.scene, index, to);
     sayLock(to);
 }
 
@@ -932,10 +932,10 @@ void NoteScreen::lockClear() {
     }
     const int lane = ensureLockLane();
     if (lane < 0) return;
-    const int index = project_.bar * kSteps + step_;
-    const TrackData& t = project_.current();
-    if (!t.automation.has(project_.scene) || t.automation[project_.scene][lane][index] < 0.f) return; // nothing there
-    session_.setAutomation(project_.track, project_.scene, lane, index, kAutoNone);
+    const AutoLane at = lockAddress(project_.track, lane);
+    const int index = lockIndex(project_, project_.track, lane, project_.scene, project_.bar, step_);
+    if (session_.laneStep(at, project_.scene, index) < 0.f) return; // nothing there
+    session_.setLaneStep(at, project_.scene, index, kAutoNone);
     session_.say("LOCK OFF");
 }
 
@@ -947,10 +947,11 @@ void NoteScreen::lockRoll() {
         return (dice_ >> 12) % outOf;
     };
     session_.beginOwnUndoStep();
-    for (int step = 0; step < kSteps; ++step) session_.setAutomation(project_.track, project_.scene, lane, project_.bar * kSteps + step, roll(101) / 100.f);
+    const AutoLane at = lockAddress(project_.track, lane);
+    for (int step = 0; step < kSteps; ++step) session_.setLaneStep(at, project_.scene, lockIndex(project_, project_.track, lane, project_.scene, project_.bar, step), roll(101) / 100.f);
     session_.endOwnUndoStep();
     char name[32], text[64];
-    lockName(project_.current(), lane, name, sizeof name);
+    lockName(project_, project_.track, lane, name, sizeof name);
     std::snprintf(text, sizeof text, "ROLLED %s", name);
     session_.say(text);
 }
@@ -1913,7 +1914,7 @@ void NoteScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
 
     drawStrip(r, fonts, under, chordUnder, cursorColor);
     drawHints(r, fonts, under, chordUnder, held);
-    lockPick_.draw(r, fonts.fixed(), project_.current());
+    lockPick_.draw(r, fonts.fixed(), project_, project_.track);
 }
 
 // Where a key's column and a step's row are on the roll, and whether a key is in view.
@@ -2384,13 +2385,13 @@ void NoteScreen::drawNoteStrip(SDL_Renderer* r, const Fonts& tight, int stripY, 
 // LOCK mode: the knob and this step's value (or none yet).
 void NoteScreen::drawLockStrip(SDL_Renderer* r, const Fonts& tight, int stripY) const {
     char text[96], name[32];
-    const int lane = lockLane_ >= 0 && modTargetFits(project_.current(), lockLane_) ? lockLane_ : lockFirstLane(project_.current());
-    if (lane >= 0) lockName(project_.current(), lane, name, sizeof name);
+    const int lane = lockFits(project_, project_.track, lockLane_) ? lockLane_ : lockFirstLane(project_, project_.track);
+    if (lane >= 0) lockName(project_, project_.track, lane, name, sizeof name);
     else std::snprintf(name, sizeof name, "-");
     tight.small.draw(r, 160.f, stripY + 8.f, "LOCK", kDim);
     tight.fit(name, 110.f).draw(r, 160.f, stripY + 26.f, name, kPurple);
     float at = kAutoNone;
-    if (lane >= 0 && !offGrid() && project_.current().automation.has(project_.scene)) at = project_.current().automation[project_.scene][lane][project_.bar * kSteps + step_];
+    if (lane >= 0 && !offGrid()) at = session_.laneStep(lockAddress(project_.track, lane), project_.scene, lockIndex(project_, project_.track, lane, project_.scene, project_.bar, step_));
     if (at >= 0.f) {
         std::snprintf(text, sizeof text, "%d%%", static_cast<int>(std::round(at * 100.f)));
         tight.small.draw(r, 290.f, stripY + 8.f, "VALUE", kDim);
