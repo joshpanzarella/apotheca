@@ -4,6 +4,7 @@
 // value exactly, to the bit), a MOD on LEVEL moves about it, Stop puts it back, a scene move carries the scene's own,
 // a FILL plays its own LEVEL lane, and the song without any is as it was.
 
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -215,6 +216,20 @@ void testMasterLevelAndPan() {
     engine->send(make(Command::Stop));
     render(*engine, 64);
     CHECK(engine->masterLevelGiven() == 0.5f);
+    // The pan's knob, off the middle: back from a written step it is the knob's own gains, to the bit (0.1 there and
+    // back through a lane's 0..1 is not 0.1).
+    engine->send(make(Command::SetTrackPan, kMasterTrack, 0, 0, 0.1f));
+    float el = 0.f, er = 0.f;
+    panGains(0.1f, el, er);
+    engine->send(make(Command::Play));
+    render(*engine, 3 * kStep + 3 * kStep / 4);
+    engine->masterPanGiven(left, right);
+    CHECK(left == 0.f);
+    render(*engine, kStep);
+    engine->masterPanGiven(left, right);
+    CHECK(left == el && right == er);
+    engine->send(make(Command::Stop));
+    render(*engine, 64);
 }
 
 void testABusLevel() {
@@ -345,6 +360,16 @@ void testAScenesLanesMove() {
     CHECK(engine->moveScenes(0, 1, none, 3, 1, 0, nullptr));
     render(*engine, kStep + kStep / 4);
     CHECK(near(engine->masterLevelGiven(), std::pow(10.f, -20.f / 20.f), 1e-4f)); // its old scene, now at 2
+    // Which scenes have a store follows every move (the app thread's count): a scene left with none after a move is
+    // given one on its next write, or the write would be lost.
+    std::unique_ptr<Engine> fresh = noteRig();
+    fresh->send(make(Command::SetSceneCount, 0, 3));
+    sceneStep(*fresh, kSceneLevelLane, 1, mixLaneOfDb(-20.f), 1); // only scene 2 has a store
+    CHECK(fresh->moveScenes(1, -1, none, 2, 1, 0, nullptr));       // scene 1 out: 2's store is 1's now, 2 has none
+    sceneStep(*fresh, kSceneLevelLane, 1, mixLaneOfDb(-9.f), 1);
+    fresh->send(make(Command::Play, 0, 1, 1));
+    render(*fresh, kStep + 3 * kStep / 4);
+    CHECK(near(fresh->masterLevelGiven(), std::pow(10.f, -9.f / 20.f), 1e-4f));
 }
 
 // Every scene's lanes at once (a song sent), and none (the next song).
@@ -456,9 +481,52 @@ void testNothingWrittenIsAsItWas() {
     }
 }
 
+// `autoreach_test --measure`: what the lanes cost. Twelve synth tracks holding notes, the master's FILTER and the two
+// buses' usual effects; once with nothing written, once with every new lane (each track's LEVEL and PAN, all eighteen
+// of the scene's) written on every step to a new value. The best of five runs of 8 s of sound each, as % of a core.
+double costOf(bool lanes) {
+    double best = 1e9;
+    for (int run = 0; run < 5; ++run) {
+        std::unique_ptr<Engine> engine(new Engine);
+        for (int t = 1; t < kNumTracks; ++t) {
+            engine->addSynthTrack(t, SynthKind::Phazed);
+            Command note = make(Command::SetNote, t, 0, 0, 0.5f);
+            note.c = 40 + 2 * t;
+            note.d = 16;
+            engine->send(note);
+        }
+        engine->setEffect(kMasterTrack, 0, EffectKind::Filter);
+        engine->setEffect(kMasterTrack, 1, EffectKind::Limiter);
+        engine->setEffect(kEchoBus, 0, EffectKind::Tape);
+        engine->setEffect(kSpaceBus, 0, EffectKind::Hall);
+        render(*engine, 4800);
+        for (int i = 0; lanes && i < kSteps; ++i) {
+            for (int t = 1; t < kNumTracks; ++t) {
+                autoStep(*engine, t, kAutoLevelLane, i, (i % 4) / 4.f);
+                autoStep(*engine, t, kAutoPanLane, i, (i % 3) / 2.f);
+            }
+            for (int lane = 0; lane < kSceneLanes; ++lane)
+                if (lane != 6) sceneStep(*engine, lane, i, ((i + lane) % 5) / 5.f); // (not the FILTER's TYPE)
+            render(*engine, 64);
+        }
+        engine->send(make(Command::Play));
+        const auto from = std::chrono::steady_clock::now();
+        render(*engine, 8 * 48000, 256);
+        const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
+        best = took < best ? took : best;
+    }
+    return 100.0 * best / 8.0;
+}
+
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc > 1 && std::strcmp(argv[1], "--measure") == 0) {
+        const double plain = costOf(false), moving = costOf(true);
+        std::printf("twelve tracks, the master, the buses: nothing written %.2f%%, every new lane moving every step %.2f%% (+%.2f%%)\n", plain, moving, moving - plain);
+        std::printf("Engine %zu bytes\n", sizeof(Engine));
+        return 0;
+    }
     testTrackLevelLane();
     testTrackPanLane();
     testModOnTopOfLevel();

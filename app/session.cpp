@@ -1987,6 +1987,7 @@ bool Session::patternsAre(const StepRead& was) const {
     std::memcpy(here.repeats, project.repeats, sizeof here.repeats);
     std::memcpy(here.steps, project.steps, sizeof here.steps);
     if (songHeadText(here) != songHeadText(was.head)) return false;
+    if (sceneLanesText(project) != sceneLanesText(was.head)) return false; // (THE SCENE'S LANES here, not `was`'s own: auto-reach)
     for (int t = 0; t < was.count; ++t)
         if (!was.read[t] || !patternsSameAsText(project.tracks[t], was.track(t))) return false;
     return true;
