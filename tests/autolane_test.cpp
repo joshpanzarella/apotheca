@@ -759,14 +759,32 @@ void testASceneLaneOnFx() {
     rig.frames(1);
     CHECK(!e.isOpen());
     rig.project().track = 0;
-    // Drawn: the top bar says the scene, the name the master's, the playing step the SCENE's bar.
+    // X hears the track the screen was on (FX's), as long as it is held, a scene's lane too.
     rig.tap(A);
-    CHECK(e.isOpen());
+    CHECK(e.isOpen() && e.track() == 0);
+    rig.key(X, true), rig.frames(2);
+    CHECK(rig.session().hearingHeld());
+    rig.key(X, false), rig.frames(2);
+    CHECK(!rig.session().hearingHeld());
+    // The playing step is the SCENE's bar's.
     rig.tap(Start);
     rig.frames(20);
     const int playing = rig.session().lanePlaying(glue);
     CHECK(playing == rig.project().playBar * kSteps + rig.project().playStep);
     rig.tap(Start);
+    rig.tap(A);
+    // Another scene playing (scene 2 looped, the editor on scene 1): no step is marked playing.
+    rig.project().scene = 1;
+    rig.session().togglePlay(false);
+    rig.frames(10);
+    rig.project().scene = 0;
+    rig.frames(2);
+    CHECK(rig.project().playing && rig.project().playScene == 1);
+    rig.tap(A);
+    CHECK(e.isOpen() && e.scene() == 0);
+    rig.draw();
+    for (int col = 0; col < kSteps; ++col) CHECK(!rig.canvas.is(AutoEditor::kLaneX + col * AutoEditor::kColW + AutoEditor::kColW / 2, AutoEditor::kLaneY + 4, ui::kPurple));
+    rig.session().togglePlay(false);
     rig.tap(A);
 }
 
