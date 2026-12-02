@@ -318,7 +318,12 @@ struct Command {
                         //   value = 0..8
         SetSongSwing,   // the song's swing (appended after SetNoteCond): value = 0..100, held
         SetTrackDivide, // a track's clock divide (appended after SetSongSwing): track, value = the rate (div_rule.hpp)
-        SetTrackFrozen  // FROZEN (appended after SetTrackDivide): track, pointer = a FrozenTake* (or null: unfreeze)
+        SetTrackFrozen, // FROZEN (appended after SetTrackDivide): track, pointer = a FrozenTake* (or null: unfreeze)
+        // THE SCENE'S LANES (auto-reach, appended after SetTrackFrozen; kSceneLanes):
+        SetSceneAutomation,  // one step of a scene's lane: scene, a = lane, b = bar * 16 + step, value = 0..1 (below 0: nothing there)
+        ClearSceneAutomation,// a whole lane of a scene: scene, a = lane (-1: every lane)
+        GiveSceneLanes,      // internal: sent by send() before the first write into a scene's lanes: scene, pointer = its store
+        SetSceneLanes        // internal: sent by setSceneLanes(): every scene's lanes at once, pointer = the set
     };
     Type type = Trigger;
     int track = 0;
@@ -345,19 +350,58 @@ struct Command {
 // Everything a track plays, in one piece: for loading a whole song in a
 // handful of commands instead of thousands.
 // Automation: a setting that moves by itself as the pattern plays. Each
-// track has twenty-four "lanes" of it: its synth's eight macros, the four
-// settings of each of its three effects, and its two sends (two more are
-// spare). A lane holds one value for every step
+// track has twenty-six "lanes" of it: its synth's eight macros, the four
+// settings of each of its three effects, its two sends, its two MODs' DEPTH,
+// and its LEVEL and PAN on the mixer (appended 2026-12-02, auto-reach). A lane holds one value for every step
 // of every bar of a cell, or "nothing here" (below zero), and where there is
 // a value the setting glides to it over the first half of that step. Where
 // there is none the setting is wherever its knob was left.
-constexpr int kAutoLanes = 24;                     // 0..7 macros; 8 + slot * 4 + setting: effects (8..19); 20, 21 sends; 22, 23 spare
+constexpr int kAutoLanes = 26;                     // 0..7 macros; 8 + slot * 4 + setting: effects (8..19); 20, 21 sends; 22, 23 MOD DEPTH; 24 LEVEL, 25 PAN
 constexpr int kAutoSendLane = 20;                  // the ECHO send's lane; SPACE's is the next
+constexpr int kAutoLevelLane = 24;                 // the track's LEVEL on the mixer (mixLaneOfDb); PAN's is the next
+constexpr int kAutoPanLane = 25;
 constexpr int kAutoSteps = kMaxBars * kSteps;      // a cell at its longest
 constexpr float kAutoNone = -1.f;
 inline int autoLaneOfEffect(int slot, int param) { return 8 + slot * 4 + param; }
 inline int autoSlotOfLane(int lane) { return lane >= 8 && lane < 8 + 4 * kTrackSlots ? (lane - 8) / 4 : -1; } // -1: not an effect's lane
 inline int autoLaneOfSend(int bus) { return kAutoSendLane + bus; }
+
+// The mixer's LEVEL and PAN as a lane's 0..1. LEVEL is whole-song dB from the usual: 0 is
+// kMixLeastDb, 1 kMixMostDb, so a lane glides in dB (to the ear, even). PAN's 0 is hard left, 1
+// hard right, 0.5 the middle. The knob itself (SetTrackLevel's gain) is kept apart and given as
+// it was, so a lane resting at its knob gives exactly what the mixer gave before there were lanes.
+constexpr int kMixLeastDb = -40, kMixMostDb = 6, kPanMost = 50;
+inline float mixLaneOfDb(float db) {
+    const float v = (db - static_cast<float>(kMixLeastDb)) / static_cast<float>(kMixMostDb - kMixLeastDb);
+    return v >= 0.f ? (v <= 1.f ? v : 1.f) : 0.f; // (not a number: 0)
+}
+inline float mixDbOfLane(float v) { return static_cast<float>(kMixLeastDb) + (v >= 0.f ? (v <= 1.f ? v : 1.f) : 0.f) * static_cast<float>(kMixMostDb - kMixLeastDb); }
+float mixLaneOfGain(float gain, float usual); // a gain (usual at 0 dB) as LEVEL's lane value
+float mixGainOfLane(float v, float usual);    // ...and back
+inline float panLaneOf(float pan) { const float v = (pan + 1.f) * 0.5f; return v >= 0.f ? (v <= 1.f ? v : 1.f) : 0.5f; }
+inline float panOfLane(float v) { return v >= 0.f ? (v <= 1.f ? v * 2.f - 1.f : 1.f) : 0.f; }
+
+// THE SCENE'S LANES (auto-reach, 2026-12-02): what has no track is automated by the scene. One set
+// a scene, written from whichever cell plays and read by the scene's own bar and step (bar * 16 +
+// step, the scene's longest cell at most kMaxBars: never a FILL, which is a cell's). The master's
+// two slots' settings, its LEVEL and PAN, and the one setting each of ECHO's and SPACE's effect.
+// Numbers appended, never reordered: they are in song files (`sceneauto`).
+constexpr int kSceneLanes = 18;      // 0..7 the master's slots (slot * 4 + setting); 8 LEVEL, 9 PAN; 10..13 ECHO's; 14..17 SPACE's
+constexpr int kSceneLevelLane = 8;   // the master's LEVEL (its usual, 0 dB, is 1)
+constexpr int kScenePanLane = 9;
+constexpr int kSceneBusLane = 10;    // ECHO's first setting; SPACE's is 4 on
+// The lane of a setting of a master or bus slot ("track" kMasterTrack, kEchoBus, kSpaceBus), or -1.
+inline int sceneLaneOfEffect(int track, int slot, int param) {
+    if (param < 0 || param >= 4) return -1;
+    if (track == kMasterTrack) return slot >= 0 && slot < kMasterSlots ? slot * 4 + param : -1;
+    const int bus = busOfTrack(track);
+    return bus >= 0 && slot == 0 ? kSceneBusLane + bus * 4 + param : -1;
+}
+// Whose a lane is: kMasterTrack (its slots, LEVEL, PAN) or a bus's "track"; and the slot and setting of an effect's.
+inline int sceneLaneTrack(int lane) { return lane < kSceneBusLane ? kMasterTrack : busTrack((lane - kSceneBusLane) / 4); }
+inline bool sceneLaneIsEffect(int lane) { return lane >= 0 && lane < kSceneLanes && lane != kSceneLevelLane && lane != kScenePanLane; }
+inline int sceneLaneSlot(int lane) { return lane >= 0 && lane < kSceneLevelLane ? lane / 4 : (lane >= kSceneBusLane && lane < kSceneLanes ? 0 : -1); }
+inline int sceneLaneSetting(int lane) { return lane >= 0 && lane < kSceneLevelLane ? lane % 4 : (lane >= kSceneBusLane && lane < kSceneLanes ? (lane - kSceneBusLane) % 4 : -1); }
 
 // A note as the engine is handed it (TrackImage::Note).
 struct ImageNote { std::uint8_t step = 0, pitch = 0; float length = 0.f; float velocity = 0.f; float nudge = 0.f; float chance = 1.f; std::uint8_t ratchet = 0, glide = 0, throwTo = 0, cond = 0; ChordPlay play; }; // length in steps, not only whole ones
@@ -466,7 +510,12 @@ public:
     // the kNumTracks tracks (nullptr for a track with nothing in it there);
     // `repeats` and `steps` are its own, and `sceneCount` the song's from then on. The playing
     // goes with a scene that moves (see Command::ScenesMoved). Allocates; false if the queue is full.
-    bool moveScenes(int from, int by, const std::unique_ptr<SceneImage>* scenes, int sceneCount, int repeats, int steps);
+    // `sceneLanes`: the new scene's own lanes (kSceneLanes * kAutoSteps, [lane][bar * 16 + step]), or nullptr: none written.
+    bool moveScenes(int from, int by, const std::unique_ptr<SceneImage>* scenes, int sceneCount, int repeats, int steps, const float* sceneLanes = nullptr);
+    // THE SCENE'S LANES, every scene's at once (a song sent): `lanes[scene]` is that scene's
+    // kSceneLanes * kAutoSteps values ([lane][bar * 16 + step]), or nullptr: nothing written there.
+    // The stores are made here; the audio thread only swaps them in. Allocates; false if the queue is full.
+    bool setSceneLanes(const float* const* lanes);
     // From the control thread, at any time: put an effect in a slot (None
     // empties it), at its default settings. `track` may be kMasterTrack, or
     // kEchoBus / kSpaceBus (slot 0 only): an effect on a bus is told so, and
@@ -685,6 +734,13 @@ public:
         left = track >= 0 && track < kNumTracks ? tracks_[track].panL : 0.f;
         right = track >= 0 && track < kNumTracks ? tracks_[track].panR : 0.f;
     }
+    // THE SCENE'S LANES, for the tests, between renders: a lane's centre (its knob or its automation;
+    // kAutoNone: not known), and which master / bus slots have theirs held (bit 0, 1 the master's, 2 ECHO's, 3 SPACE's).
+    float sceneLaneCentre(int lane) const { return lane >= 0 && lane < kSceneLanes ? sceneNow_[lane] : kAutoNone; }
+    int sceneLanesHeld() const { return sceneHeld_; }
+    float masterLevelGiven() const { return masterLevel_; }
+    void masterPanGiven(float& left, float& right) const { left = masterPanL_, right = masterPanR_; }
+    float busLevelGiven(int bus) const { return bus >= 0 && bus < kBuses ? busLevel_[bus] : 0.f; }
     float modOffsetForTests(int track, int lane) const { return track >= 0 && track < kNumTracks && lane >= 0 && lane < kAutoLanes ? tracks_[track].modOffset[lane] : 0.f; }
     // For the tests, between renders, never while one is under way: a track's synth (null for drums
     // or none), to read what only that synth counts (JAX-EP's samplesClipped).
@@ -753,14 +809,40 @@ private:
             for (float& v : automation) v = kAutoNone;
         }
     };
+    // THE SCENE'S LANES of one scene (kSceneLanes): made the first time one is written there, as a track's SceneStore.
+    struct SceneLaneStore {
+        float automation[kSceneLanes * kAutoSteps]; // [lane][bar * 16 + step of the scene]
+        SceneLaneStore() {
+            for (float& v : automation) v = kAutoNone;
+        }
+    };
     // What Command::ScenesMoved carries: the scene that is new, for each track (or nullptr). The
     // audio thread puts in their place the ones the song has no more use for, and hands it back.
     struct SceneMove {
         SceneStore* scenes[kNumTracks] = {};
-        ~SceneMove() {
-            for (SceneStore* scene : scenes) delete scene;
-        }
+        SceneLaneStore* lanes = nullptr; // the scene's own lanes (nullptr: none); the one the song lost goes back here
+        ~SceneMove();
     };
+    // THE SCENE'S LANES: one store a scene that has any written (the blank one, never written, for the rest), as a
+    // track's SceneStore. What SetSceneLanes carries, and hands back with the stores it put out.
+    struct SceneLaneSet {
+        SceneLaneStore* scenes[kMaxScenes] = {};
+        ~SceneLaneSet();
+    };
+    static SceneLaneStore* blankLanes();
+    static SceneLaneStore* writtenLanes(SceneLaneStore* lanes) { return lanes == blankLanes() ? nullptr : lanes; }
+    SceneLaneStore* sceneLanes_[kMaxScenes];
+    std::uint64_t lanesGiven_ = 0; // which scenes have a store of their own (the app thread's count, as given_)
+    // Each lane's knob, centre, glide (as a track's autoBase, autoNow...). The master's LEVEL and PAN knobs as
+    // SetTrackLevel / SetTrackPan gave them, so a lane resting there gives exactly that.
+    float sceneBase_[kSceneLanes], sceneNow_[kSceneLanes], sceneFrom_[kSceneLanes], sceneTo_[kSceneLanes];
+    bool sceneGliding_[kSceneLanes] = {};
+    std::uint8_t sceneHeld_ = 0; // HoldEffectAutomation on the master's slots (bits 0, 1) and the buses' (2, 3)
+    bool sceneWaits(int lane) const;
+    float masterLevelKnob_ = 1.f, masterPanKnob_ = 0.f;
+    void giveSceneLane(int lane);
+    void applySceneAuto(int lane, float value) { sceneNow_[lane] = value; giveSceneLane(lane); }
+    void sceneKnob(int lane, float value); // a knob turned: its rest, and where it is now
     // What SetTrackImage carries: a store for each scene that holds something (nullptr: none), made
     // on the app thread, and the lanes' levels. The audio thread puts in their place the stores the
     // track had (nullptr for the blank one) and hands it back. RemoveInstrument carries one empty,
@@ -782,7 +864,7 @@ private:
     // has handed over (GiveScene, SetTrackImage, a scene move, a track taken away), a bit a scene.
     std::uint64_t given_[kNumTracks] = {};
     static bool leavesBlank(const Command& command); // a write that leaves a scene as the blank one has it
-    void moveGiven(int from, int by, const std::unique_ptr<SceneImage>* scenes);
+    void moveGiven(int from, int by, const std::unique_ptr<SceneImage>* scenes, bool lanes); // lanes: the new scene has lanes of its own
     // One scene's patterns read in, as the engine keeps them (from a TrackImage, or a SceneImage).
     static void sceneIn(SceneStore& to, const float (*level)[kDrumLanes][kSteps], const float (*nudge)[kDrumLanes][kSteps], const float (*chance)[kDrumLanes][kSteps],
                         const float (*start)[kDrumLanes][kSteps], const std::uint8_t (*cond)[kDrumLanes][kSteps], const StepFx (*fx)[kDrumLanes][kSteps],
@@ -963,6 +1045,9 @@ private:
         // centre a MOD on LEVEL or PAN moves about (batch 8). `level`, `panL` and `panR` are what is
         // given (giveMix); with nothing added, these exactly.
         float levelSet = kUsualTrackLevel, panSet = 0.f;
+        // ...and the knobs themselves, as SetTrackLevel and SetTrackPan gave them: where the LEVEL and PAN lanes
+        // (kAutoLevelLane) rest. levelSet and panSet are these exactly while their lanes rest there.
+        float levelKnob = kUsualTrackLevel, panKnob = 0.f;
         float modMix[2] = {}; // what the MODs add to LEVEL and to PAN (runMods); 0 while none runs
         bool heard = true;   // not muted (SetTrackHeard)
         int heardNext = -1;  // ...what it becomes at the next bar line (SetTrackHeard with b = 1); -1: nothing waits
@@ -1293,7 +1378,7 @@ private:
     // once a frame (collectGarbage). One song opened throws away at most about
     // 150 (12 tracks: a synth and its recording, or eight lane recordings; 12
     // track images; 40 effects fading out), so this holds several of those.
-    struct Trash { bool isImage = false; void* pointer = nullptr; bool isSample = false; bool isZones = false; bool isEffect = false; bool isMove = false; bool isStore = false; bool isFrozen = false; }; // isImage: a SceneSet
+    struct Trash { bool isImage = false; void* pointer = nullptr; bool isSample = false; bool isZones = false; bool isEffect = false; bool isMove = false; bool isStore = false; bool isFrozen = false; bool isLanes = false; bool isLaneSet = false; }; // isImage: a SceneSet; isLanes: a SceneLaneStore
     SpscQueue<Trash, 1024> trash_;
     void destroy(const Trash& trash); // (counts the recordings freed: sampleBytes)
     // A set too big to free in one frame, being freed a few zones a call (collectGarbage): the control thread's alone.

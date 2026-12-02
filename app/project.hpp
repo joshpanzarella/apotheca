@@ -209,7 +209,7 @@ struct EffectData {
 // The mixer (the SONG screen's heads): a track's level in whole dB from its usual, and where it
 // stands left to right, -50 (L 50) to 50 (R 50). The same for the master. 0 and 0 are the usual,
 // and a song file leaves them out (`mix` on a track, `master` before the tracks).
-constexpr int kMixLeastDb = -40, kMixMostDb = 6, kPanMost = 50;
+// (kMixLeastDb, kMixMostDb and kPanMost are the engine's: LEVEL and PAN are automation lanes too, mixLaneOfDb.)
 // What the engine is told: a track's gain (its usual is kUsualTrackLevel, exactly, at 0 dB), the
 // master's (1 at 0 dB), and a pan of -1..1.
 inline float mixGain(int db, bool master) {
@@ -310,6 +310,16 @@ struct NoteBars { NotePattern v[kMaxBars]; };
 struct AutoLanes { // automation: [lane][bar * 16 + step], kAutoNone where nothing is written
     float v[kAutoLanes][kAutoSteps];
     AutoLanes() {
+        for (auto& lane : v)
+            for (float& x : lane) x = kAutoNone;
+    }
+};
+
+// THE SCENE'S LANES (auto-reach, the engine's kSceneLanes): what has no track, automated by the scene. [lane][the
+// scene's bar * 16 + step], kAutoNone where nothing is written. A piece a scene, made when one is written there.
+struct SceneAutoLanes {
+    float v[kSceneLanes][kAutoSteps];
+    SceneAutoLanes() {
         for (auto& lane : v)
             for (float& x : lane) x = kAutoNone;
     }
@@ -541,6 +551,10 @@ struct ProjectHead {
     bool writing = false;  // automation WRITE is on: a macro or effect setting moved while playing is recorded
     bool locking = false;  // LOCK mode is on: the grids dial automation lanes a step at a time (X on BARS)
     bool silenced = false; // a panic has shut the output and it has not opened again yet
+    // THE SCENE'S LANES (auto-reach): the master's effects, LEVEL and PAN, and ECHO's and SPACE's effects, automated
+    // by the scene (a piece a scene, where written). Here, with the song's own lines: a scene move carries it, undo
+    // reads it back with the rest of the song's own lines, and the song file writes it among them (`sceneauto`).
+    SceneCells<SceneAutoLanes> sceneAuto;
 
     ProjectHead() {
         for (int& r : repeats) r = 1;

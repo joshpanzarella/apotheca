@@ -1373,7 +1373,8 @@ void Session::setVolume(float volume) {
 
 void Session::setAutomation(int track, int scene, int lane, int index, float value) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes || lane < 0 || lane >= kAutoLanes || index < 0 || index >= kAutoSteps || value != value) return;
-    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
+    // (LEVEL and PAN stay live on a frozen track: the file plays through them, as through a MOD on them.)
+    if (lane != kAutoLevelLane && lane != kAutoPanLane && frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     value = value < 0.f ? kAutoNone : (value > 1.f ? 1.f : value);
     if (value < 0.f && !project.tracks[track].automation.has(scene)) return; // nothing there to empty (and no piece made for it)
     float& now = project.tracks[track].automation[scene][lane][index];
@@ -1392,7 +1393,7 @@ void Session::setAutomation(int track, int scene, int lane, int index, float val
 
 void Session::clearAutomation(int track, int scene, int lane) {
     if (track < 0 || track >= kNumTracks || scene < 0 || scene >= kMaxScenes || lane >= kAutoLanes) return;
-    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
+    if (lane != kAutoLevelLane && lane != kAutoPanLane && frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
     if (!project.tracks[track].automation.has(scene)) return; // nothing written in that scene
     bool any = false;
     for (int l = 0; l < kAutoLanes; ++l)
@@ -1428,6 +1429,122 @@ void Session::recordAutomation(int track, int lane, float value) {
     const int scene = project.playScene, step = project.playStep;
     if (!project.writing || !project.playing || scene < 0 || step < 0) return;
     setAutomation(track, scene, lane, project.cellBarPlaying(track) * kSteps + step, value); // (into the FILL, where it plays)
+}
+
+// ---- the scene's lanes (auto-reach) ---------------------------------------------------------
+
+void Session::setSceneAutomation(int scene, int lane, int index, float value) {
+    if (scene < 0 || scene >= kMaxScenes || lane < 0 || lane >= kSceneLanes || index < 0 || index >= kAutoSteps || value != value) return;
+    value = value < 0.f ? kAutoNone : (value > 1.f ? 1.f : value);
+    if (value < 0.f && !project.sceneAuto.has(scene)) return; // nothing there to empty (and no piece made for it)
+    float& now = project.sceneAuto[scene][lane][index];
+    if (now == value) return;
+    now = value;
+    noteEdit(); // a step of undo
+    Command c;
+    c.type = Command::SetSceneAutomation;
+    c.scene = scene;
+    c.a = lane;
+    c.b = index;
+    c.value = value;
+    engine.send(c); // (lost to a full queue: the whole song is sent again, this with it)
+}
+
+void Session::clearSceneAutomation(int scene, int lane) {
+    if (scene < 0 || scene >= kMaxScenes || lane >= kSceneLanes || !project.sceneAuto.has(scene)) return;
+    bool any = false;
+    for (int l = 0; l < kSceneLanes; ++l)
+        if (lane < 0 || lane == l)
+            for (float& v : project.sceneAuto[scene][l]) any = any || v >= 0.f, v = kAutoNone;
+    if (!any) return;
+    noteEdit();
+    Command c;
+    c.type = Command::ClearSceneAutomation;
+    c.scene = scene;
+    c.a = lane < 0 ? -1 : lane;
+    engine.send(c);
+}
+
+bool Session::hasSceneAutomation(int scene, int lane) const {
+    if (scene < 0 || scene >= kMaxScenes || lane < 0 || lane >= kSceneLanes || !project.sceneAuto.has(scene)) return false;
+    for (float v : project.sceneAuto[scene][lane])
+        if (v >= 0.f) return true;
+    return false;
+}
+
+// By the scene's own bar and step: what the engine reads (never a cell's FILL).
+float Session::sceneAutomated(int lane, float resting) const {
+    const int scene = project.playScene, step = project.playStep, bar = project.playBar;
+    if (!project.playing || scene < 0 || scene >= kMaxScenes || step < 0 || bar < 0 || bar >= kMaxBars || lane < 0 || lane >= kSceneLanes || !project.sceneAuto.has(scene)) return resting;
+    const float written = project.sceneAuto[scene][lane][bar * kSteps + step];
+    return written >= 0.f ? written : resting;
+}
+
+void Session::recordSceneAutomation(int lane, float value) {
+    const int scene = project.playScene, step = project.playStep, bar = project.playBar;
+    if (!project.writing || !project.playing || scene < 0 || step < 0 || bar < 0 || bar >= kMaxBars || lane < 0) return;
+    setSceneAutomation(scene, lane, bar * kSteps + step, value);
+}
+
+void Session::sendSceneLanes() {
+    const float* lanes[kMaxScenes] = {};
+    for (int scene = 0; scene < kMaxScenes; ++scene)
+        if (project.sceneAuto.has(scene)) lanes[scene] = &project.sceneAuto[scene][0][0];
+    engine.setSceneLanes(lanes); // (lost to a full queue: the whole song is sent again, this with it)
+}
+
+// ---- the lane address (auto_lane.hpp) -------------------------------------------------------
+
+void Session::setLaneStep(const AutoLane& lane, int scene, int index, float value) {
+    if (!laneKnown(lane)) return;
+    if (lane.ofScene()) setSceneAutomation(scene, lane.lane, index, value);
+    else setAutomation(lane.owner, scene, lane.lane, index, value);
+}
+
+void Session::clearLane(const AutoLane& lane, int scene) {
+    if (!laneKnown(lane)) return;
+    if (lane.ofScene()) clearSceneAutomation(scene, lane.lane);
+    else clearAutomation(lane.owner, scene, lane.lane);
+}
+
+float Session::laneNow(const AutoLane& lane, float resting) const {
+    if (!laneKnown(lane)) return resting;
+    return lane.ofScene() ? sceneAutomated(lane.lane, resting) : automated(lane.owner, lane.lane, resting);
+}
+
+int Session::lanePlaying(const AutoLane& lane) const {
+    if (!project.playing || !laneKnown(lane) || project.playScene < 0 || project.playStep < 0) return -1;
+    const int bar = lane.ofScene() ? project.playBar : project.cellBarPlaying(lane.owner);
+    return bar < 0 || bar >= kMaxBars ? -1 : bar * kSteps + project.playStep;
+}
+
+void Session::recordLane(const AutoLane& lane, float value) {
+    if (!laneKnown(lane)) return;
+    if (lane.ofScene()) recordSceneAutomation(lane.lane, value);
+    else recordAutomation(lane.owner, lane.lane, value);
+}
+
+// The mixer card's LEVEL or PAN turned (auto-reach): with WRITE on and the song playing, the turned one is written,
+// on every press (at its end too, as a knob held on FX writes its setting), into the track's lane or the scene's.
+void Session::recordMix(int track, bool level, int db, int pan) {
+    if (!writing() || !project.playing || (track != kMasterTrack && (track < 0 || track >= kNumTracks))) return;
+    db = db < kMixLeastDb ? kMixLeastDb : (db > kMixMostDb ? kMixMostDb : db);
+    pan = pan < -kPanMost ? -kPanMost : (pan > kPanMost ? kPanMost : pan);
+    const AutoLane lane = track == kMasterTrack ? sceneLane(level ? kSceneLevelLane : kScenePanLane) : trackLane(track, level ? kAutoLevelLane : kAutoPanLane);
+    recordLane(lane, level ? mixLaneOfDb(static_cast<float>(db)) : panLaneOf(static_cast<float>(pan) / static_cast<float>(kPanMost)));
+}
+
+// B on the mixer card: LEVEL and PAN back to the usual, and their automation in the cell worked on (the master's:
+// the scene's) cleared, as B on a knob on FX clears its own.
+void Session::resetMix(int track) {
+    if (track == kMasterTrack) {
+        clearSceneAutomation(project.scene, kSceneLevelLane);
+        clearSceneAutomation(project.scene, kScenePanLane);
+    } else if (track >= 0 && track < kNumTracks) {
+        clearAutomation(track, project.scene, kAutoLevelLane);
+        clearAutomation(track, project.scene, kAutoPanLane);
+    }
+    setMix(track, 0, 0);
 }
 
 // ---- undo -----------------------------------------------------------------------------------
@@ -2243,6 +2360,10 @@ void Session::setEffect(int track, int slot, EffectKind kind) {
     if (track >= 0)
         for (int scene = 0; scene < kMaxScenes; ++scene)
             for (int p = 0; p < 4; ++p) clearAutomation(track, scene, autoLaneOfEffect(slot, p));
+    else // (the master's and a bus's: their scene lanes, auto-reach; a scene with none is passed at once)
+        for (int scene = 0; scene < kMaxScenes; ++scene)
+            for (int p = 0; p < 4 && project.sceneAuto.has(scene); ++p)
+                if (sceneLaneOfEffect(track, slot, p) >= 0) clearSceneAutomation(scene, sceneLaneOfEffect(track, slot, p));
     EffectData& data = effectData(track, slot);
     data.kind = static_cast<int>(kind);
     for (int i = 0; i < kEffectParams; ++i) data.param[i] = effectDefault(kind, i, bus >= 0); // on a bus, LEVEL at full
@@ -2396,6 +2517,7 @@ void Session::setEffectParam(int track, int slot, int index, float value) {
     if (index < 0 || index >= effectInfo(static_cast<EffectKind>(data.kind)).params) return;
     value = value != value ? 0.f : (value < 0.f ? 0.f : (value > 1.f ? 1.f : value));
     if (track >= 0) recordAutomation(track, autoLaneOfEffect(slot, index), value);
+    else recordSceneAutomation(sceneLaneOfEffect(track, slot, index), value); // the master's, a bus's: the scene's lane (auto-reach)
     if (value == data.param[index]) return;
     data.param[index] = value;
     Command c;
@@ -2800,6 +2922,7 @@ void Session::sendSong() {
     // Every slot of the buses and the master, the empty ones too: what the last song left there goes.
     for (int track = busTrack(kBuses - 1); track < 0; ++track) sendEffects(track);
     sendMix(kMasterTrack); // the master's level and pan, the usual ones too
+    sendSceneLanes();      // THE SCENE'S LANES: every scene's at once (none: the last song's go)
     for (int scene = 0; scene < kMaxScenes; ++scene) {
         c = Command();
         c.type = Command::SetSceneRepeats;
