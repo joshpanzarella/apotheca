@@ -3,15 +3,18 @@
 //
 //   LEFT    a list of eight lines, always there:
 //             THIS TRACK   its three effects, one after the other, then its
-//                          SENDS (how much of it goes to the ECHO bus and how
-//                          much to the SPACE bus)
+//                          MIX: its two SENDS (how much of it goes to the ECHO
+//                          bus and how much to the SPACE bus), its LEVEL and its
+//                          PAN (the SONG mixer's, the same values)
 //             BUSES        what the ECHO bus holds (a delay) and what the
 //                          SPACE bus holds (a reverb): one each, shared by
 //                          every track
-//             MASTER       the two effects on everything
+//             MASTER       the two effects on everything, then its MIX: the
+//                          master's LEVEL and PAN (fx-mix, owner 2026-12-02)
 //   RIGHT   the line the cursor is on, large: a heading (where it is, the
 //           effect, its TYPE if it has types, what it is doing just now),
-//           then its settings as wide rows. For the SENDS line: the two sends.
+//           then its settings as dials. For a MIX line: its stops, one above
+//           the other (the track's ECHO, SPACE, LEVEL, PAN; the master's LEVEL, PAN).
 //
 // An effect is a TYPE of one of seven FAMILIES (apotheca/effects.hpp): DELAY
 // has the types CLEAN, TAPE and PING, LEVEL has COMP and DUCK. The list of
@@ -36,7 +39,7 @@
 //                    is full (half a second, G29) the effect is deleted, with its
 //                    settings and its automation. SEL + B brings it back (G10);
 //                    the heading says DELETING THIS EFFECT while the bar fills.
-//                    Let go sooner and nothing goes. (On SENDS a tap of B: nothing sent.)
+//                    Let go sooner and nothing goes. (On the track's MIX a tap of B: nothing sent.)
 //                    Hold Y on one of the track's own lines: up / down moves
 //                    it there, settings, automation and MODs with it. The
 //                    cursor goes with it; the ends stop. One step of undo.
@@ -48,7 +51,9 @@
 //                    with the settings it was left with (switchEffectType).
 //                    Hold A + stick up / down turns it; the D-pad moves it a
 //                    twentieth (BAND's FREQ a thirtieth: a third of an octave),
-//                    or to the next choice. B: its usual value (a send: nothing sent).
+//                    or to the next choice. B: its usual value (a send: nothing sent; LEVEL 0 DB,
+//                    PAN the middle). On a MIX line UP / DOWN walk its stops (they are stacked), and
+//                    with A held LEVEL turns a whole dB a push and PAN a step of 50, as on SONG's mixer.
 //                    Hold Y on BAND's FREQ, GAIN or Q: left / right is FREQ and
 //                    up / down GAIN (on Q, Q), the stick and the D-pad alike,
 //                    both at once on the stick (bandGrip). The cursor stays.
@@ -56,9 +61,9 @@
 //                    last, as the SONG screen's columns do); the cursor stays
 //   X                hear the track (lane 1 on drums; a synth or the sampler: middle C),
 //                    for as long as X is held, over the song too; a tap for a moment. Held
-//                    on a track's slot setting or a send: its MOD (mod_knob.hpp), its fields
-//                    in the heading's place (on SENDS, in the other send's row) while X is
-//                    held
+//                    on a track's slot setting, a send, its LEVEL or PAN: its MOD (mod_knob.hpp),
+//                    its fields in the heading's place (on MIX, in its pair's row: ECHO and
+//                    SPACE, LEVEL and PAN) while X is held
 //   START            play / stop
 
 #include "fx_picture.hpp"
@@ -106,22 +111,29 @@ public:
     void update(const Input& input, Uint32 nowMs) override;
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
 
-    // For tests and stills. The lines: 0 to 2 the track's slots, 3 its sends;
-    // 4 the ECHO bus, 5 the SPACE bus; 6 and 7 the master's slots. Column 0 is
-    // the line itself, in the list; 1.. its settings (on the sends line, 1 is
-    // ECHO and 2 is SPACE). A column the line does not have is the nearest it has.
+    // For tests and stills. The lines: 0 to 2 the track's slots, 3 its MIX; 4 the ECHO bus, 5 the SPACE bus; 6 and 7
+    // the master's slots, 8 the master's MIX. Column 0 is the line itself, in the list; 1.. its settings (on the
+    // track's MIX 1 ECHO, 2 SPACE, 3 LEVEL, 4 PAN; on the master's 1 LEVEL, 2 PAN). A column the line does not have is
+    // the nearest it has.
     void goTo(int row, int column);
     int cursorRow() const { return row_; }
     int cursorColumn() const { return column_; }
     // Where the cursor is, in words, for a late sound block's line (late_blocks.hpp): ", FX line 2 FILTER, dial 2
     // CUTOFF" (track 1), ", FX line SENDS", ", A held" when it is.
     void cursorWords(char* out, int size) const;
-    // How many settings a line has (the sends line: two; an empty slot: none).
-    int settings(int row) const { return sends(row) ? kBuses : effectInfo(static_cast<EffectKind>(data(row).kind)).params; }
+    // How many settings a line has (the track's MIX: four; the master's: two; an empty slot: none).
+    int settings(int row) const { return mixLine(row) ? mixStops(row) : effectInfo(static_cast<EffectKind>(data(row).kind)).params; }
+    // A MIX line's stops, top to bottom: the track's ECHO, SPACE, LEVEL, PAN; the master's LEVEL, PAN (fx-mix, owner
+    // 2026-12-02: LEVEL and PAN on FX, so a tap of A opens their lanes as on any knob). Which a column of a line is.
+    enum class Mix { Echo, Space, Level, Pan };
+    static bool mixLine(int row) { return row == kSendsRow || row == kMasterMixRow; }
+    static int mixStops(int row) { return row == kSendsRow ? kBuses + 2 : (row == kMasterMixRow ? 2 : 0); }
+    static Mix mixStop(int row, int column) { return static_cast<Mix>(column - 1 + (row == kMasterMixRow ? 2 : 0)); }
+    static const char* mixName(Mix m) { return m == Mix::Echo ? "ECHO" : m == Mix::Space ? "SPACE" : m == Mix::Level ? "LEVEL" : "PAN"; }
     // The setting last used on a line: where RIGHT goes back to. 1 if none was.
     int remembered(int row) const { return row < 0 || row >= kRows ? 1 : last_[row]; }
     // A is held on a slot's line: the list of effects is open on the right.
-    bool picking() const { return holding_ && column_ == 0 && !sends(row_); }
+    bool picking() const { return holding_ && column_ == 0 && !mixLine(row_); }
     // Y held on one of BAND's FREQ, GAIN or Q dials (A not held; gesture audit G18) moves the bell two ways at
     // once: LEFT / RIGHT (the stick across) FREQ, UP / DOWN GAIN, or Q on the Q dial. The setting up / down
     // turns (kBandGain or kBandQ), or -1 where Y is not that grip.
@@ -163,25 +175,28 @@ public:
     // under), and for an effect with no meter.
     static void meterWords(EffectKind kind, float dB, char* out, int size, float second = 0.f);
 
-    // X held on a track's slot setting or a send: its MOD (for the tests). The knob under the cursor as
-    // an automation lane, or -1 (the list, a bus, the master).
+    // X held on a track's slot setting, a send, its LEVEL or PAN: its MOD (for the tests). The knob under the cursor
+    // as a MOD's target (a lane; LEVEL and PAN are kModTargetLevel / kModTargetPan), or -1 (the list, a bus, the master).
     const ModKnob& modKnob() const { return modKnob_; }
     int knobHere() const;
-    // Where the MOD's fields are drawn while X is held: the heading's place; on SENDS the other send's row.
-    int modPanelY() const { return !sends(row_) ? kPaneY : (column_ == 1 ? kSendY + kSendH + kSendGap : kSendY); }
+    // Where the MOD's fields are drawn while X is held: the heading's place; on the track's MIX its pair's row (ECHO's
+    // in SPACE's and back, LEVEL's in PAN's and back).
+    int modPanelY() const { return !mixLine(row_) ? kPaneY : mixRowY(row_, (column_ - 1) ^ 1); }
     mutable int liveStep_ = -1;     // the picture's live line: the step it last saw, and when (SDL ticks)
     mutable Uint32 liveAt_ = 0;
     mutable float liveLevel_ = 0.f; // the track's level as the picture shows it, held and falling
-    int modPanelH() const { return sends(row_) ? kSendH : kHeadH; }
+    int modPanelH() const { return mixLine(row_) ? mixRowH(row_) : kHeadH; }
 
-    static constexpr int kRows = kTrackSlots + 1 + kBuses + kMasterSlots;
-    static constexpr int kSendsRow = kTrackSlots, kBusRow = kSendsRow + 1, kMasterRow = kBusRow + kBuses;
+    static constexpr int kRows = kTrackSlots + 1 + kBuses + kMasterSlots + 1;
+    // (kSendsRow is the track's MIX line: its sends, then its LEVEL and PAN. kMasterMixRow is the master's.)
+    static constexpr int kSendsRow = kTrackSlots, kBusRow = kSendsRow + 1, kMasterRow = kBusRow + kBuses, kMasterMixRow = kMasterRow + kMasterSlots;
 
     // Where things are drawn (for the tests that read the screen). The page goes down to kPageBottom, 7 above
     // the hints bar as its top is 7 under the top bar: the list's last line, the fourth setting, the second send
     // and the full list of effects all end there (owner, 2026-11-13: it once stopped 40 short).
     static constexpr int kPageBottom = ui::kScreenH - ui::kHintsH - 7;
-    static constexpr int kListX = 8, kListW = 200, kLineH = 41, kLineGap = 3;
+    // (A line was 41 until fx-mix, 2026-12-02: the master's MIX made nine lines, and 36 is what reaches the foot.)
+    static constexpr int kListX = 8, kListW = 200, kLineH = 36, kLineGap = 3, kListTop = 34 + 19;
     static constexpr int kPaneX = 222, kPaneW = ui::kScreenW - 8 - kPaneX, kPaneY = 34, kHeadH = 93;
     // Under the heading (owner, 2026-11-24, design B): the picture of what the effect does, then its settings as four
     // dials in a row, a dial a setting, each in its box: its name at the top, the ring, its value under it, a meter's
@@ -198,16 +213,26 @@ public:
     static constexpr int kAutoY = kDialY + kDialH - 5; // the purple line: the setting moves with the pattern
     // A pixel in the middle of dial p's ring, `part` of the way round (for the tests that read a dial).
     static SDL_Point dialAt(int p, float part) { return dialPoint(dialCX(p), kDialCY, kDialR - kDialRing / 2.f, part); }
-    static constexpr int kSendY = kPaneY + 20, kSendGap = 9, kSendH = (kPageBottom - kSendY - kSendGap) / 2; // a send's row
-    // In a send's row, down from its top: the value; the bar, the purple line and its words (these three from its foot).
-    static constexpr int kSendValueY = 40 + (kSendH - 128) / 2, kSendBarY = kSendH - 44, kSendLineY = kSendH - 24, kSendWordsY = kSendH - 18;
+    // A MIX line's rows, one above the other: the master's two kSendH tall (as the sends' were before fx-mix), the
+    // track's four kMixH. Row `i`'s top and height (`row` the line).
+    static constexpr int kSendY = kPaneY + 20, kSendGap = 9, kSendH = (kPageBottom - kSendY - kSendGap) / 2;
+    static constexpr int kMixH = (kPageBottom - kSendY - 3 * kSendGap) / 4;
+    static constexpr int mixRowH(int row) { return row == kMasterMixRow ? kSendH : kMixH; }
+    static constexpr int mixRowY(int row, int i) { return kSendY + i * (mixRowH(row) + kSendGap); }
+    // In a row, down from its top: the value; the bar, the purple line and its words (these three from its foot). A
+    // tall row (the master's) as the sends' were; a short one (the track's) has the value higher and the purple words
+    // on the value's line, at the right.
+    static constexpr int sendValueY(int h) { return h >= kSendH ? 40 + (h - 128) / 2 : 30; }
+    static constexpr int sendBarY(int h) { return h >= kSendH ? h - 44 : h - 34; }
+    static constexpr int sendLineY(int h) { return h >= kSendH ? h - 24 : h - 14; }
+    static constexpr int kSendWordsY = kSendH - 18; // (a tall row's words, under its purple line)
     // The list of effects: a line a family, EMPTY first. The full list fills the box to the page's foot.
     static constexpr int kPickY = kSetY - 2, kPickLines = 8, kPickLineH = (kPageBottom - kPickY) / kPickLines - 1;
     static constexpr int kPickPad = (kPageBottom - kPickY - kPickLines * kPickLineH) / 2; // above the first line and under the last
     static constexpr int kPickNameX = kPaneX + 12, kPickTypesX = kPaneX + 100; // in a line: the family; its types (or its words)
     static constexpr int pickLineY(int place) { return kPickY + kPickPad + place * kPickLineH; }
     static constexpr int lineY(int row) { // the top of a line in the list: three blocks, each under a heading
-        return 33 + 19 + row * (kLineH + kLineGap) + (row >= kBusRow ? 5 + 19 : 0) + (row >= kMasterRow ? 5 + 19 : 0);
+        return kListTop + row * (kLineH + kLineGap) + (row >= kBusRow ? 5 + 19 : 0) + (row >= kMasterRow ? 5 + 19 : 0);
     }
     static constexpr int kNameX = kListX + 62, kMarkX = kListX + kListW - 12; // in a line: the effect's name; its level mark
     // In a line the type stands kTypeGap after its family. One that would then run into the mark at LARGE
@@ -283,14 +308,16 @@ public:
     // LEFT from the first is the list, RIGHT on the last stops), only the ways that do something: "LEFT" on the last
     // (and on a line of one dial), else "LEFT / RIGHT"; nullptr in the list. `last` is how many dials the line has.
     static const char* walkKeyFor(int column, int last);
-    static const char* sendWalkKeyFor(int column); // the SENDS line's: DOWN on ECHO, UP on SPACE (owner, 2026-11-28)
+    // A MIX line's walk (its stops are stacked: owner, 2026-11-28, for the sends): DOWN on the first, UP on the last,
+    // UP / DOWN between; nullptr in the list. `last` is how many stops the line has.
+    static const char* mixWalkKeyFor(int column, int last);
 
 private:
-    static bool sends(int row) { return row == kSendsRow; }
+    static bool sends(int row) { return row == kSendsRow; } // the track's MIX line (its sends are on it)
     static int busOf(int row) { return row >= kBusRow && row < kMasterRow ? row - kBusRow : -1; } // -1: not a bus's line
     int trackOf(int row) const { return row < kBusRow ? project_.track : (row < kMasterRow ? busTrack(row - kBusRow) : kMasterTrack); }
     static int slotOf(int row) { return row < kTrackSlots ? row : (row >= kMasterRow ? row - kMasterRow : 0); }
-    // What a slot's line holds, or is trying with A held. (Not for the sends line, which is not a slot.)
+    // What a slot's line holds, or is trying with A held. (Not for a MIX line, which is not a slot.)
     const EffectData& data(int row) const { return row == tryRow_ && away_ && trackOf(row) == tryTrack_ ? tried_ : session_.effectData(trackOf(row), slotOf(row)); }
     // The slot's line is trying something other than what the project holds: what the project's automation
     // and settings say is not what is heard.
@@ -304,19 +331,24 @@ private:
     bool stepType(int by); // in a slot's settings: the slot's next TYPE (by 1) or the one before (-1); false at an end
     float send(int bus) const { return project_.current().send[bus]; }
     void press(Button direction);
-    void turn(float amount);
+    void turn(float way, float dt); // the stick with A held on a setting: `way` -1..1, for `dt` seconds
+    void mixPush(int by);           // A held + UP / DOWN on a MIX line's stop
+    void mixUsual();                // B on a MIX line's stop: its usual value, its lane in this cell (the scene's) emptied
+    AutoLane mixLane(Mix m) const;  // a MIX stop's lane: a send's, LEVEL's or PAN's, the track's or (the master) the scene's
+    void mixShown(int* db, int* pan) const; // the LEVEL and PAN the MIX line shows (the pattern's while the song plays)
+    float mixSaved_ = 0.f;          // the stick turning LEVEL or PAN: the part of a step not yet taken
     void turnSetting(int index, float amount); // a slot's setting `index` (not the cursor's), by `amount`
     void hear(bool held = false); // held: X is down; a recording (a drum lane, the sampler) sounds until it is let go
     void emptySend(int bus);
     void drawList(SDL_Renderer* r, const Fonts& fonts) const;
-    void drawSends(SDL_Renderer* r, const Fonts& fonts) const;
+    void drawMix(SDL_Renderer* r, const Fonts& fonts) const;
     void drawSlot(SDL_Renderer* r, const Fonts& fonts) const;
 
     Session& session_;
     Project& project_;
     int row_ = 0, column_ = 0;
-    int last_[kRows] = {1, 1, 1, 1, 1, 1, 1, 1};
-    static_assert(kRows == 8, "last_ has a place for each line");
+    int last_[kRows] = {1, 1, 1, 1, 1, 1, 1, 1, 1};
+    static_assert(kRows == 9, "last_ has a place for each line");
     bool holding_ = false;
     bool yHeld_ = false; // Y is held: on one of the track's lines, up / down moves it
     int tryRow_ = -1, tryTrack_ = 0; // A held on a slot's line: which, and whose
@@ -350,7 +382,8 @@ private:
 static_assert(FxScreen::lineY(FxScreen::kRows - 1) + FxScreen::kLineH == FxScreen::kPageBottom, "the list ends at the page's foot");
 static_assert(FxScreen::kDialY + FxScreen::kDialH == FxScreen::kPageBottom && FxScreen::dialX(3) + FxScreen::kDialW <= FxScreen::kPaneX + FxScreen::kPaneW, "the dials end at the page's foot and the pane's edge");
 static_assert(FxScreen::kDialCY + FxScreen::kDialR < FxScreen::kDialValueY - 4 && FxScreen::kDialCY - FxScreen::kDialR > FxScreen::kDialNameY + 16, "the ring clears the name and the value");
-static_assert(FxScreen::kSendY + 2 * FxScreen::kSendH + FxScreen::kSendGap == FxScreen::kPageBottom, "the sends end at the page's foot");
+static_assert(FxScreen::kSendY + 2 * FxScreen::kSendH + FxScreen::kSendGap == FxScreen::kPageBottom, "the master's MIX ends at the page's foot");
+static_assert(FxScreen::mixRowY(FxScreen::kSendsRow, 3) + FxScreen::kMixH == FxScreen::kPageBottom, "the track's MIX ends at the page's foot");
 static_assert(FxScreen::kPickY + 2 * FxScreen::kPickPad + FxScreen::kPickLines * FxScreen::kPickLineH == FxScreen::kPageBottom, "the list of effects ends at the page's foot");
 
 } // namespace apotheca
