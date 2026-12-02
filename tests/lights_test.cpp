@@ -1,3 +1,4 @@
+#include <algorithm>
 // The screen's BRIGHTNESS and the STICK LIGHT (app/lights.hpp, docs/plans/lights-plan.md): the rules by
 // hand, the files written in a made-up sysfs folder (a plain file stands for the ring's serial line), the
 // SET page's two rows (shown only where the system says the files are the program's), settings.txt, and
@@ -519,9 +520,10 @@ void testTheRingFollowsTheSong() {
     rig.session().setStickLight(kRingSteps);
     rig.session().setTheme(kThemeGruvbox);
     rig.frames(2);
-    // (LIGHT COLOUR at THEME: GRUVBOX's ring colour is its orange, and beside orange a bar's first step is white.)
-    const Rgb teal = ringThemeColour(kThemeGruvbox), brass = lightColourOf(kLightWhite), dim = dimmed(teal, kRingDim);
-    CHECK(teal == rgb(255, 110, 20) && ringFirstFor(teal) == brass);
+    // (LIGHT COLOUR at THEME: GRUVBOX's ring colour is its cursor's green, since 2026-12-02 (its orange before, beside
+    // which a bar's first step was white); beside green a bar's first step is brass.)
+    const Rgb teal = ringThemeColour(kThemeGruvbox), brass = lightColourOf(kLightBrass), dim = dimmed(teal, kRingDim);
+    CHECK(teal == rgb(144, 255, 102) && ringFirstFor(teal) == brass);
     std::vector<unsigned char> last = sys.last();
     CHECK(last.size() == 51);
     for (int i = 0; i < kRingLeds; ++i) CHECK(last[static_cast<std::size_t>(2 + 3 * i)] == dim.r && last[static_cast<std::size_t>(3 + 3 * i)] == dim.g);
@@ -935,6 +937,31 @@ void testTurbo() {
     }
 }
 
+// Each theme's ring colour is its screen's cursor colour (owner, 2026-12-02): the same hue within 3 degrees, bright,
+// and at least 55% saturated (a pale one shows white on a LED). BROWN's stays BRASS, the owner's pick.
+void testRingFollowsTheScreen() {
+    const auto hsv = [](int r, int g, int b, double& h, double& s) {
+        const double R = r / 255.0, G = g / 255.0, B = b / 255.0, mx = std::max({R, G, B}), mn = std::min({R, G, B}), d = mx - mn;
+        s = mx > 0 ? d / mx : 0;
+        if (d == 0) h = 0;
+        else if (mx == R) h = 60 * std::fmod((G - B) / d + 6, 6.0);
+        else if (mx == G) h = 60 * ((B - R) / d + 2);
+        else h = 60 * ((R - G) / d + 4);
+    };
+    CHECK(ringThemeColour(0) == rgb(255, 170, 30));
+    for (int t = 1; t < kRingThemes; ++t) {
+        const SDL_Color teal = kThemeTable[t].teal;
+        const Rgb ring = ringThemeColour(t);
+        double th, ts, rh, rs;
+        hsv(teal.r, teal.g, teal.b, th, ts);
+        hsv(ring.r, ring.g, ring.b, rh, rs);
+        double apart = std::fabs(th - rh);
+        if (apart > 180) apart = 360 - apart;
+        CHECK(apart < 3.0 && rs >= 0.55 && std::max({ring.r, ring.g, ring.b}) == 255);
+        if (apart >= 3.0) std::printf("    %s: the ring %.0f degrees from the screen's %.0f\n", kThemeTable[t].name, rh, th);
+    }
+}
+
 int main(int argc, char** argv) {
     SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
     struct Test {
@@ -945,7 +972,7 @@ int main(int argc, char** argv) {
         {"testTheRules", testTheRules}, {"testFromTheEnvironment", testFromTheEnvironment}, {"testTheFiles", testTheFiles},
         {"testTheSetPage", testTheSetPage}, {"testKept", testKept}, {"testRingLevel", testRingLevel}, {"testTheVolumeKeys", testTheVolumeKeys},
         {"testTheRingFollowsTheSong", testTheRingFollowsTheSong}, {"testScenesAndColours", testScenesAndColours}, {"testTrackColours", testTrackColours},
-        {"testFilterDialsWriteNoLight", testFilterDialsWriteNoLight}, {"testTurbo", testTurbo},
+        {"testFilterDialsWriteNoLight", testFilterDialsWriteNoLight}, {"testTurbo", testTurbo}, {"testRingFollowsTheScreen", testRingFollowsTheScreen},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

@@ -459,6 +459,10 @@ public:
         std::shared_ptr<const Clip> hitsOf;
     };
     const LaneSound& laneSound(int track, int lane) const { return sounds_[track][lane]; }
+    // A built-in drum's outline and length (owner, 2026-12-02: "a waveform in the EDIT section of the KIT screen so
+    // it's not just blank"): a built-in drum left as it is has no peaks of its own (LaneSound::peaks), so the KIT
+    // screen draws this one. Made the first time a lane asks, from DrumKit::builtIn, and kept. App thread only.
+    static const std::vector<float>& builtInOutline(int lane, float* seconds = nullptr);
     // THE MEMORY GUARD (2026-11-28; drums-and-samples.md, "The memory guard"; memory.hpp). What the recordings take
     // now: every copy this session holds (the file as read, its shape, its FIT, a multisample's notes being read;
     // each counted once however many hold it) and the engine's own (Engine::sampleBytes, those on their way back to
@@ -743,6 +747,12 @@ public:
     int undoSteps() const;
     int redoSteps() const { return static_cast<int>(redo_.size()); }
     void noteEdit(); // something in a pattern has just changed
+    // A TAKE (owner, 2026-12-02: "a quick undo recording button on the PADS page"): from the moment the song plays
+    // with RECORD on to the moment it stops or RECORD goes off, everything written is ONE step of undo, however long
+    // the pauses between hits (a burst otherwise ends after 0.7 s still). SEL + B then takes the whole take back.
+    // takeToUndo: a take just ended having written something, and nothing has been edited or undone since (the PADS
+    // line says SEL+B UNDOES THE TAKE).
+    bool takeToUndo() const { return takeToUndo_ && !taking_; }
     // A list of recordings is open on the screen shown (the App says so each frame, before update). What
     // it puts on as the cursor goes is not watched for undo until it closes, however long it rests on
     // each: a visit is one step of undo (from before it opened to what A kept), or none where the sound
@@ -1316,6 +1326,8 @@ private:
     bool editing_ = false, restoring_ = false, undoReady_ = false;
     bool browsing_ = false; // a list of recordings is open on the screen shown
     Uint32 editedAt_ = 0;
+    bool taking_ = false;      // a TAKE: RECORD on and the song playing (its edits are one step of undo)
+    bool takeToUndo_ = false;  // the last take wrote something, and SEL + B would take back exactly it
     std::uint64_t cellMark_ = 0;
     void serveDesigner();
     void serveKit(const DesignRequest& r); // a KIT's requests (serveDesigner)
@@ -1374,8 +1386,27 @@ private:
     unsigned midiHeard_ = 0;
     int midiKeyboards_ = 0; // the thread's count, as of the last frame (hearMidi)
     // Notes being recorded: where each was written, until its key is let go.
-    struct Recording { bool on = false; int track = 0, scene = 0, bar = 0, slot = 0, startedAt = 0; };
+    struct Recording {
+        bool on = false;
+        int track = 0, scene = 0, bar = 0, slot = 0, startedAt = 0;
+        // Played in the second half of a step: written on the next, once it begins (writePending).
+        bool pending = false, letGo = false;
+        int pendingStep = 0, pendingScene = 0;
+        float velocity = 0.f;
+    };
     Recording recordingNote_[128];
+    // A drum hit played in the second half of a step, for the next (as a note's pending).
+    struct PendingHit { int track = 0, lane = 0, step = 0, scene = 0; float velocity = 0.f; };
+    static constexpr int kPendingHits = 16;
+    PendingHit pendingHits_[kPendingHits];
+    int pendingHitCount_ = 0, pendingNotes_ = 0;
+    // Recording ON THE NEAREST STEP (owner, 2026-12-02: "it doesn't start on the one for the next measure"): a hit or
+    // a key played in the first half of a step is written on it; in the second half, on the step after, written
+    // once that step has begun (so the engine does not play it a second time on the way: it was heard as played).
+    bool forNextStep() const;
+    void writeDrumHit(int track, int lane, float velocity);
+    void writeNoteOn(int track, int pitch, float velocity);
+    void writePending(); // once a frame: what waits for its step, written once the step has begun (or let go if stopped)
     static float ui_stickSpeed();
     void keepSettings(); // settings.txt is owed, if what it would say is not what the card has
     std::string settingsText() const;

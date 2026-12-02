@@ -233,9 +233,10 @@ void PadsScreen::onButton(const ButtonEvent& event, const Input& input) {
     if (b == Button::Start) {
         // (SELECT + START turns the handheld off, elsewhere: never seen here, above.) The let-go is update()'s.
         if (event.down && !startDown_) {
+            // Stopped, nothing starts on the press (owner, 2026-12-02: it "starts then stops, then takes another
+            // start to count in"): a hold arms RECORD and then plays, so COUNT IN counts it in; a tap plays on its
+            // let-go. Playing, the press waits too: a tap stops, a hold arms or disarms (watchStart).
             startDown_ = true, startActed_ = false, startTimed_ = false;
-            startPlayed_ = !project_.playing;
-            if (startPlayed_) session_.togglePlay(true); // stopped: it plays at once
         }
         return;
     }
@@ -265,11 +266,16 @@ void PadsScreen::watchStart(const Input& input, Uint32 nowMs) {
     if (input.held(Button::Start)) {
         if (!startActed_ && nowMs - startAt_ >= kRecordHoldMs) {
             startActed_ = true;
-            session_.setMidiRecording(!session_.midiRecording());
+            if (project_.playing) {
+                session_.setMidiRecording(!session_.midiRecording()); // playing: armed or disarmed, playing on
+            } else {
+                session_.setMidiRecording(true); // stopped: RECORD, then play (COUNT IN counts it in)
+                session_.togglePlay(true);
+            }
         }
         return;
     }
-    if (!startActed_ && !startPlayed_ && project_.playing) session_.togglePlay(true); // a tap while playing: stop
+    if (!startActed_) session_.togglePlay(true); // a tap: play from stopped, stop while playing
     startDown_ = false;
 }
 
@@ -345,10 +351,14 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         fill(r, static_cast<int>(leftOf), static_cast<int>(lineY) + 1, d, d, project_.playing && !beat ? kLine : kStop);
     }
     const int barNow = project_.playing ? project_.cellBarPlaying(project_.track) : -1;
-    if (barNow >= 0 && *arm && project_.playScene >= 0) {
+    // Stopped after a take that wrote something: how to take it back (owner, 2026-12-02: "a quick undo recording
+    // button"; the take is one step of undo, Session::takeToUndo).
+    const bool undoTake = !project_.playing && session_.takeToUndo() && *arm;
+    if ((barNow >= 0 && *arm && project_.playScene >= 0) || undoTake) {
         char where[24];
-        const int bars = track.bars[project_.playScene] < 1 ? 1 : track.bars[project_.playScene];
-        if (barNow >= bars) std::snprintf(where, sizeof where, "FILL");
+        const int bars = barNow < 0 ? 1 : (track.bars[project_.playScene] < 1 ? 1 : track.bars[project_.playScene]);
+        if (undoTake) std::snprintf(where, sizeof where, "SEL+B: UNDO TAKE");
+        else if (barNow >= bars) std::snprintf(where, sizeof where, "FILL");
         else std::snprintf(where, sizeof where, "BAR %d/%d", barNow + 1, bars);
         const float w = fonts.small.width(where), x = leftOf - 14.f - w;
         float headEnd = 8.f;
@@ -357,7 +367,7 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
             padHeadLine(padSetupOf(project_, track), headNow, sizeof headNow);
             headEnd += fonts.small.width(headNow);
         }
-        if (x > headEnd + 14.f) fonts.small.draw(r, x, lineY, where, kDim);
+        if (x > headEnd + 14.f) fonts.small.draw(r, x, lineY, where, undoTake ? kBrass : kDim);
     }
     // START held towards RECORD: a bar under the word fills (the house's hold bar).
     const float hold = recordHoldPart();

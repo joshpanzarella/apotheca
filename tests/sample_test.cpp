@@ -729,6 +729,36 @@ void testRollingALanesStarts() {
     CHECK(drums.diceHits(3) == 1);
 }
 
+// A built-in drum's EDIT shows its outline and length (owner, 2026-12-02: "so it's not just blank"): the built-in
+// sounds' own outlines, a length each (the crash the longest), and ink in every built-in lane's EDIT box.
+void testBuiltInOutlines() {
+    float longest = 0.f;
+    int longestLane = -1;
+    for (int lane = 0; lane < kDrumLanes; ++lane) {
+        float seconds = 0.f;
+        const std::vector<float>& peaks = Session::builtInOutline(lane, &seconds);
+        float top = 0.f;
+        for (float p : peaks) top = std::max(top, p);
+        CHECK(!peaks.empty() && seconds > 0.05f && top > 0.1f);
+        if (seconds > longest) longest = seconds, longestLane = lane;
+    }
+    CHECK(longestLane == 7 && Session::builtInOutline(-1).empty() && Session::builtInOutline(kDrumLanes).empty());
+    Rig rig(tempFolder("outlines"));
+    rig.session().view = View::Device;
+    rig.frames(2);
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    rig.app.draw(canvas.r, *canvas.fonts);
+    for (int lane = 0; lane < kDrumLanes; ++lane) {
+        const int y = KitScreen::kLaneTop + lane * KitScreen::kLaneRowH + KitScreen::kLaneRowH / 2;
+        int ink = 0;
+        for (int x = KitScreen::kWaveX + 2; x < KitScreen::kWaveX + 30; ++x) ink += canvas.is(x, y, ui::kDim) || canvas.is(x, y, ui::kText) ? 1 : 0;
+        CHECK(ink > 10);
+        if (ink <= 10) std::printf("    lane %d: its EDIT box is blank\n", lane + 1);
+    }
+}
+
 void testTheKitScreen() {
     const std::string folder = tempFolder("samples");
     writeWav(folder + "/alpha.wav", steady(0.5f, 0.25f), 48000);
@@ -6305,6 +6335,7 @@ int main(int argc, char** argv) {
     testWhereAHitStarts();
     testRollingALanesStarts();
     testTheKitScreen();
+    testBuiltInOutlines();
     testCatch();
     testCatchingBarsAndATrack();
     testBouncingIntoSamples();

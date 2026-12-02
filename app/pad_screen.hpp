@@ -71,16 +71,14 @@ private:
     Held held_[kPads];
     bool stickPushed_ = false; // the stick is away from the middle (as of this frame: watchStick)
     bool stickClick_ = false;  // ...and it left the middle this frame: one click, if PADS is up
-    // START: a tap plays / stops; held kRecordHoldMs it turns RECORD on or off (owner, 2026-12-01). From stopped the
-    // press plays at once (so holding on is "play and record"); while playing the stop waits for the let-go, so a
-    // hold arms or disarms without stopping.
+    // START: a tap plays / stops, on its let-go; held kRecordHoldMs it is RECORD (owner, 2026-12-01 and -02). Stopped, a
+    // hold turns RECORD on and then plays, so COUNT IN counts it in; playing, a hold arms or disarms, playing on.
 public:
     static constexpr Uint32 kRecordHoldMs = 500; // (as ui::kHoldUndoneMs: the house's half-second hold)
     float recordHoldPart() const;                 // 0..1 while START is held towards the toggle (its bar); else 0
 private:
     void watchStart(const Input& input, Uint32 nowMs);
     bool startDown_ = false;    // START is down, pressed on this tab
-    bool startPlayed_ = false;  // ...and its press started the song (nothing to do on the let-go)
     bool startActed_ = false;   // ...and it was held long enough: RECORD turned
     bool startTimed_ = false;   // startAt_ is set (the press is seen in onButton, the time in update)
     Uint32 startAt_ = 0, startNow_ = 0;

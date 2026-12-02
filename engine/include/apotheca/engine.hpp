@@ -568,6 +568,10 @@ public:
     // or a bus. For the tests: what the engine plays, not what the project says. No lock, any thread.
     int effectKindIn(int track, int slot) const;
     int playStep() const { return playStep_.load(std::memory_order_relaxed); }   // 0..15, or -1 when stopped
+    // How far into the step playing the engine is, 0 (its start) to 1 (the next one's), as of its last chunk: a hit
+    // played on the pads or a key is put on the NEAREST step, not the one playing (owner, 2026-12-02: a hit just
+    // before the one landed on the step before it). Any thread.
+    float playPart() const { return playPart_.load(std::memory_order_relaxed); }
     // 0..15, or -1 when stopped. With it, in one read, how many Command::ScenesMoved the audio
     // thread has taken so far (counted round at kMovesHeardRound): a caller that has sent more
     // knows this scene number is from before the ones still on their way.
@@ -1223,6 +1227,7 @@ private:
         return at;
     }
     std::atomic<int> playStep_{-1};
+    std::atomic<float> playPart_{0.f}; // playPart
     std::atomic<unsigned> playScene_{0}; // the scene playing + 1 in its low byte, movesHeard_ above it: one read gives both
     unsigned movesHeard_ = 0;            // Command::ScenesMoved taken so far (the audio thread's)
     void tellScene(int scene) { playScene_.store(((movesHeard_ % kMovesHeardRound) << 8) | static_cast<unsigned>(scene + 1), std::memory_order_relaxed); }

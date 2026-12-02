@@ -1095,20 +1095,26 @@ void KitScreen::drawLaneRow(SDL_Renderer* r, const Fonts& fonts, int lane, SDL_C
         const float lineGap = 4.f, linesH = 2.f * goneFont.capHeight() + lineGap;
         goneFont.draw(r, waveX + 4.f, y + (h - linesH) / 2.f, gone, kBrass);
         goneFont.draw(r, waveX + 4.f, y + (h - linesH) / 2.f + goneFont.capHeight() + lineGap, plays, kBrass);
-    } else if (!sound.peaks.empty()) {
+    } else {
+        // A built-in drum left as it is has no outline of its own: the built-in sound's (Session::builtInOutline).
+        float builtInSeconds = 0.f;
+        const bool builtIn = sound.peaks.empty() && sourceOf(lane) == kSourceBuiltIn;
+        const std::vector<float>& peaks = builtIn ? Session::builtInOutline(lane, &builtInSeconds) : sound.peaks;
+        if (peaks.empty()) goto noPicture;
         if (sound.shaping) std::snprintf(text, sizeof text, "MAKING");
         else if (sound.waiting) std::snprintf(text, sizeof text, "FITTING");
-        else std::snprintf(text, sizeof text, "%.1f S", sound.seconds);
+        else std::snprintf(text, sizeof text, "%.1f S", builtIn ? builtInSeconds : sound.seconds);
         // The picture in what the seconds leave (it had 70 pixels kept for them; the column is narrower since SOURCE).
-        const int count = static_cast<int>(sound.peaks.size()), ww = waveW - 2 - static_cast<int>(fonts.small.width(text)) - 6;
+        const int count = static_cast<int>(peaks.size()), ww = waveW - 2 - static_cast<int>(fonts.small.width(text)) - 6;
         for (int i = 0; i < count; ++i) {
-            const int ph = 1 + static_cast<int>(sound.peaks[static_cast<std::size_t>(i)] * (h - 3));
+            const int ph = 1 + static_cast<int>(peaks[static_cast<std::size_t>(i)] * (h - 3));
             fill(r, waveX + ww * i / count, y + (h - ph) / 2, 1, ph, here ? kText : kDim);
         }
         if (lane == headLane_) drawPlayhead(r, head_, lastMs_, waveX, y + 1, ww, h - 2);
         const bool edited = !trk().laneEdit[lane].atRest(); // (its seconds purple, as a FIT that is on)
         fonts.small.drawRight(r, waveX + waveW - 2.f, y + (h - fonts.small.capHeight()) / 2.f, text, sound.waiting ? kBrass : edited ? kPurple : kDim);
     }
+noPicture:
     if (here && !onKit_ && column_ == kEdit) outline(r, waveX - 1, y - 1, waveW + 2, h + 2, cursorColor, 2);
 }
 

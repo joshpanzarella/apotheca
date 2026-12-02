@@ -673,7 +673,7 @@ track's name is typed L1 and R1 are the keys'.
 | THEME | The colours: BROWN, DRACULA, NORD, GRUVBOX, TOKYO, MONOKAI, SOLARIZED, GITHUB, LATTE or ONE, kept for next time | |
 | PIANO ROLL SHOWS | 1, 2 or 3 octaves | |
 | RECORD | OFF, or ON: while the song plays, what you play is written: the PADS tab, X on the piano roll or the drum grid, a USB keyboard. **Hold START on the PADS tab** turns it on or off too. (It was USB KEYBOARD until 2026-12-01) | |
-| CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with RECORD ONRD). It is never in a bounce, and CATCH never takes it | |
+| CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with RECORD ON). It is never in a bounce, and CATCH never takes it | |
 | COUNT IN | OFF, or ONE BAR: with RECORD ON, START clicks a bar first (the box above the bar counts 4, 3, 2, 1) and the song starts after it. START again calls it off | |
 | MUTES | AT ONCE, or NEXT BAR: a mute or a solo pressed while the song plays lands on the next bar line. Until then its M or S is drawn hollow on the track's head and the track sounds as it did. Stop lands it at once; pressing it back before the line calls it off | |
 | WIFI PAGE | | On / off. On Apotheca's own system the row reads the page's name (`ON apotheca.local/4821`), with the address beside it (`or 192.168.1.5/4821`) |
@@ -1801,6 +1801,15 @@ the dot beats with it, lit on each beat, and **BAR 2/4** beside it says which ba
 writing into (FILL in a cell's FILL bar). On a synth track the left of the line is the PLAY mode, the key and the
 octave; where the two would meet, the bar is left out.
 
+**Hits and keys go on the nearest step.** One played in the first half of a step is written on that step; one
+in its second half, on the next step (a hit just before the one lands on the one of the next bar, not the last
+step of this one). It sounds when you play it either way.
+
+**A take is one step of undo.** Everything written from the moment the song plays with RECORD on until it stops
+(or RECORD goes off) comes back with **one SEL + B**, however long you paused between hits. Once the song stops
+after a take that wrote something, the line says **SEL+B: UNDO TAKE**. (The same goes for X on the grids and a USB
+keyboard: a take is a take, whatever played it.)
+
 - **A drum track: the eight lanes, in order.** What is held sounds; with
   recording on (SET: RECORD ON, or hold START here) and the song playing,
   each hit is written into the cell that is playing, on the step it was
@@ -1834,10 +1843,10 @@ octave; where the two would meet, the bar is left out.
     played in, as a USB keyboard's chord is. Two pads that share a note
     sound it once, and it lasts until the last of them is let go.
 - **L1 / R1** play the track before / after. **START** plays and stops the
-  song. **Hold START half a second: RECORD on or off** (a bar fills under the
-  word top right, which reads RECORD or PLAY ONLY). From stopped, the press
-  starts the song at once, so holding on is play and record; while playing, a
-  hold arms or disarms without stopping (a quick tap stops, on its let-go). Holding one pad does not cut the others.
+  song. **Hold START half a second: RECORD.** From stopped, holding it turns RECORD on and *then* starts the song,
+  so COUNT IN (SET) counts you in: one hold, and you are recording from the top. A bar fills under the word top
+  right while you hold. A tap plays (on its let-go). While the song plays, a hold turns RECORD on or off and the
+  song plays on; a tap stops it. Holding one pad does not cut the others.
 - A frozen track's pads say UNFREEZE FIRST instead of writing; they still
   sound while stopped, as X does.
 
@@ -2729,6 +2738,10 @@ FIT, full VOLUME), and a hat on lane 3 or 4 is in CHOKE 1. It is one step of
 undo, and B with A still held gives back the kit you had. The stop reads
 FOLDER and the folder's name until a lane is changed (or the song is opened
 again: then YOUR OWN).
+
+**The EDIT column shows every lane's sound**: a recording's outline, a synth
+voice's, and a built-in drum's too, each with its length (0.6 S for the kick,
+1.8 S for the crash), so a lane is never a blank box.
 
 | On | Hold A + stick up / down | B |
 | --- | --- | --- |

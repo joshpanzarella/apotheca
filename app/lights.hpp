@@ -140,12 +140,15 @@ inline Rgb lightColourOf(int which) {
 // BROWN's until it is given one. (Only BROWN's was asked for; the rest are picks nobody has seen.)
 constexpr int kRingThemes = 10;
 inline Rgb ringThemeColour(int theme) {
-    // BROWN's BRASS (the owner's word); the others each theme's best-known colour, unseen on the ring:
-    // DRACULA purple, NORD frost, GRUVBOX orange, TOKYO indigo, MONOKAI lime, SOLARIZED cyan, GITHUB blue,
-    // LATTE mauve, ONE magenta.
-    static const std::uint8_t kSet[kRingThemes][3] = {{255, 170, 30}, {190, 90, 255}, {110, 200, 255}, {255, 110, 20},
-                                                      {110, 80, 255}, {150, 255, 20}, {20, 200, 170}, {30, 110, 255},
-                                                      {140, 40, 255}, {235, 30, 200}};
+    // BROWN's BRASS (the owner's word). The others are the theme's own cursor colour (`teal` in ui.hpp's
+    // kThemeTable, the colour on screen most): its hue exactly, as bright as the LEDs go, and no paler than 60%
+    // saturation, as a pale colour shows white on a LED (owner, 2026-12-02: "some of these ring colors are not very
+    // close, or do not fit any of the other colors in the theme"; they were each theme's best-known colour by name:
+    // DRACULA purple, NORD frost, GRUVBOX orange, TOKYO indigo, MONOKAI lime, SOLARIZED cyan, GITHUB blue, LATTE
+    // mauve, ONE magenta). lights_test testRingFollowsTheScreen holds each to its theme's hue.
+    static const std::uint8_t kSet[kRingThemes][3] = {{255, 170, 30}, {102, 228, 255}, {173, 255, 102}, {144, 255, 102},
+                                                      {102, 255, 231}, {190, 255, 61}, {15, 163, 255}, {23, 118, 255},
+                                                      {122, 21, 255}, {18, 92, 255}};
     Rgb c;
     if (theme < 0 || theme >= kRingThemes) theme = 0;
     c.r = kSet[theme][0], c.g = kSet[theme][1], c.b = kSet[theme][2];

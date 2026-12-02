@@ -435,6 +435,7 @@ void Session::update(Uint32 nowMs) {
         project.playBar = engine.playBar();
         if (engine.playStep() == step) { project.playStep = step; break; }
     }
+    writePending(); // hits and keys played in a step's second half, for the step that has now begun
     // AT END STOP: the engine has stopped the playing it was last sent, by itself, at the song's end.
     if (project.playing && playsSent_ != 0 && engine.songEnded() == playsSent_) project.playing = false;
     syncClick();
@@ -477,7 +478,22 @@ void Session::update(Uint32 nowMs) {
         soundMark_ = mark;
         noteEdit();
     }
-    if (editing_ && !browsing_ && nowMs - editedAt_ >= 700) {
+    // A TAKE (takeToUndo): its start closes what was being edited before it, it is not closed by a pause, and its end
+    // closes it, so the take is its own step of undo.
+    const bool taking = undoReady_ && midiRecord_ && project.playing;
+    if (taking != taking_) {
+        if (taking) {
+            if (editing_) settled_ = patternsNow(); // (what was being edited before it: its own step, ended here)
+            editing_ = false;
+            takeToUndo_ = false;
+        } else {
+            takeToUndo_ = editing_; // it wrote something: that step is the take
+            if (editing_) settled_ = patternsNow();
+            editing_ = false;
+        }
+        taking_ = taking;
+    }
+    if (editing_ && !browsing_ && !taking_ && nowMs - editedAt_ >= 700) {
         editing_ = false;
         settled_ = patternsNow();
     }
@@ -1659,6 +1675,7 @@ void Session::restoreSounds(const StepRead& was, const bool same[kNumTracks]) {
 // moment begins a step: what there was at that still moment goes on the pile.
 void Session::noteEdit() {
     if (restoring_ || !undoReady_) return;
+    if (!taking_) takeToUndo_ = false; // (an edit since the take: SEL + B would take back that one first)
     if (!editing_) {
         editing_ = true;
         undo_.push_back({settled_, -1});
@@ -2073,6 +2090,7 @@ void Session::restorePatterns(const std::string& text, int movedFrom, int movedB
 
 bool Session::undo() {
     if (undo_.empty()) return false;
+    takeToUndo_ = false;
     const UndoStep back = undo_.back();
     undo_.pop_back();
     hitsSense_ = 0; // an AT HITS still being found is called off: what is put back stands when the hits land

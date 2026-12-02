@@ -958,9 +958,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (`LightColour`, `ringColours`; a row shown only where STICK LIGHT is; `lightcolour N` in
   settings.txt, left out at THEME): premade colours, TRACK (twelve hues, the track up) and RAINBOW (a
   hue a LED, turning a LED a beat). **The owner has seen the colours and likes them** (2026-11-17).
-  **THEME's colour is picked for the ring, theme by theme** (`ringThemeColour`: BROWN's is BRASS, the
-  owner's word; the others are unseen picks (LATTE mauve, ONE magenta); a new theme must be given one, a `static_assert`
-  counts). A bar's first step is brass, or white where the ring is too near brass (`ringFirstFor`).
+  **THEME's colour on the ring is the theme's own cursor colour** (`ringThemeColour`; owner, 2026-12-02: the
+  earlier picks by name, DRACULA purple, GRUVBOX orange and the rest, "do not fit any of the other colors in the
+  theme"): the `teal` of its kThemeTable row, its hue exactly, as bright as the LEDs go and at least 60% saturated
+  (pale shows white on a LED). BROWN's is still BRASS (the owner's word). `lights_test` `testRingFollowsTheScreen`
+  holds each within 3 degrees of its screen's hue; a new theme must be given one (a `static_assert` counts). A bar's first step is brass, or white where the ring is too near brass (`ringFirstFor`).
 - **NETWORK: our firmware's WiFi is joined on the SET page** (2026-11-18, `docs/plans/firmware-plan.md`
   section 14 on branch `firmware`; `app/wifi.hpp`, `tests/wifi_test.cpp`). The row is under WIFI PAGE,
   **only where `APOTHECA_WIFI` names the system's `apotheca-wifi`** (`Session::wifiHere`; the port: no row,

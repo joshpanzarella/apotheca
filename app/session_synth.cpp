@@ -1057,14 +1057,29 @@ void Session::setCountIn(bool on) {
 
 // A pad touched (X on the piano roll or the drum grid): the MIDI record path, shared. Out-of-range
 // pitches and lanes are ignored (MIDI's own events never are, but the screens pass cursor values).
+bool Session::forNextStep() const { return engine.playPart() >= 0.5f; }
+
 void Session::padNoteOn(int pitch, float velocity) {
     if (pitch < 0 || pitch > 127 || !isSynth(project.current().kind)) return;
     if (!midiRecord_ || !project.playing) return;
     if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
+    if (project.playScene < 0 || project.playStep < 0) return;
+    if (forNextStep()) {
+        Recording& rec = recordingNote_[pitch];
+        if (!rec.pending) ++pendingNotes_;
+        rec.pending = true, rec.letGo = false;
+        rec.track = project.track, rec.pendingStep = project.playStep, rec.pendingScene = project.playScene, rec.velocity = velocity;
+        return;
+    }
+    writeNoteOn(project.track, pitch, velocity);
+}
+
+void Session::writeNoteOn(int t, int pitch, float velocity) {
     const int scene = project.playScene, step = project.playStep;
-    if (scene < 0 || step < 0) return;
-    TrackData& track = project.current();
-    const int bar = project.cellBarPlaying(project.track); // the bar playing: the FILL's, where it plays
+    if (scene < 0 || step < 0 || t < 0 || t >= project.trackCount()) return;
+    TrackData& track = project.tracks[t];
+    if (!isSynth(track.kind)) return;
+    const int bar = project.cellBarPlaying(t); // the bar playing: the FILL's, where it plays
     NotePattern& pattern = track.notes[scene][bar];
     int slot = pattern.at(pitch, step);
     if (slot < 0) slot = pattern.used() < kMaxNotes ? pattern.freeSlot() : -1;
@@ -1077,12 +1092,12 @@ void Session::padNoteOn(int pitch, float velocity) {
     note.velocity = velocity < 0.05f ? 0.05f : velocity;
     Recording& rec = recordingNote_[pitch];
     rec.on = true;
-    rec.track = project.track;
+    rec.track = t;
     rec.scene = scene;
     rec.bar = bar;
     rec.slot = slot;
     rec.startedAt = bar * kSteps + step;
-    sendNoteBar(project.track, scene, bar);
+    sendNoteBar(t, scene, bar);
 }
 
 void Session::padNoteOff(int pitch) {
@@ -1090,6 +1105,10 @@ void Session::padNoteOff(int pitch) {
     // Let go: the recorded note is as long as it was held, in whole steps, to the end of its bar at most.
     // Ungated (as MIDI's was): letting go finishes a note started while armed, however it is now.
     Recording& rec = recordingNote_[pitch];
+    if (rec.pending) { // let go before its step began: written as a step long, then
+        rec.letGo = true;
+        return;
+    }
     if (!rec.on) return;
     if (frozenLocked(rec.track)) unfreeze(rec.track); // frozen while held: the lengthening is heard live
     rec.on = false;
@@ -1111,14 +1130,50 @@ void Session::padDrumHit(int lane, float velocity) {
     if (lane < 0 || lane >= kDrumLanes || project.current().kind != TrackKind::Drums) return;
     if (!midiRecord_ || !project.playing) return;
     if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
+    if (project.playScene < 0 || project.playStep < 0) return;
+    if (forNextStep()) {
+        if (pendingHitCount_ < kPendingHits) pendingHits_[pendingHitCount_++] = {project.track, lane, project.playStep, project.playScene, velocity};
+        return;
+    }
+    writeDrumHit(project.track, lane, velocity);
+}
+
+void Session::writeDrumHit(int t, int lane, float velocity) {
     const int scene = project.playScene, step = project.playStep;
-    if (scene < 0 || step < 0) return;
-    TrackData& track = project.current();
-    const int bar = project.cellBarPlaying(project.track); // the bar playing: the FILL's, where it plays
+    if (scene < 0 || step < 0 || t < 0 || t >= project.trackCount() || project.tracks[t].kind != TrackKind::Drums) return;
+    TrackData& track = project.tracks[t];
+    const int bar = project.cellBarPlaying(t); // the bar playing: the FILL's, where it plays
     DrumPattern& pattern = track.drums[scene][bar];
     pattern.level[lane][step] = velocity < 0.05f ? 0.05f : velocity;
     pattern.fromDice[lane][step] = false; // played by hand: the player's own
-    sendDrumHit(project.track, scene, bar, lane, step); // the one hit: the whole cell for each filled the queue
+    sendDrumHit(t, scene, bar, lane, step); // the one hit: the whole cell for each filled the queue
+}
+
+void Session::writePending() {
+    if (pendingHitCount_ == 0 && pendingNotes_ == 0) return;
+    const bool stopped = !project.playing || project.playStep < 0;
+    int kept = 0;
+    for (int i = 0; i < pendingHitCount_; ++i) {
+        const PendingHit& hit = pendingHits_[i];
+        if (stopped) continue; // (stopped before its step: nothing to write it on)
+        if (project.playStep == hit.step && project.playScene == hit.scene) {
+            pendingHits_[kept++] = hit; // its step has not begun yet
+            continue;
+        }
+        writeDrumHit(hit.track, hit.lane, hit.velocity);
+    }
+    pendingHitCount_ = kept;
+    if (pendingNotes_ == 0) return;
+    for (int pitch = 0; pitch < 128; ++pitch) {
+        Recording& rec = recordingNote_[pitch];
+        if (!rec.pending) continue;
+        if (!stopped && project.playStep == rec.pendingStep && project.playScene == rec.pendingScene) continue;
+        rec.pending = false;
+        --pendingNotes_;
+        if (stopped) continue;
+        writeNoteOn(rec.track, pitch, rec.velocity);
+        if (rec.letGo) padNoteOff(pitch); // (let go meanwhile: a step long)
+    }
 }
 
 // What the USB keyboard played since the last frame. The sound has already
