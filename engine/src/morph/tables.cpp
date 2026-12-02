@@ -251,7 +251,7 @@ long sizeOffset(int m) {
 
 const float* Table::at(int frame, int m) const { return data.data() + static_cast<std::size_t>(frame) * frameFloats() + sizeOffset(m); }
 
-Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const std::vector<double>& sine, bool onePeak) {
+Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const std::vector<double>& sine, double liftMost) {
     Table table;
     if (frames < kFramesLeast) frames = kFramesLeast;
     table.frames = frames;
@@ -273,24 +273,26 @@ Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const st
         }
         fft().run(a, length, true);
     };
-    // The top size's peak: every size of the frame is scaled so it is 1 (onePeak: so the loudest
-    // frame's is).
+    // The top size's peak: every size of the frame is scaled so it is 1 (with liftMost, by no more than
+    // liftMost times what lifts the loudest frame to 1).
     const auto peakOf = [&](std::size_t from) {
         inverse(from, 0, 1.0);
         double peak = 0.0;
         for (int i = 0; i < sizeLength(0); ++i) peak = std::fabs(a[i].re) > peak ? std::fabs(a[i].re) : peak;
         return peak;
     };
+    std::vector<double> peaks(static_cast<std::size_t>(frames), 0.0);
     double loudest = 0.0;
-    if (onePeak)
+    if (liftMost > 0.0)
         for (int f = 0; f < frames; ++f) {
-            const double p = peakOf(firstOf(f));
-            loudest = p > loudest ? p : loudest;
+            peaks[static_cast<std::size_t>(f)] = peakOf(firstOf(f));
+            loudest = peaks[static_cast<std::size_t>(f)] > loudest ? peaks[static_cast<std::size_t>(f)] : loudest;
         }
     for (int f = 0; f < frames; ++f) {
         const std::size_t from = firstOf(f);
-        const double peak = onePeak ? loudest : peakOf(from);
-        const double scale = peak > 1e-12 ? 1.0 / peak : 1.0;
+        const double peak = liftMost > 0.0 ? peaks[static_cast<std::size_t>(f)] : peakOf(from);
+        double scale = peak > 1e-12 ? 1.0 / peak : 1.0;
+        if (liftMost > 0.0) scale = loudest > 1e-12 ? std::min(scale, liftMost / loudest) : 1.0;
         {
             for (int m = 0; m < kSizes; ++m) {
                 const int length = sizeLength(m);
@@ -420,7 +422,7 @@ Table tableFromRecording(const float* left, const float* right, long length, int
             s[f * row + n] = size * ps;
         }
     }
-    return tableFromHarmonics(kOwnFrames, c, s, true);
+    return tableFromHarmonics(kOwnFrames, c, s, kOwnLiftMost);
 }
 
 float tableReadAt(const Table& t, double place, double x) {

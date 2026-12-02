@@ -1136,11 +1136,11 @@ static void testOwnTable() {
     const std::vector<float> rec = twoWaves();
     const Table t = tableFromRecording(rec.data(), nullptr, static_cast<long>(rec.size()), 0, 1000);
     CHECK(t.frames == kOwnFrames && t.data.size() == static_cast<std::size_t>(kOwnFrames) * frameFloats());
-    const double scale = t.harmonic(0, 1) / kWaveA[1];
     double worst = 0.0, phaseWorst = 0.0;
     for (int f = 0; f < kOwnFrames; ++f) {
         if (f == 31) continue;
         const double* want = f < 32 ? kWaveA : kWaveB;
+        const double scale = t.harmonic(f, 1) / want[1]; // (each frame lifted to its own peak)
         for (int n = 1; n <= 8; ++n) worst = std::max(worst, std::fabs(t.harmonic(f, n) - scale * (n <= 5 ? want[n] : 0.0)));
         for (int n : {1, 2, 3, 5}) { // read back off the largest size: the sine's phase, frame 1's
             double phase = 0.0;
@@ -1150,14 +1150,27 @@ static void testOwnTable() {
         }
     }
     CHECK(worst < 1e-5 && phaseWorst < 1e-4);
-    // One peak for the table: the loudest frame's top size at 1, B's frames as much quieter as B is.
-    float peak = 0.f, peakB = 0.f;
-    for (int f = 0; f < kOwnFrames; ++f)
-        for (int i = 0; i < sizeLength(0); ++i) {
-            peak = std::max(peak, std::fabs(t.at(f, 0)[i]));
-            if (f >= 32) peakB = std::max(peakB, std::fabs(t.at(f, 0)[i]));
-        }
-    CHECK(near(peak, 1.0, 1e-6) && peakB < 0.5f && near(t.harmonic(40, 1) / t.harmonic(0, 1), kWaveB[1] / kWaveA[1], 1e-5));
+    // Each frame lifted to its own peak (B's, a third as loud, too), as a built-in's.
+    for (int f : {0, 20, 40, 63}) {
+        float peak = 0.f;
+        for (int i = 0; i < sizeLength(0); ++i) peak = std::max(peak, std::fabs(t.at(f, 0)[i]));
+        CHECK(near(peak, 1.0, 1e-6));
+    }
+    // ...but no more than 24 dB past the loudest: B's half at 0.5 is lifted whole to 1; at 0.001 (60 dB down), only
+    // 16 times what lifts A, so it stays near silent. (B's frame's peak against A's, as made, from the lifted one's
+    // fundamental: A's frame 1 is lifted 1 / its peak.)
+    std::vector<float> faint = rec;
+    for (std::size_t i = faint.size() / 2; i < faint.size(); ++i) faint[i] *= 0.001f;
+    const Table tf = tableFromRecording(faint.data(), nullptr, static_cast<long>(faint.size()), 0, 1000);
+    for (std::size_t i = faint.size() / 2; i < faint.size(); ++i) faint[i] *= 500.f; // (0.5)
+    const Table tl = tableFromRecording(faint.data(), nullptr, static_cast<long>(faint.size()), 0, 1000);
+    float faintPeak = 0.f, liftedPeak = 0.f;
+    for (int i = 0; i < sizeLength(0); ++i) faintPeak = std::max(faintPeak, std::fabs(tf.at(40, 0)[i])), liftedPeak = std::max(liftedPeak, std::fabs(tl.at(40, 0)[i]));
+    const double ratio = 0.5 * kWaveB[1] * tl.harmonic(0, 1) / tl.harmonic(40, 1) / kWaveA[1];
+    // (Within 6%: the loudest frame of the faint table is frame 31, A with B's faint start faded into its seam, a
+    // few percent over A's own.)
+    const double want = 0.001 * kOwnLiftMost * ratio / 0.5;
+    CHECK(near(liftedPeak, 1.0, 1e-6) && faintPeak <= want * 1.0001 && faintPeak > want * 0.94 && faintPeak < 0.01f);
     // Every size holds the frame's harmonics up to its own top, and nothing past it (as a built-in's).
     for (int m : {0, 6, 12, 17}) {
         const int h = sizeHarmonics(m);

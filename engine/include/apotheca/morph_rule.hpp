@@ -339,6 +339,9 @@ inline void sideGains(double side, double* left, double* right) {
 // samples: a span shorter than kOwnFrames of them is widened from START (back from the end if it must).
 constexpr double kSeamShare = 0.125;
 constexpr int kLeastWindow = 32;
+// Each frame is lifted to peak at 1, as a built-in's, but no more than 16 times (24 dB) what lifts the
+// table's loudest frame: a drum loop's tail between two hits is a wave to play, its silence stays silence.
+constexpr double kOwnLiftMost = 16.0;
 // Where frame 0's window starts in the recording and how long each window is, in samples (rarely a
 // whole number of them). A recording of no length: 0 and 0.
 inline void ownSpan(long length, int start, int end, double* from, double* window) {

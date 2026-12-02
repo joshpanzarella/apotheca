@@ -231,11 +231,11 @@ inline bool isSynth(TrackKind kind) { return kind != TrackKind::None && kind != 
 inline bool pasteKindsFit(TrackKind from, TrackKind to) {
     return isSynth(from) == isSynth(to) && (from == TrackKind::Drums) == (to == TrackKind::Drums);
 }
-// A track that plays one recording, the track's `sample`: the sampler, and CLOUD (its grains are read
-// from it). Whatever means "this track holds a recording" (its uses, a delete, a rename, a file found
+// A track that plays one recording, the track's `sample`: the sampler, CLOUD (its grains are read from it) and MORPH (its own
+// table is made from it). Whatever means "this track holds a recording" (its uses, a delete, a rename, a file found
 // again, CATCH, RECORD, the song file's `sound` line) asks this; what means the sampler's own settings
 // asks for the sampler.
-inline bool holdsRecording(TrackKind kind) { return kind == TrackKind::Sampler || kind == TrackKind::Cloud; }
+inline bool holdsRecording(TrackKind kind) { return kind == TrackKind::Sampler || kind == TrackKind::Cloud || kind == TrackKind::Morph; } // (MORPH: its own table is made from it, batch 6)
 
 // The patterns of every scene of a track, one piece a scene, MADE THE FIRST TIME SOMETHING IS
 // WRITTEN THERE (scenes-plan.md: a song of kMaxScenes scenes uses a few, and fixed arrays at 64 were
@@ -382,12 +382,12 @@ struct TrackFields {
     PhysicPatch physic;          // when it is PHYSIC (the same: its first preset, MARIMBA). Room for 26, 23 used
     AcidPatch acid;              // when it is ACID (the same: its first preset, Classic Saw). Room for 20, 14 used
     CloudPatch cloud;            // when it is CLOUD (the same: its first preset, Soft Cloud). Room for 24, 17 used
-    MorphPatch morph;            // when it is MORPH (the same: its first preset, Analog Sweep). Room for 40, 29 used
+    MorphPatch morph;            // when it is MORPH (the same: its first preset, Analog Sweep). Room for 40, 31 used
     float macro[kSynthMacros];
     char name[11] = {};  // what the player calls the track ("BASS"); empty: its instrument's name
     bool muted = false;  // silent until unmuted; kept with the song
     bool solo = false;   // only soloed tracks are heard while any is; not kept with the song
-    char sample[64] = {};           // when it is a sampler or a CLOUD (holdsRecording): its recording's file name (as a lane's), or empty
+    char sample[64] = {};           // when it is a sampler, a CLOUD or a MORPH (holdsRecording): its recording's file name (as a lane's), or empty
     int sampler[sampler::kSettings]; // ...and its settings
     LaneEdit samplerEdit;           // ...and its EDIT (S4, 2026-11-25: lane_edit.hpp, PITCH and FINE always 0: the page has
                                     // PITCH and TUNE). The file is never written; not for a multisample or a CLOUD

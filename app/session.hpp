@@ -458,7 +458,15 @@ public:
         // SLICES AT THE HITS: its hits as found (slice_rule.hpp), once a shape: `hitsOf` is the shape they were found in.
         std::vector<slices::Found> hits;
         std::shared_ptr<const Clip> hitsOf;
+        // MORPH's own table (batch 6), made from `recording` on a helper thread (keepTables): what the engine
+        // plays, drawn as kOwnOutlinePoints points of each of its frames (empty: none yet), and whether the last
+        // one asked for was refused for memory (OWN plays ANALOG; asked again when the recording, START or END
+        // changes).
+        std::vector<float> ownOutline;
+        int ownFrames = 0;
+        bool ownNoMemory = false;
     };
+    static constexpr int kOwnOutlinePoints = 256; // a frame's points in MORPH's picture of its own table
     const LaneSound& laneSound(int track, int lane) const { return sounds_[track][lane]; }
     // A built-in drum's outline and length (owner, 2026-12-02: "a waveform in the EDIT section of the KIT screen so
     // it's not just blank"): a built-in drum left as it is has no peaks of its own (LaneSound::peaks), so the KIT
@@ -484,6 +492,11 @@ public:
     void setTrackSample(int track, const std::string& name); // "" for none
     void setSamplerSetting(int track, int id, int value);
     const LaneSound& trackSound(int track) const { return sounds_[track][0]; }
+    // MORPH's own table (batch 6): one being made for the track now (the picture says MAKING THE TABLE).
+    bool tableMaking(int track) const { return track >= 0 && track < kNumTracks && tableJobs_[track] != nullptr; }
+    // A recording picked on MORPH's SOURCE puts TABLE A on OWN unless A or B is on it (one step of undo with the
+    // pick): the screen's, after the pick (Claude's pick, open to the owner).
+    void ownTableOn(int track);
     // The SAMPLER's EDIT (S4, 2026-11-25): the lane EDIT's tools on its one recording (START and END to the
     // millisecond, the fades, GAIN, REVERSE; never PITCH or FINE, which its page has), made here from the file and
     // handed to the engine as its recording, so CHOP's slices are of the edited sound. The file is never written.
@@ -1523,6 +1536,7 @@ private:
     struct Make { bool source = true, shape = true, fit = true, install = true; };
     long long laneNeeds(std::size_t frames, int channels, const LaneEdit& edit, int fitSteps, Make make) const;
     long long loadNeeds(const WavSize& file, const LaneEdit& edit, int fitSteps) const; // a lane's, or a sampler's, from its file
+    static long long morphNeeds(const WavSize& file); // a MORPH's recording: its file read, kept, and its own table made from it
     long long heldBy(int track, int lane) const; // copies only this lane (or sampler) holds: freed when it is given another
     bool recordingSize(const std::string& name, WavSize& out) const; // its file's WavSize (.wav or .WAV)
     bool sameMultisample(int track, const std::string& name) const; // another note of the set the sampler plays, the same set
@@ -1611,6 +1625,37 @@ private:
     void startLoadJob(int track, const std::string& name, ZonePlan plan);
     void collectLoadJob(bool wait);
     void reapLoads(bool wait);
+    // MORPH's own tables (batch 6; session_samples.cpp, "MORPH's own table"): a track on OWN (A or B) with its
+    // recording read gets a table made from it on a thread of its own, as its recording, START and END are; one
+    // at a time a track. Every frame (update) and before a bounce (finishStretching) keepTables collects what is
+    // done, hands it to the engine while it is still what the track wants, and starts what is owed. Asked of the
+    // memory guard first. A newer want while one is made: that one is dropped when done and the newer started.
+    struct OwnWant {
+        unsigned version = 0; // the recording's (LaneSound::version)
+        int start = 0, end = 0;
+        bool any = false;
+        bool operator==(const OwnWant& o) const { return any == o.any && version == o.version && start == o.start && end == o.end; }
+        bool operator!=(const OwnWant& o) const { return !(*this == o); }
+    };
+    struct TableJob {
+        int track = 0;
+        OwnWant want;
+        std::shared_ptr<const Clip> in;
+        std::unique_ptr<OwnTable> out;
+        std::vector<float> outline;
+        std::atomic<bool> done{false};
+        std::thread thread;
+    };
+    std::unique_ptr<TableJob> tableJobs_[kNumTracks];
+    std::vector<std::unique_ptr<TableJob>> leftTables_; // handed off by a song sent again: joined when done, never installed
+    OwnWant ownMade_[kNumTracks];      // what the engine's table (or the one being made, or refused) is for
+    bool engineHasTable_[kNumTracks] = {};
+    bool tableWanted(int track, OwnWant& want) const;
+    void startTableJob(int track, const OwnWant& want);
+    void dropTables(); // (sendSong: every one made again)
+public:
+    void keepTables(bool wait); // (for tests: wait = every job done and installed)
+private:
 public:
     std::size_t jobsLeftRunning() const { return leftJobs_.size(); } // (for tests)
     bool jobUnderWay() const { return job_ != nullptr; }              // (for tests)

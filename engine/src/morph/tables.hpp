@@ -36,9 +36,10 @@ long sizeOffset(int m);
 
 // A table from its frames' harmonics: re[f][n] is the cosine part, im[f][n] the sine part of
 // harmonic n (1 .. kTopHarmonics; [0] is not read), as frames x (kTopHarmonics + 1). Each frame's top
-// size peaks at 1; with `onePeak`, the table's loudest frame does, and the others keep their levels
-// against it (a player's own: a quiet part of the recording stays quiet, and silence stays silent).
-Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const std::vector<double>& sine, bool onePeak = false);
+// size peaks at 1; with `liftMost` (a player's own: kOwnLiftMost), a frame is lifted no more than that many
+// times what lifts the table's loudest frame to 1, so a near-silent part of a recording stays near silent
+// (its hiss is not made a wave at full) and silence stays silent.
+Table tableFromHarmonics(int frames, const std::vector<double>& cosine, const std::vector<double>& sine, double liftMost = 0.0);
 // A table from a wave worked out at kRecipePoints points of a cycle, frame by frame.
 Table tableFromWaves(int frames, double (*wave)(double frameShare, double x));
 
@@ -47,8 +48,9 @@ Table tableFromWaves(int frames, double (*wave)(double frameShare, double x));
 // samples, a window longer than that averaged over each point's share), its seam faded, its first
 // kTopHarmonics harmonics by the FFT; then every frame's harmonics given frame 1's phases (where frame
 // 1 has none of a harmonic, the first frame's that has), so two frames never cancel where they are
-// crossfaded; one peak for the table (onePeak). `right` may be null (mono); a stereo recording is
-// taken as its two sides' mean. Not for the audio thread: about 20 ms on the desk.
+// crossfaded; each frame to its own peak, lifted no more than kOwnLiftMost past the loudest (liftMost).
+// `right` may be null (mono); a stereo recording is taken as its two sides' mean. Not for the audio
+// thread: about 40 ms for 20 s on the desk.
 Table tableFromRecording(const float* left, const float* right, long length, int start, int end);
 // One window as the cycle it is taken as (out: kRecipePoints points), before the FFT: for the tests.
 void ownCycle(const float* left, const float* right, long length, int start, int end, int frame, std::vector<double>& out);

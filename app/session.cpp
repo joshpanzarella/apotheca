@@ -588,6 +588,7 @@ void Session::update(Uint32 nowMs) {
     reapJobs(false);
     collectLoadJob(false); // a read lands whole, while its track still wants it
     reapLoads(false);
+    keepTables(false); // MORPH's own tables: what is made handed in, what is owed started
     finishCarry();
     finishHits(false); // a lane's hits found: its SENSITIVITY put on (SLICES AT THE HITS)
     if (!job_ && steadyTempo_ > 0.f) {
@@ -2683,6 +2684,10 @@ Session::~Session() {
     if (job_ && job_->thread.joinable()) job_->thread.join();
     if (loadJob_ && loadJob_->thread.joinable()) loadJob_->thread.join(); // (a recording being read: let finish, not kept)
     if (hits_ && hits_->thread.joinable()) hits_->thread.join(); // (a sound's hits being found: let finish, not kept)
+    for (auto& table : tableJobs_)
+        if (table && table->thread.joinable()) table->thread.join(); // (MORPH's own table being made: let finish, not kept)
+    for (auto& table : leftTables_)
+        if (table->thread.joinable()) table->thread.join();
     reapJobs(true);
     reapLoads(true);
     if (carry_ && carry_->thread.joinable()) {
@@ -2923,6 +2928,7 @@ void Session::sendSong() {
     // way is for nothing. Done: collected (and not taken). Running: handed off, never waited for.
     if (job_ && !job_->done.load()) leftJobs_.push_back(std::move(job_));
     collectJob(true);
+    dropTables(); // MORPH's own tables: made again for the song sent (keepTables)
     // A recording being read (done or not): handed off and dropped, never installed (installed, the song made again
     // below would throw it straight back out through the trash; the FIT jobs' collect-done frees into the reset).
     if (loadJob_) {
