@@ -18,12 +18,16 @@
 namespace apotheca {
 
 // One thing a device can send that means "pressed".
+// PadButton and PadAxis are SDL's gamepad reading (SDL_CONTROLLERBUTTON..., SDL_CONTROLLERAXISMOTION), whose numbers
+// name a POSITION (SDL_CONTROLLER_BUTTON_A is the bottom face button, whatever is printed on it): the phone's
+// controller is read that way (ControlMap::byPosition). The setup never learns them; controls.txt says "pad" and
+// "padaxis".
 struct RawControl {
-    enum Kind { None, JoyButton, JoyHat, JoyAxis, Key } kind = None;
+    enum Kind { None, JoyButton, JoyHat, JoyAxis, Key, PadButton, PadAxis } kind = None;
     int index = 0; // which button, hat or axis; or the key's code
     int value = 0; // a hat's direction (SDL_HAT_UP...); an axis's way, +1 or -1
     int rest = 0;  // where an axis sits untouched (triggers often rest at one end)
-    bool same(const RawControl& o) const { return kind == o.kind && index == o.index && (kind == JoyButton || kind == Key || value == o.value); }
+    bool same(const RawControl& o) const { return kind == o.kind && index == o.index && (kind == JoyButton || kind == Key || kind == PadButton || value == o.value); }
 };
 
 struct ControlMap {
@@ -38,6 +42,18 @@ struct ControlMap {
 
     std::string text() const;            // as kept in controls.txt
     bool parse(const std::string& text); // false if it is not one, or has no way to move or act
+
+    // The phone's controller (a clip-on one: a Backbone One, or any pad iOS reads as an extended gamepad), read
+    // through SDL's gamepad by POSITION, as the RG40XXV's keys are laid out (iPhone plan, section 1):
+    //   right face button A, bottom B, top X, left Y (the handheld's letters, where its own are printed);
+    //   the D-pad; the left stick; L1 R1 the bumpers; L2 R2 the triggers (an analog pull past half presses, under a
+    //   quarter lets go); the left and right sticks pressed in L3 and R3; MENU (iOS: buttonMenu, the right one of the
+    //   two small buttons) START; OPTIONS (the left one) SELECT. No MENU: the home button is iOS's, so the help card
+    //   is SEL held, as on a handheld whose firmware keeps MENU.
+    // Written to controls.txt on the phone's first start, so a button can be moved there by hand, as on the handheld.
+    static ControlMap byPosition();
+    // Read through SDL's gamepad (any pad or padaxis in it): main.cpp then opens the pad as a gamepad, not raw.
+    bool usesPad() const;
 };
 
 // Asks for each control in turn and builds a ControlMap from the answers.

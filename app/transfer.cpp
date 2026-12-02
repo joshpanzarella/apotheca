@@ -1673,6 +1673,27 @@ std::string backupKindOf(const std::string& path) {
     return "";
 }
 
+bool pageCanBeReachedOn(const std::string& name) {
+    // The phone's: pdp_ip is mobile data, utun and ipsec are VPN tunnels, awdl and llw AirDrop's own link, anpi the
+    // phone's link to a Mac. Its WiFi is en0. No Linux interface is named so: the handheld's choice is as before.
+    for (const char* skipped : {"pdp_ip", "utun", "ipsec", "awdl", "llw", "anpi"})
+        if (name.compare(0, std::strlen(skipped), skipped) == 0) return false;
+    return true;
+}
+
+std::string withoutProgramParts(const std::string& page) {
+    std::string bare = page;
+    const struct { const char* was; const char* is; } hidden[] = {
+        {"<a class=\"btn\" id=\"bench\"", "<a class=\"btn hid\" id=\"bench\""},
+        {"<button id=\"openUpdate\" class=\"violet\">", "<button id=\"openUpdate\" class=\"violet hid\">"},
+    };
+    for (const auto& h : hidden) {
+        const std::size_t at = bare.find(h.was);
+        if (at != std::string::npos) bare.replace(at, std::strlen(h.was), h.is);
+    }
+    return bare;
+}
+
 unsigned crc32Of(const void* data, std::size_t size, unsigned crc) {
     static const struct Table {
         unsigned t[256];
@@ -2222,6 +2243,7 @@ std::string Transfer::address() const {
             if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET) continue;
             const in_addr ip = reinterpret_cast<sockaddr_in*>(a->ifa_addr)->sin_addr;
             if ((ntohl(ip.s_addr) >> 24) == 127) continue; // this machine talking to itself
+            if (!pageCanBeReachedOn(a->ifa_name ? a->ifa_name : "")) continue; // (the phone's mobile data, a VPN)
             char text[INET_ADDRSTRLEN];
             if (inet_ntop(AF_INET, &ip, text, sizeof text)) host = text;
             break;
@@ -2335,7 +2357,13 @@ void Transfer::answer(int fd) {
     }
     path = path.substr(door.size());
 
-    if (method == "GET" && (path.empty() || path == "/")) return reply(fd, "200 OK", "text/html; charset=utf-8", pageWithLook(kFilesPage));
+    if (method == "GET" && (path.empty() || path == "/")) {
+        static const std::string bare = withoutProgramParts(pageWithLook(kFilesPage)); // (the phone's: no UPDATE, no SPEED TEST)
+        return reply(fd, "200 OK", "text/html; charset=utf-8", programParts_ ? pageWithLook(kFilesPage) : bare);
+    }
+    // Where the program cannot be run again by itself or put in place (the phone), the SPEED TEST and UPDATE are not here.
+    if (!programParts_ && (path == "/speed" || path == "/bench" || path == "/update/apotheca"))
+        return reply(fd, "404 Not Found", "text/plain", "not on this device\n");
     if (method == "GET" && path == "/speed") return reply(fd, "200 OK", "text/html; charset=utf-8", pageWithLook(kSpeedTestPage));
     // The device's own lettering, for the pages (web_look.cpp). Kept by the browser: sent once.
     if (method == "GET" && path == "/font.ttf") {

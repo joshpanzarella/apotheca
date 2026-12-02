@@ -108,21 +108,15 @@ bool Input::handleMapped(const SDL_Event& e, ButtonEvent& out) {
                 changed = set(static_cast<Button>(i), true, out);
         return changed;
     }
-    if (e.type == SDL_JOYAXISMOTION) {
-        // The stick.
-        if (m.stickRight.kind == RawControl::JoyAxis && m.stickRight.index == e.jaxis.axis) axes_[0] = static_cast<float>(e.jaxis.value - m.stickRight.rest) / 32767.f * static_cast<float>(m.stickRight.value);
-        if (m.stickDown.kind == RawControl::JoyAxis && m.stickDown.index == e.jaxis.axis) axes_[1] = static_cast<float>(e.jaxis.value - m.stickDown.rest) / 32767.f * static_cast<float>(m.stickDown.value);
-        // An axis that is a button (a trigger, or a D-pad that reports as two axes).
-        bool changed = false;
-        for (int i = 0; i < count && !changed; ++i) {
-            const RawControl& c = m.button[i];
-            if (c.kind != RawControl::JoyAxis || c.index != e.jaxis.axis) continue;
-            const int moved = (e.jaxis.value - c.rest) * c.value;
-            const Button b = static_cast<Button>(i);
-            changed = set(b, held(b) ? moved > 9000 : moved > 16000, out); // two thresholds, so a half press cannot chatter
-        }
-        return changed;
+    if (e.type == SDL_JOYAXISMOTION) return mappedAxis(RawControl::JoyAxis, e.jaxis.axis, e.jaxis.value, out);
+    // SDL's gamepad reading, by position (the phone's controller: ControlMap::byPosition).
+    if (e.type == SDL_CONTROLLERBUTTONDOWN || e.type == SDL_CONTROLLERBUTTONUP) {
+        for (int i = 0; i < count; ++i)
+            if (m.button[i].kind == RawControl::PadButton && m.button[i].index == e.cbutton.button)
+                return set(static_cast<Button>(i), e.type == SDL_CONTROLLERBUTTONDOWN, out);
+        return false;
     }
+    if (e.type == SDL_CONTROLLERAXISMOTION) return mappedAxis(RawControl::PadAxis, e.caxis.axis, e.caxis.value, out);
     if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) {
         if (e.key.repeat) return false;
         for (int i = 0; i < count; ++i)
@@ -130,6 +124,23 @@ bool Input::handleMapped(const SDL_Event& e, ButtonEvent& out) {
                 return set(static_cast<Button>(i), e.type == SDL_KEYDOWN, out);
     }
     return false;
+}
+
+// An axis moved, a joystick's (JoyAxis) or a gamepad's (PadAxis): the stick, or an axis that is a button (a trigger,
+// or a D-pad that reports as two axes).
+bool Input::mappedAxis(int kind, int axis, int value, ButtonEvent& out) {
+    const ControlMap& m = *map_;
+    if (m.stickRight.kind == kind && m.stickRight.index == axis) axes_[0] = static_cast<float>(value - m.stickRight.rest) / 32767.f * static_cast<float>(m.stickRight.value);
+    if (m.stickDown.kind == kind && m.stickDown.index == axis) axes_[1] = static_cast<float>(value - m.stickDown.rest) / 32767.f * static_cast<float>(m.stickDown.value);
+    bool changed = false;
+    for (int i = 0; i < static_cast<int>(Button::Count) && !changed; ++i) {
+        const RawControl& c = m.button[i];
+        if (c.kind != kind || c.index != axis) continue;
+        const int moved = (value - c.rest) * c.value;
+        const Button b = static_cast<Button>(i);
+        changed = set(b, held(b) ? moved > 9000 : moved > 16000, out); // two thresholds, so a half press cannot chatter
+    }
+    return changed;
 }
 
 bool Input::pending(ButtonEvent& out) {

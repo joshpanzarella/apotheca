@@ -64,6 +64,10 @@ public:
     // help card and the update notice say so. Elsewhere it quits, as it always did.
     void setQuitTurnsOff(bool off) { quitTurnsOff_ = off; }
     bool quitTurnsOff() const { return quitTurnsOff_; }
+    // On the phone the program never quits (iOS has no way back from a program that ends itself): SEL + START is no
+    // combo there (main.cpp) and the help card has no START row.
+    void setQuitHere(bool here) { quitHere_ = here; }
+    bool quitHere() const { return quitHere_; }
     // Its row on the help card: the job (QUIT, or TURN OFF) and how (the song is saved first, main.cpp).
     static const char* quitWords(bool turnsOff) { return turnsOff ? "TURN OFF" : "QUIT"; }
     static const char* quitHow(bool turnsOff) { return turnsOff ? "save the song, turn off" : "save the song, leave Apotheca"; }
@@ -203,6 +207,7 @@ private:
     SamplerScreen sampler_;
     SettingsScreen settings_;
     bool quitTurnsOff_ = false; // setQuitTurnsOff
+    bool quitHere_ = true;      // setQuitHere
     std::string batteryRoot_;  // where to read it from, if not the usual place (for stills and tests)
     int battery_ = -1;         // percent, or -1 if the device has none to read
     bool charging_ = false;

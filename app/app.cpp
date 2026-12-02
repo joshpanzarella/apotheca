@@ -1,6 +1,7 @@
 #include "app.hpp"
 
 #include "battery.hpp"
+#include "platform.hpp"
 #include "redraw.hpp"
 #include "song_file.hpp"
 #include "version.hpp"
@@ -464,7 +465,7 @@ void App::update(const Input& input, Uint32 nowMs) {
     // The battery, looked at every ten seconds (and at once, the first time).
     if (!batteryPretend_ && (batteryReadAt_ == 0 || nowMs - batteryReadAt_ >= 10000)) {
         batteryReadAt_ = nowMs ? nowMs : 1;
-        battery_ = batteryRoot_.empty() ? batteryPercent(&charging_) : batteryPercent(&charging_, batteryRoot_);
+        battery_ = batteryRoot_.empty() ? platform::battery(&charging_) : batteryPercent(&charging_, batteryRoot_); // (the phone: iOS's figure)
         logBattery(nowMs);
     }
     // The help card: there for as long as MENU is held. On a handheld whose
@@ -757,7 +758,7 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
         const float headingEnds = x + kHelpMargin + fonts.small.width("WITH SEL HELD") + kLoadClear;
         fonts.within(&Fonts::small, memoryLine.c_str(), right - headingEnds).drawRight(renderer, right, ly, memoryLine.c_str(), kText);
         title("WITH SEL HELD");
-        for (int i = kHelpEveryRows; i < kHelpRows; ++i) row(helpRow(i, quitTurnsOff_));
+        for (int i = kHelpEveryRows; i < kHelpRows - (quitHere_ ? 0 : 1); ++i) row(helpRow(i, quitTurnsOff_)); // (START's is the last)
         const float selBottom = ly < y + h - 28.f ? ly : y + h - 28.f; // (the last row's foot reaches the foot's line)
         tag("help.sel", x + 4, static_cast<int>(selTop), w - 8, static_cast<int>(selBottom - selTop));
         // The foot, one line under the rows: how hard the program works at the left (owner, 2026-11-15), the
