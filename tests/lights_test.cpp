@@ -837,6 +837,16 @@ void testTurbo() {
         CHECK(other.turbo(nullptr, cpu.boost.c_str()).here() && !other.turbo(nullptr, (other.root + "/none").c_str()).here());
     }
     {
+        // A chip that lists no faster step: ON is not written at all (the kernel is never asked), OFF is.
+        const Cpu none;
+        unlink((none.root + "/devices/system/cpu/cpu0/cpufreq/scaling_boost_frequencies").c_str());
+        put(none.boost, "0\n");
+        Turbo t = none.turbo("/run/apotheca/apotheca.off");
+        CHECK(t.here() && !t.set(true) && got(none.boost) == "0\n");
+        put(none.boost, "x");
+        CHECK(t.set(false) && got(none.boost) == "0\n");
+    }
+    {
         const Cpu policy(false); // a kernel with only the policy's own switch
         Turbo t = policy.turbo("/run/apotheca/apotheca.off");
         CHECK(t.here() && t.set(true) && got(policy.boost) == "1\n");

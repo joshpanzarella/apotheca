@@ -65,6 +65,10 @@ public:
             return !on || !pretendNone_;
         }
         if (file_.empty()) return false;
+        // ON is never written on a chip that lists no faster step (owner, 2026-12-02: a build "wouldn't start on the
+        // handheld" with TURBO left on, on a chip without the 1512 step): there is nothing to let in, and the kernel is
+        // not asked. OFF is always written (it is the kernel's own state anyway).
+        if (on && boostMhz() == 0) return false;
         if (written_ == (on ? 1 : 0)) return true;
         std::FILE* f = std::fopen(file_.c_str(), "w");
         if (!f) return false;
