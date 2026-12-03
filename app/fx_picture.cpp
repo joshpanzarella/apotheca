@@ -19,6 +19,7 @@ using namespace ui;
 namespace {
 
 constexpr float kPi = 3.14159265358979f;
+constexpr int kVintagePitch = 3; // VINTAGE's dotted grid: a dot every 3 logical pixels
 
 const FxLive* gLive = nullptr; // the picture being drawn's (drawEffectPicture sets it)
 bool playing() { return gLive && gLive->playing; }
@@ -65,10 +66,57 @@ struct Plot {
 // `floor` (0..1) under it first.
 bool sameColour(SDL_Color a, SDL_Color b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
 
+// The phone's curve (above scale 1): `fn` read once a REAL pixel across, the line one smooth strip two wide through
+// the middle of the 1x line's two pixels, the area under it one strip down to its floor, NEON's afterglow a second line
+// kGlowDrop under it. The same places as the 1x picture's, at the real pixels: no steps on a slope.
+constexpr float kCurveW = 2.f, kGlowDrop = 3.f;
+struct CurvePoints { // kept from frame to frame: the app thread's alone, so no allocation a curve
+    std::vector<float> xy, xs, tops, floors, glow;
+};
+CurvePoints& curvePoints() {
+    static CurvePoints points;
+    return points;
+}
+template <typename Fn>
+void sharpCurve(SDL_Renderer* r, const Plot& p, Fn fn, SDL_Color line, const SDL_Color* under, float floor, bool afterglow) {
+    CurvePoints& c = curvePoints();
+    const int n = static_cast<int>(std::ceil(static_cast<float>(p.w) * scaled::gPlace.scale)) + 1;
+    c.xy.resize(static_cast<std::size_t>(2 * n)), c.xs.resize(static_cast<std::size_t>(n)), c.tops.resize(static_cast<std::size_t>(n));
+    c.floors.assign(static_cast<std::size_t>(n), static_cast<float>(p.yOf(floor)));
+    c.glow.clear();
+    // A height as the 1x picture's yOf, unrounded: the middle of its two-pixel line.
+    const auto yOf = [&](float v) { return static_cast<float>(p.y + p.h - 1) - held(v) * static_cast<float>(p.h - 1) + 1.f; };
+    for (int i = 0; i < n; ++i) {
+        const float t = static_cast<float>(i) / static_cast<float>(n - 1);
+        const float x = static_cast<float>(p.x) + 0.5f + t * static_cast<float>(p.w - 1), y = yOf(fn(t));
+        c.xy[static_cast<std::size_t>(2 * i)] = x, c.xy[static_cast<std::size_t>(2 * i + 1)] = y;
+        c.xs[static_cast<std::size_t>(i)] = x, c.tops[static_cast<std::size_t>(i)] = y;
+    }
+    if (under) smooth::band(r, c.xs.data(), c.tops.data(), c.floors.data(), n, *under);
+    if (afterglow) { // (as the 1x glow: only where it stays inside the plot, in pieces)
+        const float bottom = static_cast<float>(p.y + p.h) - kCurveW / 2.f;
+        const auto flush = [&] {
+            if (c.glow.size() >= 4) smooth::polyline(r, c.glow.data(), static_cast<int>(c.glow.size() / 2), kCurveW, kLine);
+            c.glow.clear();
+        };
+        for (int i = 0; i < n; ++i) {
+            const float y = c.xy[static_cast<std::size_t>(2 * i + 1)] + kGlowDrop;
+            if (y < bottom) c.glow.push_back(c.xy[static_cast<std::size_t>(2 * i)]), c.glow.push_back(y);
+            else flush();
+        }
+        flush();
+    }
+    smooth::polyline(r, c.xy.data(), n, kCurveW, line, 0.5f);
+}
+
 template <typename Fn>
 void curve(SDL_Renderer* r, const Plot& p, Fn fn, SDL_Color line, const SDL_Color* under = nullptr, float floor = 0.f) {
-    Ink ink(line), fillInk(under ? *under : line), glow(kLine);
     const bool afterglow = fxStyle() == FxStyle::Neon && !sameColour(line, kLine) && !sameColour(line, kDim);
+    if (scaled::sharp()) {
+        sharpCurve(r, p, fn, line, under, floor, afterglow);
+        return;
+    }
+    Ink ink(line), fillInk(under ? *under : line), glow(kLine);
     int last = -1;
     for (int i = 0; i < p.w; ++i) {
         const float t = p.w > 1 ? static_cast<float>(i) / static_cast<float>(p.w - 1) : 0.f;
@@ -93,8 +141,17 @@ void grid(SDL_Renderer* r, const Plot& p, float baseline = 0.f) {
     Ink ink(kPanel2), base(kLine);
     const FxStyle style = fxStyle();
     for (int i = 1; i < 8 && style != FxStyle::Clean; ++i) {
-        if (style == FxStyle::Vintage) {
-            for (int y = p.y; y < p.y + p.h; y += 3) ink.add(p.x + p.w * i / 8, y, 1, 1); // engraved: dotted
+        if (style == FxStyle::Vintage && scaled::sharp()) {
+            // The phone: the dots at a pitch of whole real pixels (the 1x pitch made real and rounded), each a thin
+            // line's width square, so the row keeps one rhythm (3 logical is 7 or 8 real pixels by turns).
+            const float s = scaled::gPlace.scale;
+            const int dot = scaled::thinPixels(s), pitch = static_cast<int>(std::lround(kVintagePitch * s));
+            const int x = scaled::edgeX(scaled::gPlace, static_cast<float>(p.x + p.w * i / 8));
+            const int top = scaled::edgeY(scaled::gPlace, static_cast<float>(p.y)), end = scaled::edgeY(scaled::gPlace, static_cast<float>(p.y + p.h));
+            SDL_SetRenderDrawColor(r, kPanel2.r, kPanel2.g, kPanel2.b, kPanel2.a);
+            for (int y = top; y + dot <= end; y += pitch) scaled::fillReal(r, x, y, dot, dot);
+        } else if (style == FxStyle::Vintage) {
+            for (int y = p.y; y < p.y + p.h; y += kVintagePitch) ink.add(p.x + p.w * i / 8, y, 1, 1); // engraved: dotted
         } else {
             ink.add(p.x + p.w * i / 8, p.y, 1, p.h);
         }

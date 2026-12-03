@@ -338,6 +338,84 @@ void testScaledLine() {
     CHECK(right >= 126 && right <= 128);
 }
 
+void testCurve() {
+    // FILTER's picture at 2.5 (its response over the plot): its top edge feathered in nearly every column, and where the
+    // slope is under 45 degrees it climbs by a part of a pixel a column, never a 1x step (2 or 3 pixels at once).
+    ui::useTheme(kThemeBrown);
+    const EffectInfo& info = effectInfo(EffectKind::Filter);
+    std::vector<float> shown(static_cast<std::size_t>(info.params), 0.5f);
+    Surface s(1000, 500);
+    s.clear();
+    {
+        AtScale at(2.5f);
+        drawEffectPicture(s.r, 10, 10, 360, 160, EffectKind::Filter, shown.data(), 0.f);
+    }
+    if (const char* keep = std::getenv("SHARP_KEEP")) SDL_SaveBMP(s.surface, keep); // (to look at)
+    // The line is the brightest thing in the picture: kText (or a dial's colour); its top edge, column by column.
+    const int line = ui::kText.r;
+    std::vector<double> edge;
+    int columns = 0, feathered = 0, hardSteps = 0, gentle = 0;
+    for (int x = 60; x < 900; ++x) {
+        double e = -1;
+        int partial = 0;
+        for (int y = 40; y < 420; ++y) {
+            const int v = s.red(x, y);
+            if (v >= line - 2) {
+                e = y - static_cast<double>(partial) / line; // the edge, to a part of a pixel
+                break;
+            }
+            if (v > 60 && v < line - 2) partial = v - 30;
+        }
+        edge.push_back(e);
+        if (e >= 0) ++columns, feathered += partial > 0;
+    }
+    for (std::size_t i = 4; i + 4 < edge.size(); ++i) {
+        if (edge[i - 4] < 0 || edge[i + 4] < 0 || edge[i] < 0 || edge[i + 1] < 0) continue;
+        if (std::fabs(edge[i + 4] - edge[i - 4]) > 8.0) continue; // steeper than 45 degrees
+        ++gentle;
+        if (std::fabs(std::floor(edge[i + 1]) - std::floor(edge[i])) > 1.0) ++hardSteps;
+    }
+    CHECK(columns > 700);
+    CHECK(feathered * 10 >= columns * 8);
+    CHECK(gentle > 100);
+    CHECK(hardSteps == 0);
+}
+
+void testVintageDots() {
+    // BROWN is VINTAGE: the grid's dotted columns at one pitch of whole real pixels, every dot the same size.
+    ui::useTheme(kThemeBrown);
+    const EffectInfo& info = effectInfo(EffectKind::Delay);
+    std::vector<float> shown(static_cast<std::size_t>(info.params), 0.5f);
+    Surface s(1000, 500);
+    s.clear();
+    {
+        AtScale at(2.5f);
+        drawEffectPicture(s.r, 10, 10, 360, 160, EffectKind::Delay, shown.data(), 0.f);
+    }
+    const SDL_Color dot = ui::kPanel2;
+    const Uint32 want = (Uint32(dot.r) << 16) | (Uint32(dot.g) << 8) | dot.b;
+    // Find a column of dots: the x with the most panel2 pixels, outside the picture's box sides.
+    int bestX = -1, best = 0;
+    for (int x = 100; x < 900; ++x) {
+        int n = 0;
+        for (int y = 60; y < 380; ++y) n += s.at(x, y) == want;
+        if (n > best) best = n, bestX = x;
+    }
+    CHECK(bestX >= 0 && best > 60);
+    if (bestX < 0) return;
+    std::vector<int> starts, sizes;
+    for (int y = 40; y < 420; ++y)
+        if (s.at(bestX, y) == want && s.at(bestX, y - 1) != want) {
+            int n = 0;
+            while (s.at(bestX, y + n) == want) ++n;
+            starts.push_back(y), sizes.push_back(n);
+        }
+    CHECK(starts.size() > 20);
+    bool even = true;
+    for (std::size_t i = 1; i + 1 < starts.size(); ++i) even = even && starts[i + 1] - starts[i] == starts[1] - starts[0] && sizes[i] == sizes[0];
+    CHECK(even);
+}
+
 // ---- every still at scale 1 ----------------------------------------------------------------------
 void fillLittleSong(App& app) {
     Project& project = app.project();
@@ -449,6 +527,8 @@ int main(int argc, char** argv) {
         testBand();
         testIcons();
         testScaledLine();
+        testCurve();
+        testVintageDots();
     }
     std::printf(failures ? "sharp_test: %d FAILED\n" : "sharp_test: all passed\n", failures);
     return failures ? 1 : 0;

@@ -3,6 +3,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <vector>
+
+#include "draw_scale.hpp"
 
 #include "mod_knob.hpp"
 #include "mods.hpp"
@@ -503,8 +506,23 @@ ModScreen::Dot ModScreen::drawPicture(SDL_Renderer* r, int x, int y, int w, int 
     }
     const bool now = position == position;
     const double cycles = lfoCycles(m, now ? position : 0.0), first = std::floor(cycles);
+    if (scaled::sharp()) {
+        // The phone: read once a real pixel across, one smooth line two wide through the middle of the 1x line's two
+        // pixels, at each point's own height.
+        static std::vector<float> xy; // (kept: the app thread's alone, no allocation a frame)
+        const int n = static_cast<int>(std::ceil(static_cast<float>(w) * scaled::gPlace.scale)) + 1;
+        xy.resize(static_cast<std::size_t>(2 * n));
+        for (int i = 0; i < n; ++i) {
+            const double across = static_cast<double>(i) / (n - 1) * (w - 1); // 0 to w - 1, as px
+            const double v = lfoValue(m, lfoPositionAt(m, first + across / static_cast<double>(w)), track, mod);
+            xy[static_cast<std::size_t>(2 * i)] = x + 0.5f + static_cast<float>(across);
+            xy[static_cast<std::size_t>(2 * i + 1)] = y + h / 2 - held(static_cast<float>(v) * flip, -1.f, 1.f) * static_cast<float>(half);
+        }
+        SDL_SetRenderDrawColor(r, line.r, line.g, line.b, line.a);
+        scaled::polyline(r, xy.data(), n, 2.f, 0.5f);
+    }
     int before = -1;
-    for (int px = 0; px < w; ++px) {
+    for (int px = 0; px < w && !scaled::sharp(); ++px) {
         const double at = lfoPositionAt(m, first + static_cast<double>(px) / static_cast<double>(w));
         const int vy = yOf(lfoValue(m, at, track, mod));
         const int from = before < 0 ? vy : (before < vy ? before : vy), to = before < 0 ? vy : (before > vy ? before : vy);
