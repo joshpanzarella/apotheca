@@ -128,5 +128,130 @@ void disc(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour) {
     put(r, v, idx);
 }
 
+namespace {
+// The outline of a box with round corners, `offset` real pixels out from its edge (in, below 0), as points round it
+// (clockwise on the screen). A corner whose radius comes to nothing is a sharp corner, its points all at it.
+void roundPath(std::vector<SDL_Vertex>& v, float x0, float y0, float x1, float y1, float radius, float offset, SDL_Color c, float alpha, int perCorner) {
+    const float cx[4] = {x1 - radius, x1 - radius, x0 + radius, x0 + radius}, cy[4] = {y0 + radius, y1 - radius, y1 - radius, y0 + radius};
+    const float start[4] = {-0.5f * kPi, 0.f, 0.5f * kPi, kPi};
+    const float rad = radius + offset;
+    for (int k = 0; k < 4; ++k) {
+        if (rad <= 0.f) { // (the corner itself, moved in along both sides)
+            const float sx = k == 0 || k == 1 ? 1.f : -1.f, sy = k == 1 || k == 2 ? 1.f : -1.f;
+            for (int j = 0; j <= perCorner; ++j) v.push_back(vertex(cx[k] + sx * rad, cy[k] + sy * rad, c, alpha));
+            continue;
+        }
+        for (int j = 0; j <= perCorner; ++j) {
+            const float a = start[k] + 0.5f * kPi * static_cast<float>(j) / static_cast<float>(perCorner);
+            v.push_back(vertex(cx[k] + rad * std::cos(a), cy[k] + rad * std::sin(a), c, alpha));
+        }
+    }
+}
+// Bands between rings of the same number of points `n`, one after another in the vertices from `first`.
+void bands(std::vector<int>& idx, int first, int rings, int n) {
+    for (int k = 0; k + 1 < rings; ++k)
+        for (int j = 0; j < n; ++j) {
+            const int a = first + k * n + j, b = first + k * n + (j + 1) % n;
+            quad(idx, a, b, b + n, a + n);
+        }
+}
+struct Box {
+    float x0, y0, x1, y1, radius;
+    int perCorner;
+};
+Box realBox(float x, float y, float w, float h, float radius) {
+    const float s = scaled::gPlace.scale;
+    Box b{realX(x), realY(y), realX(x + w), realY(y + h), radius * s, 1};
+    const float most = (b.x1 - b.x0 < b.y1 - b.y0 ? b.x1 - b.x0 : b.y1 - b.y0) / 2.f;
+    if (b.radius > most) b.radius = most;
+    if (b.radius < 0.f) b.radius = 0.f;
+    b.perCorner = static_cast<int>(std::ceil(0.5f * kPi * (b.radius + kFeather) / 2.f)); // a point every 2 real pixels
+    b.perCorner = b.perCorner < 1 ? 1 : (b.perCorner > 64 ? 64 : b.perCorner);
+    return b;
+}
+} // namespace
+
+void roundRect(SDL_Renderer* r, float x, float y, float w, float h, float radius, SDL_Color colour) {
+    if (w <= 0.f || h <= 0.f) return;
+    const Box b = realBox(x, y, w, h, radius);
+    std::vector<SDL_Vertex> v;
+    std::vector<int> idx;
+    const int n = 4 * (b.perCorner + 1);
+    v.push_back(vertex((b.x0 + b.x1) / 2.f, (b.y0 + b.y1) / 2.f, colour, 1.f)); // the middle: a fan to the inner ring
+    roundPath(v, b.x0, b.y0, b.x1, b.y1, b.radius, -kFeather, colour, 1.f, b.perCorner);
+    roundPath(v, b.x0, b.y0, b.x1, b.y1, b.radius, kFeather, colour, 0.f, b.perCorner);
+    for (int j = 0; j < n; ++j) idx.push_back(0), idx.push_back(1 + j), idx.push_back(1 + (j + 1) % n);
+    bands(idx, 1, 2, n);
+    put(r, v, idx);
+}
+
+void roundFrame(SDL_Renderer* r, float x, float y, float w, float h, float radius, float thickness, SDL_Color colour) {
+    if (w <= 0.f || h <= 0.f || thickness <= 0.f) return;
+    const Box b = realBox(x, y, w, h, radius);
+    const float t = thickness * scaled::gPlace.scale;
+    const float cover = t < 2.f * kFeather ? t / (2.f * kFeather) : 1.f;
+    const float outer = t < 2.f * kFeather ? -t / 2.f : -kFeather, inner = t < 2.f * kFeather ? -t / 2.f : -t + kFeather;
+    std::vector<SDL_Vertex> v;
+    std::vector<int> idx;
+    const int n = 4 * (b.perCorner + 1);
+    roundPath(v, b.x0, b.y0, b.x1, b.y1, b.radius, kFeather, colour, 0.f, b.perCorner);
+    roundPath(v, b.x0, b.y0, b.x1, b.y1, b.radius, outer, colour, cover, b.perCorner);
+    roundPath(v, b.x0, b.y0, b.x1, b.y1, b.radius, inner, colour, cover, b.perCorner);
+    roundPath(v, b.x0, b.y0, b.x1, b.y1, b.radius, -t - kFeather, colour, 0.f, b.perCorner);
+    bands(idx, 0, 4, n);
+    put(r, v, idx);
+}
+
+void glow(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour, float alpha) {
+    const float s = scaled::gPlace.scale;
+    const float x = realX(cx), y = realY(cy), rad = radius * s;
+    if (rad <= 0.f || !(alpha > 0.f)) return;
+    int slices = static_cast<int>(std::ceil(2.f * kPi * rad / 3.f));
+    slices = slices < 16 ? 16 : (slices > 360 ? 360 : slices);
+    // Rings a quarter of the way apart: the light falls off as (1 - d)^2, to nothing at the edge.
+    constexpr int kRings = 4;
+    std::vector<SDL_Vertex> v;
+    std::vector<int> idx;
+    v.push_back(vertex(x, y, colour, alpha));
+    for (int ring = 1; ring <= kRings; ++ring) {
+        const float d = static_cast<float>(ring) / kRings, a = alpha * (1.f - d) * (1.f - d);
+        for (int k = 0; k < slices; ++k) {
+            const float ang = 2.f * kPi * static_cast<float>(k) / static_cast<float>(slices);
+            v.push_back(vertex(x + rad * d * std::cos(ang), y + rad * d * std::sin(ang), colour, a));
+        }
+    }
+    for (int k = 0; k < slices; ++k) idx.push_back(0), idx.push_back(1 + k), idx.push_back(1 + (k + 1) % slices);
+    bands(idx, 1, kRings, slices);
+    put(r, v, idx);
+}
+
+void polyline(SDL_Renderer* r, const float* xy, int count, float width, SDL_Color colour) {
+    if (count < 2) return;
+    const float s = scaled::gPlace.scale;
+    const float half = width * s / 2.f;
+    const float cover = half < kFeather ? half / kFeather : 1.f;
+    const float core = half < kFeather ? 0.f : half - kFeather, edge = half < kFeather ? kFeather : half + kFeather;
+    std::vector<SDL_Vertex> v;
+    std::vector<int> idx;
+    v.reserve(static_cast<std::size_t>(count) * 8);
+    for (int i = 0; i + 1 < count; ++i) {
+        const float ax = realX(xy[2 * i]), ay = realY(xy[2 * i + 1]), bx = realX(xy[2 * i + 2]), by = realY(xy[2 * i + 3]);
+        const float dx = bx - ax, dy = by - ay, length = std::sqrt(dx * dx + dy * dy);
+        if (length < 1e-3f) continue;
+        const float ux = dx / length, uy = dy / length, nx = -uy, ny = ux;
+        // Each piece runs a feather past its ends, so the joins close; its sides feathered as a stroke's.
+        const float fx = ax - ux * kFeather, fy = ay - uy * kFeather, gx = bx + ux * kFeather, gy = by + uy * kFeather;
+        const int o = static_cast<int>(v.size());
+        v.push_back(vertex(fx - nx * core, fy - ny * core, colour, cover)), v.push_back(vertex(gx - nx * core, gy - ny * core, colour, cover));
+        v.push_back(vertex(gx + nx * core, gy + ny * core, colour, cover)), v.push_back(vertex(fx + nx * core, fy + ny * core, colour, cover));
+        v.push_back(vertex(fx - nx * edge, fy - ny * edge, colour, 0.f)), v.push_back(vertex(gx - nx * edge, gy - ny * edge, colour, 0.f));
+        v.push_back(vertex(gx + nx * edge, gy + ny * edge, colour, 0.f)), v.push_back(vertex(fx + nx * edge, fy + ny * edge, colour, 0.f));
+        quad(idx, o, o + 1, o + 2, o + 3);
+        quad(idx, o + 4, o + 5, o + 1, o);
+        quad(idx, o + 3, o + 2, o + 6, o + 7);
+    }
+    put(r, v, idx);
+}
+
 } // namespace smooth
 } // namespace apotheca

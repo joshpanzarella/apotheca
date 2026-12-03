@@ -22,6 +22,17 @@ void stroke(SDL_Renderer* r, float x0, float y0, float x1, float y1, float width
 // A round dot.
 void disc(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour);
 
+// A box with round corners (`radius`, logical; held to half its shorter side), filled, its edge feathered.
+void roundRect(SDL_Renderer* r, float x, float y, float w, float h, float radius, SDL_Color colour);
+// Its frame alone: a band `thickness` wide inside the edge of the same box, both edges feathered.
+void roundFrame(SDL_Renderer* r, float x, float y, float w, float h, float radius, float thickness, SDL_Color colour);
+// A lamp's glow: `colour` at `alpha` (0..1) in the middle, fading to nothing at `radius` (plain alpha blending, so it
+// screens toward the colour and never adds past it: the Nocturne lesson, docs/plans/iphone-hardware-look.md 1.1).
+void glow(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour, float alpha);
+// A line through `count` points (x, y pairs, logical), `width` wide, in one draw: each piece a stroke, so a trace of
+// 256 points is one call, not 256.
+void polyline(SDL_Renderer* r, const float* xy, int count, float width, SDL_Color colour);
+
 // How many shapes have been drawn this run (the tests count on it: none at scale 1).
 unsigned long shapesDrawn();
 

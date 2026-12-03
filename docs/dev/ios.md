@@ -513,6 +513,37 @@ a panel above scale 1 the canvas round the screen is no longer cleared to `bg`: 
   screws, the shadows, the screen's pixels untouched, the words printed, when it bakes again); light theme (LATTE) and
   XL seen in the stills. **Seen only on the desk** (the software renderer), not on a phone's Metal.
 
+### The panel's parts dressed (batch H4, 2026-12-03)
+
+The plan's section 1.1, on the faceplate. **Every part is drawn at the phone's own pixels** (owner, 2026-12-03:
+"I don't think any graphic should be pixelated on the iPhone version"): smooth shapes through `SDL_RenderGeometry`
+(`smooth::roundRect`, `roundFrame`, `glow`, `polyline`, beside H0's `disc`, `stroke`, `arc`), each edge feathered over
+one real pixel; nothing built from 1x pixels made bigger. The places of the parts did not move.
+
+- **A level cell**: a plate with round corners; on the track up its edge is a **light pipe** (`teal`, its light spilling
+  a little past it), brass while a finger holds it. The name is on **label tape** (`text`-or-`bg`, whichever is lighter,
+  a little toward `brass`; the words in the darkest name), in the fixed set's letters: a tight row, the same at XL. The
+  **fader** is a dark slot with the 0 DB mark printed over it, the level lit along it, and a **bakelite cap with a brass
+  line**; held, the cap **lifts** (60 ms, `kLiftMs`): it moves toward the light and its shadow grows. Under it, **twelve
+  lenses** (`SidePanel::kLenses`) are the meter: dark glass in `brass` unlit, the last one `stop`; lit, the lens and a
+  glow, each lens lighting in eight steps (`lensesLit`, `lensLight`).
+- **The scope's window**: a brass rim with a bevel, dark glass (`bg` toward the darkest name), a faint graticule in
+  `line`, the trace with a phosphor's glow (a wide faint line under the thin one, plain alpha: it screens, never adds).
+- **The SONG map**: a lens a cell: dark glass empty, warm (`line` toward `brass`) with something in it, `purple` with a
+  glow on the one playing; the scene playing and the cursor's cell ringed (`purple`, `teal`).
+- **Readout windows**: the words that change (the track and its level, the scope's track, SCENE 1 OF 3) sit in small
+  windows of recessed glass with a brass rim, right of the printed word.
+- **Light themes**: the glass of a window or the scope is `bg` a tenth toward the darkest name (on a dark theme a third),
+  so `text` reads in it on both (seen on LATTE).
+- **It says so to the redraw**: the meters' readouts are the lenses as lit; the motion readouts are each cap's place and
+  its lift. `phone_test` holds the lift as it holds the motor: a finger down and held, every pass left out the last
+  picture, and without `kStirMotion` a pass goes wrong.
+- **No hard staircase** (`phone_test`, `testDressed`): a disc and a round corner drawn at 2.5x, and a meter's lens on
+  the panel as drawn, have a pixel between the part and what is under it on their rows' ends; the same disc built of
+  1x boxes made bigger has a hard step on every row. (The desk's software renderer drops the faintest pixel of a feather
+  on a few rows of a shape's right side, its fill rule between triangles; the check allows one row in four.)
+- The open lane (a tap of A on a knob) is still drawn in plain boxes: square, so not stepped, but not dressed yet.
+
 ### The stills
 
 `--phone` (or `--phone-right`) with any `--view`: a 2622 x 1206 still. Kept in `docs/plans/iphone/`:

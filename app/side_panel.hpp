@@ -54,6 +54,23 @@ public:
     // A meter `seconds` after it stood at `shownDb`, the block just made peaking at `peak` (0..1).
     static float nextDb(float shownDb, float peak, float seconds);
 
+    // ---- the parts dressed as hardware (batch H4, docs/plans/iphone-hardware-look.md 1.1) -------------------------
+    // A level cell: its name on label tape, a fader's slot and cap, and a meter of kLenses lenses under it (brass, the
+    // last one `stop`). In its own logical pixels from the cell's top left.
+    static constexpr int kLenses = 12;
+    static constexpr int kLensSteps = 8; // a lens lights in this many steps (so the redraw sees each one: readouts)
+    struct CellParts {
+        float tapeX, tapeY, tapeW, tapeH; // the label tape
+        float slotX, slotW, slotY;        // the fader's slot: its left end, its length, its middle
+        float capW, capH;                 // the cap
+        float lensY, lensR, lensGap;      // the lenses: their middle's row, their radius, middle to middle
+    };
+    static CellParts cellParts(const SDL_Rect& cell);
+    // How much of a meter is lit, in lenses (0..kLenses, in kLensSteps steps a lens), for a part 0..1 of its scale.
+    static float lensesLit(float part);
+    // How bright lens `i` is (0..1) with `lit` lenses lit.
+    static float lensLight(float lit, int i);
+
     SidePanel() {
         for (float& db : shownDb_) db = kMeterFloorDb;
     }
@@ -118,9 +135,12 @@ private:
 
     float shownDb_[kNumTracks] = {}; // each meter as it stands, dB (kMeterFloorDb: silent)
     motion::Motor level_[kNumTracks]; // each LEVEL's cap
+    motion::Ease lift_[kNumTracks];   // ...lifted while a finger holds it (its shadow grows)
     bool started_ = false;
     Uint32 lastMs_ = 0;
-    int meterHeight(int track, int barH) const;
+    float meterLit(int track) const; // lensesLit for the meter as it stands
+    void drawCell(SDL_Renderer* r, const Fonts& fonts, const App& app, int t, const SDL_Rect& c) const;
+    void drawScope(SDL_Renderer* r, const SDL_Rect& s, const float* samples, int count) const;
 };
 
 // A whole frame on the canvas: the app's screen at the frame's place and, where the frame has one,

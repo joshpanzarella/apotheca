@@ -37,6 +37,7 @@
 #include "platform.hpp"
 #include "redraw.hpp"
 #include "side_panel.hpp"
+#include "smooth_draw.hpp"
 #include "../app/stills.hpp" // (tests/ has a stills.hpp of its own: the list of views)
 #include "temp_folder.hpp"
 #include "text.hpp"
@@ -876,10 +877,14 @@ void testFaders(const std::string& folder) {
     CHECK(laneWrittenIn(session.project, level, session.project.playScene >= 0 ? session.project.playScene : 0));
     session.togglePlay(true);
 }
-// The LEVEL's motor (motion.hpp), held to the picture the same way: track 1's level is moved as a button would move it
-// (the mixer card, undo), with no event on the pass, track 3 up; its cap travels over several passes by itself. Every
-// pass the program would leave out shows the last picture; and without kStirMotion a pass goes wrong.
-bool motionSession(const std::string& folder, unsigned ignored, int* travelling) {
+// The panel's parts that move by themselves (motion.hpp), held to the picture the same way, track 3 up and no button
+// on the passes between:
+//   what 0: track 1's LEVEL moved as a button would move it (the mixer card, undo): its cap travels over several passes;
+//   what 1: a finger down on track 1's cap and held still: the cap lifts over several passes (its shadow grows), and
+//           settles when let go.
+// Every pass the program would leave out shows the last picture; and without kStirMotion a pass goes wrong. (A touch is
+// an event, as main.cpp counts one: its own pass is stirred.)
+bool motionSession(const std::string& folder, unsigned ignored, int* travelling, int what = 0) {
     Rig rig(folder, "song");
     for (int i = 0; i < 10; ++i) rig.pass();
     rig.app->project().track = 2;
@@ -894,29 +899,30 @@ bool motionSession(const std::string& folder, unsigned ignored, int* travelling)
     bool fine = true, alone = false;
     *travelling = 0;
     Session& session = rig.app->session();
+    const SDL_Rect c = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount()).fader[0];
+    Finger finger{panel, *rig.app};
+    float lastShown = -1.f;
     for (int i = 0; i < 120; ++i) {
-        if (i == 20) session.setMix(0, kMixLeastDb, session.mixPan(0)); // a button: the cap travels down the whole way
-        if (i == 70) session.setMix(0, 0, session.mixPan(0));           // ...and back up
+        bool event = false;
+        if (what == 0 && i == 20) session.setMix(0, kMixLeastDb, session.mixPan(0)); // a button: the cap travels down the whole way
+        if (what == 0 && i == 70) session.setMix(0, 0, session.mixPan(0));           // ...and back up
+        if (what == 1 && i == 20) finger.clock = rig.clock + 16, event = finger.down(c.x + c.w / 2.f, c.y + c.h / 2.f);
+        if (what == 1 && i == 70) finger.clock = rig.clock + 16, event = finger.up(c.x + c.w / 2.f, c.y + c.h / 2.f);
         rig.pass();
         panel.update(session, rig.clock);
-        const bool wanted = redraw.wanted(*rig.app, rig.input, false, rig.clock);
+        const bool wanted = redraw.wanted(*rig.app, rig.input, event, rig.clock);
         if (redraw.stirs() == kStirMotion) alone = true;
         panel.motionReadouts(*rig.app, f.panelW, f.panelH, motion);
-        if (!motion.empty() && motion[0] != static_cast<float>(std::lround(mixLaneOfDb(static_cast<float>(session.mixDb(0))) *
-                                                                         (SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount()).fader[0].w - 10))))
-            ++*travelling; // drawn short of where the level is: on its way
+        if (what == 0 && !motion.empty() && motion[0] != mixLaneOfDb(static_cast<float>(session.mixDb(0)))) ++*travelling; // drawn short of where the level is
+        if (what == 1 && motion.size() > 1 && motion[1] > 0.f && motion[1] < 1.f) ++*travelling; // the cap on its way up or down
+        if (what == 0 && i == 21) CHECK(motion[0] < lastShown && motion[0] > mixLaneOfDb(static_cast<float>(kMixLeastDb))); // only just set off
+        if (!motion.empty()) lastShown = motion[0];
         drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
         std::vector<Uint32> now = canvas.part(f.panelX, f.panelY, static_cast<int>(f.panelW * f.scale), static_cast<int>(f.panelH * f.scale));
         if (wanted) shown.swap(now);
         else if (now != shown) fine = false;
-        if (i == 21) { // a pass after the button: the cap has only just set off, so its bar is still lit at its start
-            const SDL_Rect& c = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount()).fader[0];
-            const int barX = c.x + 5, barY = c.y + c.h - 5 - 3 - 2 - 7;
-            const SDL_Rect at = scaled::rectFor(f.panelPlace(), barX + 1, barY + 3, 1, 1);
-            CHECK(canvas.at(at.x + 1, at.y + 1) == argb(ui::kText));
-        }
     }
-    if (!ignored) CHECK(alone); // the motor, and nothing else, moved on some pass
+    if (!ignored) CHECK(alone); // the part, and nothing else, moved on some pass
     return fine;
 }
 
@@ -928,6 +934,12 @@ void testMotion(const std::string& folder) {
     CHECK(travelling >= 20 && travelling <= 40);
     int ignoredTravel = 0;
     CHECK(!motionSession(folder + "/motion-without", kStirMotion, &ignoredTravel)); // without its reason: a wrong picture
+    // The cap's lift (60 ms up, and down again when let go): a few passes each way, every one drawn.
+    int lifting = 0;
+    CHECK(motionSession(folder + "/lift", 0, &lifting, 1));
+    std::printf("  the lift's session: %d passes with the cap on its way up or down\n", lifting);
+    CHECK(lifting >= 4 && lifting <= 10);
+    CHECK(!motionSession(folder + "/lift-without", kStirMotion, &ignoredTravel, 1));
     { // a lane open: the levels are not drawn, so nothing of them moves on the picture
         Rig lane(folder + "/motion-lane", "auto-lane");
         for (int i = 0; i < 6; ++i) lane.pass();
@@ -1082,6 +1094,113 @@ void measure(const std::string& folder) {
 
 } // namespace
 
+// ---- nothing pixelated (owner, 2026-12-03): a curved part's edge has no hard staircase ------------------------------
+// In the box (x0..x1, y0..y1) of real pixels: the rows where a run of `fg` starts or ends straight against the
+// background (the colour at the box's own edge on that row), with no pixel between them. A shape drawn at 1x and made
+// bigger, or drawn at the real pixels with no feathered edge, has such rows on every curve; a feathered one none.
+int hardRows(const Surface& s, int x0, int x1, int y0, int y1, Uint32 fg) {
+    int hard = 0;
+    for (int y = y0; y < y1; ++y) {
+        int first = -1, last = -1;
+        for (int x = x0; x < x1; ++x)
+            if (s.at(x, y) == fg) last = x, first = first < 0 ? x : first;
+        if (first < 0) continue;
+        if (first > x0 && s.at(first - 1, y) == s.at(x0, y)) ++hard;
+        if (last + 1 < x1 && s.at(last + 1, y) == s.at(x1 - 1, y)) ++hard;
+    }
+    return hard;
+}
+// The rows of the box that have `fg` in them at all.
+int rowsWith(const Surface& s, int x0, int x1, int y0, int y1, Uint32 fg) {
+    int n = 0;
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x)
+            if (s.at(x, y) == fg) {
+                ++n;
+                break;
+            }
+    return n;
+}
+
+// ---- the panel's parts dressed (batch H4) ------------------------------------------------------------------------
+void testDressed(const std::string& folder) {
+    // The lenses: a meter lights them in kLensSteps steps a lens, each lens from dark to full in turn.
+    CHECK(SidePanel::lensesLit(0.f) == 0.f);
+    CHECK(SidePanel::lensesLit(1.f) == static_cast<float>(SidePanel::kLenses));
+    CHECK(SidePanel::lensesLit(2.f) == static_cast<float>(SidePanel::kLenses));
+    CHECK(SidePanel::lensesLit(-1.f) == 0.f);
+    CHECK(SidePanel::lensesLit(std::nanf("")) == 0.f);
+    CHECK(SidePanel::lensesLit(0.5f) == SidePanel::kLenses / 2.f);
+    CHECK(SidePanel::lensesLit(1.f / 96.f) == 1.f / SidePanel::kLensSteps); // the smallest step
+    CHECK(SidePanel::lensesLit(0.4f / 96.f) == 0.f);                        // ...rounded, not cut
+    CHECK(SidePanel::lensesLit(0.6f / 96.f) == 1.f / SidePanel::kLensSteps);
+    CHECK(SidePanel::lensLight(0.f, 0) == 0.f);
+    CHECK(SidePanel::lensLight(2.5f, 0) == 1.f && SidePanel::lensLight(2.5f, 1) == 1.f);
+    CHECK(SidePanel::lensLight(2.5f, 2) == 0.5f && SidePanel::lensLight(2.5f, 3) == 0.f);
+    CHECK(SidePanel::lensLight(12.f, 11) == 1.f);
+    // The cell's parts inside it, the lenses across the slot's width.
+    const CanvasFrame f = phoneFrame();
+    const SidePanel::Layout l = SidePanel::layout(f.panelW, f.panelH, 12);
+    for (int t = 0; t < 12; ++t) {
+        const SDL_Rect& c = l.fader[t];
+        const SidePanel::CellParts p = SidePanel::cellParts(c);
+        CHECK(p.tapeX >= c.x && p.tapeX + p.tapeW <= c.x + c.w && p.tapeY >= c.y);
+        CHECK(p.slotY - p.capH / 2.f > p.tapeY + p.tapeH); // the cap clear of the tape
+        CHECK(p.lensY - p.lensR > p.slotY + p.capH / 2.f); // the lenses clear of the cap
+        CHECK(p.lensY + p.lensR < c.y + c.h);
+        CHECK(c.x + 6.f + p.lensGap * SidePanel::kLenses <= c.x + c.w - 5.f);
+    }
+    // The smooth shapes the parts are made of: at 2.5 every curved edge is feathered (no hard row).
+    {
+        Surface s(200, 200, 2.5f);
+        s.clear(0xff000000u);
+        scaled::gPlace = scaled::Place{2.5f, 0, 0};
+        const SDL_Color white = {255, 255, 255, 255};
+        smooth::disc(s.r, 20.f, 20.f, 8.f, white);
+        smooth::roundRect(s.r, 40.f, 4.f, 30.f, 30.f, 6.f, white);
+        scaled::gPlace = scaled::Place();
+        CHECK(rowsWith(s, 20, 80, 20, 80, 0xffffffffu) > 30);
+        // (A row in four at most: the desk's software renderer drops the faintest pixel of a feather here and there on a
+        // shape's right side, its fill rule between two triangles; Metal does not. A 1x shape made bigger: every row, both sides.)
+        const int discRows = rowsWith(s, 20, 80, 20, 80, 0xffffffffu);
+        CHECK(hardRows(s, 20, 80, 20, 80, 0xffffffffu) * 4 <= discRows);   // the disc
+        CHECK(hardRows(s, 95, 120, 5, 30, 0xffffffffu) * 4 <= rowsWith(s, 95, 120, 5, 30, 0xffffffffu)); // the box's round top left corner
+        // ...and the same disc filled by plain boxes at 1x made bigger (what the owner does not want) has hard rows.
+        Surface b(200, 200, 2.5f);
+        b.clear(0xff000000u);
+        scaled::gPlace = scaled::Place{2.5f, 0, 0};
+        for (int y = -8; y < 8; ++y)
+            for (int x = -8; x < 8; ++x)
+                if ((x + 0.5f) * (x + 0.5f) + (y + 0.5f) * (y + 0.5f) <= 64.f) ui::fill(b.r, 20 + x, 20 + y, 1, 1, white);
+        scaled::gPlace = scaled::Place();
+        CHECK(hardRows(b, 20, 80, 20, 80, 0xffffffffu) >= 2 * rowsWith(b, 20, 80, 20, 80, 0xffffffffu) - 2);
+    }
+    // On the panel as drawn: a meter's lens (unlit: the song stopped, nothing heard) has no hard row, nor the map's lens.
+    Rig rig(folder + "/dressed", "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    SidePanel panel;
+    panel.update(rig.app->session(), rig.clock);
+    Surface canvas(f.canvasW, f.canvasH, f.scale);
+    const unsigned long shapes = smooth::shapesDrawn();
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    CHECK(smooth::shapesDrawn() > shapes + 100); // drawn of smooth shapes, at the real pixels
+    const SDL_Rect& c = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount()).fader[1];
+    const SidePanel::CellParts p = SidePanel::cellParts(c);
+    const scaled::Place at = f.panelPlace();
+    const int lx = scaled::edgeX(at, c.x + 6.f + p.lensGap * 6.5f), ly = scaled::edgeY(at, p.lensY);
+    const Uint32 glass = canvas.at(lx, ly);
+    CHECK(glass != canvas.at(lx + 5, ly) && glass != canvas.at(lx - 5, ly)); // a lens there, on its plate (the next 11 pixels on)
+    CHECK(rowsWith(canvas, lx - 7, lx + 6, ly - 6, ly + 7, glass) >= 4);
+    CHECK(hardRows(canvas, lx - 7, lx + 6, ly - 6, ly + 7, glass) * 4 <= rowsWith(canvas, lx - 7, lx + 6, ly - 6, ly + 7, glass));
+    // The handheld's frame draws none of it: no smooth shape, the screen's picture as app.draw's alone.
+    Surface hand(640, 480), alone(640, 480);
+    const unsigned long before = smooth::shapesDrawn();
+    drawFrame(hand.r, *hand.fonts, *rig.app, handheldFrame(), panel, [&] { rig.app->draw(hand.r, *hand.fonts); });
+    rig.app->draw(alone.r, *alone.fonts);
+    CHECK(smooth::shapesDrawn() == before);
+    CHECK(hand.part(0, 0, 640, 480) == alone.part(0, 0, 640, 480));
+}
+
 int main(int argc, char** argv) {
     SDL_Init(0);
     if (ttf().empty()) {
@@ -1108,6 +1227,7 @@ int main(int argc, char** argv) {
     testFaders(folder);
     testMotion(folder);
     testLaneDrawing(folder);
+    testDressed(folder);
     std::printf(failures ? "phone_test: %d FAILED\n" : "phone_test: all passed\n", failures);
     return failures ? 1 : 0;
 }
