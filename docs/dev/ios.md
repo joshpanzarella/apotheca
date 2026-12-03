@@ -240,6 +240,23 @@ it: signing, running, the controller, the sound, the screen. Results: the repo's
 The plan: `docs/plans/iphone-plan.md`. The owner's calls (2026-12-02): layout **B** (the handheld's screen at 2.5x
 and a side panel in the extra width; C, two screens, later as a setting), 12 tracks, TestFlight first.
 
+## The look (phone only)
+
+**The phone is the refined older sibling; the handheld is limited on purpose** (owner, 2026-12-03: "make
+everything look and feel like hardware ... more textured, make the gestures feel more real"). So:
+
+- **The handheld's look is settled and does not change.** The phone's richer look draws only when the frame has a
+  panel (`CanvasFrame::panel`); the handheld's frame draws `screen()` and nothing else, and every still stays the
+  same to the pixel.
+- **On the phone, the canvas round the screen is hardware**: a material faceplate, a bezel, screws, lamps that
+  glow, parts that move. The 640 x 480 screen inside it is drawn as everywhere (at 2.5x).
+- **Touch on the panel moves like parts**: a switch is held, then pushed (a tap never throws it); a fader's cap
+  never jumps to the finger; only a button acts on a tap.
+- It still keeps the house's rules: the theme's ten names (a material is grain times a name), text checked at
+  XL, the layout, the Backbone's buttons as they are, and no VCV Rack code (the Shapetaker art is licensed).
+
+The plan, the gestures' standards and the mockups: `docs/plans/iphone-hardware-look.md`.
+
 ## The look
 
 Built on the desk (batch 0, the shared half). Nothing of it has been seen on a phone yet: only the desk's stills.
