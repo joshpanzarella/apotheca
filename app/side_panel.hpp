@@ -12,6 +12,7 @@
 
 #include <vector>
 
+#include "motion.hpp"
 #include "phone_layout.hpp"
 #include "touch_gesture.hpp"
 #include "ui.hpp"
@@ -62,6 +63,12 @@ public:
     // What it draws that moves with no button: each meter's height in its pixels, then the scope's
     // pixels (redraw.hpp compares them to the last picture's).
     void readouts(const Session& session, int w, int h, std::vector<float>& out) const;
+    // What moves by itself as a part does (motion.hpp): each LEVEL's cap where its motor has it, in its pixels (none
+    // while a lane is open: the levels are not drawn). The redraw compares them (kStirMotion).
+    void motionReadouts(const App& app, int w, int h, std::vector<float>& out) const;
+    // Where a track's LEVEL is drawn, 0..1 of its bar: the motor's place (a button, undo or automation moved it: it
+    // travels), or the finger's (a finger holds it: it goes where the finger takes it).
+    float levelShown(const Session& session, int track) const;
 
     // ---- touch (owner, 2026-12-02: the panel is new, so it has no handheld habits to keep; the screen stays the
     // buttons'). A finger, or the desk's mouse, in REAL canvas pixels; one at a time.
@@ -101,6 +108,7 @@ private:
     void drawLane(SDL_Renderer* r, const Fonts& fonts, const App& app, const AutoEditor& lane, int w, int h) const;
 
     float shownDb_[kNumTracks] = {}; // each meter as it stands, dB (kMeterFloorDb: silent)
+    motion::Motor level_[kNumTracks]; // each LEVEL's cap
     bool started_ = false;
     Uint32 lastMs_ = 0;
     int meterHeight(int track, int barH) const;

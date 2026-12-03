@@ -88,6 +88,18 @@ void SidePanel::update(const Session& session, Uint32 nowMs) {
     started_ = true;
     lastMs_ = nowMs;
     for (int t = 0; t < kNumTracks; ++t) shownDb_[t] = nextDb(shownDb_[t], session.engine.trackPeak(t), gone);
+    // The caps: a finger's goes where the finger takes it; the rest travel on their motors (the first value is taken).
+    const int tracks = session.project.trackCount();
+    for (int t = 0; t < kNumTracks; ++t) {
+        if (t >= tracks) continue; // (a track added later takes its value where it stands, as a fresh motor does)
+        const float target = mixLaneOfDb(static_cast<float>(session.mixDb(t)));
+        if (fader_.id() == t) {
+            level_[t].jump(target);
+        } else {
+            level_[t].set(target);
+            level_[t].advance(gone);
+        }
+    }
 }
 
 int SidePanel::meterHeight(int track, int across) const {
@@ -117,6 +129,20 @@ void SidePanel::readouts(const Session& session, int w, int h, std::vector<float
     out.clear();
     for (int t = 0; t < project.trackCount(); ++t) out.push_back(static_cast<float>(meterHeight(t, cellParts(l.fader[t]).barW)));
     // (The scope's line is the screen's own SIGNAL samples, already compared: Readouts::scope.)
+}
+
+float SidePanel::levelShown(const Session& session, int track) const {
+    if (track >= 0 && track < kNumTracks && level_[track].started()) return level_[track].at();
+    return mixLaneOfDb(static_cast<float>(session.mixDb(track))); // (not updated yet: where it stands)
+}
+
+void SidePanel::motionReadouts(const App& app, int w, int h, std::vector<float>& out) const {
+    out.clear();
+    if (app.openLane()) return;
+    const Session& session = app.session();
+    const Layout l = layout(w, h, session.project.trackCount());
+    for (int t = 0; t < session.project.trackCount(); ++t)
+        out.push_back(static_cast<float>(std::lround(levelShown(session, t) * static_cast<float>(cellParts(l.fader[t]).barW))));
 }
 
 void SidePanel::draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w, int h) const {
@@ -168,7 +194,7 @@ void SidePanel::draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w,
         f.draw(r, c.x + 5.f, c.y + 6.f, shown.c_str(), here ? kTeal : muted ? faded(kDim, 150) : kText);
         const CellParts p = cellParts(c);
         fill(r, p.barX, p.barY, p.barW, p.barH, kLine);
-        const float level = mixLaneOfDb(static_cast<float>(session.mixDb(t)));
+        const float level = levelShown(session, t); // (its motor's place: it travels when a button moves it)
         const int lit = static_cast<int>(std::lround(level * p.barW));
         if (lit > 0) fill(r, p.barX, p.barY, lit, p.barH, held ? kBrass : here ? kTeal : muted ? kDim : kText);
         const int usual = static_cast<int>(std::lround(mixLaneOfDb(0.f) * p.barW)); // 0 DB: a dim mark

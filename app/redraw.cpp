@@ -35,6 +35,7 @@ const char* stirName(unsigned bit) {
     case kStirLoad: return "load";
     case kStirGrains: return "grains";
     case kStirPanel: return "panel";
+    case kStirMotion: return "motion";
     }
     return "?";
 }
@@ -57,6 +58,8 @@ bool Redraw::wanted(const App& app, const Input& input, bool stirred, Uint32 now
     if (!same(now_.grains, shown_.grains)) stirs |= kStirGrains;
     if (panel_) panel_->readouts(app.session(), panelW_, panelH_, now_.panel);
     if (!same(now_.panel, shown_.panel)) stirs |= kStirPanel;
+    if (panel_) panel_->motionReadouts(app, panelW_, panelH_, now_.motion);
+    if (!same(now_.motion, shown_.motion)) stirs |= kStirMotion;
     if (std::memcmp(now_.midi, shown_.midi, sizeof now_.midi) != 0) stirs |= kStirMidi;
     if (std::memcmp(now_.load, shown_.load, sizeof now_.load) != 0) stirs |= kStirLoad;
     stirs &= ~ignored_;

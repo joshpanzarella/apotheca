@@ -454,6 +454,28 @@ switch, a fader, a knob or a selector; only a button acts on a tap, on its way d
   them off. **Not felt: nothing here has been on a phone.**
 - `--finger X,Y,X2,Y2,MS`: the finger held still MS ms before it moves (to show a held switch, once there is one).
 
+### Motion (batch H2, 2026-12-03)
+
+The plan's section 4. **`app/motion.hpp`, with no SDL** (`motion_test`; 22 mutants killed, 2 survive and are
+equivalent: `>=` for `>` where the step equals the distance left, and `target >= at` where they are already equal):
+
+- **`Motor`**: a fader's cap moved by anything but the finger (a button, the mixer card, undo, automation playing).
+  One speed (`kMotorTopSpeed`, 4 throws a second), braking by the distance left (`kMotorBrakeSeconds` 20 ms) but
+  never under `kMotorLeastSpeed`, so it **lands exactly and never overshoots**, at any pass length; **the first value
+  seen is adopted, not travelled to**. The whole throw 278 ms, a tenth 53 (the plan's 280 and 50). Written fresh from
+  the owner's motorised fader rules (shapetaker `docs/dev/widgets.md`), not copied (open question 10).
+- **`Ease`**: from where it is toward a target at a pace each way, never jumping, so turned round mid-way it carries on
+  (a lamp under fast changes holds its light). The paces are named: a lamp 35 ms up and 180 down, a switch's snap 40
+  and spring back 80, a cap's lift 60, a button's rise 50, a selector's turn 60.
+- **On the panel now: each LEVEL's cap** (`SidePanel::level_`, stepped in `update`). Under a finger it goes where the
+  finger takes it (`jump`); a double tap's 0 DB, the mixer card or undo send it travelling. The rest (lamps, the
+  lift, switches, buttons, selectors) wait for their parts (H4, H5).
+- **It says so to the redraw**: `SidePanel::motionReadouts` gives each cap's lit pixels (none while a lane is open:
+  the levels are not drawn), and the redraw compares them (**`kStirMotion`**, the next free bit). `phone_test` holds
+  it to the picture as it does the meters: a level moved as a button would, no event, another track up; every pass the
+  program would leave out shows the last picture, and without `kStirMotion` a pass goes wrong. It is in `phone_test`,
+  not `idle_test`, because idle_test draws the 640 x 480 screen alone (the meters' rule is held the same way).
+
 ### The stills
 
 `--phone` (or `--phone-right`) with any `--view`: a 2622 x 1206 still. Kept in `docs/plans/iphone/`:

@@ -259,6 +259,11 @@ if(APOTHECA_BUILD_APP)
     target_include_directories(gesture_test PRIVATE app)
     add_test(NAME gesture COMMAND gesture_test)
     set_tests_properties(gesture PROPERTIES TIMEOUT 60)
+    # How the phone's parts move by themselves (app/motion.hpp): no SDL either.
+    add_executable(motion_test tests/motion_test.cpp)
+    target_include_directories(motion_test PRIVATE app)
+    add_test(NAME motion COMMAND motion_test)
+    set_tests_properties(motion PROPERTIES TIMEOUT 60)
     # app_test is the biggest (every part of the app, CLAIRAUDIENT's pages among them since 2026-12-03): 112 s alone on
     # a busy desk, so four minutes before a hang is called.
     set_tests_properties(app PROPERTIES TIMEOUT 240)

@@ -30,6 +30,7 @@
 #include "auto_editor.hpp"
 #include "auto_lane.hpp"
 #include "draw_scale.hpp"
+#include "motion.hpp"
 #include "phone_layout.hpp"
 #include "platform.hpp"
 #include "redraw.hpp"
@@ -550,10 +551,23 @@ void testFaders(const std::string& folder) {
     CHECK(finger.up(cx + 2000.f, cy));
     CHECK(panel.dragging() == -1);
     // What it was felt by (platform::feel: the phone's clicks; counted here): the cap lifted, 0 DB crossed, the top.
+    // (and at most one detent each 25 ms: below, 0 DB crossed twice on two events 16 ms apart is felt once)
     CHECK(platform::felt(platform::Feel::Grab) == grabs + 1);
     CHECK(platform::felt(platform::Feel::EndStop) == stops + 1);
     CHECK(platform::felt(platform::Feel::Detent) == detents + 1);
     CHECK(session.project.tracks[1].mixDb == kMixMostDb); // the mixer's own value: the FX MIX line and the card read it
+    { // the pacer: 0 DB crossed up and straight back down, 16 ms apart: one detent felt
+        CHECK(finger.down(cx, cy)); // at +6: 33 logical above 0 DB (30, and the 3 it holds there)
+        finger.move(cx - 38.f, cy);  // -1 DB
+        const unsigned long was = platform::felt(platform::Feel::Detent);
+        finger.move(cx - 25.f, cy); // +1 DB: 0 crossed, felt
+        finger.move(cx - 38.f, cy); // -1 DB again 16 ms later: crossed, not felt
+        CHECK(session.mixDb(1) == -1);
+        CHECK(platform::felt(platform::Feel::Detent) == was + 1);
+        finger.up(cx - 38.f, cy);
+        CHECK(session.undo());
+        CHECK(session.mixDb(1) == kMixMostDb);
+    }
     // A second drag; each is ONE step of undo. (Across 0 DB the cap holds for gesture::kFaderDetentHold: 50 logical
     // down from +6 is 9 dB, not 10.)
     CHECK(finger.down(cx, cy));
@@ -596,6 +610,92 @@ void testFaders(const std::string& folder) {
     CHECK(laneWrittenIn(session.project, level, session.project.playScene >= 0 ? session.project.playScene : 0));
     session.togglePlay(true);
 }
+// The LEVEL's motor (motion.hpp), held to the picture the same way: track 1's level is moved as a button would move it
+// (the mixer card, undo), with no event on the pass, track 3 up; its cap travels over several passes by itself. Every
+// pass the program would leave out shows the last picture; and without kStirMotion a pass goes wrong.
+bool motionSession(const std::string& folder, unsigned ignored, int* travelling) {
+    Rig rig(folder, "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    rig.app->project().track = 2;
+    const CanvasFrame f = phoneFrame();
+    SidePanel panel;
+    Redraw redraw(0);
+    redraw.ignore(ignored);
+    redraw.watchPanel(&panel, f.panelW, f.panelH);
+    Surface canvas(f.canvasW, f.canvasH, f.scale);
+    std::vector<Uint32> shown;
+    std::vector<float> motion;
+    bool fine = true, alone = false;
+    *travelling = 0;
+    Session& session = rig.app->session();
+    for (int i = 0; i < 120; ++i) {
+        if (i == 20) session.setMix(0, kMixLeastDb, session.mixPan(0)); // a button: the cap travels down the whole way
+        if (i == 70) session.setMix(0, 0, session.mixPan(0));           // ...and back up
+        rig.pass();
+        panel.update(session, rig.clock);
+        const bool wanted = redraw.wanted(*rig.app, rig.input, false, rig.clock);
+        if (redraw.stirs() == kStirMotion) alone = true;
+        panel.motionReadouts(*rig.app, f.panelW, f.panelH, motion);
+        if (!motion.empty() && motion[0] != static_cast<float>(std::lround(mixLaneOfDb(static_cast<float>(session.mixDb(0))) *
+                                                                         (SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount()).fader[0].w - 10))))
+            ++*travelling; // drawn short of where the level is: on its way
+        drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+        std::vector<Uint32> now = canvas.part(f.panelX, f.panelY, static_cast<int>(f.panelW * f.scale), static_cast<int>(f.panelH * f.scale));
+        if (wanted) shown.swap(now);
+        else if (now != shown) fine = false;
+        if (i == 21) { // a pass after the button: the cap has only just set off, so its bar is still lit at its start
+            const SDL_Rect& c = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount()).fader[0];
+            const int barX = c.x + 5, barY = c.y + c.h - 5 - 3 - 2 - 7;
+            const SDL_Rect at = scaled::rectFor(f.panelPlace(), barX + 1, barY + 3, 1, 1);
+            CHECK(canvas.at(at.x + 1, at.y + 1) == argb(ui::kText));
+        }
+    }
+    if (!ignored) CHECK(alone); // the motor, and nothing else, moved on some pass
+    return fine;
+}
+
+void testMotion(const std::string& folder) {
+    int travelling = 0;
+    CHECK(motionSession(folder + "/motion", 0, &travelling));
+    // The whole throw takes about 280 ms (17 passes of 16 ms); -2 DB to -40 and back to 0 DB are most of it each way.
+    std::printf("  the motor's session: %d passes with the cap on its way\n", travelling);
+    CHECK(travelling >= 20 && travelling <= 40);
+    int ignoredTravel = 0;
+    CHECK(!motionSession(folder + "/motion-without", kStirMotion, &ignoredTravel)); // without its reason: a wrong picture
+    { // a lane open: the levels are not drawn, so nothing of them moves on the picture
+        Rig lane(folder + "/motion-lane", "auto-lane");
+        for (int i = 0; i < 6; ++i) lane.pass();
+        CHECK(lane.app->openLane() != nullptr);
+        SidePanel p;
+        p.update(lane.app->session(), lane.clock);
+        std::vector<float> out(3, 1.f);
+        p.motionReadouts(*lane.app, 300, 480, out);
+        CHECK(out.empty());
+    }
+    // A finger's cap goes where the finger takes it, at once (no travel under the finger).
+    Rig rig(folder + "/motion-finger", "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    SidePanel panel;
+    panel.update(rig.app->session(), rig.clock);
+    Finger finger{panel, *rig.app};
+    const SidePanel::Layout l = SidePanel::layout(finger.frame.panelW, finger.frame.panelH, rig.app->project().trackCount());
+    const SDL_Rect& c = l.fader[1];
+    finger.down(c.x + 10.f, c.y + 10.f);
+    finger.move(c.x + 60.f, c.y + 10.f);
+    panel.update(rig.app->session(), rig.clock + 16);
+    CHECK(panel.levelShown(rig.app->session(), 1) == mixLaneOfDb(static_cast<float>(rig.app->session().mixDb(1))));
+    // ...and a double tap's 0 DB travels (it is let go by then).
+    finger.up(c.x + 60.f, c.y + 10.f);
+    finger.clock += 600;
+    finger.down(c.x + 10.f, c.y + 10.f), finger.up(c.x + 10.f, c.y + 10.f);
+    finger.down(c.x + 10.f, c.y + 10.f), finger.up(c.x + 10.f, c.y + 10.f);
+    CHECK(rig.app->session().mixDb(1) == 0);
+    panel.update(rig.app->session(), rig.clock + 32);
+    CHECK(panel.levelShown(rig.app->session(), 1) != mixLaneOfDb(0.f));
+    panel.update(rig.app->session(), rig.clock + 1032);
+    CHECK(panel.levelShown(rig.app->session(), 1) == mixLaneOfDb(0.f));
+}
+
 
 void testLaneDrawing(const std::string& folder) {
     { // FX's step editor counts as well as a synth's (a tap of A on an effect's setting)
@@ -737,6 +837,7 @@ int main(int argc, char** argv) {
     testPanelBesideScreen(folder);
     testPanelRedraw(folder);
     testFaders(folder);
+    testMotion(folder);
     testLaneDrawing(folder);
     std::printf(failures ? "phone_test: %d FAILED\n" : "phone_test: all passed\n", failures);
     return failures ? 1 : 0;

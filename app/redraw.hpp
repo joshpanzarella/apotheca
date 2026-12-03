@@ -71,6 +71,7 @@ enum Stir : unsigned {
     kStirLoad = 1u << 23,
     kStirGrains = 1u << 24,      // CLOUD's grains moved (the track up: Engine::grainPlaces), on its MAIN's picture        // the help card's line of how hard the program works moved (a second at a time)
     kStirPanel = 1u << 25,       // the side panel's meters moved (the phone: side_panel.hpp)
+    kStirMotion = 1u << 26,      // a part of the phone's panel moved by itself (a LEVEL's motor: motion.hpp)
 };
 // The name of a stir, for a test's report.
 const char* stirName(unsigned bit);
@@ -85,6 +86,7 @@ struct Readouts {
     int load[3] = {};          // the help card's SOUND, WORST and ALL, as drawn (App::loadShown)
     std::vector<float> grains; // the track up's CLOUD grains, where each reads (Engine::grainPlaces); none for any other
     std::vector<float> panel;  // the side panel's meters as drawn (SidePanel::readouts); none without a panel
+    std::vector<float> motion; // the side panel's moving parts as drawn (SidePanel::motionReadouts); none without a panel
 };
 
 class Redraw {
