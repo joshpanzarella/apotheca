@@ -670,6 +670,35 @@ static void testClairaudientEngine() {
     CHECK(energy > 0.1);
 }
 
+// Fix 5, the level: eight keys at velocity 1, on a track at its usual LEVEL, stay under the master's soft
+// ceiling (it bends from 0.8) in every preset, struck together (fresh oscillators start in step: the loudest).
+static void testClairaudientLevel() {
+    const int chords[2][8] = {{36, 43, 48, 52, 55, 60, 64, 67}, {24, 36, 48, 60, 72, 84, 96, 108}};
+    float loudest = 0.f;
+    for (int preset = 0; preset < Clairaudient::presetCount(); ++preset)
+        for (const auto& chord : chords) {
+            std::unique_ptr<Engine> engine(new Engine);
+            engine->prepare(48000.f);
+            CHECK(engine->addSynthTrack(1, SynthKind::Clairaudient));
+            Command c;
+            c.type = Command::SelectPreset, c.track = 1, c.a = preset;
+            CHECK(engine->send(c));
+            std::vector<float> lr(512);
+            engine->render(lr.data(), 256);
+            for (int note : chord) {
+                c.type = Command::NoteOn, c.track = 1, c.a = note, c.value = 1.f;
+                CHECK(engine->send(c));
+            }
+            for (int i = 0; i < 188; ++i) { // 1 s
+                engine->render(lr.data(), 256);
+                for (float v : lr) loudest = std::max(loudest, std::fabs(v));
+            }
+        }
+    if (gMeasure) std::printf("CLAIRAUDIENT eight keys through the engine, every preset: loudest %.3f (the ceiling bends from 0.8)\n", loudest);
+    CHECK(loudest < 0.8f);
+    CHECK(loudest > 0.6f); // (not made quieter than the need: 0.15 already reaches the ceiling here)
+}
+
 static void testClairaudientSum() {
     auto s = clairaudientSynth(2);
     s->noteOn(45, 0.9f), s->noteOn(52, 0.7f), s->noteOn(61, 1.f);
@@ -680,7 +709,7 @@ static void testClairaudientSum() {
     renderBlocks(*s, l2, r2, 24000, 0);
     Sum sum;
     sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
-    static const std::uint64_t kSum = 0x37f368bf63242c14ull; // --print (remade 2026-12-03: section 7 fix 4, the knobs read as they move at 2X and up)
+    static const std::uint64_t kSum = 0xd55237c9f831eb9aull; // --print (remade 2026-12-03: section 7 fix 5, the level 0.25 to 0.14)
     if (gPrint) std::printf("CLAIRAUDIENT sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
     else if (sameMaths()) CHECK(sum.h == kSum);
     else std::printf("(another maths library: CLAIRAUDIENT's sum not compared)\n");
@@ -1158,6 +1187,7 @@ int main(int argc, char** argv) {
         {"testClairaudientGlide", testClairaudientGlide},
         {"testClairaudientNoAllocation", testClairaudientNoAllocation},
         {"testClairaudientEngine", testClairaudientEngine},
+        {"testClairaudientLevel", testClairaudientLevel},
         {"testClairaudientSum", testClairaudientSum},
         {"testClairaudient1X", testClairaudient1X},
         {"testClairaudientEdges", testClairaudientEdges},

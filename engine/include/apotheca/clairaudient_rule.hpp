@@ -107,7 +107,9 @@ inline float macroBent(float patch, float macro, float least, float most) {
 // ---- keys ----------------------------------------------------------------------------------
 constexpr int kKeys = 8;                // SELF: keys sounding at once (each is two oscillators, four copies)
 constexpr double kFadeSeconds = 0.005;  // a stolen key, and every key at allNotesOff
-constexpr float kOutputGain = 0.25f;    // SELF: the module's 5 V is 1.0 at LEVEL 0 dB times this
+constexpr float kOutputGain = 0.14f;    // SELF: the module's 5 V is 1.0 at LEVEL 0 dB times this. 0.14 (was 0.25, the
+                                        // plan section 7, fix 5): eight keys at velocity 1 on a track at its usual
+                                        // LEVEL peak under the master's soft ceiling (0.8) in every preset
 constexpr float kKnobSeconds = 0.010f;  // SELF: a knob turned (a setting, a macro) slides in over about this
 // A key's pitch, as V's V/OCT: 0 V is C4 (MIDI 60), the module's middle C.
 inline float voctOf(double key) { return static_cast<float>((key - 60.0) / 12.0); }
