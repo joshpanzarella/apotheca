@@ -98,3 +98,13 @@ list(APPEND APOTHECA_LICENCES ${APOTHECA_LICENCE_DIR}/sdl2-LICENSE.txt)
 target_sources(Apotheca PRIVATE ${APOTHECA_CHORD_PACKS} ${APOTHECA_LICENCES})
 set_source_files_properties(${APOTHECA_CHORD_PACKS} PROPERTIES MACOSX_PACKAGE_LOCATION chords)
 set_source_files_properties(${APOTHECA_LICENCES} PROPERTIES MACOSX_PACKAGE_LOCATION licences)
+
+# The owner's knob art for the dials (assets/knobs/, made by scripts/make-knob-art.py on the desk: the build cannot run
+# it), in the bundle's knobs/ folder, where knob_art.cpp looks first.
+file(GLOB APOTHECA_KNOB_ART CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/knobs/*.png)
+target_sources(Apotheca PRIVATE ${APOTHECA_KNOB_ART})
+set_source_files_properties(${APOTHECA_KNOB_ART} PROPERTIES MACOSX_PACKAGE_LOCATION knobs)
+set_source_files_properties(${CMAKE_SOURCE_DIR}/app/knob_art.cpp PROPERTIES COMPILE_OPTIONS
+  "-Wno-unused-function;-Wno-sign-compare;-Wno-unused-but-set-variable;-Wno-implicit-fallthrough")
+# Kept as they are: Xcode's own PNG squeeze writes Apple's CgBI form (stb_image reads it too, but not as made).
+set_target_properties(Apotheca PROPERTIES XCODE_ATTRIBUTE_COMPRESS_PNG_FILES "NO" XCODE_ATTRIBUTE_STRIP_PNG_TEXT "NO")

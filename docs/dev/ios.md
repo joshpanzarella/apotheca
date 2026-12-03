@@ -295,9 +295,47 @@ between the parts of a frame (the screen, then the panel).
   pixels; how far the pen moves is logical, so every width a screen measures is the same at any scale (within a
   quarter of a pixel over a line: `phone_test`). The 1's flag (this face's 1 is a bare stroke) is drawn as the
   handheld's: n logical pixels down to the left from the top of the stem, as thick as the stem.
-- What does not get sharper: the art drawn pixel by pixel at 640 x 480 (a dial's ring is a ring of 1 x 1 fills, the
-  drum grid's dots) is the handheld's picture made bigger, crisp at its edges but in steps. Each such piece could
-  draw itself at the real pixels later; none is done.
+- What does not get sharper: the art drawn pixel by pixel at 640 x 480 (the drum grid's dots, the meters) is the
+  handheld's picture made bigger, crisp at its edges but in steps. The dials are the first piece drawn at the real
+  pixels (next section); the rest are not done.
+
+### The knobs' art (`app/knob_art.hpp`, `app/smooth_draw.hpp`)
+
+The owner's ask (2026-12-03): "make the controls look sharper and closer to the VCV rack ones on the iPhone app".
+**Above scale 1 every dial (`drawDial`: FX's dials and the synths' macros) is drawn at the real pixels with the
+owner's Shapetaker knob art in it. At scale 1 nothing of it runs**: the handheld's dial is the pixel-built one it was
+(`drawDial` takes the old path unless `scaled::gPlace.scale > 1`; `knobart_test` holds that no art is read or drawn
+and no smooth shape is drawn at scale 1, plain or moved).
+
+- **The art** (`assets/knobs/`, its README): the house knob (`ShapetakerKnobVintage*`) on an ordinary dial, the
+  vintage attenuverter on a dial turned from the middle (a macro). Three layers stacked as Shapetaker's SvgKnob
+  stacks them: the body still, the turning layer turned about its middle with `SDL_RenderCopyExF`, the cap still on
+  top. Its angles are Shapetaker's: the house knob +-0.83 pi (+-149.4 degrees from the top), the attenuverter +-0.75 pi.
+  **No screen has a single large control**, so the Davies 1900H (the big one) was not brought over.
+- **The PNGs are made on the desk and committed** (`scripts/make-knob-art.py`, cairosvg; the iOS build cannot run
+  it), 64, 128 and 256 square; the app takes the smallest at least as big as it draws (`knobArtSize`), so the GPU never
+  shrinks one by more than two. At 2.5x an FX dial's knob is 110 real pixels (the 128s), a macro's 82 or 62.
+- **As Rack draws them, not as a browser does**: Rack 2.6 fills a gradient with one flat colour, its last stop
+  (Shapetaker's `docs/dev/panels.md`, measured); the script does the same, leaves out the house cap's four rings
+  whose arcs are written off centre (two grey lobes in a browser, not on screen in Rack) and clips each layer to the
+  knob's circle.
+- **Read once**, the first time a dial is drawn above scale 1, with `stb_image` (`third_party/`, PNG only) into
+  textures with linear scaling. The `KnobArt` belongs to whoever owns the renderer (main.cpp makes it beside the
+  letters and lets it go before the renderer); `gKnobArt` points at it. With none (a test's renderer), a dial at a
+  scale draws a smooth face and pointer in the theme's colours instead.
+- **Apotheca's own marks stay, in the theme's colours, smooth**: the value's ring (lit to the value, the rest in the
+  line colour; a macro lit from the top), NEON's glow, VINTAGE's engraved scale, the macro's detent, a choice's dots
+  and a MOD's brass tick. They go round the **art's** sweep (`knobScreenAngle`), so the lit end and the knob's
+  pointer agree; on the handheld they keep the 270-degree sweep (`kDialFrom`, `kDialSweep`). The value's words, the
+  automation's purple and the cursor's box are drawn by the screens as before.
+- **Smooth shapes** (`smooth::arc`, `stroke`, `disc`): triangles through `SDL_RenderGeometry`, each edge feathered
+  over one real pixel (alpha 0 to full), the renderer's blend mode put back after. The arc has a slice every 2 real
+  pixels round its outside.
+- **The light themes**: the knobs stay dark, as a black knob on a cream panel; they read (seen on LATTE and
+  SOLARIZED). No light variant was made.
+- **The iOS bundle**: the PNGs go to the bundle's `knobs/` (cmake/ios.cmake), with Xcode's PNG squeeze off (it
+  would write Apple's CgBI form; stb reads that too, as a second guard). The CI checks 18 are there.
+- **Seen only on the desk** (`--phone` stills on the software and OpenGL renderers); not on a phone's Metal yet.
 
 ### The canvas (`app/phone_layout.hpp`)
 

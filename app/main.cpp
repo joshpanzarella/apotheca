@@ -73,6 +73,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <strings.h>
 #include <sys/stat.h>
 #include <ctime>
@@ -96,6 +97,7 @@
 #include "controls.hpp"
 #include "input.hpp"
 #include "joysticks.hpp"
+#include "knob_art.hpp"
 #include "crash_report.hpp"
 #include "late_blocks.hpp"
 #include "memory.hpp"
@@ -428,6 +430,10 @@ int main(int argc, char** argv) {
         SDL_Quit();
         return 1;
     }
+    // The owner's knob art for the dials (knob_art.hpp): read the first time a dial is drawn above scale 1 (the
+    // phone), never on the handheld. It goes with the renderer, as the letters.
+    std::unique_ptr<KnobArt> knobArt(new KnobArt(renderer));
+    gKnobArt = knobArt.get();
 
     // ---- the controls ----------------------------------------------------------------
     // What the device has, for the log: a start that hears no buttons leaves
@@ -959,6 +965,7 @@ int main(int argc, char** argv) {
     // font that then let its own go would be letting it go twice (stills ended in a fault that way).
     fonts.unload();
     fixedFonts.unload();
+    gKnobArt = nullptr, knobArt.reset();
     SDL_DestroyRenderer(renderer);
     if (memory) SDL_FreeSurface(memory);
     SDL_DestroyWindow(window);
