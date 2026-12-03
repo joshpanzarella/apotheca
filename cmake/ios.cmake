@@ -73,15 +73,28 @@ set_target_properties(Apotheca PROPERTIES
   XCODE_ATTRIBUTE_GCC_OPTIMIZATION_LEVEL[variant=RelWithDebInfo] "3")
 
 # What the port ships beside the program, put in the bundle beside it: the chord packs (copied into Documents on the
-# first start, places.cpp) and the licences of the code and lettering built in. Run before Xcode signs the bundle.
-add_custom_command(TARGET Apotheca POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/chords "$<TARGET_BUNDLE_DIR:Apotheca>/chords"
-  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:Apotheca>/licences"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/easycz/LICENSE "$<TARGET_BUNDLE_DIR:Apotheca>/licences/phazed-engine-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/easycz/THIRD_PARTY_LICENSES.md "$<TARGET_BUNDLE_DIR:Apotheca>/licences/phazed-engine-third-party.md"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/assets/fonts/routed-gothic-LICENSE.txt "$<TARGET_BUNDLE_DIR:Apotheca>/licences/routed-gothic-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/msfa/LICENSE "$<TARGET_BUNDLE_DIR:Apotheca>/licences/fm6-core-msfa-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/signalsmith/LICENSE-stretch.txt "$<TARGET_BUNDLE_DIR:Apotheca>/licences/signalsmith-stretch-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/signalsmith/LICENSE-linear.txt "$<TARGET_BUNDLE_DIR:Apotheca>/licences/signalsmith-linear-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${sdl2_SOURCE_DIR}/LICENSE.txt "$<TARGET_BUNDLE_DIR:Apotheca>/licences/sdl2-LICENSE.txt"
-  VERBATIM)
+# first start, places.cpp) and the licences of the code and lettering built in. They are the target's own resources
+# (MACOSX_PACKAGE_LOCATION: Xcode's Copy Files phase, so they are in the bundle before it is signed). A POST_BUILD copy
+# to $<TARGET_BUNDLE_DIR> did not work with the Xcode generator: the path kept a literal ${EFFECTIVE_PLATFORM_NAME},
+# and the packs landed in a folder of that name beside the app, not in it (seen on GitHub's Mac, 2026-12-03).
+file(GLOB APOTHECA_CHORD_PACKS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/chords/*.json)
+set(APOTHECA_LICENCE_DIR ${CMAKE_BINARY_DIR}/ios/licences)
+set(APOTHECA_LICENCES)
+foreach(pair
+    "third_party/easycz/LICENSE|phazed-engine-LICENSE.txt"
+    "third_party/easycz/THIRD_PARTY_LICENSES.md|phazed-engine-third-party.md"
+    "assets/fonts/routed-gothic-LICENSE.txt|routed-gothic-LICENSE.txt"
+    "third_party/msfa/LICENSE|fm6-core-msfa-LICENSE.txt"
+    "third_party/signalsmith/LICENSE-stretch.txt|signalsmith-stretch-LICENSE.txt"
+    "third_party/signalsmith/LICENSE-linear.txt|signalsmith-linear-LICENSE.txt")
+  string(REPLACE "|" ";" parts "${pair}")
+  list(GET parts 0 from)
+  list(GET parts 1 to)
+  configure_file(${CMAKE_SOURCE_DIR}/${from} ${APOTHECA_LICENCE_DIR}/${to} COPYONLY)
+  list(APPEND APOTHECA_LICENCES ${APOTHECA_LICENCE_DIR}/${to})
+endforeach()
+configure_file(${sdl2_SOURCE_DIR}/LICENSE.txt ${APOTHECA_LICENCE_DIR}/sdl2-LICENSE.txt COPYONLY)
+list(APPEND APOTHECA_LICENCES ${APOTHECA_LICENCE_DIR}/sdl2-LICENSE.txt)
+target_sources(Apotheca PRIVATE ${APOTHECA_CHORD_PACKS} ${APOTHECA_LICENCES})
+set_source_files_properties(${APOTHECA_CHORD_PACKS} PROPERTIES MACOSX_PACKAGE_LOCATION chords)
+set_source_files_properties(${APOTHECA_LICENCES} PROPERTIES MACOSX_PACKAGE_LOCATION licences)

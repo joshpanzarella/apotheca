@@ -54,14 +54,20 @@ jobs:
                      CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
                      build 2>&1 | tee build.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" | head -400
 
-      - name: What the app holds
+      - name: What the app holds (fails if a part is missing)
         if: success()
         run: |
-          app=$(find ~/Library/Developer/Xcode/DerivedData build-ios -name "Apotheca.app" -type d 2>/dev/null | head -1)
+          app=$(find build-ios -path "*Release-${{ matrix.sdk }}/Apotheca.app" -type d | head -1)
           echo "app: $app"
+          test -n "$app"
           ls -la "$app" | head -40
-          ls "$app/chords" | head -5
-          plutil -p "$app/Info.plist" | head -60
+          test -f "$app/Apotheca" && echo "program: yes"
+          test -f "$app/Info.plist" && plutil -p "$app/Info.plist" | head -60
+          test -f "$app/routed-gothic-narrow.ttf" && echo "lettering: yes"
+          n=$(ls "$app/chords"/*.json | wc -l); echo "chord packs: $n"; test "$n" -gt 10
+          ls "$app/licences"; test "$(ls "$app/licences" | wc -l)" -ge 7
+          # (nothing left in a folder named after an unexpanded Xcode setting)
+          test -z "$(find build-ios -path '*EFFECTIVE_PLATFORM_NAME*' -print -quit)"
 
       - name: Keep the log
         if: always()
