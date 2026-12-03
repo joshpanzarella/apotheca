@@ -287,7 +287,7 @@ void clairaudient(const ClairSetup& s, long samples) {
 
 // The instrument (envelope, slots, macros) against the module with the same keys held: after the attack, the
 // instrument's sum is the module's channels summed times kOutputGain (the envelope sits at exactly 1).
-void clairaudientInstrument(long samples) {
+void clairaudientInstrument(long samples, int oversampleSetting) {
     using apotheca::shapetaker::ClairaudientCore;
     using M = ClairaudientModule;
     std::unique_ptr<ClairaudientModule> m(new ClairaudientModule);
@@ -303,6 +303,8 @@ void clairaudientInstrument(long samples) {
     synth.selectPreset(0);
     synth.setSetting(apotheca::clairaudient::Attack, 0);
     synth.setSetting(apotheca::clairaudient::Sustain, 100);
+    synth.setSetting(apotheca::clairaudient::Oversample, oversampleSetting);
+    m->oversampleFactor = apotheca::clairaudient::oversampleOf(oversampleSetting);
     for (int key : keys) synth.noteOn(key, 1.f);
     Module::ProcessArgs args;
     Diff d;
@@ -318,7 +320,10 @@ void clairaudientInstrument(long samples) {
             d.see(r[i], mr * (apotheca::clairaudient::kOutputGain / 5.f));
         }
     }
-    report("CLAIRAUDIENT the instrument, three keys held, after 10 ms", d, kAllowedDb);
+    char what[96];
+    std::snprintf(what, sizeof what, "CLAIRAUDIENT the instrument at %dX, three keys held, after 10 ms",
+                  apotheca::clairaudient::oversampleOf(oversampleSetting));
+    report(what, d, kAllowedDb);
 }
 
 } // namespace
@@ -345,9 +350,17 @@ int main() {
         {"cross sync, 8x", 2, .7f, .4f, .7f, 1, 0, 1.f, .5f, 3, .35f, .5f, 0.f, 0.f, 0, 0, 8, .5f, 0.f, 1.f, 19.f},
         {"PWM, swap, noise", 4, .4f, .6f, .5f, 0, 0, 1.f, .6f, 1, .5f, .9f, .12f, -.12f, 1, 1, 4, 1.f, .3f, 0.f, 12.f},
         {"1x, clean (vintage 0)", 3, .5f, .9f, .2f, 0, 0, 1.f, 0.f, 0, 0.f, 0.f, 0.f, 0.f, 0, 0, 1, 0.f, 0.f, -2.f, -24.f},
+        // At 1X the port keeps the module's sums (the plan, section 7): the settings above again, at 1X.
+        {"1x as it comes, one key", 1, .5f, .5f, .5f, 0, 0, 1.f, .5f, 3, .35f, .5f, 0.f, 0.f, 0, 0, 1, .5f, 0.f, 0.f, 0.f},
+        {"1x six keys, formant", 6, .3f, .8f, .4f, 0, 0, 1.f, .9f, 5, .7f, .8f, .1f, -.15f, 0, 0, 1, .5f, 0.f, 0.f, 7.f},
+        {"1x reverse sync, chance", 3, .6f, .2f, .6f, 0, 1, .6f, .4f, 2, .2f, .3f, .05f, .05f, 0, 0, 1, .7f, 0.f, -1.f, 12.f},
+        {"1x mutual sync", 2, .5f, .5f, .5f, 0, 2, 1.f, .5f, 3, .35f, .5f, 0.f, 0.f, 0, 0, 1, .5f, 0.f, 0.f, 5.f},
+        {"1x cross sync", 2, .7f, .4f, .7f, 1, 0, 1.f, .5f, 3, .35f, .5f, 0.f, 0.f, 0, 0, 1, .5f, 0.f, 1.f, 19.f},
+        {"1x PWM, swap, noise", 4, .4f, .6f, .5f, 0, 0, 1.f, .6f, 1, .5f, .9f, .12f, -.12f, 1, 1, 1, 1.f, .3f, 0.f, 12.f},
     };
     for (const ClairSetup& s : setups) clairaudient(s, kSeconds);
-    clairaudientInstrument(kSeconds);
+    clairaudientInstrument(kSeconds, 2); // 4X, its usual
+    clairaudientInstrument(kSeconds, 0); // 1X
 
     std::printf("%s\n", failures ? "SOME DIFFER MORE THAN ALLOWED" : "ALL WITHIN WHAT IS ALLOWED");
     return failures ? 1 : 0;

@@ -206,8 +206,8 @@ shared envelope (ATTACK, DECAY, SUSTAIN, RELEASE: the module has none) and LEVEL
 module's knobs and menu items in its own range and usual value; the two sync switches are one SYNC choice (OFF,
 CROSS, REVERSE, MUTUAL: nothing lost, CROSS wins in the module). Macros: the module's six CV jacks (V SHAPE, Z SHAPE,
 XFADE, DEPTH, WIDTH, CHANCE), then ASYM and RELEASE. Ten presets (SELF), the first the module as it comes. Z follows V
-(the module with Z's V/OCT empty). A knob turned glides there over about 10 ms. **OPEN: the presets; the keys (8);
-the level (a key at 0.25 of full scale).**
+(the module with Z's V/OCT empty). A knob turned glides there over about 10 ms. **OPEN: the presets; the keys (8).**
+The level (a key at 0.13 of full scale, was 0.25) was set by fix 5 (section 7).
 
 ### Cost (measured on this desk, 2026-12-02, under load: 12 to 17 on 4 cores, so high)
 
@@ -286,7 +286,8 @@ CLAIRAUDIENT after MORPH in the memory-only `SynthKind`); a song names them by w
 3. **INVOLUTION's four settings** (CUTOFF, RESONANCE, FORM, CHAOS now), whether a second type carries COUPLING,
    SPREAD and CHAOS RATE, and its name on screen (LIQUID now). OPEN; the owner is undecided on LIQUID (2026-12-03).
    The ports' presets are not a concern (owner, 2026-12-03).
-4. **CLAIRAUDIENT's keys, level and presets** (8, 0.25, ten SELF presets), its page layout. OPEN. (The setting is OVERSAMPLE: owner, 2026-12-03.)
+4. **CLAIRAUDIENT's keys, level and presets** (8, 0.25, ten SELF presets), its page layout. OPEN. The level is
+   decided: lower it (2026-12-03); 0.13 now (the owner's pick over 0.14, for 0.7 dB of room) (section 7, fix 5). (The setting is OVERSAMPLE: owner, 2026-12-03.)
 5. **Faster at the cost of the module's exact bits** (SIMD, rotation sines): OPEN; not done. (The bits already moved
    for the licence; the ear is still the judge.)
 
@@ -294,6 +295,96 @@ CLAIRAUDIENT after MORPH in the memory-only `SynthKind`); a song names them by w
 
 **Decided (owner, 2026-12-03): fix all of CLAIRAUDIENT's faults below (1 to 4, at 2X and up where marked, 1X kept to
 the module) and lower its level to sit with the other synths (fix 5).**
+
+**DONE (2026-12-03), one commit a fix.** The tables after this block are the measurements the fixes were planned
+from (the sound before them); "Fixed: before and after" below has the new figures. **Nothing was listened to, and
+nothing ran on the handheld or a phone**: every figure is the desk's.
+
+### Fixed: before and after
+
+**Aliasing** (A-weighted, power mean C3 to C7, `measure` as the table below; before is main at afe6609). 1X is
+the module's and did not move.
+
+| Setting | 1X | 2X | 4X (its usual) | 8X | Fix |
+| --- | --- | --- | --- | --- | --- |
+| As it comes (SHAPE 50, DEPTH 50) | -37.3 | -45.2 -> **-60.7** | -51.4 -> **-73.7** | -57.6 -> **-85.6** | 1 |
+| Saw (SHAPE 0, DEPTH 0) | -37.7 | -46.5 -> **-69.0** | -52.8 -> **-87.5** | -58.9 -> **-96.8** | 1 |
+| SHAPE 100, DEPTH 0 | -34.1 | -47.7 -> -52.5 | -55.5 -> **-79.3** | -61.7 -> **-98.8** | 1 |
+| SHAPE 50, DEPTH 100 | -31.5 | -43.6 -> -47.4 | -51.1 -> -59.7 | -57.5 -> -71.5 | 1 |
+| SHAPE 100, DEPTH 100 | -27.6 | -37.4 -> -37.7 | -48.0 -> -48.8 | -60.4 -> -66.3 | 1 |
+| PWM 50%, DEPTH 0 | -34.4 | -42.0 -> **-68.6** | -48.2 -> **-87.1** | -54.4 -> **-96.4** | 1 |
+| PWM 50%, DEPTH 50 | -27.9 | -34.2 -> -48.6 | -40.2 -> -54.4 | -46.3 -> -60.4 | 1 |
+| As it comes, SWAP | -42.3 | -51.3 -> **-64.0** | -57.5 -> **-76.7** | -63.8 -> **-89.1** | 1 |
+| CROSS sync, Z +7 | -28.3 | -35.0 -> **-54.3** | -40.7 -> **-66.8** | -46.9 -> **-80.1** | 2 |
+| CROSS sync, Z +19 | -23.4 | -29.8 -> -45.0 | -35.8 -> -58.8 | -41.9 -> -72.8 | 2 |
+| REVERSE sync, Z +12 | -14.5 | -16.9 -> **-38.1** | -20.6 -> **-44.5** | -25.1 -> **-51.9** | 2 |
+| MUTUAL sync, Z +12 (chaos) | -8.1 | -13.2 -> -28.7 | -16.2 -> -44.7 | -16.1 -> -25.9 | 2 |
+| VINTAGE 50 (its usual) | -38.6 | -46.5 -> **-56.8** | -49.8 -> **-57.6** | -51.3 -> **-57.5** | 1, 3 |
+| VINTAGE 100 | -37.3 | -40.5 -> -41.5 | -40.5 -> -41.3 | -40.7 -> -41.3 | 3 |
+
+- **Fix 1** (the PolyBLEP after the output tanh, at the jump's true size; PWM's edges and SWAP the same way): the
+  trial's gain and more, as planned. Where DEPTH is up the gain is smaller: the formant's curve itself is the rest.
+- **Fix 2** (the syncs at their moment: CROSS's reset a PolyBLEP; REVERSE's and MUTUAL's turns put back where
+  they were due, with a BLAMP): 15 to 25 dB on CROSS, 20 to 27 on REVERSE. MUTUAL at 8X is chaos (a different
+  take each time), not a measure.
+- **Fix 3** (VINTAGE's bus colour at twice the rate between two half-band filters, 2X and up): VINTAGE 50 gains
+  about 5 dB over fixes 1 and 2 alone (-52.3 / -52.2 / -52.0 before it). At VINTAGE 100 nothing more is to be had:
+  the colour at four times the rate measured the same as at twice, and with no colour at all it is -52, so the
+  rest is the tanh mixing VINTAGE's detuned V and Z (intermodulation, not aliasing). ADAA was not built: it could
+  not win more here, and would dull the top.
+
+**DC (fix 3, every setting).** A DC blocker of the module's kind, at 2 Hz, after the bus colour. One key held:
+-39 to -75 dBFS -> **-70 to -101**; four keys: -30 to -65 -> **-62 to -84**. What is left is the drift's slow
+wander (it falls the longer it is measured), not an offset.
+
+**Zipper (fix 4).** CLAIRAUDIENT: a macro's new value comes in a straight line over the 512-sample tick (every
+setting), and at 2X and up the core reads its knobs the sample they move. INVOLUTION: each new setting in a straight
+line over the 64-sample tick (every setting). Figures in "Zipper noise" below (before -> now: CLAIRAUDIENT DEPTH,
+0.1 s sweep at 4X, -29.3 -> none; at 1X -38.7; INVOLUTION CUTOFF -31.9 -> -52.8).
+
+**Level (fix 5): 0.25 -> 0.14 of full scale, then 0.13 (owner, 2026-12-03: 0.7 dB of room under the ceiling, not 0.1).** At 0.25 eight keys peaked at up to 2.17 (+6.7 dBFS: preset 7, five
+chords tried, struck together so the fresh oscillators start in step). A track at its usual LEVEL (0.65) puts
+that times 0.65 on the master, whose soft ceiling bends from 0.8: the gain must be under 0.142. At 0.14 the loudest
+through the engine is 0.790 (`testClairaudientLevel`, every preset); 0.15 reaches the ceiling. One key held, median
+RMS: -15.8 -> -20.8 dBFS (JX3P -20.3, MORPH -19.2). **The margin is thin: 0.1 dB at the worst chord.** 0.13 would
+leave 0.7 dB, at -21.5 RMS; the owner's call (section 6, call 4).
+
+**1X against the module (faithfulness).** At 1X only the DC blocker, the level and a moving macro's line may
+change it, and only they do:
+- `tools/shapetaker_compare` (the module itself beside the port): every 1X case keeps its third-octave bands
+  within 0.04 dB of the module's, but one: CROSS sync at 1X, 1.17 dB in the 25 Hz band, 59 dB under the loudest
+  (the offset the blocker took out; its 31 Hz band 0.47, the rest under 0.06). The 1X cases are no longer the same
+  to the bit ("apart" -21 to -29 dB): the blocker's phase at the lowest notes. MUTUAL fails as it did before the
+  fixes (chaos). At 2X and up "cross sync, 8x" now differs by 2.4 dB in a band (fix 2 took out what the module's
+  sync aliasing put there), and INVOLUTION's "swept" in blocks by 1.6 dB (fix 4's ramp makes it 64 samples later
+  than the module's sweep; the core itself is unchanged).
+- `tools/port_quality` (main against this, 1X, 30 core renders, VINTAGE 0 and 50): every band from 25 Hz up within
+  0.03 dB. The instrument's ten presets, four keys, the level divided out: from 90 Hz within 0.03 dB on the loud
+  bands, 0.28 at most on bands 40 dB down; under 90 Hz (below the lowest key, 40 dB and more down) up to 19 dB:
+  the offset's steps as keys start and stop, gone with the offset.
+- A steady 1X sound in the core is the same to the bit after fix 4 (`testClairaudient1X`'s sum did not move).
+
+**Cost** (`timing3`, each stage's engine built in turn and run in turn, best of 40; desk load 1.4 to 1.9 on 4
+cores; % of a desk core a key, 8 keys held, preset 0):
+
+| Stage | 1X | 2X | 4X | 8X | 4X, a MOD on two macros | INVOLUTION, one (still / CUTOFF moved) |
+| --- | --- | --- | --- | --- | --- | --- |
+| before (afe6609) | 0.99 | 1.52 | 2.51 | 4.50 | 2.54 | 3.67 / 3.65 |
+| fix 1 | 0.98 | 1.67 | 2.82 | 5.12 | 2.77 | |
+| fix 2 | 0.97 | 1.71 | 2.85 | 5.20 | 2.81 | |
+| fix 3 | 0.99 | 1.80 | 2.96 | 5.36 | 2.97 | |
+| fix 4 | 0.99 | 1.80 | 2.91 | 5.31 | 2.97 | 3.65 / 3.68 |
+| fix 5 (all) | 0.98 | **1.78** | **2.95** | **5.25** | 2.93 | 3.67 / 3.65 |
+
+Fix 1 is most of it (+0.15 at 2X, +0.3 at 4X, +0.6 at 8X: two or three tanh round each jump, and the jumps come
+twice as often at twice the rate); fix 3 about +0.1 at every setting from 2X (the half-bands, once a key at the
+plain rate); fixes 2, 4 and 5 are within the desk's noise (about 0.05). 1X and INVOLUTION did not move. All told
+**about 17% more a key from 2X up**. On the handheld (13 to 20 times the desk) one key at 4X is 38 to 59% of a
+core: phone only, as before.
+
+**Tests** (`shapetaker_test`): `testClairaudient1X`, `testClairaudientEdges`, `testClairaudientSync`,
+`testClairaudientColor`, `testClairaudientMacroLine`, `testClairaudientKnobsRead`, `testInvolutionRamp`,
+`testClairaudientLevel`; each fix broken by hand (mutants) and seen to fail, listed in its commit.
 
 **CLAIRAUDIENT has three real faults and INVOLUTION has none worth fixing.** CLAIRAUDIENT's aliasing (tones that
 are not harmonics of the note, folded back from above the top of the band) falls only about 6 dB for each doubling
@@ -439,6 +530,8 @@ A knob swept as a MOD sweeps it, against the same sweep made smooth: the spectra
 against the sound (the steps' lateness, a few milliseconds, is taken out first: it is not heard). Under about -40 dB
 it is hidden by the sweep itself; -30 dB is a faint grain on a fast sweep.
 
+**Before fix 4** (the measurements it was planned from):
+
 | Port, knob | Sweep | How it steps | Added |
 | --- | --- | --- | --- |
 | INVOLUTION CUTOFF | 0.3 to 0.9 in 0.1 s / 0.5 s | a MOD's value every 64 samples, then the module's 1 ms and 2 ms glides | **-31.9** / -43.1 |
@@ -446,15 +539,43 @@ it is hidden by the sweep itself; -30 dB is a faint grain on a fast sweep.
 | INVOLUTION RES | 0 to 75% in 0.1 s / 0.5 s | the same | -52.1 / -48.6 |
 | CLAIRAUDIENT SHAPE | 0.1 to 0.9 in 0.1 s / 0.5 s | knobs read every 32 samples (the module's) | -43.1 / -59.5 |
 | CLAIRAUDIENT SHAPE | | a macro every 512 samples, glided 10 ms | -30.9 / -40.0 |
-| CLAIRAUDIENT SHAPE | | **both, as it ships** | **-30.1** / -39.9 |
-| CLAIRAUDIENT XFADE | 0 to 1 | both, as it ships | -32.8 / -45.0 |
-| CLAIRAUDIENT DEPTH | 0 to 1 | both, as it ships (knobs every 32 alone: -37.3 / -52.1) | **-28.0** / -39.5 |
+| CLAIRAUDIENT SHAPE | | **both, as it shipped** | **-30.1** / -39.9 |
+| CLAIRAUDIENT XFADE | 0 to 1 | both, as it shipped | -32.8 / -45.0 |
+| CLAIRAUDIENT DEPTH | 0 to 1 | both, as it shipped (knobs every 32 alone: -37.3 / -52.1) | **-28.0** / -39.5 |
 
-![zipper](shapetaker-ports/zipper.png)
-
-The larger part on CLAIRAUDIENT is the engine's: a MOD reaches a synth's macro only every 512 samples
+The larger part on CLAIRAUDIENT was the engine's: a MOD reaches a synth's macro only every 512 samples
 (`kModMacroTicks`), and a 10 ms glide on a staircase still leaves a ripple at 94 Hz. The module's own every-32 read
 is 10 to 20 dB under that.
+
+**After fix 4** (2026-12-03; `analyze.py zipper` as it is now: CLAIRAUDIENT's sweeps start and end on the 512 grid,
+INVOLUTION's smooth sweep is the module's own sums given every sample):
+
+| Port, knob | Sweep | Steps | Added |
+| --- | --- | --- | --- |
+| INVOLUTION CUTOFF | 0.3 to 0.9 in 0.1 s / 0.5 s | a MOD's value every 64, in a straight line over it | **-52.8** / -51.6 |
+| INVOLUTION FORM | 0 to 1 | the same | -64.5 / -69.4 |
+| INVOLUTION RES | 0 to 75% | the same | -70.5 / -61.8 |
+| CLAIRAUDIENT SHAPE | 0.1 to 0.9 in 0.1 s / 0.5 s | 4X, a macro stepped every 512, glided 10 ms (before fix 4's line) | -27.5 / -39.6 |
+| CLAIRAUDIENT SHAPE | | **4X as it ships**: the line, the glide, the knobs read as they move | **none** / none |
+| CLAIRAUDIENT SHAPE | | 1X as it ships: the line, the glide, read every 32 (the module's) | -42.5 / -59.0 |
+| CLAIRAUDIENT XFADE | 0 to 1 | stepped (before) / 4X now / 1X now | -31.3 / none / -43.6 (0.1 s) |
+| CLAIRAUDIENT DEPTH | 0 to 1 | stepped (before) / 4X now / 1X now | -29.3 / none / **-38.7** (0.1 s) |
+
+"None": a straight sweep on the tick's grid is matched exactly by the line, so this measure cannot see what is left.
+What is left on a curved sweep (an LFO's) is the line's corners at each tick: on the knob itself (worked out in
+`analyze.py`, `knob_ripple`), what of its movement is at 70 Hz and over (the zipper's rate, 94 Hz, and up):
+
+| Sweep | Smooth | Before fix 4 | Fix 4 at 1X | Fix 4 at 2X and up |
+| --- | --- | --- | --- | --- |
+| Half a cosine (an LFO's), 0.1 s | -65.5 | -27.3 | -43.0 | **-54.9** |
+| Half a cosine, 0.5 s | -90.0 | -37.2 | -52.9 | -81.9 |
+| Straight, 0.1 s | -49.1 | -27.5 | -43.2 | -54.6 |
+| Straight, 0.5 s | -79.7 | -37.2 | -52.9 | -84.6 |
+
+At 1X what is left is the module's every-32 read (kept: 1X is the module's). INVOLUTION's line costs nothing
+measurable; CLAIRAUDIENT's only while a macro or knob moves.
+
+![zipper](shapetaker-ports/zipper.png)
 
 ### Level, headroom and DC
 
@@ -466,6 +587,9 @@ is 10 to 20 dB under that.
 | JX3P, MORPH, ACID, FM6, one key (first three presets) | -8 to -17 dBFS | -18 to -29 | |
 | PHYSIC, PHAZED, one key | -13 to -16 dBFS | -38 to -56 | |
 
+- **Fixed (fix 5): its level is 0.13 now (measured below at 0.14, so about 0.6 dB lower), eight keys peak at -1.0 to +1.7 dBFS out of the synth (0.79 at most on
+  the master through a track at its usual LEVEL), one key held -20.0 to -23.6 dBFS RMS. DC one key -70 to -101 dBFS.**
+  The rest of this block is as measured before the fixes.
 - **CLAIRAUDIENT is the loudest synth**: about 4 dB over JX3P and MORPH, the next loudest, key for key. Eight keys
   go 4 to 6 dB over full scale and into the master's soft ceiling (which rounds off from 0.8) unless the track's
   LEVEL comes down. The level (a key at 0.25 of full scale) is already the owner's open call (section 6, call 4):
@@ -479,6 +603,7 @@ is 10 to 20 dB under that.
 
 ### Cost of CLEAN
 
+Before the fixes; after them, "Fixed: before and after" (about 17% more a key from 2X up, 1X the same).
 `shapetaker_test --measure`, best of five, on this desk under load (5 to 6 on 4 cores, so on the high side):
 
 | CLEAN | 8 keys, desk | A key, desk | A key, handheld (estimate, 13 to 20x) | 8 keys, phone (estimate, about the desk) |
@@ -507,6 +632,10 @@ figure. On the handheld even one key at 4X is a third of a core or more: phone o
    soft ceiling.
 
 ### What to do about each
+
+**All five done (2026-12-03): "Fixed: before and after" above.** As planned, but for three things: fix 3's DC
+blocker is at 2 Hz (at 10 Hz, the module's own corner, it moved 1X's lowest bands by up to 0.7 dB); fix 4 also
+lines INVOLUTION's FORM and CHAOS, not only CUTOFF and RES; fix 5 is 0.14, not 0.15 (0.15 reaches the ceiling).
 
 "2X and up" keeps 1X the module to the bit (the plan agreed with the owner); "everywhere" changes 1X too.
 

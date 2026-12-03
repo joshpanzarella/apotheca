@@ -129,6 +129,9 @@ file gets only a new hard rule.**
 - **Anything below zero is not a track** (-1 master, -2 and -3 the buses): test `track >= 0`. (`screens.md`)
 - **Which bar of a cell plays goes through `fill_rule.hpp`** (`Engine::slotOf`, `Project::cellBarPlaying`),
   never `bar % bars`: a cell's FILL plays in place of its own bar. (`songs-and-undo.md`)
+- **Nothing is pixelated on the phone** (owner, 2026-12-03): above scale 1 every graphic is drawn at the phone's own
+  resolution (smooth edges, art at its drawn size), never a 1x picture made bigger; scale 1 stays the same to the pixel.
+  (`docs/plans/iphone-sharp-drawing.md`, `ios.md`)
 - **A colour goes through the theme's ten names**; a new mark is checked on a light theme; **text is checked at XL**;
   tight rows use `fonts.fixed()`. (`screens.md`)
 - **Saved WiFi networks (`wifi/networks.conf`, with passwords) are never in a backup, and a restore never writes

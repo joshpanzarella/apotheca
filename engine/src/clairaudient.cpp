@@ -6,12 +6,15 @@
 #include <cstring>
 
 #include "apotheca/envelope.hpp"
+#include "apotheca/morph_rule.hpp" // macroSlid: the house's straight line for a macro
 #include "shapetaker/clairaudient_core.hpp"
 
 namespace apotheca {
 
 using namespace clairaudient;
 using shapetaker::ClairaudientCore;
+using morph::kMacroSlideSamples;
+using morph::macroSlid;
 
 namespace {
 
@@ -62,6 +65,13 @@ struct Clairaudient::State {
     float aim[kSettings] = {};     // each setting's own value with its macro on it, in the setting's units
     ClairaudientPatch patch;
     float macro[kMacros] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+    // FIX 4 (the plan, section 7): a macro's new value comes in a straight line over kMacroSlideSamples (512,
+    // the engine's macro tick), from where it was, so a MOD's staircase of values is a line, not steps with a
+    // glide on each. RELEASE (the envelope's) takes its value at once. Nothing sounding: at once.
+    float macroFrom[kMacros] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
+    long macroSince[kMacros] = {kMacroSlideSamples, kMacroSlideSamples, kMacroSlideSamples, kMacroSlideSamples,
+                                kMacroSlideSamples, kMacroSlideSamples, kMacroSlideSamples, kMacroSlideSamples};
+    bool macroMoving = false;
     float now[kSettings] = {};     // where each slides (setting units)
     bool settled = true;
     envelope::Shape shape;
@@ -85,15 +95,51 @@ struct Clairaudient::State {
         patch = p;
         work();
     }
-    // The patch with its macros on it: where every setting is heading.
+    // The patch with its macros on it (each where its line is now): where every setting is heading.
     void work() {
         for (int i = 0; i < kSettings; ++i) aim[i] = static_cast<float>(settingHeld(i, patch.value[i]));
-        for (int m = 0; m < kMacros; ++m) {
-            const int s = macroSetting(m);
-            aim[s] = macroBent(aim[s], macro[m], static_cast<float>(settingMin(s)), static_cast<float>(settingMax(s)));
-        }
+        for (int m = 0; m < kMacros; ++m) bend(m);
         settled = false;
         shapeEnvelope();
+    }
+    float macroNow(int m) const { return macroSlid(macroFrom[m], macro[m], macroSince[m]); }
+    void bend(int m) {
+        const int s = macroSetting(m);
+        aim[s] = macroBent(static_cast<float>(settingHeld(s, patch.value[s])), macroNow(m), static_cast<float>(settingMin(s)),
+                           static_cast<float>(settingMax(s)));
+    }
+    bool anySounding() const {
+        for (const Key& key : keys)
+            if (key.sounding()) return true;
+        return false;
+    }
+    void setMacro(int m, float value) {
+        const float was = macroNow(m);
+        macro[m] = value;
+        if (m != MacroRelease && anySounding() && was != value) {
+            macroFrom[m] = was;
+            macroSince[m] = 0;
+            macroMoving = true;
+        } else {
+            macroSince[m] = kMacroSlideSamples;
+        }
+        work();
+    }
+    void endLines() {
+        for (long& since : macroSince) since = kMacroSlideSamples;
+        macroMoving = false;
+    }
+    // A sample along the macros' lines.
+    void macroStep() {
+        bool moving = false;
+        for (int m = 0; m < kMacros; ++m) {
+            if (macroSince[m] >= kMacroSlideSamples) continue;
+            ++macroSince[m];
+            bend(m);
+            moving = moving || macroSince[m] < kMacroSlideSamples;
+        }
+        macroMoving = moving;
+        settled = false;
     }
     void shapeEnvelope() {
         shape.setFrom(aim[Attack], aim[Decay], aim[Sustain], aim[Release], sampleRate);
@@ -206,7 +252,8 @@ void Clairaudient::prepare(float sampleRate) {
     State& s = *state_;
     s.sampleRate = sampleRate > 0.f ? sampleRate : 48000.f;
     s.slideK = 1.f - std::exp(-1.f / (kKnobSeconds * s.sampleRate / 3.f)); // about 95% of the way in kKnobSeconds
-    s.shapeEnvelope();
+    s.endLines();
+    s.work();
     s.snap();
 }
 
@@ -218,6 +265,7 @@ ClairaudientPatch Clairaudient::presetPatch(int index) { return State::presetPat
 void Clairaudient::selectPreset(int index) {
     State& s = *state_;
     for (float& m : s.macro) m = 0.5f;
+    s.endLines();
     s.load(presetPatch(index));
 }
 void Clairaudient::setSetting(int id, int value) {
@@ -227,8 +275,7 @@ void Clairaudient::setSetting(int id, int value) {
 }
 void Clairaudient::setMacro(int macro, float value) {
     if (macro < 0 || macro >= kMacros || !(value == value)) return;
-    state_->macro[macro] = value < 0.f ? 0.f : (value > 1.f ? 1.f : value);
-    state_->work();
+    state_->setMacro(macro, value < 0.f ? 0.f : (value > 1.f ? 1.f : value));
 }
 void Clairaudient::noteOn(int note, float velocity) { state_->strike(note, velocity, -1.0, 0.0); }
 void Clairaudient::noteOnFrom(int note, float velocity, int from, float seconds) {
@@ -263,6 +310,7 @@ void Clairaudient::render(float* left, float* right, int frames) {
     State& s = *state_;
     const long fadeAll = static_cast<long>(kFadeSeconds * s.sampleRate) + 1;
     for (int i = 0; i < frames; ++i) {
+        if (s.macroMoving) s.macroStep();
         s.slide();
         s.core.beginSample(s.knobs, s.sampleRate); // every sample, sounding or not: its counters keep the grid
         ++s.clock;
@@ -312,5 +360,7 @@ bool Clairaudient::sounding(int note) const {
     return false;
 }
 long Clairaudient::samplesRendered() const { return state_->rendered; }
+float Clairaudient::macroNow(int macro) const { return macro >= 0 && macro < kMacros ? state_->macroNow(macro) : 0.f; }
+float Clairaudient::settingNow(int id) const { return id >= 0 && id < kSettings ? state_->now[id] : 0.f; }
 
 } // namespace apotheca

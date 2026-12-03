@@ -54,6 +54,7 @@ struct ClairaudientCore {
     static constexpr float BUS_COLOR_DRIVE = 0.25f;
     static constexpr float BUS_COLOR_CROSSTALK = 0.025f;
     static constexpr float BASE_DRIFT_SPEED = 0.00002f;
+    static constexpr float COLOR_DC_HZ = 2.f; // this port's: the DC blocker after the bus colour (fix 3)
     static constexpr float DRIFT_LIMIT = 0.001f;
     static constexpr int kParamDecimation = 32;
     static constexpr int kDriftDecimation = 64;
@@ -99,6 +100,19 @@ struct ClairaudientCore {
     struct VoiceState {
         OscPairState v, z;
         DCBlockerState dcL, dcR;
+        // 2X and up (cleanLoop): the oversampled sample before this one, held back a sample so an edge found
+        // now can smooth both samples round it; `held` is it out of the tanh (smoothed so far), `u` what went in.
+        float heldL = 0.f, heldR = 0.f, uL = 0.f, uR = 0.f;
+        // After the bus colour (every setting): a DC blocker of the module's own kind, for the offset the colour
+        // makes of the lopsided wave.
+        DCBlockerState dcColorL, dcColorR;
+    };
+    // 2X and up: the bus colour at twice the rate, a half-band filter up and one down round it, each side.
+    struct ColorRate {
+        fx::Halfband upL, upR, downL, downR;
+        void reset() {
+            upL.reset(), upR.reset(), downL.reset(), downR.reset();
+        }
     };
     struct DecimatorSet {
         Downsampler<1> d2;
@@ -139,6 +153,7 @@ struct ClairaudientCore {
         voiceState[ch] = VoiceState();
         decimatorLeft[ch].reset();
         decimatorRight[ch].reset();
+        colorRate[ch].reset();
     }
 
     static inline WidthCoeffs makeWidthCoeffs(float widthParam) {
@@ -242,6 +257,14 @@ struct ClairaudientCore {
     static float quantizeToOctave(float voltage) { return std::round(clamp(voltage, -2.f, 2.f)); }
     static float quantizeToSemitone(float semitones, float range) { return std::round(clamp(semitones, -range, range)); }
 
+    // What the every-32 read takes, the same as when it last took it.
+    static bool sameKnobs(const Knobs& a, const Knobs& b) {
+        return a.freq1 == b.freq1 && a.freq2 == b.freq2 && a.fine1 == b.fine1 && a.fine2 == b.fine2 && a.shape1 == b.shape1 &&
+               a.shape2 == b.shape2 && a.xfade == b.xfade && a.sync1 == b.sync1 && a.sync2 == b.sync2 && a.revChance == b.revChance &&
+               a.formantDepth == b.formantDepth && a.formantRatio == b.formantRatio && a.formantAsym == b.formantAsym &&
+               a.formantWidth == b.formantWidth && a.quantizeV == b.quantizeV && a.quantizeZ == b.quantizeZ;
+    }
+
     // ---- once a sample ----------------------------------------------------------------------------
     void beginSample(const Knobs& k, float sampleRate) {
         sampleTime = 1.f / sampleRate;
@@ -276,8 +299,12 @@ struct ClairaudientCore {
             cachedOversample = oversample;
             resetFilters();
             cachedDCCoeff = 1.f - (2.f * float(M_PI) * 10.f / sampleRate);
+            colorDCCoeff = 1.f - (2.f * float(M_PI) * COLOR_DC_HZ / sampleRate);
         }
-        if (paramDecimationCounter == 0) {
+        // FIX 4, 2X and up: the knobs read again the sample they move, not on the next of every 32 (the module's,
+        // kept at 1X), so a glided knob is a line, not 32-sample steps. Unmoved, they read the same: nothing changes.
+        if (paramDecimationCounter == 0 || (oversample > 1 && !sameKnobs(k, lastRead))) {
+            lastRead = k;
             cachedBasePitch1 = k.freq1;
             if (k.quantizeV) cachedBasePitch1 = quantizeToOctave(cachedBasePitch1);
             cachedBaseSemitoneZ = k.freq2;
@@ -397,7 +424,11 @@ struct ClairaudientCore {
         const bool formantActive = formantDepthLocal > 0.001f || baseAsym > 0.001f || widthCoeffs.width > 0.001f;
         const bool isPwm = (waveformModeLocal == WAVEFORM_PWM);
 
-        for (int os = 0; os < oversample; os++) {
+        if (oversample > 1) {
+            cleanLoop(vs, ch, vOsc, zOsc, step1A, step1B, step2A_base, step2B_base, sync1, sync2, revChanceLocal, xfadeCos, xfadeSin, xfadeClamped,
+                      stereoSwap, widthGain, widthCoeffs, formantDepthLocal, formantActive, isPwm, baseAsym); // (into the decimators' buffers)
+        } else
+        for (int os = 0; os < oversample; os++) { // 1X: the module's sums, as they are
             const float pre1A = vs.v.a.phase;
             const float pre2A = vs.z.a.phase;
             vs.v.a.phase += step1A * vs.v.a.dir;
@@ -534,7 +565,27 @@ struct ClairaudientCore {
             outL *= vcPanLeft;
             outR *= vcPanRight;
         }
-        if (outputColorLocal > 0.f) {
+        if (oversample > 1) {
+            // FIX 3 (the plan, section 7): at 2X and up the bus colour's tanh runs at twice the rate, so what it
+            // adds above the top is taken out before it folds back. Always through the half-bands at these
+            // settings (VINTAGE 0 too), so turning VINTAGE up from 0 does not jump by their lateness.
+            float crosstalk = std::min(BUS_COLOR_CROSSTALK * outputColorLocal, 0.15f);
+            float colorMix = std::min(outputColorLocal, 1.f);
+            float mixedLeft = outL * (1.f - crosstalk) + outR * crosstalk;
+            float mixedRight = outR * (1.f - crosstalk) + outL * crosstalk;
+            float twiceL[2], twiceR[2];
+            ColorRate& cr = colorRate[ch];
+            cr.upL.up(&mixedLeft, twiceL, 1);
+            cr.upR.up(&mixedRight, twiceR, 1);
+            if (outputColorLocal > 0.f) {
+                for (int i = 0; i < 2; ++i) {
+                    twiceL[i] = twiceL[i] * (1.f - colorMix) + colorGainInvTanhDrive * OscillatorHelper::fastTanh(twiceL[i] / OUTPUT_GAIN * colorDrive) * colorMix;
+                    twiceR[i] = twiceR[i] * (1.f - colorMix) + colorGainInvTanhDrive * OscillatorHelper::fastTanh(twiceR[i] / OUTPUT_GAIN * colorDrive) * colorMix;
+                }
+            }
+            cr.downL.down(twiceL, &outL, 1);
+            cr.downR.down(twiceR, &outR, 1);
+        } else if (outputColorLocal > 0.f) { // 1X: the module's
             float crosstalk = std::min(BUS_COLOR_CROSSTALK * outputColorLocal, 0.15f);
             float colorMix = std::min(outputColorLocal, 1.f);
             float mixedLeft = outL * (1.f - crosstalk) + outR * crosstalk;
@@ -546,15 +597,311 @@ struct ClairaudientCore {
             outL = mixedLeft * (1.f - colorMix) + coloredL * colorMix;
             outR = mixedRight * (1.f - colorMix) + coloredR * colorMix;
         }
+        // FIX 3, at every setting (1X too): the colour runs after the module's DC blocker and bends the lopsided
+        // wave into a new offset (the module's own, -45 dBFS a key at its usual). A second blocker of the module's
+        // kind takes it out, at 2 Hz (COLOR_DC_HZ) where the module's is at 10, so it takes out the offset and
+        // leaves the bass: under 0.03 dB from 25 Hz up.
+        outL = processDCBlock(outL, vs.dcColorL.lastIn, vs.dcColorL.lastOut, colorDCCoeff);
+        outR = processDCBlock(outR, vs.dcColorR.lastIn, vs.dcColorR.lastOut, colorDCCoeff);
         if (!std::isfinite(outL)) outL = 0.f;
         if (!std::isfinite(outR)) outR = 0.f;
         outLeft = outL;
         outRight = outR;
     }
 
+    // ---- 2X and up: the edges smoothed where they come out (docs/plans/shapetaker-ports-plan.md, section 7) ----
+    // The module smooths each oscillator's jump with a PolyBLEP (a small correction over the two samples round
+    // a jump) and then puts V and Z, mixed, through a tanh: the tanh bends the smoothed jump into a shape the
+    // correction no longer matches, and the jump is sharp again. Here the copies are mixed and put through the
+    // tanh unsmoothed, and each jump is smoothed where it comes OUT of the tanh: its correction is scaled by the
+    // jump the tanh makes of it, and its size is the true one (the curve as the formant has shaped it at that
+    // moment, both sides of it). An edge is found on the sample after it, so the sample before is held back one
+    // oversampled sample (VoiceState::held) to take its half of the correction. 1X keeps the module's sums.
+    //
+    // Copies: 0 V's A, 1 V's B, 2 Z's A, 3 Z's B. A copy's shape follows its pair's A copy (the formant).
+    // Jumps that come at the same moment (V and Z at one pitch, a copy and its twin with no FINE between) are
+    // one jump: through the tanh, two jumps taken apart do not add up to the two taken together.
+    struct Edge {
+        float since;  // how long ago it was, in oversampled samples (0..1)
+        float jl, jr; // the jump in what goes into the left and the right tanh
+    };
+    static constexpr int kMostEdges = 12;
+    static constexpr float kSameMoment = 1e-3f; // (of an oversampled sample)
+    // The PolyBLEP's two halves for a jump of 1, `since` after it: on the sample after, and the sample before.
+    static inline float blepAfter(float since) { return -0.5f * (1.f - since) * (1.f - since); }
+    static inline float blepBefore(float since) { return 0.5f * since * since; }
+    // A sync's turn (REVERSE, MUTUAL) is no jump but a sudden change of slope: the BLAMP, the PolyBLEP's sum over
+    // time, smooths it (a change of 1 a sample, `since` after it: the sample after, and the sample before).
+    // Through the tanh it is scaled by the tanh's slope there.
+    static inline float blampAfter(float since) { return (1.f - since) * (1.f - since) * (1.f - since) * (1.f / 6.f); }
+    static inline float blampBefore(float since) { return since * since * since * (1.f / 6.f); }
+
+    void cleanLoop(VoiceState& vs, int ch, const OscillatorPairFrame& vOsc, const OscillatorPairFrame& zOsc, float step1A, float step1B, float step2A_base,
+                   float step2B_base, bool sync1, bool sync2, float revChanceLocal, float xfadeCos, float xfadeSin, float xfadeClamped, bool stereoSwap,
+                   float widthGain, const WidthCoeffs& widthCoeffs, float formantDepthLocal, bool formantActive, bool isPwm, float baseAsym) {
+        const float ratio = formantRatioLocal;
+        const bool pwFormant = formantDepthLocal > 0.001f;
+        // Does a copy's B shape jump when its A copy wraps? Only where the formant's phase does not land where it
+        // started (a ratio of 0.5 or 1.5).
+        const bool bFollowsJump = ratio != std::floor(ratio) && (isPwm ? pwFormant : formantActive);
+        const float pwDepth = 0.45f * formantDepthLocal;
+        const float pwSkewK = 0.5f + 0.44f * baseAsym;
+        const OscillatorPairFrame* pair[4] = {&vOsc, &vOsc, &zOsc, &zOsc};
+        // Copy c's value with its own phase at `own` and its pair's A copy at `a`: the module's sums for one copy.
+        auto valueOf = [&](int c, float own, float a) -> float {
+            const OscillatorPairFrame& o = *pair[c];
+            const bool isB = (c & 1) != 0;
+            const float shift = isB ? widthCoeffs.phase : 0.f;
+            if (isPwm) {
+                float pw = o.pwmShape;
+                if (pwFormant) pw = clamp(o.pwmShape + pwDepth * skewedSin2Pi(a * ratio + shift, pwSkewK), 0.05f, 0.95f);
+                return own < pw ? 1.f : -1.f;
+            }
+            float r = o.rangeBase, c0 = 0.5f;
+            if (formantActive) {
+                const float base = a * ratio + shift;
+                formantMod(o.rangeBase, OscillatorHelper::fastSin2Pi(base), OscillatorHelper::fastSin2Pi(base + 0.25f), baseAsym, formantDepthLocal,
+                           isB ? widthCoeffs.scaleB : widthCoeffs.scaleA, r, c0);
+            }
+            return OscillatorHelper::voicedSigmoidSaw(own, o.blend, r, c0, o.lowShape, isB ? o.airGainB : o.airGainA, o.season);
+        };
+        auto pulseWidthOf = [&](int c, float a) -> float {
+            const OscillatorPairFrame& o = *pair[c];
+            if (!pwFormant) return o.pwmShape;
+            return clamp(o.pwmShape + pwDepth * skewedSin2Pi(a * ratio + ((c & 1) ? widthCoeffs.phase : 0.f), pwSkewK), 0.05f, 0.95f);
+        };
+        OscCopy* copy[4] = {&vs.v.a, &vs.v.b, &vs.z.a, &vs.z.b};
+        const float step[4] = {step1A, step1B, step2A_base, step2B_base};
+        // Each copy's weight in what goes into the left and right tanh (the mix below is a sum of them).
+        float wL[4], wR[4];
+        if (!stereoSwap) {
+            wL[0] = xfadeCos, wL[1] = 0.f, wL[2] = xfadeSin, wL[3] = 0.f;
+            wR[0] = 0.f, wR[1] = xfadeCos, wR[2] = 0.f, wR[3] = xfadeSin;
+        } else {
+            wL[0] = xfadeCos, wL[1] = -widthGain * (1.f - xfadeClamped), wL[2] = -widthGain * xfadeClamped, wL[3] = xfadeSin;
+            wR[0] = -widthGain * (1.f - xfadeClamped), wR[1] = xfadeCos, wR[2] = xfadeSin, wR[3] = -widthGain * xfadeClamped;
+        }
+        if (widthCoeffs.sideGain != 1.f) {
+            const float sg = widthCoeffs.sideGain;
+            for (int c = 0; c < 4; ++c) {
+                const float l = wL[c], r = wR[c];
+                wL[c] = 0.5f * (1.f + sg) * l + 0.5f * (1.f - sg) * r;
+                wR[c] = 0.5f * (1.f + sg) * r + 0.5f * (1.f - sg) * l;
+            }
+        }
+
+        for (int os = 0; os < oversample; os++) {
+            float pre[4], dirWas[4];
+            for (int c = 0; c < 4; ++c) pre[c] = copy[c]->phase, dirWas[c] = copy[c]->dir;
+            const float pre1A = pre[0];
+            vs.v.a.phase += step1A * vs.v.a.dir;
+            vs.v.b.phase += step1B * vs.v.b.dir;
+            vs.z.a.phase += step2A_base * vs.z.a.dir;
+            vs.z.b.phase += step2B_base * vs.z.b.dir;
+            wrapPhaseBidirectional(vs.v.a.phase);
+            wrapPhaseBidirectional(vs.v.b.phase);
+            wrapPhaseBidirectional(vs.z.a.phase);
+            wrapPhaseBidirectional(vs.z.b.phase);
+            // Which copies wrapped, and how long ago (in oversampled samples).
+            bool wrapped[4];
+            float since[4];
+            for (int c = 0; c < 4; ++c) {
+                wrapped[c] = std::fabs(copy[c]->phase - pre[c]) > 0.5f;
+                since[c] = 0.f;
+                if (wrapped[c] && step[c] > 0.f) {
+                    const float s = (dirWas[c] > 0.f ? copy[c]->phase : 1.f - copy[c]->phase) / step[c];
+                    since[c] = s < 0.f ? 0.f : (s > 0.999999f ? 0.999999f : s);
+                }
+            }
+            Edge edge[kMostEdges], bend[kMostEdges]; // jumps, and changes of slope (a sample's change, in jl and jr)
+            int edges = 0, bends = 0;
+            auto put = [&](Edge* list, int& n, int c, float d, float size) {
+                for (int e = 0; e < n; ++e)
+                    if (std::fabs(list[e].since - d) < kSameMoment) {
+                        list[e].jl += wL[c] * size, list[e].jr += wR[c] * size;
+                        return;
+                    }
+                if (n < kMostEdges) list[n++] = Edge{d, wL[c] * size, wR[c] * size};
+            };
+            auto add = [&](int c, float d, float size) { put(edge, edges, c, d, size); };
+            bool vCycleComplete = wrapped[0];
+            bool vHalfCross = !vCycleComplete && ((pre1A < 0.5f) != (vs.v.a.phase < 0.5f));
+            vs.v.revTravel = std::min(vs.v.revTravel + step1A, 1.f);
+            vs.z.revTravel = std::min(vs.z.revTravel + step2A_base, 1.f);
+
+            // THE SYNCS, AT THEIR MOMENT (fix 2): the module acts on the first oversampled sample after V's cycle
+            // ended, so each reset or turn lands on the sample grid, wanders against it, and the pattern beats.
+            // Here each is put where it was due (V's wrap, V's half, Z's wrap: a fraction of a sample back), the
+            // copies moved on from there as they would have gone, and the step smoothed: CROSS's reset is a jump
+            // (a PolyBLEP), a turn is a change of slope (a BLAMP). A wrap the old path made after that moment
+            // never happened. The module's rolls (REV. CHANCE) are made as it makes them.
+            bool reset[4] = {false, false, false, false};
+            struct Turn {
+                int copy;
+                float since, own, change; // its phase at that moment, and how its phase's speed changed
+            };
+            Turn turn[4];
+            int turns = 0;
+            auto turnAround = [&](int c, float d) {
+                const float was = copy[c]->dir, travel = was * step[c] * d; // (gone on the old path since the moment)
+                float at = copy[c]->phase - travel;
+                wrapPhaseBidirectional(at);
+                copy[c]->phase -= 2.f * travel;
+                wrapPhaseBidirectional(copy[c]->phase);
+                copy[c]->dir = -was;
+                if (wrapped[c] && since[c] < d) wrapped[c] = false; // (it wrapped after the moment: it did not)
+                if (turns < 4) turn[turns++] = Turn{c, d, at, -2.f * was * step[c]};
+            };
+            if (sync1) {
+                if (vCycleComplete) {
+                    const float d = since[0];
+                    // Z at the moment V's cycle ended, and after it: A from 0, B as far from A as it was (the module's).
+                    for (int c = 2; c < 4; ++c)
+                        if (wrapped[c] && since[c] < d) wrapped[c] = false;
+                    float zaAt = pre[2] + dirWas[2] * step[2] * (1.f - d), zbAt = pre[3] + dirWas[3] * step[3] * (1.f - d);
+                    wrapPhaseBidirectional(zaAt);
+                    wrapPhaseBidirectional(zbAt);
+                    float zbNew = zbAt - zaAt;
+                    wrapPhaseBidirectional(zbNew);
+                    add(2, d, valueOf(2, 0.f, 0.f) - valueOf(2, zaAt, zaAt));
+                    add(3, d, valueOf(3, zbNew, 0.f) - valueOf(3, zbAt, zaAt));
+                    vs.z.a.phase = step[2] * d;
+                    vs.z.b.phase = zbNew + step[3] * d;
+                    wrapPhaseBidirectional(vs.z.a.phase);
+                    wrapPhaseBidirectional(vs.z.b.phase);
+                    vs.z.a.dir = 1.f;
+                    vs.z.b.dir = 1.f;
+                    reset[2] = reset[3] = true;
+                }
+            } else if (sync2) {
+                if (vCycleComplete && vs.v.revTravel >= 0.25f && (revChanceLocal >= 1.f || fastUniform(rngState[ch]) < revChanceLocal)) {
+                    turnAround(2, since[0]);
+                    vs.v.revTravel = 0.f;
+                }
+                if (vHalfCross && vs.v.revTravel >= 0.25f && (revChanceLocal >= 1.f || fastUniform(rngState[ch]) < revChanceLocal)) {
+                    const float d = step[0] > 0.f ? std::fabs(vs.v.a.phase - 0.5f) / step[0] : 0.f;
+                    turnAround(3, d > 0.999999f ? 0.999999f : d);
+                    vs.v.revTravel = 0.f;
+                }
+                if (mutualRevLocal) {
+                    const bool zCycleComplete = wrapped[2]; // (Z's A, on the path it took)
+                    if (zCycleComplete && vs.z.revTravel >= 0.25f && (revChanceLocal >= 1.f || fastUniform(rngState[ch]) < revChanceLocal)) {
+                        const float d = since[2];
+                        turnAround(0, d);
+                        turnAround(1, d);
+                        vs.z.revTravel = 0.f;
+                    }
+                }
+            }
+
+            // The edges: each wrap (either way), with its true size; where the formant's phase jumps with an A
+            // copy's wrap, its B copy's jump too; a pulse's edge where it crosses its width.
+            for (int c = 0; c < 4; ++c) {
+                if (!wrapped[c]) continue;
+                const float d = since[c];
+                const float before = dirWas[c] > 0.f ? 1.f : 0.f, after = 1.f - before;
+                const int a = c & 2;
+                // Where a copy and its twin wrap at one moment (no FINE between them: the usual), A's wrap is
+                // taken first, so the two parts of B's jump add up to the whole of it.
+                if (c == a) {
+                    add(c, d, valueOf(c, after, after) - valueOf(c, before, before));
+                    if (bFollowsJump) {
+                        float b = pre[c + 1] + dirWas[c + 1] * step[c + 1] * (1.f - d); // B's phase at that moment
+                        if (wrapped[c + 1] && since[c + 1] > d) wrapPhaseBidirectional(b); // (B wrapped before it)
+                        add(c + 1, d, valueOf(c + 1, b, after) - valueOf(c + 1, b, before));
+                    }
+                } else {
+                    float aAt = pre[a] + dirWas[a] * step[a] * (1.f - d); // A's phase at that moment
+                    if (wrapped[a] && since[a] >= d) wrapPhaseBidirectional(aAt); // (A wrapped before it, or with it)
+                    add(c, d, valueOf(c, after, aAt) - valueOf(c, before, aAt));
+                }
+            }
+            if (isPwm) {
+                // The width moves with the formant, often as fast as the phase: the edge is where the phase
+                // less the width crosses zero, each taken in a straight line over the sample.
+                for (int c = 0; c < 4; ++c) {
+                    const int a = c & 2;
+                    if (wrapped[c] || reset[c] || (c != a && wrapped[a] && bFollowsJump)) continue; // (those jumps are above)
+                    const float was = pre[c] - pulseWidthOf(c, pre[a]), is = copy[c]->phase - pulseWidthOf(c, copy[a]->phase);
+                    if ((was < 0.f) == (is < 0.f)) continue;
+                    const float d = is / (is - was);
+                    add(c, d < 0.f ? 0.f : (d > 0.999999f ? 0.999999f : d), is < 0.f ? 2.f : -2.f);
+                }
+            }
+
+            // A turn changes its copy's slope and, for an A copy, its B copy's too (the formant follows A): how
+            // much, a sample, from the curve at that moment (its slope along the change, by a small step each way).
+            for (int t = 0; t < turns; ++t) {
+                const Turn& x = turn[t];
+                const int a = x.copy & 2, b = a + 1;
+                const float k = 1e-3f / std::fabs(x.change);
+                auto slopeOf = [&](int c, float own, float ownChange, float aAt, float aChange) {
+                    return (valueOf(c, own + k * ownChange, aAt + k * aChange) - valueOf(c, own - k * ownChange, aAt - k * aChange)) * (0.5f / k);
+                };
+                if (!(x.change != 0.f)) continue;
+                if (x.copy == a) {
+                    float bAt = copy[b]->phase - copy[b]->dir * step[b] * x.since;
+                    put(bend, bends, a, x.since, slopeOf(a, x.own, x.change, x.own, x.change));
+                    if (formantActive || pwFormant) put(bend, bends, b, x.since, slopeOf(b, bAt, 0.f, x.own, x.change));
+                } else {
+                    float aAt = copy[a]->phase - copy[a]->dir * step[a] * x.since;
+                    put(bend, bends, b, x.since, slopeOf(b, x.own, x.change, aAt, 0.f));
+                }
+            }
+
+            float o[4];
+            for (int c = 0; c < 4; ++c) o[c] = valueOf(c, copy[c]->phase, copy[c & 2]->phase);
+            const float osc1A = o[0], osc1B = o[1], osc2A = o[2], osc2B = o[3];
+            float leftOutput, rightOutput;
+            if (!stereoSwap) {
+                leftOutput = osc1A * xfadeCos + osc2A * xfadeSin;
+                rightOutput = osc1B * xfadeCos + osc2B * xfadeSin;
+            } else {
+                float baseLeft = osc1A * xfadeCos + osc2B * xfadeSin;
+                float baseRight = osc1B * xfadeCos + osc2A * xfadeSin;
+                float leftCross = -(osc1B * (1.f - xfadeClamped) + osc2A * xfadeClamped);
+                float rightCross = -(osc1A * (1.f - xfadeClamped) + osc2B * xfadeClamped);
+                leftOutput = baseLeft + widthGain * leftCross;
+                rightOutput = baseRight + widthGain * rightCross;
+            }
+            if (widthCoeffs.sideGain != 1.f) {
+                float mid = 0.5f * (leftOutput + rightOutput);
+                float side = 0.5f * (leftOutput - rightOutput);
+                leftOutput = mid + side * widthCoeffs.sideGain;
+                rightOutput = mid - side * widthCoeffs.sideGain;
+            }
+            const float yL = OscillatorHelper::fastTanh(leftOutput), yR = OscillatorHelper::fastTanh(rightOutput);
+            float nowL = yL, nowR = yR;
+            if (edges > 0 || bends > 0) {
+                const float wasL = OscillatorHelper::fastTanh(vs.uL), wasR = OscillatorHelper::fastTanh(vs.uR);
+                for (int e = 0; e < bends; ++e) {
+                    const Edge& x = bend[e];
+                    nowL += blampAfter(x.since) * x.jl * (1.f - yL * yL);
+                    nowR += blampAfter(x.since) * x.jr * (1.f - yR * yR);
+                    vs.heldL += blampBefore(x.since) * x.jl * (1.f - wasL * wasL);
+                    vs.heldR += blampBefore(x.since) * x.jr * (1.f - wasR * wasR);
+                }
+                for (int e = 0; e < edges; ++e) {
+                    const Edge& x = edge[e];
+                    const float jl = x.jl, jr = x.jr;
+                    // The jump as the tanh makes it, on each side of it.
+                    nowL += blepAfter(x.since) * (yL - OscillatorHelper::fastTanh(leftOutput - jl));
+                    nowR += blepAfter(x.since) * (yR - OscillatorHelper::fastTanh(rightOutput - jr));
+                    vs.heldL += blepBefore(x.since) * (OscillatorHelper::fastTanh(vs.uL + jl) - wasL);
+                    vs.heldR += blepBefore(x.since) * (OscillatorHelper::fastTanh(vs.uR + jr) - wasR);
+                }
+            }
+            decimatorLeft[ch].buf[os] = vs.heldL;
+            decimatorRight[ch].buf[os] = vs.heldR;
+            vs.heldL = nowL, vs.heldR = nowR;
+            vs.uL = leftOutput, vs.uR = rightOutput;
+        }
+    }
+
     void resetFilters() {
         for (auto& d : decimatorLeft) d.reset();
         for (auto& d : decimatorRight) d.reset();
+        for (auto& c : colorRate) c.reset();
     }
     void updateSharedDrift(float st, float amount, bool update) {
         amount = clamp(amount, 0.f, 4.f);
@@ -587,6 +934,7 @@ struct ClairaudientCore {
     VoiceState voiceState[kChannels];
     DecimatorSet decimatorLeft[kChannels];
     DecimatorSet decimatorRight[kChannels];
+    ColorRate colorRate[kChannels];
     uint32_t rngState[kChannels];
     float voiceOffsets[kChannels][6];
     uint32_t sharedDriftRngState = 0x6d2b79f5u;
@@ -594,13 +942,14 @@ struct ClairaudientCore {
 
     int paramDecimationCounter = 0, driftDecimationCounter = 0;
     int oversample = 4, lastAskedOversample = 0, cachedOversample = 0;
+    Knobs lastRead; // (what the knobs read last: 2X and up read them again when they move)
     int crossfadeModeLocal = 0, waveformModeLocal = 0;
     bool updateDrift = true;
     float sampleTime = 1.f / 48000.f, driftSampleTime = 1.f / 48000.f;
     float driftAmountLocal = 1.f, voiceCharacterLocal = 1.f, outputColorLocal = 1.f;
     float oversampleRate = 48000.f * 4, invOversampleRate = 1.f / (48000.f * 4);
     float cachedOscNoiseAmount = -1.f, cachedShapedNoise = 0.f, shapedNoise = 0.f;
-    float cachedSampleRate = 0.f, cachedDCCoeff = 0.995f;
+    float cachedSampleRate = 0.f, cachedDCCoeff = 0.995f, colorDCCoeff = 0.99974f;
     float colorDrive = 1.f, colorGainInvTanhDrive = 1.f;
     float cachedBasePitch1 = 0.f, cachedBaseSemitoneZ = 0.f, cachedFineTune1Oct = 0.f, cachedFineTune2Oct = 0.f;
     float cachedShape1 = 0.5f, cachedShape2 = 0.5f, cachedXfade = 0.5f;

@@ -21,7 +21,10 @@
 //
 // The module glides its knobs itself (1 ms then 2 ms for the cutoffs and resonances, 15 ms for FORM and
 // CHAOS): a setting turned here goes through the same smoothers, a sample at a time, so the sound is the
-// same however the block is cut. Levels: Rack's +-5 V is Apotheca's +-1 (InvolutionCore::kVolts).
+// same however the block is cut. Before them each new setting comes in a straight line over kRamp samples
+// (64, a MOD's tick: the plan, section 7, fix 4), so a MOD's staircase of values reaches the smoothers as a
+// line and the 1 ms glide does not leave a ripple at the tick's rate. Levels: Rack's +-5 V is Apotheca's +-1
+// (InvolutionCore::kVolts).
 //
 // GOING TO SLEEP. The module is never silent at rest: its drive stage carries a small bias (CHARACTER_BIAS),
 // so with nothing in, each filter sits at a steady 0.012 V that the DC blocker takes out, and the chaos,
@@ -50,11 +53,13 @@ using shapetaker::LiquidFilter;
 
 constexpr float kRestSeconds = 2.f; // nothing in, and nothing over kHush out, for this long: asleep
 constexpr float kHush = 1e-6f;      // -120 dB: what sleeping may leave out
+constexpr int kRamp = 64;           // a new setting's line, in samples (mod_rule.hpp's kModTick)
 
 class Involution : public Unit {
 public:
     Involution() : Unit(kInvolutionInfo) {
         changed();
+        snap();
         core_.setSampleRate(sr_);
         core_.reset(ctl_);
     }
@@ -66,6 +71,7 @@ public:
         reset();
     }
     void reset() override {
+        snap();
         core_.reset(ctl_);
         tick_ = 0;
         restTicks_ = 0;
@@ -75,6 +81,7 @@ public:
     bool asleep() const override { return asleep_; }
     void restFor(int frames) override {
         for (int i = 0; i < frames; ++i) {
+            if (rampLeft_ > 0) ramp();
             core_.control(ctl_);
             if (++tick_ == kTick) tick_ = 0;
         }
@@ -83,6 +90,7 @@ public:
         soundOnly(left, right, frames);
         const float in = InvolutionCore::kVolts, out = 1.f / InvolutionCore::kVolts;
         for (int i = 0; i < frames; ++i) {
+            if (rampLeft_ > 0) ramp();
             core_.control(ctl_);
             const bool silent = left[i] == 0.f && right[i] == 0.f;
             if (asleep_ && silent) {
@@ -106,14 +114,37 @@ public:
     }
 
 protected:
+    // The settings in the module's units: where the line goes.
     void changed() override {
-        ctl_.cutoffA = ctl_.cutoffB = p_[0];
-        ctl_.resonanceA = ctl_.resonanceB = LiquidFilter::RESONANCE_MIN + p_[1] * (LiquidFilter::RESONANCE_MAX - LiquidFilter::RESONANCE_MIN);
-        ctl_.form = p_[2];
-        ctl_.mod = p_[3];
+        aim_[0] = p_[0];
+        aim_[1] = LiquidFilter::RESONANCE_MIN + p_[1] * (LiquidFilter::RESONANCE_MAX - LiquidFilter::RESONANCE_MIN);
+        aim_[2] = p_[2];
+        aim_[3] = p_[3];
+        rampLeft_ = kRamp;
     }
 
 private:
+    // A sample along the line: an equal share of what is left each sample, so it is straight and lands exactly.
+    void ramp() {
+        for (int i = 0; i < 4; ++i) now_[i] += (aim_[i] - now_[i]) / static_cast<float>(rampLeft_);
+        if (--rampLeft_ == 0)
+            for (int i = 0; i < 4; ++i) now_[i] = aim_[i];
+        toControls();
+    }
+    void snap() {
+        for (int i = 0; i < 4; ++i) now_[i] = aim_[i];
+        rampLeft_ = 0;
+        toControls();
+    }
+    void toControls() {
+        ctl_.cutoffA = ctl_.cutoffB = now_[0];
+        ctl_.resonanceA = ctl_.resonanceB = now_[1];
+        ctl_.form = now_[2];
+        ctl_.mod = now_[3];
+    }
+    float aim_[4] = {}, now_[4] = {}; // CUTOFF, RESONANCE, FORM, CHAOS
+    int rampLeft_ = 0;
+
     InvolutionCore core_;
     InvolutionCore::Controls ctl_;
     int tick_ = 0, restTicks_ = 0, restFor_ = static_cast<int>(kRestSeconds * 48000.f / kTick);
