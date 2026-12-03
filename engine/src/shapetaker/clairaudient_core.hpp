@@ -54,6 +54,7 @@ struct ClairaudientCore {
     static constexpr float BUS_COLOR_DRIVE = 0.25f;
     static constexpr float BUS_COLOR_CROSSTALK = 0.025f;
     static constexpr float BASE_DRIFT_SPEED = 0.00002f;
+    static constexpr float COLOR_DC_HZ = 2.f; // this port's: the DC blocker after the bus colour (fix 3)
     static constexpr float DRIFT_LIMIT = 0.001f;
     static constexpr int kParamDecimation = 32;
     static constexpr int kDriftDecimation = 64;
@@ -102,6 +103,16 @@ struct ClairaudientCore {
         // 2X and up (cleanLoop): the oversampled sample before this one, held back a sample so an edge found
         // now can smooth both samples round it; `held` is it out of the tanh (smoothed so far), `u` what went in.
         float heldL = 0.f, heldR = 0.f, uL = 0.f, uR = 0.f;
+        // After the bus colour (every setting): a DC blocker of the module's own kind, for the offset the colour
+        // makes of the lopsided wave.
+        DCBlockerState dcColorL, dcColorR;
+    };
+    // 2X and up: the bus colour at twice the rate, a half-band filter up and one down round it, each side.
+    struct ColorRate {
+        fx::Halfband upL, upR, downL, downR;
+        void reset() {
+            upL.reset(), upR.reset(), downL.reset(), downR.reset();
+        }
     };
     struct DecimatorSet {
         Downsampler<1> d2;
@@ -142,6 +153,7 @@ struct ClairaudientCore {
         voiceState[ch] = VoiceState();
         decimatorLeft[ch].reset();
         decimatorRight[ch].reset();
+        colorRate[ch].reset();
     }
 
     static inline WidthCoeffs makeWidthCoeffs(float widthParam) {
@@ -279,6 +291,7 @@ struct ClairaudientCore {
             cachedOversample = oversample;
             resetFilters();
             cachedDCCoeff = 1.f - (2.f * float(M_PI) * 10.f / sampleRate);
+            colorDCCoeff = 1.f - (2.f * float(M_PI) * COLOR_DC_HZ / sampleRate);
         }
         if (paramDecimationCounter == 0) {
             cachedBasePitch1 = k.freq1;
@@ -541,7 +554,27 @@ struct ClairaudientCore {
             outL *= vcPanLeft;
             outR *= vcPanRight;
         }
-        if (outputColorLocal > 0.f) {
+        if (oversample > 1) {
+            // FIX 3 (the plan, section 7): at 2X and up the bus colour's tanh runs at twice the rate, so what it
+            // adds above the top is taken out before it folds back. Always through the half-bands at these
+            // settings (VINTAGE 0 too), so turning VINTAGE up from 0 does not jump by their lateness.
+            float crosstalk = std::min(BUS_COLOR_CROSSTALK * outputColorLocal, 0.15f);
+            float colorMix = std::min(outputColorLocal, 1.f);
+            float mixedLeft = outL * (1.f - crosstalk) + outR * crosstalk;
+            float mixedRight = outR * (1.f - crosstalk) + outL * crosstalk;
+            float twiceL[2], twiceR[2];
+            ColorRate& cr = colorRate[ch];
+            cr.upL.up(&mixedLeft, twiceL, 1);
+            cr.upR.up(&mixedRight, twiceR, 1);
+            if (outputColorLocal > 0.f) {
+                for (int i = 0; i < 2; ++i) {
+                    twiceL[i] = twiceL[i] * (1.f - colorMix) + colorGainInvTanhDrive * OscillatorHelper::fastTanh(twiceL[i] / OUTPUT_GAIN * colorDrive) * colorMix;
+                    twiceR[i] = twiceR[i] * (1.f - colorMix) + colorGainInvTanhDrive * OscillatorHelper::fastTanh(twiceR[i] / OUTPUT_GAIN * colorDrive) * colorMix;
+                }
+            }
+            cr.downL.down(twiceL, &outL, 1);
+            cr.downR.down(twiceR, &outR, 1);
+        } else if (outputColorLocal > 0.f) { // 1X: the module's
             float crosstalk = std::min(BUS_COLOR_CROSSTALK * outputColorLocal, 0.15f);
             float colorMix = std::min(outputColorLocal, 1.f);
             float mixedLeft = outL * (1.f - crosstalk) + outR * crosstalk;
@@ -553,6 +586,12 @@ struct ClairaudientCore {
             outL = mixedLeft * (1.f - colorMix) + coloredL * colorMix;
             outR = mixedRight * (1.f - colorMix) + coloredR * colorMix;
         }
+        // FIX 3, at every setting (1X too): the colour runs after the module's DC blocker and bends the lopsided
+        // wave into a new offset (the module's own, -45 dBFS a key at its usual). A second blocker of the module's
+        // kind takes it out, at 2 Hz (COLOR_DC_HZ) where the module's is at 10, so it takes out the offset and
+        // leaves the bass: under 0.03 dB from 25 Hz up.
+        outL = processDCBlock(outL, vs.dcColorL.lastIn, vs.dcColorL.lastOut, colorDCCoeff);
+        outR = processDCBlock(outR, vs.dcColorR.lastIn, vs.dcColorR.lastOut, colorDCCoeff);
         if (!std::isfinite(outL)) outL = 0.f;
         if (!std::isfinite(outR)) outR = 0.f;
         outLeft = outL;
@@ -851,6 +890,7 @@ struct ClairaudientCore {
     void resetFilters() {
         for (auto& d : decimatorLeft) d.reset();
         for (auto& d : decimatorRight) d.reset();
+        for (auto& c : colorRate) c.reset();
     }
     void updateSharedDrift(float st, float amount, bool update) {
         amount = clamp(amount, 0.f, 4.f);
@@ -883,6 +923,7 @@ struct ClairaudientCore {
     VoiceState voiceState[kChannels];
     DecimatorSet decimatorLeft[kChannels];
     DecimatorSet decimatorRight[kChannels];
+    ColorRate colorRate[kChannels];
     uint32_t rngState[kChannels];
     float voiceOffsets[kChannels][6];
     uint32_t sharedDriftRngState = 0x6d2b79f5u;
@@ -896,7 +937,7 @@ struct ClairaudientCore {
     float driftAmountLocal = 1.f, voiceCharacterLocal = 1.f, outputColorLocal = 1.f;
     float oversampleRate = 48000.f * 4, invOversampleRate = 1.f / (48000.f * 4);
     float cachedOscNoiseAmount = -1.f, cachedShapedNoise = 0.f, shapedNoise = 0.f;
-    float cachedSampleRate = 0.f, cachedDCCoeff = 0.995f;
+    float cachedSampleRate = 0.f, cachedDCCoeff = 0.995f, colorDCCoeff = 0.99974f;
     float colorDrive = 1.f, colorGainInvTanhDrive = 1.f;
     float cachedBasePitch1 = 0.f, cachedBaseSemitoneZ = 0.f, cachedFineTune1Oct = 0.f, cachedFineTune2Oct = 0.f;
     float cachedShape1 = 0.5f, cachedShape2 = 0.5f, cachedXfade = 0.5f;

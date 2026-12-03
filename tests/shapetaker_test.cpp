@@ -680,7 +680,7 @@ static void testClairaudientSum() {
     renderBlocks(*s, l2, r2, 24000, 0);
     Sum sum;
     sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
-    static const std::uint64_t kSum = 0x3ffb396539fe9f73ull; // --print (remade 2026-12-03: section 7 fix 1, the edges smoothed after the tanh)
+    static const std::uint64_t kSum = 0x45aa8f5e500e5a9aull; // --print (remade 2026-12-03: section 7 fix 3, the bus colour at 2X and its DC blocker)
     if (gPrint) std::printf("CLAIRAUDIENT sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
     else if (sameMaths()) CHECK(sum.h == kSum);
     else std::printf("(another maths library: CLAIRAUDIENT's sum not compared)\n");
@@ -747,7 +747,7 @@ static void testClairaudient1X() {
             sum.add(l), sum.add(r);
         }
     }
-    static const std::uint64_t kSum = 0xec4a8b3a6c244059ull; // --print (2026-12-03, before the fixes of section 7)
+    static const std::uint64_t kSum = 0xb0ff2ecb4950f515ull; // --print (remade 2026-12-03: section 7 fix 3, the DC blocker after the bus colour)
     if (gPrint) std::printf("CLAIRAUDIENT 1X sum 0x%016llxull\n", static_cast<unsigned long long>(sum.h));
     else if (sameMaths()) CHECK(sum.h == kSum);
 }
@@ -828,9 +828,87 @@ static void testClairaudientSync() {
         clairCore(k, 84, 9600, l, r);
         sum.add(l), sum.add(r);
     }
-    static const std::uint64_t kSum = 0xf94d909b3ec03609ull; // --print (2026-12-03: section 7 fix 2)
+    static const std::uint64_t kSum = 0x6be10c9ee21bd750ull; // --print (remade 2026-12-03: section 7 fix 3, the bus colour at 2X)
     if (gPrint) std::printf("CLAIRAUDIENT sync sum 0x%016llxull\n", static_cast<unsigned long long>(sum.h));
     else if (sameMaths()) CHECK(sum.h == kSum);
+}
+
+// Fix 3: at 2X and up VINTAGE's bus colour (a tanh) runs at twice the rate between two half-band filters, so
+// what it adds above the top is taken out before it folds back; and at every setting, 1X too, a DC blocker at
+// 2 Hz after it takes out the offset it bends the lopsided wave into.
+// The offset: a Hann-weighted mean (whole cycles or not, the wave itself leaks into it under -100 dB).
+static double meanOf(const std::vector<float>& v, std::size_t from) {
+    double s = 0.0, w = 0.0;
+    const double n = static_cast<double>(v.size() - from);
+    for (std::size_t i = from; i < v.size(); ++i) {
+        const double h = 0.5 - 0.5 * std::cos(2.0 * M_PI * (static_cast<double>(i - from) + 0.5) / n);
+        s += h * v[i], w += h;
+    }
+    return s / w;
+}
+// Aliasing with VINTAGE on: it drifts the pitch and moves V and Z apart, so what is within 1% of a harmonic
+// counts as the note (as tools/port_quality counts it).
+static double driftAliasDb(const std::vector<float>& l, const std::vector<float>& r, double hz) {
+    double alias = 0.0, harmonic = 0.0;
+    for (const std::vector<float>* v : {&l, &r}) {
+        const std::vector<double> size = spectrumOf(v->data(), 32768);
+        const double bin = 48000.0 / 32768.0;
+        for (std::size_t i = 0; i < size.size(); ++i) {
+            const double f = static_cast<double>(i) * bin;
+            if (f < 20.0 || f > 20000.0) continue;
+            const double k = std::floor(f / hz + 0.5);
+            const bool near = k >= 1.0 && std::fabs(f - k * hz) <= std::max(8.0 * bin, 0.01 * k * hz);
+            (near ? harmonic : alias) += size[i] * size[i];
+        }
+    }
+    return 10.0 * std::log10(alias / harmonic);
+}
+static void testClairaudientColor() {
+    ClairaudientCore::Knobs usual = clairKnobs(2);
+    usual.vintage = 0.5f;
+    const double c6 = ClairaudientCore::MIDDLE_C_HZ * 4.0;
+    std::vector<float> l, r;
+    clairCore(usual, 84, 32768, l, r);
+    const double at2 = driftAliasDb(l, r, c6);
+    usual.oversample = 4;
+    clairCore(usual, 84, 32768, l, r);
+    const double at4 = driftAliasDb(l, r, c6);
+    // The offset, at every setting: the last 1.5 s of 2 s, VINTAGE 100, a low key; against the wave's own size.
+    // Without the blocker -27 to -30 dB; with it about -46, and what is left is the drift's slow wander (it
+    // falls as the stretch grows), not an offset.
+    double worstOffset = 0.0;
+    for (int os : {1, 2, 4, 8}) {
+        ClairaudientCore::Knobs k = clairKnobs(os);
+        k.vintage = 1.f;
+        clairCore(k, 36, 96000, l, r);
+        const double offset = std::max(std::fabs(meanOf(l, 24000)), std::fabs(meanOf(r, 24000))) / rmsOf(l, 24000);
+        worstOffset = std::max(worstOffset, offset);
+        if (gMeasure) std::printf("CLAIRAUDIENT offset at %dX, VINTAGE 100, C2: %.1f dB of the wave\n", os, 20.0 * std::log10(offset + 1e-30));
+    }
+    // At 2X the half-bands are in the way at VINTAGE 0 too, so the first touch of VINTAGE does not move the
+    // sound by their lateness or start them cold: VINTAGE 0 turned to a millionth mid-note, against VINTAGE 0 kept.
+    double apart = 0.0;
+    {
+        std::unique_ptr<ClairaudientCore> kept(new ClairaudientCore), turned(new ClairaudientCore);
+        ClairaudientCore::Knobs off = clairKnobs(2), touch = clairKnobs(2);
+        touch.vintage = 1e-6f;
+        const float voct = clairaudient::voctOf(60);
+        for (int i = 0; i < 9600; ++i) {
+            float a = 0.f, b = 0.f, c = 0.f, d = 0.f;
+            kept->beginSample(off, 48000.f);
+            kept->voiceSample(0, voct, voct, a, b);
+            turned->beginSample(i < 4800 ? off : touch, 48000.f);
+            turned->voiceSample(0, voct, voct, c, d);
+            apart = std::max(apart, static_cast<double>(std::max(std::fabs(a - c), std::fabs(b - d))));
+        }
+    }
+    if (gMeasure)
+        std::printf("CLAIRAUDIENT colour aliasing, VINTAGE 50 C6: 2X %.1f 4X %.1f dB; worst offset %.1f dB; VINTAGE 0 to a millionth at 2X moves %.2e\n",
+                    at2, at4, 20.0 * std::log10(worstOffset + 1e-30), apart);
+    CHECK(at2 < -55.0); // (the tanh at the plain rate, the module's way: -52)
+    CHECK(at4 < -55.0);
+    CHECK(worstOffset < 0.0126); // -38 dB
+    CHECK(apart < 1e-3);
 }
 
 // ---- costs (--measure) ----------------------------------------------------------------------------------
@@ -912,6 +990,7 @@ int main(int argc, char** argv) {
         {"testClairaudient1X", testClairaudient1X},
         {"testClairaudientEdges", testClairaudientEdges},
         {"testClairaudientSync", testClairaudientSync},
+        {"testClairaudientColor", testClairaudientColor},
     };
     std::vector<std::string> only;
     for (int i = 1; i < argc; ++i) {
