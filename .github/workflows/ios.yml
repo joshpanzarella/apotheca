@@ -1,0 +1,72 @@
+# The iPhone app built on GitHub's own Macs, unsigned, on every push that touches the code (docs/dev/ios.md,
+# "Built on GitHub"). It runs the owner's own CMake command with Xcode as the generator, then builds the app for
+# the phone (arm64, no signing: nothing is installed anywhere) and for the Simulator. A red run is the first
+# build's error, found before anyone opens Xcode; the log's errors are the part to read.
+name: iOS build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "engine/**"
+      - "third_party/**"
+      - "ios/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
+      - "assets/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: [iphoneos, iphonesimulator]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          xcodebuild -version
+          cmake --version
+
+      - name: Configure (the owner's command, docs/dev/ios.md step 5)
+        run: |
+          cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
+                -DAPOTHECA_BUNDLE_ID=com.example.apotheca
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project build-ios/apotheca.xcodeproj -scheme Apotheca -configuration Release \
+                     -sdk ${{ matrix.sdk }} -destination "generic/platform=${{ matrix.sdk == 'iphoneos' && 'iOS' || 'iOS Simulator' }}" \
+                     CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+                     build 2>&1 | tee build.log | grep -E "error:|warning:|BUILD (SUCCEEDED|FAILED)" | head -400
+
+      - name: What the app holds
+        if: success()
+        run: |
+          app=$(find ~/Library/Developer/Xcode/DerivedData build-ios -name "Apotheca.app" -type d 2>/dev/null | head -1)
+          echo "app: $app"
+          ls -la "$app" | head -40
+          ls "$app/chords" | head -5
+          plutil -p "$app/Info.plist" | head -60
+
+      - name: Keep the log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.sdk }}
+          path: build.log
+          if-no-files-found: ignore
