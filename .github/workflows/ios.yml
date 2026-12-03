@@ -69,6 +69,51 @@ jobs:
           # (nothing left in a folder named after an unexpanded Xcode setting)
           test -z "$(find build-ios -path '*EFFECTIVE_PLATFORM_NAME*' -print -quit)"
 
+      # --- The launch test (Simulator only): boot an iPhone, install the app, start it, look at it. ----------------
+      - name: Launch in the Simulator
+        if: success() && matrix.sdk == 'iphonesimulator'
+        run: |
+          set -x
+          mkdir -p launch
+          app=$(find build-ios -path "*Release-iphonesimulator/Apotheca.app" -type d | head -1)
+          xcrun simctl list runtimes
+          rt=$(xcrun simctl list runtimes | grep -o 'com.apple.CoreSimulator.SimRuntime.iOS-[0-9-]*' | tail -1)
+          dt=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro)' | head -1 | tr -d ')')
+          [ -n "$dt" ] || dt=$(xcrun simctl list devicetypes | grep -o 'com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*-Pro)' | tail -1 | tr -d ')')
+          udid=$(xcrun simctl create "Apotheca test" "$dt" "$rt")
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          id=com.example.apotheca
+          shot() { # $1 name, then the program's own arguments
+            name=$1; shift
+            xcrun simctl terminate "$udid" $id 2>/dev/null || true
+            xcrun simctl launch --stdout="$PWD/launch/$name.out" --stderr="$PWD/launch/$name.err" "$udid" $id "$@" || echo "LAUNCH FAILED: $name"
+            sleep 12
+            xcrun simctl io "$udid" screenshot "launch/$name.png" || true
+            if xcrun simctl spawn "$udid" launchctl list | grep -q "$id"; then echo "RUNNING: $name"; else echo "NOT RUNNING: $name"; fi
+          }
+          shot first-start
+          shot demo-song --demo --view song
+          shot demo-fx --demo --view fx
+          shot demo-morph --demo --view morph
+          data=$(xcrun simctl get_app_container "$udid" $id data)
+          echo "Documents:"; ls -la "$data/Documents" | head -40
+          ls "$data/Documents/chords" | head -5
+          cp -R ~/Library/Logs/DiagnosticReports launch/crashes 2>/dev/null || true
+          ls launch launch/crashes 2>/dev/null | head -40
+          for f in launch/*.out launch/*.err; do echo "== $f"; head -40 "$f"; done
+          # A crash report for the app fails the step.
+          ! ls launch/crashes 2>/dev/null | grep -qi apotheca
+
+      - name: Keep the launch pictures and logs
+        if: always() && matrix.sdk == 'iphonesimulator'
+        uses: actions/upload-artifact@v4
+        with:
+          name: launch
+          path: launch
+          if-no-files-found: ignore
+
       - name: Keep the log
         if: always()
         uses: actions/upload-artifact@v4
