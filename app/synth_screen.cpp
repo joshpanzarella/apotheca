@@ -1,5 +1,6 @@
 #include "synth_screen.hpp"
 #include "draw_scale.hpp"
+#include "wave_outline.hpp"
 
 #include "fm6_wiring.hpp"
 #include "icons.hpp"
@@ -684,7 +685,19 @@ void SynthScreen::drawPicture(SDL_Renderer* r, const Fonts& fonts) const {
     const float spray = static_cast<float>(cloud::sprayShare(cloud::macroBent(static_cast<float>(t.cloud.value[cloud::Spray]), session_.automated(project_.track, cloud::MacroSpray, t.macro[cloud::MacroSpray]), 0.f, 100.f)));
     const int px = x + 2, py = y + 2 + kTickH, pw = w - 4, ph = h - 4 - 2 * kTickH;
     const int count = static_cast<int>(peaks.size());
-    for (int i = 0; i < count; ++i) {
+    const auto litAt = [&](int i) {
+        const float at = (i + 0.5f) / count;
+        float off = at - position;
+        if (off > 0.5f) off -= 1.f; // the recording has no edges: the band goes round
+        if (off < -0.5f) off += 1.f;
+        return std::fabs(off) <= spray + 0.5f / count;
+    };
+    if (scaled::sharp()) // the phone: smooth bands at the real pixels (wave_outline.hpp), the same heights and colours
+        waveOutline(
+            r, count, static_cast<float>(px), static_cast<float>(pw), py + ph / 2.f,
+            [&](int i) { return 1.f + peaks[static_cast<std::size_t>(i)] * (ph - 1); },
+            [&](int i) { return litAt(i) && !tone ? kText : (litAt(i) ? kDim : kLine); });
+    for (int i = 0; i < count && !scaled::sharp(); ++i) {
         const float at = (i + 0.5f) / count;
         float off = at - position;
         if (off > 0.5f) off -= 1.f; // the recording has no edges: the band goes round

@@ -4,6 +4,7 @@
 #include "fx_picture.hpp"
 #include "icons.hpp"
 #include "smooth_draw.hpp"
+#include "wave_outline.hpp"
 #include "instruments.hpp"
 
 #include <cctype>
@@ -272,7 +273,16 @@ void drawPlayhead(SDL_Renderer* r, const Playhead& head, Uint32 nowMs, int x, in
 
 void wavePicture(SDL_Renderer* r, const std::vector<float>& peaks, int x, int y, int w, int h, float start, float end, const std::vector<float>* lit) {
     const int count = static_cast<int>(peaks.size());
-    for (int i = 0; i < count; ++i) {
+    const auto played = [&](int i) {
+        const float at = static_cast<float>(i) / count;
+        return at >= start && at < end;
+    };
+    if (scaled::sharp()) // the phone: smooth bands at the real pixels (wave_outline.hpp), the same heights and colours
+        waveOutline(
+            r, count, static_cast<float>(x), static_cast<float>(w), y + h / 2.f,
+            [&](int i) { return 1.f + (played(i) && lit ? (*lit)[static_cast<std::size_t>(i)] : peaks[static_cast<std::size_t>(i)]) * (h - 1); },
+            [&](int i) { return played(i) ? kText : kLine; });
+    for (int i = 0; i < count && !scaled::sharp(); ++i) {
         const float at = static_cast<float>(i) / count;
         const bool played = at >= start && at < end;
         const float height = played && lit ? (*lit)[static_cast<std::size_t>(i)] : peaks[static_cast<std::size_t>(i)];

@@ -416,6 +416,50 @@ void testVintageDots() {
     CHECK(even);
 }
 
+void testWavePicture() {
+    // A recording's outline at 2.5 (batch 5): one smooth band, no dark seam down its middle where a peak's share or a
+    // colour ends (37 peaks across 200: the 1x bars' widths round down), its slopes feathered.
+    ui::useTheme(kThemeBrown);
+    std::vector<float> peaks(37);
+    for (std::size_t i = 0; i < peaks.size(); ++i) peaks[i] = 0.5f + 0.4f * std::sin(0.45f * static_cast<float>(i));
+    Surface s(700, 200);
+    s.clear();
+    const unsigned long shapes = smooth::shapesDrawn();
+    {
+        AtScale at(2.5f);
+        ui::wavePicture(s.r, peaks, 20, 20, 200, 40, 0.3f, 0.7f);
+    }
+    CHECK(smooth::shapesDrawn() > shapes);
+    const auto most = [&](int x, int y) {
+        const int a = s.red(x, y) > s.green(x, y) ? s.red(x, y) : s.green(x, y);
+        return a > s.blue(x, y) ? a : s.blue(x, y);
+    };
+    const auto bright = [](SDL_Color c) { return c.r > c.g ? (c.r > c.b ? c.r : c.b) : (c.g > c.b ? c.g : c.b); };
+    const int dimmer = bright(ui::kLine) < bright(ui::kText) ? bright(ui::kLine) : bright(ui::kText);
+    const int mid = static_cast<int>(40 * 2.5f); // the middle row, (20 + 20) x 2.5
+    int columns = 0, seams = 0;
+    for (int x = 52; x < 548; ++x) { // inside, clear of the two ends
+        const int startMark = static_cast<int>((20 + 0.3f * 200) * 2.5f), endMark = static_cast<int>((20 + ui::waveEndMarkX(0.7f, 200)) * 2.5f);
+        if (std::abs(x - startMark) < 8 || std::abs(x - endMark) < 8) continue; // the purple marks
+        ++columns;
+        seams += most(x, mid) < dimmer * 6 / 10;
+    }
+    CHECK(columns > 400);
+    CHECK(seams == 0);
+    int edged = 0, lit = 0;
+    for (int x = 52; x < 548; ++x) {
+        int first = -1, full = -1;
+        const int own = most(x, mid); // this column's colour, fully lit
+        for (int y = 30; y < mid && full < 0; ++y) {
+            if (most(x, y) > 0 && first < 0) first = y;
+            if (most(x, y) >= own - 1) full = y;
+        }
+        if (first < 0) continue;
+        ++lit, edged += full < 0 || first < full;
+    }
+    CHECK(lit > 400 && edged * 2 >= lit);
+}
+
 void testKeyArrows() {
     // The hint keys' arrows at 2.5 (batch 4): smooth, each the 1x shape's outline (its area about the same,
     // its box the 1x one's, out to the corners of its steps), slants feathered.
@@ -564,6 +608,7 @@ int main(int argc, char** argv) {
         testScaledLine();
         testCurve();
         testVintageDots();
+        testWavePicture();
         testKeyArrows();
     }
     std::printf(failures ? "sharp_test: %d FAILED\n" : "sharp_test: all passed\n", failures);

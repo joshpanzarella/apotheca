@@ -1,6 +1,7 @@
 #include "kit_screen.hpp"
 #include "draw_scale.hpp"
 #include "smooth_draw.hpp"
+#include "wave_outline.hpp"
 #include "drum_voices.hpp"
 #include "samples.hpp"
 
@@ -1114,7 +1115,11 @@ void KitScreen::drawLaneRow(SDL_Renderer* r, const Fonts& fonts, int lane, SDL_C
         else std::snprintf(text, sizeof text, "%.1f S", builtIn ? builtInSeconds : sound.seconds);
         // The picture in what the seconds leave (it had 70 pixels kept for them; the column is narrower since SOURCE).
         const int count = static_cast<int>(peaks.size()), ww = waveW - 2 - static_cast<int>(fonts.small.width(text)) - 6;
-        for (int i = 0; i < count; ++i) {
+        if (scaled::sharp()) // the phone: smooth bands at the real pixels (wave_outline.hpp)
+            waveOutline(
+                r, count, static_cast<float>(waveX), static_cast<float>(ww), y + h / 2.f,
+                [&](int i) { return 1.f + peaks[static_cast<std::size_t>(i)] * (h - 3); }, [&](int) { return here ? kText : kDim; });
+        for (int i = 0; i < count && !scaled::sharp(); ++i) {
             const int ph = 1 + static_cast<int>(peaks[static_cast<std::size_t>(i)] * (h - 3));
             fill(r, waveX + ww * i / count, y + (h - ph) / 2, 1, ph, here ? kText : kDim);
         }
