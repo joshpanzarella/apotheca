@@ -93,4 +93,9 @@ RACK_DSP_HEADER` (not a ctest: it needs the Shapetaker checkout, and a header gi
 Apotheca does not keep): the modules' own structs, copied out unchanged and run headless against `fake/rack.hpp`,
 beside the ports. Since the ports run on the house's helpers (2026-12-03) it MEASURES rather than matches: the
 difference's level, every third-octave band's level, the largest sample. `shapetaker_test testHouseHelpers` holds the
-house's resamplers (flat but for the modules' top, 70 dB stopband) and 2^x.
+house's resamplers (flat but for the modules' top, 70 dB stopband) and 2^x. Since CLAIRAUDIENT's sound fixes
+(2026-12-03, shapetaker-ports-plan.md section 7) it reports four cases over its allowance, all expected: both MUTUAL
+cases (chaos, as before), "cross sync, 8x" (fix 2 took out the module's sync aliasing), "1x cross sync" (the 25 Hz
+band, 59 dB down: the offset fix 3's DC blocker takes out) and INVOLUTION "swept" in blocks (fix 4's 64-sample line
+makes the sweep that much later than the module's). The sound-quality tests beside the checksums
+(`testClairaudientEdges`, `Sync`, `Color`, `MacroLine`, `KnobsRead`, `Level`, `testInvolutionRamp`) measure each fix.

@@ -670,6 +670,35 @@ static void testClairaudientEngine() {
     CHECK(energy > 0.1);
 }
 
+// Fix 5, the level: eight keys at velocity 1, on a track at its usual LEVEL, stay under the master's soft
+// ceiling (it bends from 0.8) in every preset, struck together (fresh oscillators start in step: the loudest).
+static void testClairaudientLevel() {
+    const int chords[2][8] = {{36, 43, 48, 52, 55, 60, 64, 67}, {24, 36, 48, 60, 72, 84, 96, 108}};
+    float loudest = 0.f;
+    for (int preset = 0; preset < Clairaudient::presetCount(); ++preset)
+        for (const auto& chord : chords) {
+            std::unique_ptr<Engine> engine(new Engine);
+            engine->prepare(48000.f);
+            CHECK(engine->addSynthTrack(1, SynthKind::Clairaudient));
+            Command c;
+            c.type = Command::SelectPreset, c.track = 1, c.a = preset;
+            CHECK(engine->send(c));
+            std::vector<float> lr(512);
+            engine->render(lr.data(), 256);
+            for (int note : chord) {
+                c.type = Command::NoteOn, c.track = 1, c.a = note, c.value = 1.f;
+                CHECK(engine->send(c));
+            }
+            for (int i = 0; i < 188; ++i) { // 1 s
+                engine->render(lr.data(), 256);
+                for (float v : lr) loudest = std::max(loudest, std::fabs(v));
+            }
+        }
+    if (gMeasure) std::printf("CLAIRAUDIENT eight keys through the engine, every preset: loudest %.3f (the ceiling bends from 0.8)\n", loudest);
+    CHECK(loudest < 0.8f);
+    CHECK(loudest > 0.6f); // (not made quieter than the need: 0.15 already reaches the ceiling here)
+}
+
 static void testClairaudientSum() {
     auto s = clairaudientSynth(2);
     s->noteOn(45, 0.9f), s->noteOn(52, 0.7f), s->noteOn(61, 1.f);
@@ -680,10 +709,407 @@ static void testClairaudientSum() {
     renderBlocks(*s, l2, r2, 24000, 0);
     Sum sum;
     sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
-    static const std::uint64_t kSum = 0xad19b01816e65091ull; // --print (remade 2026-12-03: the house's resamplers and 2^x)
+    static const std::uint64_t kSum = 0xd55237c9f831eb9aull; // --print (remade 2026-12-03: section 7 fix 5, the level 0.25 to 0.14)
     if (gPrint) std::printf("CLAIRAUDIENT sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
     else if (sameMaths()) CHECK(sum.h == kSum);
     else std::printf("(another maths library: CLAIRAUDIENT's sum not compared)\n");
+}
+
+// ---- CLAIRAUDIENT's sound quality (the plan, section 7) ---------------------------------------------------
+using shapetaker::ClairaudientCore;
+// One key of the core (volts, left and right), VINTAGE 0 unless `k` says, after 0.25 s to settle.
+static void clairCore(ClairaudientCore::Knobs k, int note, std::size_t frames, std::vector<float>& l, std::vector<float>& r) {
+    std::unique_ptr<ClairaudientCore> core(new ClairaudientCore);
+    const float voct = clairaudient::voctOf(note);
+    l.assign(frames, 0.f), r.assign(frames, 0.f);
+    const std::size_t settle = 12000;
+    for (std::size_t i = 0; i < settle + frames; ++i) {
+        float a = 0.f, b = 0.f;
+        core->beginSample(k, 48000.f);
+        core->voiceSample(0, voct, voct, a, b);
+        if (i >= settle) l[i - settle] = a, r[i - settle] = b;
+    }
+}
+static ClairaudientCore::Knobs clairKnobs(int oversample) {
+    ClairaudientCore::Knobs k;
+    k.oversample = oversample, k.vintage = 0.f;
+    return k;
+}
+// Aliasing: everything from 20 Hz to 20 kHz that is not within 8 bins (12 Hz) of a harmonic of `hz`, against
+// what is, in dB (flat), both sides. 32768 samples through spectrumOf's window (side lobes 92 dB down).
+static double aliasDb(const std::vector<float>& l, const std::vector<float>& r, double hz) {
+    double alias = 0.0, harmonic = 0.0;
+    for (const std::vector<float>* v : {&l, &r}) {
+        const std::vector<double> size = spectrumOf(v->data(), 32768);
+        const double bin = 48000.0 / 32768.0;
+        for (std::size_t i = 0; i < size.size(); ++i) {
+            const double f = static_cast<double>(i) * bin;
+            if (f < 20.0 || f > 20000.0) continue;
+            const double k = std::floor(f / hz + 0.5);
+            const bool near = k >= 1.0 && std::fabs(f - k * hz) <= 8.0 * bin;
+            (near ? harmonic : alias) += size[i] * size[i];
+        }
+    }
+    return 10.0 * std::log10(alias / harmonic);
+}
+static double clairAlias(ClairaudientCore::Knobs k, int note, double fundamentalHz = 0.0) {
+    std::vector<float> l, r;
+    clairCore(k, note, 32768, l, r);
+    return aliasDb(l, r, fundamentalHz > 0.0 ? fundamentalHz : ClairaudientCore::MIDDLE_C_HZ * std::pow(2.0, (note - 60) / 12.0));
+}
+
+// 1X is the module's sums (the plan, section 7: only the level, the DC blocker after the bus colour and the
+// macros' glide may move it). Pinned here in five settings, VINTAGE at its usual (the bus colour on).
+static void testClairaudient1X() {
+    Sum sum;
+    const int notes[3] = {36, 72, 96};
+    for (int setup = 0; setup < 5; ++setup) {
+        ClairaudientCore::Knobs k = clairKnobs(1);
+        k.vintage = 0.5f;
+        if (setup == 1) k.sync1 = 1.f, k.freq2 = 7.f;
+        if (setup == 2) k.sync2 = 1.f, k.freq2 = 12.f, k.revChance = 0.7f;
+        if (setup == 3) k.sync2 = 2.f, k.freq2 = 12.f;
+        if (setup == 4) k.waveformMode = 1, k.crossfadeMode = 1, k.noise = 0.3f;
+        for (int note : notes) {
+            std::vector<float> l, r;
+            clairCore(k, note, 4800, l, r);
+            sum.add(l), sum.add(r);
+        }
+    }
+    static const std::uint64_t kSum = 0xb0ff2ecb4950f515ull; // --print (remade 2026-12-03: section 7 fix 3, the DC blocker after the bus colour)
+    if (gPrint) std::printf("CLAIRAUDIENT 1X sum 0x%016llxull\n", static_cast<unsigned long long>(sum.h));
+    else if (sameMaths()) CHECK(sum.h == kSum);
+}
+
+// Fix 1: at 2X and up, each jump is smoothed where it comes out of the output's tanh, at its true size. The
+// module's way (smoothed, then through the tanh) leaves the saw at C6 -50 dB at 4X; this, under -75.
+static void testClairaudientEdges() {
+    ClairaudientCore::Knobs saw = clairKnobs(4);
+    saw.shape1 = saw.shape2 = 0.f, saw.formantDepth = 0.f;
+    const double sawAt4 = clairAlias(saw, 84);
+    saw.oversample = 2;
+    const double sawAt2 = clairAlias(saw, 84);
+    ClairaudientCore::Knobs usual = clairKnobs(4); // as it comes: SHAPE 50, DEPTH 50, ratio x2
+    const double usualAt4 = clairAlias(usual, 84);
+    ClairaudientCore::Knobs swap = usual; // SWAP: every copy in both sides, four jumps at one moment
+    swap.crossfadeMode = 1;
+    const double swapAt4 = clairAlias(swap, 84);
+    ClairaudientCore::Knobs pwm = usual; // PWM, its width moved by the formant
+    pwm.waveformMode = 1;
+    const double pwmAt4 = clairAlias(pwm, 84);
+    ClairaudientCore::Knobs deep = usual; // DEPTH 100, SHAPE 35, x0.5: the jump at the formant's curve then
+    deep.formantDepth = 1.f, deep.shape1 = deep.shape2 = 0.35f, deep.formantRatio = 0.f;
+    const double deepAt4 = clairAlias(deep, 84);
+    ClairaudientCore::Knobs half = usual; // FORMANT RATIO x0.5: B's shape jumps when A wraps
+    half.formantRatio = 0.f, half.formantDepth = 1.f;
+    const double halfAt4 = clairAlias(half, 72);
+    if (gMeasure)
+        std::printf("CLAIRAUDIENT aliasing, flat: saw C6 2X %.1f 4X %.1f; as it comes C6 4X %.1f; SWAP %.1f; PWM %.1f; ratio x0.5 C5 %.1f; DEPTH 100 C6 %.1f dB\n",
+                    sawAt2, sawAt4, usualAt4, swapAt4, pwmAt4, halfAt4, deepAt4);
+    CHECK(sawAt4 < -75.0);
+    CHECK(sawAt2 < -58.0);
+    CHECK(usualAt4 < -68.0);
+    CHECK(swapAt4 < -70.0);
+    CHECK(pwmAt4 < -48.0);
+    CHECK(halfAt4 < -70.0);
+    CHECK(deepAt4 < -70.0);
+}
+
+// Fix 2: at 2X and up a sync's reset or turn is put at the moment it was due, not on the next sample, and
+// smoothed (CROSS's reset a PolyBLEP, REVERSE's and MUTUAL's turns a BLAMP). REVERSE and MUTUAL repeat every
+// two cycles of V, so they are counted against half of it.
+static void testClairaudientSync() {
+    ClairaudientCore::Knobs cross = clairKnobs(4);
+    cross.sync1 = 1.f, cross.freq2 = 7.f;
+    const double crossAt4 = clairAlias(cross, 72);
+    ClairaudientCore::Knobs octave = cross; // Z an octave up: its own wrap falls at V's (it does not happen: Z is reset)
+    octave.freq2 = 12.f;
+    const double octaveAt4 = clairAlias(octave, 84);
+    ClairaudientCore::Knobs crossPwm = cross;
+    crossPwm.waveformMode = 1;
+    const double crossPwmAt4 = clairAlias(crossPwm, 72);
+    const double c5 = ClairaudientCore::MIDDLE_C_HZ * 2.0;
+    ClairaudientCore::Knobs reverse = clairKnobs(4);
+    reverse.sync2 = 1.f, reverse.freq2 = 12.f;
+    const double reverseAt4 = clairAlias(reverse, 72, c5 / 2.0);
+    reverse.oversample = 2;
+    const double reverseAt2 = clairAlias(reverse, 72, c5 / 2.0);
+    ClairaudientCore::Knobs mutual = clairKnobs(4);
+    mutual.sync2 = 2.f, mutual.freq2 = 12.f;
+    const double mutualAt4 = clairAlias(mutual, 72, c5 / 2.0);
+    if (gMeasure)
+        std::printf("CLAIRAUDIENT sync aliasing, flat, C5: CROSS +7 4X %.1f (PWM %.1f, +12 C6 %.1f); REVERSE +12 2X %.1f 4X %.1f; MUTUAL +12 4X %.1f dB\n", crossAt4,
+                    crossPwmAt4, octaveAt4, reverseAt2, reverseAt4, mutualAt4);
+    CHECK(crossAt4 < -70.0);    // (the module's way: -43)
+    CHECK(crossPwmAt4 < -50.0); // (-39)
+    CHECK(octaveAt4 < -62.0);   // (Z's own wrap counted as well: -49)
+    CHECK(reverseAt2 < -35.0);  // (-14)
+    CHECK(reverseAt4 < -42.0);  // (-32)
+    CHECK(mutualAt4 < -28.0);   // (-19)
+    // The turns' BLAMPs: a change of slope smoothed over the two samples round it. At 2X and up most of what it
+    // takes out is above the plain rate's top and the decimators take it out too, so the aliasing above does
+    // not show it (it moves the sound by under -78 dB): it is pinned here with the rest of the syncs' sums.
+    Sum sum;
+    for (int setup = 0; setup < 3; ++setup) {
+        ClairaudientCore::Knobs k = setup == 0 ? reverse : (setup == 1 ? mutual : crossPwm);
+        k.oversample = 2, k.vintage = 0.5f;
+        std::vector<float> l, r;
+        clairCore(k, 84, 9600, l, r);
+        sum.add(l), sum.add(r);
+    }
+    static const std::uint64_t kSum = 0x6be10c9ee21bd750ull; // --print (remade 2026-12-03: section 7 fix 3, the bus colour at 2X)
+    if (gPrint) std::printf("CLAIRAUDIENT sync sum 0x%016llxull\n", static_cast<unsigned long long>(sum.h));
+    else if (sameMaths()) CHECK(sum.h == kSum);
+}
+
+// Fix 3: at 2X and up VINTAGE's bus colour (a tanh) runs at twice the rate between two half-band filters, so
+// what it adds above the top is taken out before it folds back; and at every setting, 1X too, a DC blocker at
+// 2 Hz after it takes out the offset it bends the lopsided wave into.
+// The offset: a Hann-weighted mean (whole cycles or not, the wave itself leaks into it under -100 dB).
+static double meanOf(const std::vector<float>& v, std::size_t from) {
+    double s = 0.0, w = 0.0;
+    const double n = static_cast<double>(v.size() - from);
+    for (std::size_t i = from; i < v.size(); ++i) {
+        const double h = 0.5 - 0.5 * std::cos(2.0 * M_PI * (static_cast<double>(i - from) + 0.5) / n);
+        s += h * v[i], w += h;
+    }
+    return s / w;
+}
+// Aliasing with VINTAGE on: it drifts the pitch and moves V and Z apart, so what is within 1% of a harmonic
+// counts as the note (as tools/port_quality counts it).
+static double driftAliasDb(const std::vector<float>& l, const std::vector<float>& r, double hz) {
+    double alias = 0.0, harmonic = 0.0;
+    for (const std::vector<float>* v : {&l, &r}) {
+        const std::vector<double> size = spectrumOf(v->data(), 32768);
+        const double bin = 48000.0 / 32768.0;
+        for (std::size_t i = 0; i < size.size(); ++i) {
+            const double f = static_cast<double>(i) * bin;
+            if (f < 20.0 || f > 20000.0) continue;
+            const double k = std::floor(f / hz + 0.5);
+            const bool near = k >= 1.0 && std::fabs(f - k * hz) <= std::max(8.0 * bin, 0.01 * k * hz);
+            (near ? harmonic : alias) += size[i] * size[i];
+        }
+    }
+    return 10.0 * std::log10(alias / harmonic);
+}
+static void testClairaudientColor() {
+    ClairaudientCore::Knobs usual = clairKnobs(2);
+    usual.vintage = 0.5f;
+    const double c6 = ClairaudientCore::MIDDLE_C_HZ * 4.0;
+    std::vector<float> l, r;
+    clairCore(usual, 84, 32768, l, r);
+    const double at2 = driftAliasDb(l, r, c6);
+    usual.oversample = 4;
+    clairCore(usual, 84, 32768, l, r);
+    const double at4 = driftAliasDb(l, r, c6);
+    // The offset, at every setting: the last 1.5 s of 2 s, VINTAGE 100, a low key; against the wave's own size.
+    // Without the blocker -27 to -30 dB; with it about -46, and what is left is the drift's slow wander (it
+    // falls as the stretch grows), not an offset.
+    double worstOffset = 0.0;
+    for (int os : {1, 2, 4, 8}) {
+        ClairaudientCore::Knobs k = clairKnobs(os);
+        k.vintage = 1.f;
+        clairCore(k, 36, 96000, l, r);
+        const double offset = std::max(std::fabs(meanOf(l, 24000)), std::fabs(meanOf(r, 24000))) / rmsOf(l, 24000);
+        worstOffset = std::max(worstOffset, offset);
+        if (gMeasure) std::printf("CLAIRAUDIENT offset at %dX, VINTAGE 100, C2: %.1f dB of the wave\n", os, 20.0 * std::log10(offset + 1e-30));
+    }
+    // At 2X the half-bands are in the way at VINTAGE 0 too, so the first touch of VINTAGE does not move the
+    // sound by their lateness or start them cold: VINTAGE 0 turned to a millionth mid-note, against VINTAGE 0 kept.
+    double apart = 0.0;
+    {
+        std::unique_ptr<ClairaudientCore> kept(new ClairaudientCore), turned(new ClairaudientCore);
+        ClairaudientCore::Knobs off = clairKnobs(2), touch = clairKnobs(2);
+        touch.vintage = 1e-6f;
+        const float voct = clairaudient::voctOf(60);
+        for (int i = 0; i < 9600; ++i) {
+            float a = 0.f, b = 0.f, c = 0.f, d = 0.f;
+            kept->beginSample(off, 48000.f);
+            kept->voiceSample(0, voct, voct, a, b);
+            turned->beginSample(i < 4800 ? off : touch, 48000.f);
+            turned->voiceSample(0, voct, voct, c, d);
+            apart = std::max(apart, static_cast<double>(std::max(std::fabs(a - c), std::fabs(b - d))));
+        }
+    }
+    if (gMeasure)
+        std::printf("CLAIRAUDIENT colour aliasing, VINTAGE 50 C6: 2X %.1f 4X %.1f dB; worst offset %.1f dB; VINTAGE 0 to a millionth at 2X moves %.2e\n",
+                    at2, at4, 20.0 * std::log10(worstOffset + 1e-30), apart);
+    CHECK(at2 < -55.0); // (the tanh at the plain rate, the module's way: -52)
+    CHECK(at4 < -55.0);
+    CHECK(worstOffset < 0.0126); // -38 dB
+    CHECK(apart < 1e-3);
+}
+
+// Fix 4, CLAIRAUDIENT: a macro's new value comes in a straight line over 512 samples (the engine's macro tick)
+// from where its last line had got to, at every setting; RELEASE, and any macro with nothing sounding, at once.
+static void testClairaudientMacroLine() {
+    using namespace clairaudient;
+    auto s = clairaudientSynth();
+    std::vector<float> l, r;
+    s->setMacro(MacroDepth, 0.25f); // nothing sounding: at once
+    CHECK(s->macroNow(MacroDepth) == 0.25f);
+    s->setMacro(MacroDepth, 0.5f);
+    s->noteOn(48, 1.f);
+    renderBlocks(*s, l, r, 4800, 0);
+    s->setMacro(MacroDepth, 1.f);
+    bool straight = true;
+    float most = 0.f;
+    for (int i = 1; i <= 512; ++i) {
+        float a = 0.f, b = 0.f;
+        s->render(&a, &b, 1);
+        const float want = 0.5f + 0.5f * static_cast<float>(i) / 512.f;
+        straight = straight && std::fabs(s->macroNow(MacroDepth) - want) < 1e-6f;
+        if (i == 256) most = s->settingNow(Depth);
+    }
+    CHECK(straight);
+    CHECK(s->macroNow(MacroDepth) == 1.f);
+    CHECK(most > 55.f && most < 90.f); // DEPTH on its way (50 to 100), not there, not still
+    // A new value mid-line: from where the line has got to.
+    s->setMacro(MacroDepth, 0.f);
+    renderBlocks(*s, l, r, 128, 0);
+    s->setMacro(MacroDepth, 1.f);
+    CHECK(std::fabs(s->macroNow(MacroDepth) - 0.75f) < 1e-6f);
+    renderBlocks(*s, l, r, 2400, 0);
+    CHECK(s->macroNow(MacroDepth) == 1.f && s->settingNow(Depth) == 100.f); // landed, and the glide after it
+    s->setMacro(MacroRelease, 0.f); // RELEASE: at once (an envelope's time)
+    CHECK(s->macroNow(MacroRelease) == 0.f);
+    s->setMacro(MacroWidth, 0.f); // a new rate: every line landed
+    s->prepare(48000.f);
+    CHECK(s->macroNow(MacroWidth) == 0.f);
+    // The same however the blocks are cut, with a macro given every 512 samples, as a MOD gives it.
+    auto a = clairaudientSynth(2), b = clairaudientSynth(2);
+    std::vector<float> l1, r1, l2, r2;
+    for (Clairaudient* x : {a.get(), b.get()}) x->noteOn(50, 1.f), x->noteOn(57, 0.8f);
+    std::uint32_t cut = 99;
+    for (int tick = 0; tick < 40; ++tick) {
+        const float v = 0.5f + 0.5f * std::sin(static_cast<float>(tick) * 0.3f);
+        a->setMacro(MacroVShape, v), b->setMacro(MacroVShape, v);
+        a->setMacro(MacroXfade, 1.f - v), b->setMacro(MacroXfade, 1.f - v);
+        std::vector<float> p, q;
+        renderBlocks(*a, p, q, 512, 0);
+        l1.insert(l1.end(), p.begin(), p.end()), r1.insert(r1.end(), q.begin(), q.end());
+        cut = cut * 1103515245u + 12345u;
+        renderBlocks(*b, p, q, 512, cut | 1u);
+        l2.insert(l2.end(), p.begin(), p.end()), r2.insert(r2.end(), q.begin(), q.end());
+    }
+    CHECK(l1 == l2 && r1 == r2);
+    CHECK(rmsOf(l1) > 0.01);
+}
+
+// Fix 4, the core at 2X and up: the knobs read again the sample they move (the module reads them every 32,
+// kept at 1X). SHAPE turned on a sample that is not one of the 32: at 2X the sound moves at once, at 1X on
+// the next of the 32.
+static void testClairaudientKnobsRead() {
+    // What "moved" means: any knob the every-32 read takes, each by itself.
+    {
+        const ClairaudientCore::Knobs k;
+        bool each = ClairaudientCore::sameKnobs(k, k);
+        for (int f = 0; f < 16; ++f) {
+            ClairaudientCore::Knobs m = k;
+            float* v[14] = {&m.freq1, &m.freq2, &m.fine1, &m.fine2, &m.shape1, &m.shape2, &m.xfade, &m.sync1, &m.sync2, &m.revChance,
+                            &m.formantDepth, &m.formantRatio, &m.formantAsym, &m.formantWidth};
+            if (f < 14) *v[f] += 0.25f;
+            else if (f == 14) m.quantizeV = !m.quantizeV;
+            else m.quantizeZ = !m.quantizeZ;
+            each = each && !ClairaudientCore::sameKnobs(k, m) && !ClairaudientCore::sameKnobs(m, k);
+        }
+        CHECK(each);
+    }
+    for (int os : {1, 2, 4}) {
+        std::unique_ptr<ClairaudientCore> kept(new ClairaudientCore), turned(new ClairaudientCore);
+        ClairaudientCore::Knobs k = clairKnobs(os), t = clairKnobs(os);
+        t.shape1 = t.shape2 = 0.9f;
+        const float voct = clairaudient::voctOf(60);
+        const int at = 4801; // (4801 % 32 == 1)
+        int first = -1;
+        for (int i = 0; i < 4900; ++i) {
+            float a = 0.f, b = 0.f, c = 0.f, d = 0.f;
+            kept->beginSample(k, 48000.f);
+            kept->voiceSample(0, voct, voct, a, b);
+            turned->beginSample(i < at ? k : t, 48000.f);
+            turned->voiceSample(0, voct, voct, c, d);
+            if (first < 0 && (a != c || b != d)) first = i;
+        }
+        if (gMeasure) std::printf("CLAIRAUDIENT at %dX: SHAPE turned on sample %d is heard from sample %d\n", os, at, first);
+        CHECK(first >= at);
+        if (os == 1) CHECK(first >= 4832);
+        else CHECK(first < at + 8); // (the decimator's lateness: a few samples)
+    }
+}
+
+// Fix 4, INVOLUTION: each new setting comes in a straight line over 64 samples (a MOD's tick), so a MOD's
+// staircase reaches the module's smoothers as a line. A sweep given every 64 samples is the module's own
+// sums given the sweep every sample, 63 samples late, to float's rounding.
+static void testInvolutionRamp() {
+    std::vector<float> l0, r0;
+    testSound(l0, r0, 9600);
+    auto sweep = [](long i) { // CUTOFF from 0.3 to 0.9 over 3200 samples (50 ticks), from sample 1280
+        const double t = static_cast<double>(i - 1280) / 3200.0;
+        return static_cast<float>(0.3 + 0.6 * (t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t)));
+    };
+    auto fx = involution(sweep(0), 0.6f, 0.f, 0.f);
+    std::vector<float> a = l0, b = r0;
+    for (std::size_t at = 0; at < a.size(); at += 64) {
+        fx->setParam(0, sweep(static_cast<long>(at)));
+        fx->process(&a[at], &b[at], 64);
+    }
+    shapetaker::InvolutionCore core;
+    core.setSampleRate(48000.f);
+    shapetaker::InvolutionCore::Controls ctl;
+    ctl.cutoffA = ctl.cutoffB = sweep(0);
+    ctl.resonanceA = ctl.resonanceB = shapetaker::LiquidFilter::RESONANCE_MIN + 0.6f * (shapetaker::LiquidFilter::RESONANCE_MAX - shapetaker::LiquidFilter::RESONANCE_MIN);
+    ctl.form = 0.f, ctl.mod = 0.f;
+    core.reset(ctl);
+    double worst = 0.0, loudest = 0.0;
+    for (std::size_t i = 0; i < l0.size(); ++i) {
+        float oa, ob;
+        ctl.cutoffA = ctl.cutoffB = sweep(static_cast<long>(i) - 63);
+        core.control(ctl);
+        core.voice(ctl, l0[i] * 5.f, r0[i] * 5.f, oa, ob);
+        worst = std::max(worst, static_cast<double>(std::max(std::fabs(oa / 5.f - a[i]), std::fabs(ob / 5.f - b[i]))));
+        loudest = std::max(loudest, static_cast<double>(std::fabs(a[i])));
+    }
+    if (gMeasure) std::printf("INVOLUTION: a sweep in 64-sample ticks against the module's every sample, 63 late: %.2e (loudest %.2f)\n", worst, loudest);
+    CHECK(loudest > 0.05);
+    CHECK(worst < 1e-4); // (stepped, as before fix 4: about 1e-2)
+    // Asleep, the line goes on as it would awake (restFor): a setting turned while asleep, then sound.
+    {
+        auto x = involution(0.3f, 0.6f, 0.f, 0.f), y = involution(0.3f, 0.6f, 0.f, 0.f);
+        x->setParam(0, 0.9f), y->setParam(0, 0.9f);
+        x->restFor(32);
+        std::vector<float> zl(32, 0.f), zr(32, 0.f);
+        y->process(zl.data(), zr.data(), 32);
+        std::vector<float> c = l0, d = r0, e = l0, f = r0;
+        runBlocks(*x, c, d, 0);
+        runBlocks(*y, e, f, 0);
+        CHECK(c == e && d == f);
+    }
+    // Reset lands it: no line after a reset.
+    auto x = involution(0.3f, 0.6f, 0.f, 0.f), y = involution(0.9f, 0.6f, 0.f, 0.f);
+    x->setParam(0, 0.9f);
+    x->reset();
+    std::vector<float> c = l0, d = r0, e = l0, f = r0;
+    runBlocks(*x, c, d, 0);
+    runBlocks(*y, e, f, 0);
+    CHECK(c == e && d == f);
+    // The same however the blocks are cut, a setting given between them (a MOD's tick need not be a block's).
+    auto p = involution(), q = involution();
+    std::vector<float> g = l0, h = r0, m = l0, n = r0;
+    std::uint32_t cut = 5;
+    for (std::size_t at = 0; at < g.size(); at += 480) {
+        const float v = 0.2f + 0.7f * static_cast<float>((at / 480) % 7) / 6.f;
+        p->setParam(0, v), q->setParam(0, v), p->setParam(1, 1.f - v), q->setParam(1, 1.f - v);
+        p->process(&g[at], &h[at], 480);
+        std::size_t done = 0;
+        while (done < 480) {
+            cut = cut * 1103515245u + 12345u;
+            std::size_t frames = 1 + (cut >> 16) % 97;
+            if (done + frames > 480) frames = 480 - done;
+            q->process(&m[at + done], &n[at + done], static_cast<int>(frames));
+            done += frames;
+        }
+    }
+    CHECK(g == m && h == n);
 }
 
 // ---- costs (--measure) ----------------------------------------------------------------------------------
@@ -761,7 +1187,15 @@ int main(int argc, char** argv) {
         {"testClairaudientGlide", testClairaudientGlide},
         {"testClairaudientNoAllocation", testClairaudientNoAllocation},
         {"testClairaudientEngine", testClairaudientEngine},
+        {"testClairaudientLevel", testClairaudientLevel},
         {"testClairaudientSum", testClairaudientSum},
+        {"testClairaudient1X", testClairaudient1X},
+        {"testClairaudientEdges", testClairaudientEdges},
+        {"testClairaudientSync", testClairaudientSync},
+        {"testClairaudientColor", testClairaudientColor},
+        {"testClairaudientMacroLine", testClairaudientMacroLine},
+        {"testClairaudientKnobsRead", testClairaudientKnobsRead},
+        {"testInvolutionRamp", testInvolutionRamp},
     };
     std::vector<std::string> only;
     for (int i = 1; i < argc; ++i) {
