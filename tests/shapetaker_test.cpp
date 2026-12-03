@@ -680,10 +680,110 @@ static void testClairaudientSum() {
     renderBlocks(*s, l2, r2, 24000, 0);
     Sum sum;
     sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
-    static const std::uint64_t kSum = 0xad19b01816e65091ull; // --print (remade 2026-12-03: the house's resamplers and 2^x)
+    static const std::uint64_t kSum = 0x3ffb396539fe9f73ull; // --print (remade 2026-12-03: section 7 fix 1, the edges smoothed after the tanh)
     if (gPrint) std::printf("CLAIRAUDIENT sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
     else if (sameMaths()) CHECK(sum.h == kSum);
     else std::printf("(another maths library: CLAIRAUDIENT's sum not compared)\n");
+}
+
+// ---- CLAIRAUDIENT's sound quality (the plan, section 7) ---------------------------------------------------
+using shapetaker::ClairaudientCore;
+// One key of the core (volts, left and right), VINTAGE 0 unless `k` says, after 0.25 s to settle.
+static void clairCore(ClairaudientCore::Knobs k, int note, std::size_t frames, std::vector<float>& l, std::vector<float>& r) {
+    std::unique_ptr<ClairaudientCore> core(new ClairaudientCore);
+    const float voct = clairaudient::voctOf(note);
+    l.assign(frames, 0.f), r.assign(frames, 0.f);
+    const std::size_t settle = 12000;
+    for (std::size_t i = 0; i < settle + frames; ++i) {
+        float a = 0.f, b = 0.f;
+        core->beginSample(k, 48000.f);
+        core->voiceSample(0, voct, voct, a, b);
+        if (i >= settle) l[i - settle] = a, r[i - settle] = b;
+    }
+}
+static ClairaudientCore::Knobs clairKnobs(int oversample) {
+    ClairaudientCore::Knobs k;
+    k.oversample = oversample, k.vintage = 0.f;
+    return k;
+}
+// Aliasing: everything from 20 Hz to 20 kHz that is not within 8 bins (12 Hz) of a harmonic of `hz`, against
+// what is, in dB (flat), both sides. 32768 samples through spectrumOf's window (side lobes 92 dB down).
+static double aliasDb(const std::vector<float>& l, const std::vector<float>& r, double hz) {
+    double alias = 0.0, harmonic = 0.0;
+    for (const std::vector<float>* v : {&l, &r}) {
+        const std::vector<double> size = spectrumOf(v->data(), 32768);
+        const double bin = 48000.0 / 32768.0;
+        for (std::size_t i = 0; i < size.size(); ++i) {
+            const double f = static_cast<double>(i) * bin;
+            if (f < 20.0 || f > 20000.0) continue;
+            const double k = std::floor(f / hz + 0.5);
+            const bool near = k >= 1.0 && std::fabs(f - k * hz) <= 8.0 * bin;
+            (near ? harmonic : alias) += size[i] * size[i];
+        }
+    }
+    return 10.0 * std::log10(alias / harmonic);
+}
+static double clairAlias(ClairaudientCore::Knobs k, int note, double fundamentalHz = 0.0) {
+    std::vector<float> l, r;
+    clairCore(k, note, 32768, l, r);
+    return aliasDb(l, r, fundamentalHz > 0.0 ? fundamentalHz : ClairaudientCore::MIDDLE_C_HZ * std::pow(2.0, (note - 60) / 12.0));
+}
+
+// 1X is the module's sums (the plan, section 7: only the level, the DC blocker after the bus colour and the
+// macros' glide may move it). Pinned here in five settings, VINTAGE at its usual (the bus colour on).
+static void testClairaudient1X() {
+    Sum sum;
+    const int notes[3] = {36, 72, 96};
+    for (int setup = 0; setup < 5; ++setup) {
+        ClairaudientCore::Knobs k = clairKnobs(1);
+        k.vintage = 0.5f;
+        if (setup == 1) k.sync1 = 1.f, k.freq2 = 7.f;
+        if (setup == 2) k.sync2 = 1.f, k.freq2 = 12.f, k.revChance = 0.7f;
+        if (setup == 3) k.sync2 = 2.f, k.freq2 = 12.f;
+        if (setup == 4) k.waveformMode = 1, k.crossfadeMode = 1, k.noise = 0.3f;
+        for (int note : notes) {
+            std::vector<float> l, r;
+            clairCore(k, note, 4800, l, r);
+            sum.add(l), sum.add(r);
+        }
+    }
+    static const std::uint64_t kSum = 0xec4a8b3a6c244059ull; // --print (2026-12-03, before the fixes of section 7)
+    if (gPrint) std::printf("CLAIRAUDIENT 1X sum 0x%016llxull\n", static_cast<unsigned long long>(sum.h));
+    else if (sameMaths()) CHECK(sum.h == kSum);
+}
+
+// Fix 1: at 2X and up, each jump is smoothed where it comes out of the output's tanh, at its true size. The
+// module's way (smoothed, then through the tanh) leaves the saw at C6 -50 dB at 4X; this, under -75.
+static void testClairaudientEdges() {
+    ClairaudientCore::Knobs saw = clairKnobs(4);
+    saw.shape1 = saw.shape2 = 0.f, saw.formantDepth = 0.f;
+    const double sawAt4 = clairAlias(saw, 84);
+    saw.oversample = 2;
+    const double sawAt2 = clairAlias(saw, 84);
+    ClairaudientCore::Knobs usual = clairKnobs(4); // as it comes: SHAPE 50, DEPTH 50, ratio x2
+    const double usualAt4 = clairAlias(usual, 84);
+    ClairaudientCore::Knobs swap = usual; // SWAP: every copy in both sides, four jumps at one moment
+    swap.crossfadeMode = 1;
+    const double swapAt4 = clairAlias(swap, 84);
+    ClairaudientCore::Knobs pwm = usual; // PWM, its width moved by the formant
+    pwm.waveformMode = 1;
+    const double pwmAt4 = clairAlias(pwm, 84);
+    ClairaudientCore::Knobs deep = usual; // DEPTH 100, SHAPE 35, x0.5: the jump at the formant's curve then
+    deep.formantDepth = 1.f, deep.shape1 = deep.shape2 = 0.35f, deep.formantRatio = 0.f;
+    const double deepAt4 = clairAlias(deep, 84);
+    ClairaudientCore::Knobs half = usual; // FORMANT RATIO x0.5: B's shape jumps when A wraps
+    half.formantRatio = 0.f, half.formantDepth = 1.f;
+    const double halfAt4 = clairAlias(half, 72);
+    if (gMeasure)
+        std::printf("CLAIRAUDIENT aliasing, flat: saw C6 2X %.1f 4X %.1f; as it comes C6 4X %.1f; SWAP %.1f; PWM %.1f; ratio x0.5 C5 %.1f; DEPTH 100 C6 %.1f dB\n",
+                    sawAt2, sawAt4, usualAt4, swapAt4, pwmAt4, halfAt4, deepAt4);
+    CHECK(sawAt4 < -75.0);
+    CHECK(sawAt2 < -58.0);
+    CHECK(usualAt4 < -68.0);
+    CHECK(swapAt4 < -70.0);
+    CHECK(pwmAt4 < -48.0);
+    CHECK(halfAt4 < -70.0);
+    CHECK(deepAt4 < -70.0);
 }
 
 // ---- costs (--measure) ----------------------------------------------------------------------------------
@@ -762,6 +862,8 @@ int main(int argc, char** argv) {
         {"testClairaudientNoAllocation", testClairaudientNoAllocation},
         {"testClairaudientEngine", testClairaudientEngine},
         {"testClairaudientSum", testClairaudientSum},
+        {"testClairaudient1X", testClairaudient1X},
+        {"testClairaudientEdges", testClairaudientEdges},
     };
     std::vector<std::string> only;
     for (int i = 1; i < argc; ++i) {

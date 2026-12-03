@@ -99,6 +99,9 @@ struct ClairaudientCore {
     struct VoiceState {
         OscPairState v, z;
         DCBlockerState dcL, dcR;
+        // 2X and up (cleanLoop): the oversampled sample before this one, held back a sample so an edge found
+        // now can smooth both samples round it; `held` is it out of the tanh (smoothed so far), `u` what went in.
+        float heldL = 0.f, heldR = 0.f, uL = 0.f, uR = 0.f;
     };
     struct DecimatorSet {
         Downsampler<1> d2;
@@ -397,7 +400,11 @@ struct ClairaudientCore {
         const bool formantActive = formantDepthLocal > 0.001f || baseAsym > 0.001f || widthCoeffs.width > 0.001f;
         const bool isPwm = (waveformModeLocal == WAVEFORM_PWM);
 
-        for (int os = 0; os < oversample; os++) {
+        if (oversample > 1) {
+            cleanLoop(vs, ch, vOsc, zOsc, step1A, step1B, step2A_base, step2B_base, sync1, sync2, revChanceLocal, xfadeCos, xfadeSin, xfadeClamped,
+                      stereoSwap, widthGain, widthCoeffs, formantDepthLocal, formantActive, isPwm, baseAsym); // (into the decimators' buffers)
+        } else
+        for (int os = 0; os < oversample; os++) { // 1X: the module's sums, as they are
             const float pre1A = vs.v.a.phase;
             const float pre2A = vs.z.a.phase;
             vs.v.a.phase += step1A * vs.v.a.dir;
@@ -550,6 +557,227 @@ struct ClairaudientCore {
         if (!std::isfinite(outR)) outR = 0.f;
         outLeft = outL;
         outRight = outR;
+    }
+
+    // ---- 2X and up: the edges smoothed where they come out (docs/plans/shapetaker-ports-plan.md, section 7) ----
+    // The module smooths each oscillator's jump with a PolyBLEP (a small correction over the two samples round
+    // a jump) and then puts V and Z, mixed, through a tanh: the tanh bends the smoothed jump into a shape the
+    // correction no longer matches, and the jump is sharp again. Here the copies are mixed and put through the
+    // tanh unsmoothed, and each jump is smoothed where it comes OUT of the tanh: its correction is scaled by the
+    // jump the tanh makes of it, and its size is the true one (the curve as the formant has shaped it at that
+    // moment, both sides of it). An edge is found on the sample after it, so the sample before is held back one
+    // oversampled sample (VoiceState::held) to take its half of the correction. 1X keeps the module's sums.
+    //
+    // Copies: 0 V's A, 1 V's B, 2 Z's A, 3 Z's B. A copy's shape follows its pair's A copy (the formant).
+    // Jumps that come at the same moment (V and Z at one pitch, a copy and its twin with no FINE between) are
+    // one jump: through the tanh, two jumps taken apart do not add up to the two taken together.
+    struct Edge {
+        float since;  // how long ago it was, in oversampled samples (0..1)
+        float jl, jr; // the jump in what goes into the left and the right tanh
+    };
+    static constexpr int kMostEdges = 12;
+    static constexpr float kSameMoment = 1e-3f; // (of an oversampled sample)
+    // The PolyBLEP's two halves for a jump of 1, `since` after it: on the sample after, and the sample before.
+    static inline float blepAfter(float since) { return -0.5f * (1.f - since) * (1.f - since); }
+    static inline float blepBefore(float since) { return 0.5f * since * since; }
+
+    void cleanLoop(VoiceState& vs, int ch, const OscillatorPairFrame& vOsc, const OscillatorPairFrame& zOsc, float step1A, float step1B, float step2A_base,
+                   float step2B_base, bool sync1, bool sync2, float revChanceLocal, float xfadeCos, float xfadeSin, float xfadeClamped, bool stereoSwap,
+                   float widthGain, const WidthCoeffs& widthCoeffs, float formantDepthLocal, bool formantActive, bool isPwm, float baseAsym) {
+        const float ratio = formantRatioLocal;
+        const bool pwFormant = formantDepthLocal > 0.001f;
+        // Does a copy's B shape jump when its A copy wraps? Only where the formant's phase does not land where it
+        // started (a ratio of 0.5 or 1.5).
+        const bool bFollowsJump = ratio != std::floor(ratio) && (isPwm ? pwFormant : formantActive);
+        const float pwDepth = 0.45f * formantDepthLocal;
+        const float pwSkewK = 0.5f + 0.44f * baseAsym;
+        const OscillatorPairFrame* pair[4] = {&vOsc, &vOsc, &zOsc, &zOsc};
+        // Copy c's value with its own phase at `own` and its pair's A copy at `a`: the module's sums for one copy.
+        auto valueOf = [&](int c, float own, float a) -> float {
+            const OscillatorPairFrame& o = *pair[c];
+            const bool isB = (c & 1) != 0;
+            const float shift = isB ? widthCoeffs.phase : 0.f;
+            if (isPwm) {
+                float pw = o.pwmShape;
+                if (pwFormant) pw = clamp(o.pwmShape + pwDepth * skewedSin2Pi(a * ratio + shift, pwSkewK), 0.05f, 0.95f);
+                return own < pw ? 1.f : -1.f;
+            }
+            float r = o.rangeBase, c0 = 0.5f;
+            if (formantActive) {
+                const float base = a * ratio + shift;
+                formantMod(o.rangeBase, OscillatorHelper::fastSin2Pi(base), OscillatorHelper::fastSin2Pi(base + 0.25f), baseAsym, formantDepthLocal,
+                           isB ? widthCoeffs.scaleB : widthCoeffs.scaleA, r, c0);
+            }
+            return OscillatorHelper::voicedSigmoidSaw(own, o.blend, r, c0, o.lowShape, isB ? o.airGainB : o.airGainA, o.season);
+        };
+        auto pulseWidthOf = [&](int c, float a) -> float {
+            const OscillatorPairFrame& o = *pair[c];
+            if (!pwFormant) return o.pwmShape;
+            return clamp(o.pwmShape + pwDepth * skewedSin2Pi(a * ratio + ((c & 1) ? widthCoeffs.phase : 0.f), pwSkewK), 0.05f, 0.95f);
+        };
+        OscCopy* copy[4] = {&vs.v.a, &vs.v.b, &vs.z.a, &vs.z.b};
+        const float step[4] = {step1A, step1B, step2A_base, step2B_base};
+        // Each copy's weight in what goes into the left and right tanh (the mix below is a sum of them).
+        float wL[4], wR[4];
+        if (!stereoSwap) {
+            wL[0] = xfadeCos, wL[1] = 0.f, wL[2] = xfadeSin, wL[3] = 0.f;
+            wR[0] = 0.f, wR[1] = xfadeCos, wR[2] = 0.f, wR[3] = xfadeSin;
+        } else {
+            wL[0] = xfadeCos, wL[1] = -widthGain * (1.f - xfadeClamped), wL[2] = -widthGain * xfadeClamped, wL[3] = xfadeSin;
+            wR[0] = -widthGain * (1.f - xfadeClamped), wR[1] = xfadeCos, wR[2] = xfadeSin, wR[3] = -widthGain * xfadeClamped;
+        }
+        if (widthCoeffs.sideGain != 1.f) {
+            const float sg = widthCoeffs.sideGain;
+            for (int c = 0; c < 4; ++c) {
+                const float l = wL[c], r = wR[c];
+                wL[c] = 0.5f * (1.f + sg) * l + 0.5f * (1.f - sg) * r;
+                wR[c] = 0.5f * (1.f + sg) * r + 0.5f * (1.f - sg) * l;
+            }
+        }
+
+        for (int os = 0; os < oversample; os++) {
+            float pre[4], dirWas[4];
+            for (int c = 0; c < 4; ++c) pre[c] = copy[c]->phase, dirWas[c] = copy[c]->dir;
+            const float pre1A = pre[0], pre2A = pre[2];
+            vs.v.a.phase += step1A * vs.v.a.dir;
+            vs.v.b.phase += step1B * vs.v.b.dir;
+            vs.z.a.phase += step2A_base * vs.z.a.dir;
+            vs.z.b.phase += step2B_base * vs.z.b.dir;
+            wrapPhaseBidirectional(vs.v.a.phase);
+            wrapPhaseBidirectional(vs.v.b.phase);
+            wrapPhaseBidirectional(vs.z.a.phase);
+            wrapPhaseBidirectional(vs.z.b.phase);
+            // Which copies wrapped, and how long ago (in oversampled samples).
+            bool wrapped[4];
+            float since[4];
+            for (int c = 0; c < 4; ++c) {
+                wrapped[c] = std::fabs(copy[c]->phase - pre[c]) > 0.5f;
+                since[c] = 0.f;
+                if (wrapped[c] && step[c] > 0.f) {
+                    const float s = (dirWas[c] > 0.f ? copy[c]->phase : 1.f - copy[c]->phase) / step[c];
+                    since[c] = s < 0.f ? 0.f : (s > 0.999999f ? 0.999999f : s);
+                }
+            }
+            bool vCycleComplete = wrapped[0];
+            bool vHalfCross = !vCycleComplete && ((pre1A < 0.5f) != (vs.v.a.phase < 0.5f));
+            vs.v.revTravel = std::min(vs.v.revTravel + step1A, 1.f);
+            vs.z.revTravel = std::min(vs.z.revTravel + step2A_base, 1.f);
+
+            bool reset[4] = {false, false, false, false};
+            if (sync1) {
+                if (vCycleComplete) {
+                    float phaseOffset = vs.z.b.phase - vs.z.a.phase;
+                    vs.z.a.phase = vs.v.a.phase;
+                    vs.z.b.phase = vs.v.a.phase + phaseOffset;
+                    wrapPhaseBidirectional(vs.z.b.phase);
+                    vs.z.a.dir = 1.f;
+                    vs.z.b.dir = 1.f;
+                    reset[2] = reset[3] = true;
+                }
+            } else if (sync2) {
+                if (vCycleComplete && vs.v.revTravel >= 0.25f && (revChanceLocal >= 1.f || fastUniform(rngState[ch]) < revChanceLocal)) {
+                    vs.z.a.dir = -vs.z.a.dir;
+                    vs.v.revTravel = 0.f;
+                }
+                if (vHalfCross && vs.v.revTravel >= 0.25f && (revChanceLocal >= 1.f || fastUniform(rngState[ch]) < revChanceLocal)) {
+                    vs.z.b.dir = -vs.z.b.dir;
+                    vs.v.revTravel = 0.f;
+                }
+                if (mutualRevLocal) {
+                    bool zCycleComplete = std::fabs(vs.z.a.phase - pre2A) > 0.5f;
+                    if (zCycleComplete && vs.z.revTravel >= 0.25f && (revChanceLocal >= 1.f || fastUniform(rngState[ch]) < revChanceLocal)) {
+                        vs.v.a.dir = -vs.v.a.dir;
+                        vs.v.b.dir = -vs.v.b.dir;
+                        vs.z.revTravel = 0.f;
+                    }
+                }
+            }
+
+            // The edges: each wrap (either way), with its true size; where the formant's phase jumps with an A
+            // copy's wrap, its B copy's jump too; a pulse's edge where it crosses its width.
+            Edge edge[kMostEdges];
+            int edges = 0;
+            auto add = [&](int c, float d, float size) {
+                for (int e = 0; e < edges; ++e)
+                    if (std::fabs(edge[e].since - d) < kSameMoment) {
+                        edge[e].jl += wL[c] * size, edge[e].jr += wR[c] * size;
+                        return;
+                    }
+                if (edges < kMostEdges) edge[edges++] = Edge{d, wL[c] * size, wR[c] * size};
+            };
+            for (int c = 0; c < 4; ++c) {
+                if (!wrapped[c]) continue;
+                const float d = since[c];
+                const float before = dirWas[c] > 0.f ? 1.f : 0.f, after = 1.f - before;
+                const int a = c & 2;
+                // Where a copy and its twin wrap at one moment (no FINE between them: the usual), A's wrap is
+                // taken first, so the two parts of B's jump add up to the whole of it.
+                if (c == a) {
+                    add(c, d, valueOf(c, after, after) - valueOf(c, before, before));
+                    if (bFollowsJump && !reset[c + 1]) {
+                        float b = pre[c + 1] + dirWas[c + 1] * step[c + 1] * (1.f - d); // B's phase at that moment
+                        if (wrapped[c + 1] && since[c + 1] > d) wrapPhaseBidirectional(b); // (B wrapped before it)
+                        add(c + 1, d, valueOf(c + 1, b, after) - valueOf(c + 1, b, before));
+                    }
+                } else {
+                    float aAt = pre[a] + dirWas[a] * step[a] * (1.f - d); // A's phase at that moment
+                    if (wrapped[a] && since[a] >= d) wrapPhaseBidirectional(aAt); // (A wrapped before it, or with it)
+                    add(c, d, valueOf(c, after, aAt) - valueOf(c, before, aAt));
+                }
+            }
+            if (isPwm) {
+                // The width moves with the formant, often as fast as the phase: the edge is where the phase
+                // less the width crosses zero, each taken in a straight line over the sample.
+                for (int c = 0; c < 4; ++c) {
+                    const int a = c & 2;
+                    if (wrapped[c] || reset[c] || (c != a && wrapped[a] && bFollowsJump)) continue; // (those jumps are above)
+                    const float was = pre[c] - pulseWidthOf(c, pre[a]), is = copy[c]->phase - pulseWidthOf(c, copy[a]->phase);
+                    if ((was < 0.f) == (is < 0.f)) continue;
+                    const float d = is / (is - was);
+                    add(c, d < 0.f ? 0.f : (d > 0.999999f ? 0.999999f : d), is < 0.f ? 2.f : -2.f);
+                }
+            }
+
+            float o[4];
+            for (int c = 0; c < 4; ++c) o[c] = valueOf(c, copy[c]->phase, copy[c & 2]->phase);
+            const float osc1A = o[0], osc1B = o[1], osc2A = o[2], osc2B = o[3];
+            float leftOutput, rightOutput;
+            if (!stereoSwap) {
+                leftOutput = osc1A * xfadeCos + osc2A * xfadeSin;
+                rightOutput = osc1B * xfadeCos + osc2B * xfadeSin;
+            } else {
+                float baseLeft = osc1A * xfadeCos + osc2B * xfadeSin;
+                float baseRight = osc1B * xfadeCos + osc2A * xfadeSin;
+                float leftCross = -(osc1B * (1.f - xfadeClamped) + osc2A * xfadeClamped);
+                float rightCross = -(osc1A * (1.f - xfadeClamped) + osc2B * xfadeClamped);
+                leftOutput = baseLeft + widthGain * leftCross;
+                rightOutput = baseRight + widthGain * rightCross;
+            }
+            if (widthCoeffs.sideGain != 1.f) {
+                float mid = 0.5f * (leftOutput + rightOutput);
+                float side = 0.5f * (leftOutput - rightOutput);
+                leftOutput = mid + side * widthCoeffs.sideGain;
+                rightOutput = mid - side * widthCoeffs.sideGain;
+            }
+            const float yL = OscillatorHelper::fastTanh(leftOutput), yR = OscillatorHelper::fastTanh(rightOutput);
+            float nowL = yL, nowR = yR;
+            if (edges > 0) {
+                const float wasL = OscillatorHelper::fastTanh(vs.uL), wasR = OscillatorHelper::fastTanh(vs.uR);
+                for (int e = 0; e < edges; ++e) {
+                    const Edge& x = edge[e];
+                    const float jl = x.jl, jr = x.jr;
+                    // The jump as the tanh makes it, on each side of it.
+                    nowL += blepAfter(x.since) * (yL - OscillatorHelper::fastTanh(leftOutput - jl));
+                    nowR += blepAfter(x.since) * (yR - OscillatorHelper::fastTanh(rightOutput - jr));
+                    vs.heldL += blepBefore(x.since) * (OscillatorHelper::fastTanh(vs.uL + jl) - wasL);
+                    vs.heldR += blepBefore(x.since) * (OscillatorHelper::fastTanh(vs.uR + jr) - wasR);
+                }
+            }
+            decimatorLeft[ch].buf[os] = vs.heldL;
+            decimatorRight[ch].buf[os] = vs.heldR;
+            vs.heldL = nowL, vs.heldR = nowR;
+            vs.uL = leftOutput, vs.uR = rightOutput;
+        }
     }
 
     void resetFilters() {
