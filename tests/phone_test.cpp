@@ -136,7 +136,7 @@ void testMaths() {
     CHECK(back);
 }
 
-// ---- a slanted line at 2.5: thin pixels thick all along it, at the real pixels (not stairs of boxes) ------
+// ---- a slanted line at 2.5: a thin line's weight all along it, at the real pixels, feathered (not stairs) ------
 int litDown(const Surface& s, int x) {
     int n = 0;
     for (int y = 0; y < s.surface->h; ++y) n += (s.at(x, y) & 0xff) > 0;
@@ -152,15 +152,20 @@ void testSlantedLine() {
         if (level) scaled::line(s.r, 2, 4, 40, 14); // mostly level: thickened up and down
         else scaled::line(s.r, 4, 2, 14, 40);       // mostly upright: thickened sideways
         scaled::gPlace = scaled::Place();
-        bool three = true;
+        // A smooth stroke (iphone-sharp-drawing.md batch 2): about thin pixels' worth of light across it wherever it is,
+        // spread over 3 to 5 pixels with part-lit ones at its edges (the weight, not stairs of 3-pixel runs).
+        bool three = true, soft = false;
         for (int at : {10, 50, 95}) { // near its start, its middle, its end
-            int n = 0;
-            if (level) n = litDown(s, at);
-            else
-                for (int x = 0; x < 120; ++x) n += (s.at(x, at) & 0xff) > 0;
-            three = three && n == 3;
+            int n = 0, sum = 0;
+            for (int k = 0; k < 120; ++k) {
+                const int v = static_cast<int>(level ? s.at(at, k) & 0xff : s.at(k, at) & 0xff);
+                n += v > 0, sum += v;
+                soft = soft || (v > 0 && v < 255);
+            }
+            three = three && n >= 3 && n <= 5 && sum >= 2 * 255 && sum <= 4 * 255;
         }
-        CHECK(three);
+        CHECK(three && soft);
+        CHECK(litDown(s, 0) == 0);
         // From the middle of its first logical pixel (2.5 x 2.5 + 1.25) to the middle of its last.
         CHECK(level ? (s.at(6, 11) & 0xff) > 0 && (s.at(101, 36) & 0xff) > 0 : (s.at(11, 6) & 0xff) > 0 && (s.at(36, 101) & 0xff) > 0);
     }

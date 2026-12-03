@@ -3,6 +3,9 @@
 The owner (2026-12-03): "I don't think any graphic should be pixelated on the iPhone version. The screen is way too
 nice for that."
 
+**Status (2026-12-03): batches 1 to 5 are done** (one commit each; what was made, the defaults taken for open
+questions 2 to 4 and how scale 1 was held: `docs/dev/ios.md`, "Every graphic sharp"). Batches 6, 7 and 8 are not.
+
 **The answer: text, the dials, the faceplate and every plain box are already sharp. Five kinds of drawing are not,
 and each is one shared helper or one small family of call sites.** In order of how many places one fix covers:
 

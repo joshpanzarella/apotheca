@@ -1,5 +1,6 @@
 #include "synth_screen.hpp"
 #include "draw_scale.hpp"
+#include "wave_outline.hpp"
 
 #include "fm6_wiring.hpp"
 #include "icons.hpp"
@@ -684,7 +685,19 @@ void SynthScreen::drawPicture(SDL_Renderer* r, const Fonts& fonts) const {
     const float spray = static_cast<float>(cloud::sprayShare(cloud::macroBent(static_cast<float>(t.cloud.value[cloud::Spray]), session_.automated(project_.track, cloud::MacroSpray, t.macro[cloud::MacroSpray]), 0.f, 100.f)));
     const int px = x + 2, py = y + 2 + kTickH, pw = w - 4, ph = h - 4 - 2 * kTickH;
     const int count = static_cast<int>(peaks.size());
-    for (int i = 0; i < count; ++i) {
+    const auto litAt = [&](int i) {
+        const float at = (i + 0.5f) / count;
+        float off = at - position;
+        if (off > 0.5f) off -= 1.f; // the recording has no edges: the band goes round
+        if (off < -0.5f) off += 1.f;
+        return std::fabs(off) <= spray + 0.5f / count;
+    };
+    if (scaled::sharp()) // the phone: smooth bands at the real pixels (wave_outline.hpp), the same heights and colours
+        waveOutline(
+            r, count, static_cast<float>(px), static_cast<float>(pw), py + ph / 2.f,
+            [&](int i) { return 1.f + peaks[static_cast<std::size_t>(i)] * (ph - 1); },
+            [&](int i) { return litAt(i) && !tone ? kText : (litAt(i) ? kDim : kLine); });
+    for (int i = 0; i < count && !scaled::sharp(); ++i) {
         const float at = (i + 0.5f) / count;
         float off = at - position;
         if (off > 0.5f) off -= 1.f; // the recording has no edges: the band goes round
@@ -758,6 +771,18 @@ void SynthScreen::drawTablePicture(SDL_Renderer* r, const Fonts& fonts) const {
     fill(r, wx, wy + wh / 2, ww, 1, kLine);
     const auto wave = [&](int table, double place, SDL_Color c) {
         SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 255);
+        if (scaled::sharp()) { // the phone: one smooth line, a point every half logical pixel, at its own height
+            static std::vector<float> xy; // (kept: the app thread's alone, no allocation a frame)
+            const int n = 2 * ww - 1;
+            xy.resize(static_cast<std::size_t>(2 * n));
+            for (int i = 0; i < n; ++i) {
+                const double along = static_cast<double>(i) / (n - 1);
+                xy[static_cast<std::size_t>(2 * i)] = wx + 0.5f + static_cast<float>(along * (ww - 1));
+                xy[static_cast<std::size_t>(2 * i + 1)] = wy + wh / 2 + 0.5f - read(table, place, along) * (wh / 2 - 1);
+            }
+            scaled::polyline(r, xy.data(), n, scaled::thinPixels(scaled::gPlace.scale) / scaled::gPlace.scale, 0.5f);
+            return;
+        }
         int lastX = wx, lastY = 0;
         for (int i = 0; i <= ww - 1; ++i) {
             const float s = read(table, place, static_cast<double>(i) / (ww - 1));
@@ -1004,8 +1029,13 @@ void SynthScreen::drawEnvelopePage(SDL_Renderer* r, const Fonts& fonts) const {
         const int ny = py + ph - 12 - (ph - 24) * t.patch.value[envLevel(line, env, s)] / 99;
         const bool here = cursor_ == s || cursor_ == kEnvSteps + s;
         SDL_SetRenderDrawColor(r, here ? cursorColor.r : kText.r, here ? cursorColor.g : kText.g, here ? cursorColor.b : kText.b, 255);
-        scaled::line(r, lastX, lastY, nx, ny);
-        scaled::line(r, lastX, lastY + 1, nx, ny + 1);
+        if (scaled::sharp()) { // the phone: one smooth line two wide (the two 1x passes), each step its own colour
+            const float xy[4] = {lastX + 0.5f, lastY + 1.f, nx + 0.5f, ny + 1.f};
+            scaled::polyline(r, xy, 2, 2.f, 0.5f);
+        } else {
+            scaled::line(r, lastX, lastY, nx, ny);
+            scaled::line(r, lastX, lastY + 1, nx, ny + 1);
+        }
         fill(r, nx - 2, ny - 2, 5, 5, here ? cursorColor : kText);
         if (sustain == s + 1) {
             fill(r, nx, py + 6, 1, ph - 12, kBrass); // the note holds here until the key is let go

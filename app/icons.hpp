@@ -9,6 +9,8 @@
 namespace apotheca {
 
 constexpr int kIconW = 20, kIconH = 14;
+// Above scale 1 (the phone) a stroke is one smooth line this wide (logical): the weight of the handheld's two passes.
+constexpr float kIconStrokeW = 2.f;
 
 // What the drawing is about, which decides its colour: the sound's colour (teal), movement and width (purple), time
 // (the text's colour).

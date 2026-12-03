@@ -7,6 +7,8 @@
 
 #include "pattern_layout.hpp"
 #include "draw_scale.hpp"
+#include "smooth_draw.hpp"
+#include "wave_outline.hpp"
 #include "pattern_screen.hpp"
 
 namespace apotheca {
@@ -41,7 +43,10 @@ void PatternScreen::drawFxMarks(SDL_Renderer* r, const StepFx& fx, int x, int y,
     if (!fx.any()) return;
     for (int k = 1; k < fx.hits(); ++k) fill(r, x + w * k / fx.hits() - 1, y, 3, h, kBg);
     if (fx.cut) fill(r, x + w - 4, y, 4, h, kStop);
-    if (fx.reverse)
+    if (fx.reverse && scaled::sharp()) { // the phone: the arrow its rows make, smooth
+        const float back[6] = {x - 6.f, middleY + 0.5f, static_cast<float>(x), middleY - 5.5f, static_cast<float>(x), middleY + 6.5f};
+        smooth::polygon(r, back, 3, kPurple);
+    } else if (fx.reverse)
         for (int dy = -5; dy <= 5; ++dy) fill(r, x - 6 + std::abs(dy), middleY + dy, 6 - std::abs(dy), 1, kPurple);
     if (fx.throwTo & kThrowEcho) fill(r, x, y - 3, w / 2 - 1, 2, kPurple);
     if (fx.throwTo & kThrowSpace) fill(r, x + w - (w / 2 - 1), y - 3, w / 2 - 1, 2, kPurple);
@@ -91,7 +96,20 @@ void PatternScreen::drawSlices(SDL_Renderer* r, const Fonts& fonts) const {
     if (playSlice >= 0) fill(r, sliceX(playSlice), kWaveY + 1, sliceWidth(playSlice), kWaveH - 2, faded(kPurple, 76));
     const int peaks = static_cast<int>(sound.peaks.size());
     int peakSlice = 0; // (its own cuts: walked along as the peaks go)
-    for (int i = 0; i < peaks; ++i) {
+    if (scaled::sharp() && peaks > 0) { // the phone: smooth bands at the real pixels (wave_outline.hpp), each peak's slice's colour
+        static std::vector<unsigned char> bright; // (kept: the app thread's alone)
+        bright.assign(static_cast<std::size_t>(peaks), 0);
+        for (int i = 0; i < peaks; ++i) {
+            if (own)
+                while (peakSlice + 1 < count && cutAt(peakSlice + 1) * peaks <= static_cast<float>(i)) ++peakSlice;
+            bright[static_cast<std::size_t>(i)] = used[own ? peakSlice : i * count / peaks] ? 1 : 0;
+        }
+        waveOutline(
+            r, peaks, kWaveX + 1.f, kWaveW - 2.f, kWaveY + kWaveH / 2.f,
+            [&](int i) { return 1.f + sound.peaks[static_cast<std::size_t>(i)] * (kWaveH - 14); },
+            [&](int i) { return bright[static_cast<std::size_t>(i)] ? kText : kDim; });
+    }
+    for (int i = 0; i < peaks && !scaled::sharp(); ++i) {
         const int px = kWaveX + 1 + (kWaveW - 2) * i / peaks;
         const int ph = 1 + static_cast<int>(sound.peaks[static_cast<std::size_t>(i)] * (kWaveH - 14));
         if (own)
