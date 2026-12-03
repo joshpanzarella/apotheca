@@ -171,6 +171,13 @@ void testPinning() {
             CHECK(inherited == left);
         }
     }).join();
+    // The SPEED TEST's pinned run: every helper reached its own core and the timing thread the audio core
+    // (BUILD 1242: pinned first, the helpers started on the audio core behind a thread that never rested).
+    if (audioCoreFor(online) >= 0) {
+        const WholeSongTimes pinned = timeWholeSongPinned(3, 0.25);
+        CHECK(pinned.helpers == 3 && pinned.pinned == 4);
+        CHECK(pinned.helpersStartedOnAudioCore == 0);
+    }
     std::printf("  pinning: %u cores; the sound on core %d\n", online, audioCoreFor(online));
 #endif
 }

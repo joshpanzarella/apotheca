@@ -35,11 +35,15 @@ struct WholeSongTimes {
     float peak = 0.f;        // the loudest sample: it was playing
     double chunksPerSecond = 0.0; // chunks the engine cut the sound into (a MOD's tick cuts more)
     int pinned = 0;          // threads pinned to a core of their own (realtime.hpp): the timing thread and its helpers
+    int helpersStartedOnAudioCore = 0; // pinned runs: helpers that started where the audio core was open to them (must be 0)
 };
 // `mods`: how many MODs run (0, 1, or 24: two on every track), for the bench's own rows.
 WholeSongTimes timeWholeSong(int helpers, double seconds, int mods = 0);
 // The typical song (8 tracks, one effect each, sends: typicalSong in bench_run.cpp), as timeWholeSong.
 WholeSongTimes timeTypicalSong(int helpers, double seconds);
+// The busiest song pinned as the SPEED TEST pins it (no realtime priority): for bench_test, which holds that every
+// helper reaches its own core (WholeSongTimes::pinned).
+WholeSongTimes timeWholeSongPinned(int helpers, double seconds);
 
 // That song, sent to a fresh engine and set playing (what the rows above time). For bench_test,
 // which holds what the song is: nothing else in ctest runs the timings.
