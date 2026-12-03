@@ -288,3 +288,251 @@ CLAIRAUDIENT after MORPH in the memory-only `SynthKind`); a song names them by w
    module's oversampling. OPEN.
 5. **Faster at the cost of the module's exact bits** (SIMD, rotation sines): OPEN; not done. (The bits already moved
    for the licence; the ear is still the judge.)
+
+## 7. Sound quality, measured (2026-12-03)
+
+**CLAIRAUDIENT has three real faults and INVOLUTION has none worth fixing.** CLAIRAUDIENT's aliasing (tones that
+are not harmonics of the note, folded back from above the top of the band) falls only about 6 dB for each doubling
+of CLEAN, where a clean oscillator falls about 20: one stage at the output undoes the oscillators' edge smoothing. A
+trial on a copy fixes most of it for free (+20 dB at 4X). Its sync modes and VINTAGE add more. INVOLUTION is 70 to
+100 dB clean, as clean as the module or cleaner, and float is precise enough.
+
+**Measured on the desk only.** Nothing was heard, and nothing ran on the handheld or a phone. Which numbers are
+audible is a judgement (given in each table), not a listening test.
+
+How it was measured (`tools/port_quality/`; `build.sh`, then `analyze.py`, every table below comes out of it):
+
+- **Alias to signal**: a steady note, then its spectrum (32768 samples through a Kaiser window whose leakage is
+  150 dB down). Every bin near a harmonic of the note counts as the note; every other bin from 20 Hz to 20 kHz
+  counts as aliasing. In dB, the aliasing against the note. **A-weighted** means each bin is weighted as the ear
+  roughly weights it (less below 500 Hz and above 10 kHz); the tables give that unless they say "flat".
+  VINTAGE 0, so the pitch holds still, unless said.
+- **The reference**: the same sums run at 128 times 48 kHz with no oversampling, then brought down by a long
+  filter. It says how clean the sums themselves can be, and whether a case repeats at all.
+- **The module**: built in beside the ports with the same stand-in for Rack as `tools/shapetaker_compare/` and a
+  copy of Rack's resamplers kept outside the repository (`rack_dsp.hpp`, rebuilt from Rack's sums, not Rack's own
+  file). At 1X the port and the module are the same to the bit.
+
+### CLAIRAUDIENT: aliasing
+
+A-weighted alias to signal, averaged over C3 to C7 (in power), at 48 kHz. CLEAN is the module's oversampling;
+4X is its usual. Roughly: under -60 dB nobody hears it; -50 is heard on a high solo note in a quiet mix; -40 is
+heard as a grainy or bell-like haze on high notes; -20 is plainly a second, wrong tone.
+
+| Setting | 1X | 2X | 4X | 8X | Worst at 1X | Reference (C4, C6) |
+| --- | --- | --- | --- | --- | --- | --- |
+| As it comes (SHAPE 50, DEPTH 50) | -37.3 | -45.2 | **-51.4** | -57.6 | -24.6 (C8) | -82, -82 |
+| Saw (SHAPE 0, DEPTH 0) | -37.7 | -46.5 | -52.8 | -58.9 | -30.8 | -84, -83 |
+| SHAPE 100 (hardest), DEPTH 0 | -34.1 | -47.7 | -55.5 | -61.7 | -20.5 | -87, -86 |
+| SHAPE 50, DEPTH 100 | -31.5 | -43.6 | -51.1 | -57.5 | -17.3 | -83, -81 |
+| SHAPE 100, DEPTH 100 | -27.6 | -37.4 | -48.0 | -60.4 | -16.6 | -87, -86 |
+| CROSS sync, Z +7 | -28.3 | -35.0 | -40.7 | -46.9 | -19.4 | -72, -70 |
+| CROSS sync, Z +19 | -23.4 | -29.8 | -35.8 | -41.9 | -14.8 | -70, -65 |
+| **REVERSE sync, Z +12** | **-14.5** | -16.9 | **-20.6** | -25.1 | -2.0 | -58, -55 |
+| MUTUAL sync, Z +12 (chaos: see below) | -8.1 | -13.2 | -16.2 | -16.1 | +2.9 | -50, -50 |
+| PWM 50%, DEPTH 0 | -34.4 | -42.0 | -48.2 | -54.4 | -27.0 | -79, -79 |
+| PWM 20%, DEPTH 0 | -33.0 | -40.8 | -47.2 | -53.1 | -23.8 | -79, -77 |
+| PWM 50%, DEPTH 50 | -27.9 | -34.2 | -40.2 | -46.3 | -20.9 | -71, -70 |
+| VINTAGE 50 (its usual) | -38.6 | -46.5 | -49.8 | **-51.3** | -24.4 | |
+| VINTAGE 100 (Old Machine) | -37.3 | -40.5 | -40.5 | **-40.7** | -23.1 | |
+
+![aliasing by note](shapetaker-ports/clair-alias-by-note.png)
+![aliasing by setting](shapetaker-ports/clair-alias-by-setting.png)
+![a C6 spectrum, 1X and 4X](shapetaker-ports/clair-spectrum-c6.png)
+
+What it says:
+
+- **It is worst on high notes** and gets about 3 dB worse an octave: at 4X, C3 -52, C6 -52, C8 -45 (as it comes).
+  At 1X the top two octaves are -25 to -31: plainly heard.
+- **Each doubling of CLEAN buys only about 6 dB** (8 dB from 1X to 2X), in every setting. The reference, the same
+  sums at 128X, is 25 to 30 dB cleaner than 8X: the sums are fine, the oversampling just cannot catch up.
+- **The port is the module, or a little cleaner.** At 4X the module measures within 1 dB of the port below C5 and
+  1 to 5 dB worse above it (its resamplers let more through near the top). At 1X they are the same to the bit.
+- **REVERSE and MUTUAL repeat every two cycles of V** (each flip lasts a cycle), so they are counted against half
+  the note. Counted so, the reference is 55 to 60 dB clean for REVERSE: what the port adds (-15 to -25 dB) is the
+  port's. MUTUAL is chaos on purpose (its reference is -50 dB "unclean" by itself); its -16 dB at 4X and 8X is part
+  chaos and part the same fault as REVERSE.
+- **VINTAGE stops the gain at 2X**: at 50 (its usual) nothing gets past -51 dB at any CLEAN; at 100, -41 dB.
+
+**Why, found by trying fixes on a copy** (`tools/port_quality/trial_fixes.py`; never applied to `engine/src`):
+
+1. **The output tanh after the edge smoothing.** Each oscillator's jump at the end of its cycle is smoothed by a
+   PolyBLEP (a small correction over the two samples round a jump, which removes most of the aliasing a sharp
+   jump makes). Then V and Z are mixed and put through a tanh (a soft clip) at the oversampled rate. The soft clip
+   bends the smoothed jump into a shape the correction no longer matches, and what is left is a sharp jump again.
+   On its own the smoothed saw is -60 dB at 2X and -78 at 4X (measured in a model); through the tanh, -43 and -50.
+2. **The jump is measured on the wrong curve.** The size of the jump the PolyBLEP corrects is worked out once a
+   sample from the plain sigmoid, but the formant (DEPTH) bends the sigmoid every sample, so with DEPTH up the real
+   jump is a different size and the difference is not smoothed at all.
+3. **Sync events land on the sample grid.** CROSS resets Z with no smoothing at all; REVERSE and MUTUAL turn an
+   oscillator round at the first oversampled sample after V's cycle ends, not at the moment it ended. The flips
+   then wander against the sample grid and the pattern beats (sidebands near each harmonic: a rough, buzzing edge).
+   Smoothing the backwards-running wrap (the module skips it) changed nothing measurable: the flips are the fault.
+4. **VINTAGE's bus colour** (a tanh on each key after the resamplers, at the plain rate) aliases by itself.
+
+The trial fix for 1 and 2 (the PolyBLEP applied after the tanh, with the jump measured where it comes out of the
+tanh, on the curve as the formant shaped it):
+
+| Setting | Trial | 1X | 2X | 4X | 8X |
+| --- | --- | --- | --- | --- | --- |
+| As it comes | shipped | -37.3 | -45.2 | -51.4 | -57.6 |
+| As it comes | **trial** | -42.4 | **-60.0** | **-71.7** | -80.5 |
+| Saw | trial | -47.0 | -69.5 | -88.1 | -96.9 |
+| SHAPE 100, DEPTH 0 | trial | -35.2 | -52.5 | -79.3 | -98.8 |
+| SHAPE 50, DEPTH 100 | trial | -32.4 | -47.4 | -59.6 | -71.2 |
+| VINTAGE 50 | trial | -42.0 | -52.4 | -52.2 | -52.0 |
+| VINTAGE 50 | trial, and no bus colour | -44.2 | -60.7 | -66.2 | -66.7 |
+| CROSS sync, Z +7 | trial | -30.7 | -36.9 | -42.9 | -48.9 |
+| REVERSE sync, Z +12 | trial | -14.6 | -16.9 | -20.6 | -25.1 |
+
+![the trial fix against the shipped sound](shapetaker-ports/clair-trial-fix.png)
+
+Its cost did not show (a render of five notes at 4X: 0.90 s with it, 1.04 s without, within the desk's noise):
+the extra work is two or three tanh on the two samples round each jump. The trial leaves out SWAP fade and PWM
+(PWM's own edges are smoothed before the same tanh: the same fix applies). Not tried: smoothing the sync events
+(fault 3), and the bus colour at a higher rate (fault 4); "no bus colour" in the table is the most that fix can win.
+At VINTAGE 100 the rest (-51 dB at every CLEAN) does not fall with CLEAN, so it is the drift's own spread round
+each harmonic, not aliasing.
+
+### INVOLUTION
+
+The effect as it ships (Apotheca's +-1 in and out; CHAOS 0 so the cutoff holds still), the module beside it.
+
+| What | Port | Module | Heard? |
+| --- | --- | --- | --- |
+| Aliasing, sine 0 dBFS, 100 Hz to 6 kHz, RES 0 to 75% | -117 to -139 dB | -113 to -143 dB | no |
+| Aliasing, sine 0 dBFS, 10 kHz | -89 to -107 dB | **-50 to -59 dB** | no (module: barely) |
+| Aliasing, sine +6 dBFS, 10 kHz | -72 to -80 dB | -46 to -49 dB | no |
+| Aliasing, band-limited saw 110 to 1760 Hz, -6 to +6 dBFS, RES 50 and 75% | -72 to -103 dB | -46 to -98 dB | no |
+| Distortion (THD: the harmonics against the note), sine 0 dBFS | -13 to -35 dB | the same within 2 dB | yes, by design: its drive stage |
+| Distortion, sine -12 dBFS, RES 0 | -48 to -94 dB | the same | no |
+| Noise with silence in (no sleep), RES 0 to 50% | under -200 dB (CHAOS 0), -120 to -130 dB (CHAOS 100) | | no |
+| DC at the output, sine in | -124 to -144 dBFS; saw -87 to -101 dBFS | | no |
+| Level, 110 Hz saw at -12 dBFS, its usual | -2.2 dB (FILTER: 0.0) | | slightly quieter |
+| Float against double, below self-oscillation | -78 to -97 dB under the sound | | no |
+
+- **Float is precise enough.** A copy in double (`gen_double.sh`: every `float` made `double`, every constant kept
+  at its float value) differs from the shipped float by 78 to 97 dB under the sound, worst at the lowest cutoff
+  (37 Hz, RES 75%: -78 dB; 25 Hz: -88 dB), and the difference sits 95 dB and more under the loudest harmonic.
+  At RES 90% the two copies' own singing tones drift apart in phase (-47 dB): a different take, not an error. In
+  double the chaos itself parts from float's after a while (CHAOS 25%: -107 dB at 3 s), which nobody hears.
+- **Self-oscillation** (the filter singing by itself): from about RES 85% (from 75% with CUTOFF 0.9 and over, or
+  with a quiet sound in). It holds at -10 to -20 dBFS, never dies and never sleeps; a filter at RES 90% with
+  silence in starts singing on its own drive bias. Its pitch is about half the CUTOFF reading: CUTOFF 232 Hz sings
+  at 136 to 148 Hz, 1.2 kHz at 658 to 690 Hz, 7.4 kHz at 3.3 kHz; at 62 Hz it never sings (the module's bass
+  protection). The module does the same. Not a fault in the sound; the CUTOFF reading is just not the pitch.
+- **Denormals** (numbers too small to matter that the processor works out slowly): a 20 s tail after a sound is 22 to
+  29% slower with flush-to-zero off in the core that never sleeps (1066 and 1121 against 874 and 869 ns a sample, two
+  runs). The effect, which sleeps after 2 s, shows nothing beyond the desk's noise (212 to 272 ns either way). The app and a bounce flush them (engine.md), so only the tests see it. Which state decays into
+  them was not traced.
+
+![a 0 dBFS sweep through port and module](shapetaker-ports/involution-sweep.png)
+![float against double](shapetaker-ports/involution-float-vs-double.png)
+
+### Zipper noise (a knob turned fast heard as a buzz of little steps)
+
+A knob swept as a MOD sweeps it, against the same sweep made smooth: the spectra's difference over the sweep, in dB
+against the sound (the steps' lateness, a few milliseconds, is taken out first: it is not heard). Under about -40 dB
+it is hidden by the sweep itself; -30 dB is a faint grain on a fast sweep.
+
+| Port, knob | Sweep | How it steps | Added |
+| --- | --- | --- | --- |
+| INVOLUTION CUTOFF | 0.3 to 0.9 in 0.1 s / 0.5 s | a MOD's value every 64 samples, then the module's 1 ms and 2 ms glides | **-31.9** / -43.1 |
+| INVOLUTION FORM | 0 to 1 in 0.1 s / 0.5 s | the same, 15 ms glide | -42.9 / -46.6 |
+| INVOLUTION RES | 0 to 75% in 0.1 s / 0.5 s | the same | -52.1 / -48.6 |
+| CLAIRAUDIENT SHAPE | 0.1 to 0.9 in 0.1 s / 0.5 s | knobs read every 32 samples (the module's) | -43.1 / -59.5 |
+| CLAIRAUDIENT SHAPE | | a macro every 512 samples, glided 10 ms | -30.9 / -40.0 |
+| CLAIRAUDIENT SHAPE | | **both, as it ships** | **-30.1** / -39.9 |
+| CLAIRAUDIENT XFADE | 0 to 1 | both, as it ships | -32.8 / -45.0 |
+| CLAIRAUDIENT DEPTH | 0 to 1 | both, as it ships (knobs every 32 alone: -37.3 / -52.1) | **-28.0** / -39.5 |
+
+![zipper](shapetaker-ports/zipper.png)
+
+The larger part on CLAIRAUDIENT is the engine's: a MOD reaches a synth's macro only every 512 samples
+(`kModMacroTicks`), and a 10 ms glide on a staircase still leaves a ripple at 94 Hz. The module's own every-32 read
+is 10 to 20 dB under that.
+
+### Level, headroom and DC
+
+| | Peak | RMS held | DC |
+| --- | --- | --- | --- |
+| CLAIRAUDIENT, one key (C3), its ten presets | -11.2 to -12.2 dBFS | **-15.0 to -18.6** | -39 to -75 dBFS |
+| CLAIRAUDIENT, four keys | -0.9 to +0.3 dBFS | -8.8 to -11.5 | -30 to -65 dBFS |
+| CLAIRAUDIENT, eight keys (C2 to G4) | **+3.9 to +6.3 dBFS** | | 2,455 to 6,163 samples over 1.0 in 2.5 s |
+| JX3P, MORPH, ACID, FM6, one key (first three presets) | -8 to -17 dBFS | -18 to -29 | |
+| PHYSIC, PHAZED, one key | -13 to -16 dBFS | -38 to -56 | |
+
+- **CLAIRAUDIENT is the loudest synth**: about 4 dB over JX3P and MORPH, the next loudest, key for key. Eight keys
+  go 4 to 6 dB over full scale and into the master's soft ceiling (which rounds off from 0.8) unless the track's
+  LEVEL comes down. The level (a key at 0.25 of full scale) is already the owner's open call (section 6, call 4):
+  0.15 would sit it with JX3P.
+- **It carries DC** (a steady offset), -45 dBFS a key at its usual and up to -36 dBFS with VINTAGE up (four keys
+  together: -30 dBFS). The source: VINTAGE's bus colour runs after the module's DC blocker and bends the lopsided
+  sigmoid wave, which makes a new offset. The module does the same (-0.0048 against the port's -0.0046 at VINTAGE
+  50). Heard only as a soft thump where the envelope starts and stops, and as a little less headroom.
+- **No clipping inside either port**: CLAIRAUDIENT's sums end in tanh stages, INVOLUTION's in its soft limiter
+  (+-12 V, the effect's +-2.4).
+
+### Cost of CLEAN
+
+`shapetaker_test --measure`, best of five, on this desk under load (5 to 6 on 4 cores, so on the high side):
+
+| CLEAN | 8 keys, desk | A key, desk | A key, handheld (estimate, 13 to 20x) | 8 keys, phone (estimate, about the desk) |
+| --- | --- | --- | --- | --- |
+| 1X | 8.1% of a core | 1.0% | 13 to 20% of a core | about 8% |
+| 2X | 12.4 to 12.7% | 1.6% | 20 to 32% | about 13% |
+| 4X (its usual) | 20.8 to 21.9% | 2.6 to 2.7% | 34 to 55% | about 21% |
+| 8X | 37.0 to 40.9% | 4.6 to 5.1% | 60 to 100% | about 40% |
+| INVOLUTION, one | 3.7 to 4.2% | | 34 to 68% (effects run 9 to 16x) | about 4% |
+
+The handheld and phone figures are estimates from the desk, not measured. The phone's SPEED TEST is the real
+figure. On the handheld even one key at 4X is a third of a core or more: phone only, as planned.
+
+### The problems, ranked by how likely they are to be heard
+
+1. **CLAIRAUDIENT's output tanh undoes the PolyBLEP** (faults 1 and 2), in every setting, every note. -51 dB at
+   its usual 4X (-45 on C8), -37 at 1X (-25 on the top keys). Heard as a faint haze on high notes at 4X; plain at 1X.
+2. **CLAIRAUDIENT's sync events on the sample grid** (fault 3): REVERSE -15 to -25 dB, CROSS -28 to -47, at any
+   CLEAN. Heard whenever these are chosen: a rough, beating edge beyond the sync sound itself (the same sums at 128X
+   are 30 to 40 dB cleaner).
+3. **VINTAGE's bus colour at the plain rate** (fault 4): caps every setting at -51 dB (VINTAGE 50, its usual) or
+   -41 dB (VINTAGE 100) however high CLEAN goes, and adds DC (-45 to -30 dBFS).
+4. **Zipper on a fast MOD**: CLAIRAUDIENT -28 to -33 dB (the engine's 512-sample macro tick), INVOLUTION CUTOFF
+   -32 dB (the 64-sample tick). Heard only on fast sweeps, as grain.
+5. **CLAIRAUDIENT's level**: 4 dB hotter than any other synth; eight keys reach +6 dBFS and lean on the master's
+   soft ceiling.
+
+### What to do about each
+
+"2X and up" keeps 1X the module to the bit (the plan agreed with the owner); "everywhere" changes 1X too.
+
+| # | Fix | Expected gain | Cost | Where |
+| --- | --- | --- | --- | --- |
+| 1 | **The PolyBLEP after the tanh**, the jump measured where it comes out of the tanh and on the sigmoid as the formant shaped it (the trial; PWM's edges and SWAP fade the same way) | +15 dB at 2X, +20 at 4X, +23 at 8X (as it comes); the saw +35 at 4X. 1X +5 | none measured: two or three tanh on the two samples round each jump | **2X and up** |
+| 2a | **CROSS: a PolyBLEP at Z's reset**, at the moment V's cycle ended (the fraction of a sample is known: V's phase over its step) | estimate: 15 to 25 dB at 2X and up (the reference is 25 to 30 dB cleaner than 8X) | small: a jump worked out once a cycle | 2X and up |
+| 2b | **REVERSE and MUTUAL: the flip at the moment it is due**, not the next sample, with a BLAMP (the PolyBLEP's partner for a sudden change of slope) at the turn | estimate: most of the 30 to 40 dB between the port and its reference | small; a sample of lateness in the output to place the correction | 2X and up (a judgement for the ear: the beating may be part of what the owner likes) |
+| 3 | **VINTAGE's bus colour at twice the rate** (a halfband up and down round it, `fx/halfband.hpp`, as SATURATE does) or with ADAA (the clip averaged between samples, as FUZZ does, engine.md); a DC blocker after it | up to the "no bus colour" line: +14 dB at VINTAGE 50, +10 at VINTAGE 100; the DC gone | halfband: 8 multiplies and two tanh a key-sample at the plain rate, about 1 to 2% of a key | 2X and up; the DC blocker everywhere (it changes only the offset) |
+| 4 | **A macro glided in a straight line over the 512 samples** to its next value (the instrument's slide, not the module's sums), and the module's knobs read every sample instead of every 32; INVOLUTION's CUTOFF and RES given in a straight line over the 64-sample tick | about 10 dB on CLAIRAUDIENT (down to the module's own every-32 floor, -37 to -43 on a 0.1 s sweep, and under that read every sample); INVOLUTION estimate 10 dB | a few cos, sin and square roots a sample for the whole synth, not a key; nothing for the ramp | the glides everywhere (they are Apotheca's, not the module's); reading every sample 2X and up |
+| 5 | **CLAIRAUDIENT's level**: 0.25 to about 0.15 of full scale | eight keys back under the ceiling; level with JX3P | none | everywhere (the owner's call 4) |
+
+Not recommended: **double precision in INVOLUTION** (it gains 78 to 97 dB under the sound: nothing heard, twice
+the work on the phone); **ADAA on the output tanh in place of fix 1** (tried in a model: +8 dB at 4X against fix 1's
++20).
+
+### What was not measured, and why
+
+- **Nothing was listened to**; the "heard?" judgements are rules of thumb, not tests.
+- **The handheld and the phone**: their costs are estimates from the desk.
+- **The trial fixes for sync (2a, 2b) and the bus colour (3)**: not built; their gains are estimates or upper
+  bounds ("no bus colour").
+- **The module's own Rack SDK**: the module runs on a rebuilt copy of Rack's resamplers (`rack_dsp.hpp`, kept out
+  of the repository), not the SDK's files. The plan's "How faithful" table was made the same way.
+- **PWM with the trial fix, SWAP fade, NOISE**: not covered by the trial (PWM and SWAP) or not measured (NOISE is
+  noise on purpose).
+- **INVOLUTION with COUPLING, SPREAD and the other routings**: the effect fixes them at the module's usual values,
+  so only those were measured.
+
+Tools (`tools/port_quality/`, desk only, not ctests): `render.cpp` renders one case as raw floats; `build.sh` builds
+it (and the module beside it, given the Shapetaker checkout and a Rack-helpers header); `gen_double.sh` makes the
+double copy of INVOLUTION; `analyze.py` runs every case and prints these tables and the plots;
+`trial_fixes.py` patches a copy of the core with the trial fixes (switched by `PQ_FIX`).
