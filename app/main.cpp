@@ -306,7 +306,9 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     bool learn = false; // ask for each button again, whatever has been learned
     bool everyFrame = false; // --draw-every-frame: as before redraw.hpp, every pass drawn (for measuring what it saves)
-    CanvasFrame frame = handheldFrame(); // --phone: the iPhone's canvas (phone_layout.hpp)
+    // The handheld's 640 x 480, or on the iPhone (and with --phone on the desk) the phone's canvas: the screen at
+    // 2.5x and the side panel (phone_layout.hpp). On the phone it follows which way round the phone is held.
+    CanvasFrame frame = platform::kPhone ? phoneFrame(true) : handheldFrame();
     float finger[4] = {-1.f, -1.f, -1.f, -1.f}; // --finger X,Y,X2,Y2: real canvas pixels
     bool handheld = false; // started by the handheld's launcher: with no controls learned yet, ask, joystick or not
     bool noMenu = false;
@@ -411,6 +413,7 @@ int main(int argc, char** argv) {
     }
     // Draw in 640x480 whatever size the display reports (or the phone's canvas, at its own pixels).
     SDL_RenderSetLogicalSize(renderer, frame.canvasW, frame.canvasH);
+    if (platform::kPhone) frame = phoneFrame(islandLeftFor(SDL_GetDisplayOrientation(0))); // (held which way round, at the start)
 
     // Two sets of lettering: the fixed one is always LARGE, for the rows laid out to the pixel
     // (the bars, the strips); the other is the size chosen on the SET page (TEXT SIZE), LARGE
@@ -721,6 +724,11 @@ int main(int argc, char** argv) {
             if (event.type != SDL_JOYAXISMOTION && event.type != SDL_CONTROLLERAXISMOTION) stirred = true;
             if (life.handle(event)) continue; // (the phone's audio session: a call, the headphones out)
             if (event.type == SDL_QUIT) running = false;
+            // The phone turned round: the island changes side, so the screen and the panel swap (phone_layout.hpp).
+            if (platform::kPhone && event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) {
+                const bool left = islandLeftFor(event.display.data1);
+                if (left != (frame.screenX < frame.panelX)) frame = phoneFrame(left), redraw.forget();
+            }
             if (frame.panel) panel.handle(event, app, frame, SDL_GetTicks()); // a finger (or the mouse) on the side panel
             // Desk testing only: the handheld has no Escape key.
             if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) running = false;

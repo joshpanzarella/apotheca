@@ -31,6 +31,12 @@ constexpr CanvasFrame handheldFrame() { return CanvasFrame{}; }
 // The phone, the island on the left (`islandLeft`) or turned round, on the right: the screen keeps
 // the island's side, the panel the other. Both are 480 logical tall, centred top to bottom (3 real
 // pixels over and under: the home bar is over the screen's hints bar, so the iOS shell hides it).
+// Which way round the phone is held, from SDL's display orientation (SDL_DisplayOrientation's numbers, so this
+// header needs no SDL; phone_test holds them to SDL's): LANDSCAPE (1) is the phone turned with its top to the left,
+// so the island is on the left; LANDSCAPE_FLIPPED (2) puts it on the right. Anything else (not known yet, or portrait, which the app does not
+// allow) keeps the island on the left. Not yet seen on a phone: if the panel lands under the island, swap these.
+constexpr bool islandLeftFor(int sdlOrientation) { return sdlOrientation != 2; }
+
 constexpr CanvasFrame phoneFrame(bool islandLeft = true) {
     CanvasFrame f;
     f.canvasW = kPhoneW, f.canvasH = kPhoneH, f.scale = kPhoneScale;

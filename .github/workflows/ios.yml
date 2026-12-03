@@ -35,6 +35,8 @@ jobs:
         sdk: [iphoneos, iphonesimulator]
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # (BUILD N counts main's history: a shallow clone said BUILD 2)
 
       - name: Tools
         run: |

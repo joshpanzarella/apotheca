@@ -315,6 +315,10 @@ void testLetters() {
 bool meets(int ax, int aw, int bx, int bw) { return ax < bx + bw && bx < ax + aw; }
 
 void testFrame() {
+    // Which way round the phone is held: LANDSCAPE, the island left; LANDSCAPE_FLIPPED, right; not known or
+    // portrait, left. (SDL's own names: islandLeftFor takes its numbers without SDL.)
+    CHECK(islandLeftFor(SDL_ORIENTATION_LANDSCAPE) && !islandLeftFor(SDL_ORIENTATION_LANDSCAPE_FLIPPED));
+    CHECK(islandLeftFor(SDL_ORIENTATION_UNKNOWN) && islandLeftFor(SDL_ORIENTATION_PORTRAIT) && islandLeftFor(SDL_ORIENTATION_PORTRAIT_FLIPPED));
     const CanvasFrame hand = handheldFrame();
     CHECK(hand.canvasW == 640 && hand.canvasH == 480 && hand.scale == 1.f && !hand.panel);
     CHECK(hand.screenPlace().plain());

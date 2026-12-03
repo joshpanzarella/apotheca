@@ -4,6 +4,8 @@
      docs/dev/ios.md says what each group is for. -->
 <plist version="1.0">
 <dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleExecutable</key>
