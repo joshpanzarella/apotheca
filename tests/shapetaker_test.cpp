@@ -709,7 +709,7 @@ static void testClairaudientSum() {
     renderBlocks(*s, l2, r2, 24000, 0);
     Sum sum;
     sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
-    static const std::uint64_t kSum = 0xd55237c9f831eb9aull; // --print (remade 2026-12-03: section 7 fix 5, the level 0.25 to 0.14)
+    static const std::uint64_t kSum = 0x43c03dad97a35e4full; // --print (remade 2026-12-03: section 7 fix 5, the level 0.25 to 0.14, then 0.13)
     if (gPrint) std::printf("CLAIRAUDIENT sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
     else if (sameMaths()) CHECK(sum.h == kSum);
     else std::printf("(another maths library: CLAIRAUDIENT's sum not compared)\n");
