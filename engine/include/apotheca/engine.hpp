@@ -773,6 +773,12 @@ public:
     // Chunks worked out since the engine was made (a MOD's tick cuts more of them: the bench counts
     // them). As of the end of the last render(); any thread.
     std::uint64_t chunksRendered() const { return chunksShown_.load(std::memory_order_relaxed); }
+    // Times the audio thread woke sleeping helpers (a system call each: the hand-off's cost), since the engine was
+    // made. As of the end of the last render(); any thread. About one a block with helpers and a song of two tracks
+    // or more: the helpers stay awake between a block's chunks (workerLoop). Before 2026-12-03 it was one a chunk.
+    std::uint64_t helperWakes() const { return wakesShown_.load(std::memory_order_relaxed); }
+    // Tracks the helpers (not the audio thread) have worked out, a chunk's track counting one. Any thread.
+    std::uint64_t helperTracks() const { return helperTracks_.load(std::memory_order_relaxed); }
 
 private:
     struct DrumScene {
@@ -1173,7 +1179,7 @@ private:
     void renderChunk(float* interleaved, int frames, float* peaks);
     bool quietChunk(const Track& track, int t, int thrown, bool froze) const; // may a silent chunk be skipped (renderTrack)
     void renderTrack(int t);   // one track's chunk into trackL_ / trackR_, with its effects, level and mute
-    void shareOutTracks();     // take tracks from the list until none is left
+    int shareOutTracks();      // take tracks from the list until none is left; how many were taken
     void workerLoop(void (*atStart)());
     // A chunk being worked on: what the helpers need to know.
     float trackL_[kNumTracks][kMaxBlock], trackR_[kNumTracks][kMaxBlock];
@@ -1207,7 +1213,17 @@ private:
     std::vector<std::thread> workers_;
     std::mutex wakeMutex_;
     std::condition_variable wake_;
-    int wakeups_ = 0;          // chunks the helpers have been called to and not yet come for
+    // THE HAND-OFF (2026-12-03): the helpers sleep between blocks and are woken once a block, as render() begins; between
+    // that block's chunks they stay awake and look for the next list (workerLoop), so a chunk costs no system call. Woken
+    // once a chunk before, a block of the busiest song cost about 0.2 ms of its 0.7 in the wake alone on the desk, and the
+    // MODs' ticks cut 25% more chunks (docs/dev/engine.md, "The hand-off").
+    std::uint64_t wakeGen_ = 0;    // bumped (wakeMutex_ held) to wake every sleeping helper
+    std::atomic<int> asleep_{0};   // helpers asleep, or going to sleep, not yet woken (changed with wakeMutex_ held)
+    std::atomic<bool> inBlock_{false}; // the audio thread is in a render() that shares tracks out: the helpers stay awake
+    std::uint64_t wakes_ = 0;      // wakeHelpers() calls (the audio thread's), shown at the end of render()
+    std::atomic<std::uint64_t> wakesShown_{0};
+    std::atomic<std::uint64_t> helperTracks_{0}; // tracks the helpers have worked out (a chunk's track is one)
+    void wakeHelpers();
     std::atomic<bool> quitWorkers_{false};
     std::atomic<bool> flush_{false};
     LoadMeter load_; // every render() timed (the audio thread writes, any thread reads its atomics)
