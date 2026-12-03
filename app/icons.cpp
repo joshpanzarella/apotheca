@@ -106,7 +106,7 @@ const Rule kRules[] = {
     {"REVERSE", "backwards"},
     {"GATE", "gate"}, {"LENGTH", "gate"},
     {"DROPS", "drops"}, {"DRIP", "drip"}, {"SUB", "sub"}, {"ON", "power"}, {"SOURCE", "source"},
-    {"CLEAN", "filter"}, // CLAIRAUDIENT's oversampling: what is above the top taken out
+    {"OVERSAMPLE", "filter"}, // CLAIRAUDIENT's: what is above the top taken out
     {"LINES", "lines"}, {"ALGORITHM", "lines"}, {"MODE", "lines"},
     {"BLOOM", "bloom"}, {"SHIMMER", "bloom"},
 };

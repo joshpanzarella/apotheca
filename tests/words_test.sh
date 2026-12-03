@@ -55,8 +55,9 @@ scan() {
                 # No name of a maker or of a model where a player reads (owner, 2026-11-14: the synth is JAX-EP).
                 # (The name of a file in an #include is not on the screen.)
                 if (low ~ /roland|jx-?3p|pg-?200|juno|yamaha|dx-?7|tb-?303/ && ctx !~ /^#[ \t]*include/) printf "%s:%d: a maker\047s or a model\047s name: \"%s\"\n", file, strline, str
-                # Nor the name of the synth that went, nor its oversampling (batch 8b). "twin" alone is the word an old song has.
-                if (low ~ /twin analog|oversampl/) printf "%s:%d: the synth that went: \"%s\"\n", file, strline, str
+                # Nor the name of the synth that went (batch 8b). "twin" alone is the word an old song has. (Its OVERSAMPLING
+                # was barred with it; CLAIRAUDIENT has a real OVERSAMPLE setting, so the word is free: owner, 2026-12-03.)
+                if (low ~ /twin analog/) printf "%s:%d: the synth that went: \"%s\"\n", file, strline, str
                 if (low ~ /best quality/) printf "%s:%d: a quality nothing has: \"%s\"\n", file, strline, str
                 if (namesOnly) return   # (the engine: no screen, so no SELECT to draw)
                 # One word: delete. Not erase, remove or rub out.
@@ -266,8 +267,8 @@ PLANT
 plant the-synth-that-went x.cpp caught <<'PLANT'
     {TrackKind::Jx3p, "TWIN ANALOG", "TWIN", "TWIN ANALOG", "two morphing oscillators", true, "twin", SynthKind::Jx3p, ".twin"},
 PLANT
-plant its-oversampling ui.cpp caught <<'PLANT'
-        fonts.small.drawRight(r, room - 6.f, textY, "BUSY: OVERSAMPLING DOWN", kBrass);
+plant oversample-is-a-word synth_spec.cpp clean <<'PLANT'
+const Item kVoice[] = {{Oversample, "OVERSAMPLE"}};
 PLANT
 plant a-quality-nothing-has settings_screen.cpp caught <<'PLANT'
                 note = "A: write it as a WAV file, at best quality";

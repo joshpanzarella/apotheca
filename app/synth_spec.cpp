@@ -858,8 +858,8 @@ void roll(TrackData& t, unsigned seed) {
 // The plan: docs/plans/shapetaker-ports-plan.md, section 4. PHONE ONLY (instruments.cpp). Twenty-three
 // settings on four pages, each the module's knob or menu item in its own range (clairaudient_rule.hpp):
 // OSC (the two oscillators, V and Z, and the crossfade between them), VOICE (the sync, the stereo crossfade,
-// VINTAGE, NOISE and CLEAN, the module's oversampling: the device's word, as OVERSAMPLING is the synth that
-// went's), FORMANT and AMP (the port's own envelope and LEVEL).
+// VINTAGE, NOISE and OVERSAMPLE, the module's own word and menu item), FORMANT and AMP (the port's own envelope
+// and LEVEL).
 
 namespace cla {
 using namespace clairaudient;
@@ -868,7 +868,7 @@ const char* const kPages[5] = {"MAIN", "OSC", "VOICE", "FORMANT", "AMP"};
 struct Item { int id; const char* name; };
 const Item kOsc[] = {{VOctave, "V OCTAVE"}, {ZSemi, "Z SEMI"}, {VFine, "V FINE"}, {ZFine, "Z FINE"},
                      {VShape, "V SHAPE"}, {ZShape, "Z SHAPE"}, {Wave, "WAVE"}, {Xfade, "XFADE"}};
-const Item kVoice[] = {{Sync, "SYNC"}, {Chance, "CHANCE"}, {Fade, "FADE"}, {Vintage, "VINTAGE"}, {Noise, "NOISE"}, {Oversample, "CLEAN"}};
+const Item kVoice[] = {{Sync, "SYNC"}, {Chance, "CHANCE"}, {Fade, "FADE"}, {Vintage, "VINTAGE"}, {Noise, "NOISE"}, {Oversample, "OVERSAMPLE"}};
 const Item kFormant[] = {{Depth, "DEPTH"}, {Ratio, "RATIO"}, {Asym, "ASYM"}, {Width, "WIDTH"}};
 const Item kAmp[] = {{Attack, "ATTACK"}, {Decay, "DECAY"}, {Sustain, "SUSTAIN"}, {Release, "RELEASE"}, {Level, "LEVEL"}};
 struct Page { const Item* items; int count; };

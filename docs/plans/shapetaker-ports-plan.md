@@ -95,6 +95,8 @@ Nocturne TV (a visualizer: perhaps a side-panel picture later), Utility Panel (a
 
 ### Recommended order
 
+**Next to port: Torsion and Legion** (owner, 2026-12-03), after the quality measurements.
+
 1. CLAIRAUDIENT (built) 2. INVOLUTION (built) 3. Legion 4. Reverie 5. Entanglement 6. Figura 7. Fatebinder (the first MOD
 type) 8. Torsion 9. Concordance 10. Tessellation 11. Chiaroscuro 12. Reliquary 13. Incantation 14. Athanor
 15. Campanile 16. Susurrus 17. Evocation 18. Chimera's parts 19. Tetrarch's voices.
@@ -239,13 +241,12 @@ presets are its engine table, as ACID's and MORPH's first ones are; `app/presets
 | --- | --- |
 | MAIN | PRESET, and the eight macros: V SHAPE, Z SHAPE, XFADE, DEPTH, WIDTH, ASYM, CHANCE, RELEASE (none a choice: each takes a MOD) |
 | OSC | V OCTAVE (+1), Z SEMI (+7 ST), V FINE and Z FINE (CENTS), V SHAPE and Z SHAPE (%), WAVE (SIGMOID, PWM), XFADE (V ONLY, V 70 / Z 30, Z ONLY) |
-| VOICE | SYNC (OFF, CROSS, REVERSE, MUTUAL), CHANCE, FADE (EQUAL, SWAP), VINTAGE, NOISE (OFF, %), **CLEAN** (1X, 2X, 4X, 8X: the module's oversampling) |
+| VOICE | SYNC (OFF, CROSS, REVERSE, MUTUAL), CHANCE, FADE (EQUAL, SWAP), VINTAGE, NOISE (OFF, %), **OVERSAMPLE** (1X, 2X, 4X, 8X) |
 | FORMANT | DEPTH, RATIO (X0.5 to X7), ASYM, WIDTH (0 to 200%, 100% the module's natural) |
 | AMP | ATTACK, DECAY, SUSTAIN, RELEASE (the house's envelope readings), LEVEL (DB) |
 
-**CLEAN** is the word for the module's OVERSAMPLE (the words test bars OVERSAMPLING, the synth that went's): more is a
-cleaner top and costs more. OPEN for the owner (QUALITY was passed over: the words test's note says no synth has a
-quality to turn up). No ROLL (Y on MAIN does nothing). Every setting has an icon (CLEAN: the filter's; RATIO reads as
+**OVERSAMPLE** is the module's own word (owner, 2026-12-03; it was CLEAN while the words test still barred the
+removed synth's OVERSAMPLING, a ban the owner lifted): more is a cleaner top and costs more. No ROLL (Y on MAIN does nothing). Every setting has an icon (OVERSAMPLE: the filter's; RATIO reads as
 a compressor's knee, the rule list's, OPEN). Stills: `clairaudient`, `-1` to `-4`, `-long`, `add-track-phone`, each
 looked at with `--phone`, `--text-size xl` and `--theme latte`. The top bar cuts "4 CLAIRAUDIENT" to fit beside the
 play strip ("4 CLAIRAU"), as it cuts any long name; the phone's side panel says CLAIR in a narrow box. Ten
@@ -253,7 +254,7 @@ instruments changing a track's close the rows to 32: there the names are in the 
 (`change-instrument-phone`; nine elsewhere, as before).
 
 Mutation testing (2026-12-03): 16 mutants of the app side (the offered list, the row's flag, SONG's list, the DEVICE
-screen, readings, names, the player's preset, the lists of presets, the built-in data, the CLEAN icon): 12 killed at
+screen, readings, names, the player's preset, the lists of presets, the built-in data, the OVERSAMPLE icon, then called CLEAN): 12 killed at
 once, two killed by new checks (`app_test --clairaudient`: the built-in data read, a preset added there starting from
 As It Comes or its `base`), two live and are **equivalent while CLAIRAUDIENT's row is last**: `offeredInstrument()`
 not skipping a phone-only row, and SONG adding `kInstruments[choice]` (with the only phone-only row last, both are the
@@ -283,8 +284,8 @@ CLAIRAUDIENT after MORPH in the memory-only `SynthKind`); a song names them by w
    helper). OPEN: whether to squash the branch so git's history no longer holds `rack_dsp.hpp`; and whether to keep
    `ModuleTop` (the modules' top-octave fall) or let the ports be flat to 19 kHz, a touch brighter than the modules.
 3. **INVOLUTION's four settings** (CUTOFF, RESONANCE, FORM, CHAOS now), whether a second type carries COUPLING,
-   SPREAD and CHAOS RATE, and its name on screen (LIQUID now). OPEN.
-4. **CLAIRAUDIENT's keys, level and presets** (8, 0.25, ten SELF presets), its page layout and the word CLEAN for the
-   module's oversampling. OPEN.
+   SPREAD and CHAOS RATE, and its name on screen (LIQUID now). OPEN; the owner is undecided on LIQUID (2026-12-03).
+   The ports' presets are not a concern (owner, 2026-12-03).
+4. **CLAIRAUDIENT's keys, level and presets** (8, 0.25, ten SELF presets), its page layout. OPEN. (The setting is OVERSAMPLE: owner, 2026-12-03.)
 5. **Faster at the cost of the module's exact bits** (SIMD, rotation sines): OPEN; not done. (The bits already moved
    for the licence; the ear is still the judge.)
