@@ -119,6 +119,9 @@ The handheld cannot play a phone-only effect or instrument. The rule:
    constant, the side panel's area, one file interface (the iOS sandbox, the app's private folder), sound
    interruptions (a call, headphones out), buttons by position, the QUALITY setting. The handheld's stills and
    checksums do not move.
+   **Done (2026-12-02, the look): the drawing scale, the canvas as a number (`CanvasFrame`), the side panel (LEVELS,
+   SCOPE, SONG) and `--phone` stills; the panel TOUCHED (owner, same day): LEVELS as faders, an open automation lane
+   drawn by a finger. `docs/dev/ios.md`, "The look". The platform half is another agent's.**
 1. **The iOS shell.** An Xcode project from CMake, SDL2 on Metal, the controller through GameController, the audio
    session, Files. First goal: the demo song playing on the 16 Pro, with the controller.
 2. **The side panel** (B): levels, scope, the song's map; which one shows on which screen.

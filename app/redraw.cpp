@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "app.hpp"
+#include "side_panel.hpp"
 
 namespace apotheca {
 
@@ -33,6 +34,7 @@ const char* stirName(unsigned bit) {
     case kStirFirst: return "first";
     case kStirLoad: return "load";
     case kStirGrains: return "grains";
+    case kStirPanel: return "panel";
     }
     return "?";
 }
@@ -53,6 +55,8 @@ bool Redraw::wanted(const App& app, const Input& input, bool stirred, Uint32 now
     if (!same(now_.scope, shown_.scope)) stirs |= kStirScope;
     if (!same(now_.meters, shown_.meters)) stirs |= kStirMeters;
     if (!same(now_.grains, shown_.grains)) stirs |= kStirGrains;
+    if (panel_) panel_->readouts(app.session(), panelW_, panelH_, now_.panel);
+    if (!same(now_.panel, shown_.panel)) stirs |= kStirPanel;
     if (std::memcmp(now_.midi, shown_.midi, sizeof now_.midi) != 0) stirs |= kStirMidi;
     if (std::memcmp(now_.load, shown_.load, sizeof now_.load) != 0) stirs |= kStirLoad;
     stirs &= ~ignored_;

@@ -1,0 +1,372 @@
+# Building for the iPhone
+
+How to build Apotheca for the iPhone 16 Pro on a Mac, run it with the Backbone One, and move files on and off.
+Then what the phone does differently, and why. The plan is `docs/plans/iphone-plan.md`.
+
+**Nothing here has been built on a Mac yet** (2026-12-02). Everything shared is built and tested on the Linux desk
+(`ctest -R phone`). The iOS-only parts were written from SDL's source and Apple's documentation. The first Xcode build
+is the first real test: see "When it fails" below.
+
+## What you need
+
+| Thing | Notes |
+| --- | --- |
+| A Mac | Apple silicon or Intel, with a recent macOS |
+| Xcode 16 or newer | From the Mac App Store. It holds the iOS 18 SDK |
+| CMake 3.24 or newer | `brew install cmake` (Homebrew: brew.sh). CMake makes the Xcode project |
+| An Apple Account in Xcode | Free is enough to run on your own phone (the app stops opening after 7 days; build again). TestFlight needs the paid Apple Developer Program ($99 a year) |
+| The iPhone 16 Pro | iOS 18 or newer, and a USB-C cable to the Mac |
+| The Backbone One | The phone's sound comes out of its headphone jack |
+
+## Build and run: the first time
+
+1. **Install Xcode** and open it once. Say yes to the extra parts it offers (the iOS platform).
+2. **Sign in**: Xcode > Settings > Accounts > the + button > Apple Account. Your "team" appears there. A free
+   account's team is called "Your Name (Personal Team)".
+3. **Get CMake**: in Terminal, `brew install cmake`. Check with `cmake --version` (3.24 or newer).
+4. **Get the code** (the branch with this file on it), then in Terminal go into the folder:
+   ```
+   cd apotheca
+   ```
+5. **Make the Xcode project.** Pick a bundle id: a name no other app uses, written backwards like a web address,
+   for example `com.joshpanzarella.apotheca`. Then:
+   ```
+   cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DAPOTHECA_BUNDLE_ID=com.yourname.apotheca
+   ```
+   The first time it downloads SDL2 2.32.10 (the library that talks to the screen, the sound and the controller)
+   from SDL's GitHub page. That takes a minute. It ends with `-- Build files have been written to: .../build-ios`.
+6. **Open it**: `open build-ios/apotheca.xcodeproj`
+7. **Pick your team.** In Xcode's left column click the blue `apotheca` project icon, then the `Apotheca` target,
+   then the "Signing & Capabilities" tab. Tick "Automatically manage signing" if it is not ticked, and choose your
+   team. (To skip this step next time, add `-DAPOTHECA_TEAM=ABCDE12345` to step 5: the ten-letter id shown at
+   developer.apple.com > Account > Membership.)
+8. **Plug the phone into the Mac** with the cable (take it out of the Backbone: the Backbone uses the phone's only
+   port). On the phone, tap "Trust" and enter the passcode.
+9. **Turn on Developer Mode** on the phone: Settings > Privacy & Security > Developer Mode > on. The phone restarts
+   and asks once more. (The switch only appears after the phone has been plugged into Xcode once.)
+10. **Choose what to run**: at the top of Xcode's window, the scheme menu says `Apotheca`; next to it, pick your
+    iPhone (not a simulator).
+11. **Run**: the ▶ button, or Cmd-R. The first build takes a few minutes (SDL and the whole engine).
+    With a free account the phone may refuse to open it the first time: Settings > General > VPN & Device
+    Management > your account > Trust.
+12. **Into the Backbone**: unplug the cable, put the phone in the Backbone, open Apotheca from the home screen,
+    headphones into the Backbone's jack.
+
+To build without the cable after the first time: Xcode > Window > Devices and Simulators > your phone > tick
+"Connect via network". The phone and Mac must be on the same WiFi.
+
+### Next times
+
+- Code changed, no new files: just Run in Xcode.
+- A file added or removed, or `CMakeLists.txt` / `cmake/ios.cmake` changed: run step 5's command again, then Run.
+  (Xcode may say the project changed on disk: choose "Revert".)
+- Starting clean: delete the `build-ios` folder and do steps 5 to 7 again.
+
+## When it fails: what to send back
+
+Copy the text, not a screenshot, and paste it to Claude.
+
+| Where it failed | What to copy |
+| --- | --- |
+| Step 5 (CMake) | Everything in Terminal from the first `CMake Error` to the end |
+| The build in Xcode | Open the Issue navigator (Cmd-5). For each red error: right-click > Copy. Paste all of them, with the file and line each names. The first error matters most |
+| Signing ("requires a development team", "no profiles") | The whole message. Usually: step 7, or a bundle id someone else has taken (pick another in step 5) |
+| It starts and then closes | Xcode's console: View > Debug Area > Activate Console (Shift-Cmd-C). Copy everything in it. Also `logs/crash.txt` from the Files app (below) |
+| It runs but something is wrong | What you did, what you saw, and the console's text from the start (Apotheca writes what it found there: the controller, the sound, the folders) |
+
+## The buttons
+
+The Backbone is read by **position**, laid out as the RG40XXV's buttons (iPhone plan, section 1). The letters
+printed on the Backbone do not matter.
+
+| Backbone control | Handheld key |
+| --- | --- |
+| Right face button (B, or ○) | A |
+| Bottom face button (A, or ✕) | B |
+| Top face button (Y, or △) | X |
+| Left face button (X, or □) | Y |
+| D-pad | D-pad |
+| Left stick | the stick |
+| Left stick pressed in | L3 (MASTER from any screen) |
+| Right stick pressed in | R3 |
+| L1, R1 (the bumpers) | L1, R1 |
+| L2, R2 (the triggers) | L2, R2: a pull past half presses, under a quarter lets go |
+| Menu (the right small button, ☰) | START |
+| Options (the left small button, ⧉) | SEL |
+| Home (Backbone logo) | not used: iOS and the Backbone app keep it |
+| Screenshot button | not used: the Backbone app keeps it |
+
+- There is no MENU button: **hold SEL** for the help card, as on a handheld whose firmware keeps MENU.
+- **The four-shoulder panic** works: L1 + R1 + both triggers.
+- **SEL + START does not quit** on the phone (an iOS app never closes itself). Swipe up from the bottom to leave;
+  the song is saved as you leave.
+- **To move a button**: edit `controls.txt` in the Files app (below). Each line is a key, then `pad` and the
+  number of SDL's gamepad button by position (A 0 bottom, B 1 right, X 2 left, Y 3 top, BACK 4, GUIDE 5,
+  START 6, LEFTSTICK 7, RIGHTSTICK 8, LEFTSHOULDER 9, RIGHTSHOULDER 10, DPAD UP 11, DOWN 12, LEFT 13, RIGHT 14),
+  or `padaxis` and an axis (LEFTX 0, LEFTY 1, RIGHTX 2, RIGHTY 3, TRIGGERLEFT 4, TRIGGERRIGHT 5) with its way (1).
+  Delete `controls.txt` to get the layout above back. SET > CONTROLS (hold A) also works: it asks for each button, as on the
+  handheld, and keeps what it learns in `controls.txt`.
+
+## Files on and off the phone
+
+Everything you make is in the app's own folder, which the **Files** app shows: Files > Browse > On My iPhone >
+Apotheca. (It appears once Apotheca has started once.)
+
+| Folder or file | Holds |
+| --- | --- |
+| `songs/` | the songs and their revs |
+| `samples/` | recordings (WAV); your own recordings in `samples/recorded/` |
+| `presets/` | sounds made on the designer page and kits |
+| `bounces/` | bounced songs (WAV, MIDI) |
+| `chords/` | chord packs (JSON). The shipped ones are copied here on the first start |
+| `logs/` | `crash.txt`, `sound.log`, `heartbeat`: send these when something went wrong |
+| `settings.txt`, `volume.txt` | the SET page's settings |
+| `controls.txt` | the buttons (above) |
+
+Ways to move files:
+
+- **AirDrop from the Mac**: drop a WAV on the phone in AirDrop. On the phone choose "Save to Files" (or Options >
+  Save to Files), then On My iPhone > Apotheca > samples.
+- **AirDrop to the Mac**: in Files, press and hold a file (a bounce, a song) > Share > AirDrop.
+- **Finder, with the cable**: plug the phone in, click it in Finder's sidebar, the **Files** tab, open Apotheca.
+  Drag files in and out.
+- **The WiFi page** works as on the handheld while Apotheca is open in front: SET > WIFI PAGE. The phone joins
+  networks itself (iOS Settings), so there are no NETWORK or HOTSPOT rows. The page's address ends in `:8080`. The
+  first time, iOS asks to allow "devices on your local network": allow it. A recording or song sent while Apotheca
+  is in the background does not arrive (iOS stops the program there).
+
+## What the phone does differently (decisions, 2026-12-02)
+
+### Where files live (`app/places.hpp`)
+One answer at the start, `platform::places()`, read by `main.cpp` for every folder: songs, samples, presets,
+bounces, logs, chords, controls.txt and the settings. The handheld and a desk: everything beside the program, as
+before (`placesBeside`; the same paths to the letter, `ctest -R phone`). The phone (`placesApart`): the program in
+its bundle (read only), the player's files in Documents, caches in Library/Caches. The first start makes the
+folders, writes `samples/README.txt` as the port does, and copies the shipped chord packs, never over a file there
+(`settleData`). Info.plist's `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` make Files show it.
+
+### The controller (`ControlMap::byPosition`, `app/controls.*`, `app/input.cpp`)
+controls.txt learned two new kinds, `pad` and `padaxis`: SDL's gamepad buttons and axes, which SDL numbers by
+position (its A is the bottom button). On the phone's first start the map above is written to controls.txt, and
+`main.cpp` then opens the controller as a gamepad, not as a raw joystick (`ControlMap::usesPad`). The raw
+joystick events SDL also sends for it are not read, so nothing is pressed twice. A map the setup learns is raw as
+on the handheld. iOS: SDL's MFi driver maps Menu to START, Options to BACK, Home to GUIDE
+(`SDL_mfijoystick.m`); `SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS` is 0 so no pad is read by its labels.
+Tested with SDL's make-believe gamepad (`testAMakeBelieveController`).
+
+### Sent away, brought back, the sound taken (`app/app_life.hpp`)
+The table at the top of `app_life.hpp` says what each piece of news does. In short: leaving saves (as the firmware's
+power-off does); in the background a recording is finished, the song stopped, the sound paused, nothing drawn;
+back, the sound runs and the screen is drawn again; ending and low memory save. A call or Siri stops the song (SDL
+pauses and restarts its own sound queue); the headphones or the controller taken off stops the song, as a music app
+does. SDL's own news is handled in SDL's event filter, at once (iOS may never give the loop another turn); the audio
+session's comes as an SDL event from `app/ios/ios_platform.mm` and is read in the loop.
+
+### The sound
+- **48 kHz asked for, 384-frame blocks** (8 ms, the handheld's `kCardBlockFrames`), and a buffer of that length asked
+  of the audio session. iOS decides: the log says what it gave ("audio session: ... Hz, a buffer of ... ms, out
+  through ..."). SDL converts if the rate differs.
+- **The category is SDL's own**: PLAYBACK (sound with the silent switch on), and PLAY AND RECORD only while a
+  recording has the microphone open. Do not set `SDL_HINT_AUDIO_CATEGORY` to "playback": SDL would then never open
+  the microphone. Starting and stopping a recording switches the category, which pauses the sound for a moment.
+- **No background audio**: the song stops when Apotheca leaves the screen. (Playing on in the background would be
+  `UIBackgroundModes audio`; not asked for.)
+
+### What drops out on the phone
+| Handheld part | On the phone |
+| --- | --- |
+| Power off, the idle turn-off (`power_off.hpp`) | gone: those come from our firmware's environment, which the phone has not got |
+| SEL + START quit, and its help-card row | gone (`App::setQuitHere`): an iOS app does not close itself |
+| HOTSPOT and NETWORK rows | not shown: the phone joins WiFi in iOS Settings (`Wifi::here()` is false) |
+| The WiFi page's UPDATE and SPEED TEST | hidden and refused (`Transfer::setProgramParts`): iOS runs no program the app was sent, and no second copy of it. New builds come through Xcode or TestFlight. SPEED TEST on the phone is a later batch (the timings run inside the program) |
+| TURBO, BRIGHTNESS, the stick light (`turbo.hpp`, `lights.hpp`) | not shown: they are our firmware's |
+| The battery | iOS's own level (`platform::battery`, through SDL); the status bar is hidden, so the help card's is the one you see. The battery log is not kept |
+| The memory guard | reads iOS's `os_proc_available_memory()`: what the app may still take before iOS ends it |
+| The WiFi page | kept: it works while the app is open in front |
+
+## The project files
+
+| File | What it is |
+| --- | --- |
+| `cmake/ios.cmake` | the app target, SDL2 fetched and built, the Xcode settings, the bundle's extra files |
+| `ios/Info.plist.in` | landscape only, full screen, no status bar, dark, the controller keys, the microphone and local-network questions, the Files keys, the build number (`CFBundleVersion` is BUILD N) |
+| `ios/Assets.xcassets` | the app icon (a placeholder: replace `AppIcon.appiconset/icon-1024.png`, 1024 x 1024, no transparency) and the launch screen's colour |
+| `app/platform.hpp/.cpp` | everything that differs by machine, in one place; `APOTHECA_PHONE` |
+| `app/ios/ios_platform.mm` | the only Objective-C++: the folders, the audio session's wishes and its news |
+
+- **SDL2 is pinned** to release 2.32.10 by URL and SHA-256 in `cmake/ios.cmake`. To move it, change both. Built
+  without HIDAPI (it would ask for Bluetooth); with Metal (`SDL_HINT_RENDER_DRIVER`), landscape
+  (`SDL_HINT_ORIENTATIONS`), the home bar hidden (`SDL_HINT_IOS_HIDE_HOME_INDICATOR` 1).
+- **Every `app/*.cpp` is built**, as `scripts/build-handheld.sh` takes them: a new app file needs no line there.
+  `app/ios/` is not in the handheld's glob and not in CMake's Linux list.
+- **No tests run on the phone**. `ctest -R phone` holds the shared parts on the desk.
+- **The window** is SDL's full-screen one at 640 x 480 logical, stretched, until the crisp drawing at 2.5x (the look
+  half of batch 0) lands.
+
+## Not yet checked on a Mac (the first-run list)
+
+1. That CMake's Xcode generator configures SDL2 2.32.10 for iOS. SDL's own CI builds its CMake for iOS with Ninja, not
+   Xcode; `CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY` is set so its checks need no signing.
+2. That `ios_platform.mm` compiles (it was never compiled: no iOS SDK here).
+3. That the app's C++ compiles with Apple's clang for iOS (it builds on Linux with GCC; the handheld build uses clang;
+   a Mac desk build has worked before).
+4. That the extra bundle files land (`$<TARGET_BUNDLE_DIR>` in a POST_BUILD step, before Xcode signs).
+5. That Info.plist's `UILaunchScreen` with a named colour from the asset catalogue shows a dark launch screen.
+6. That the Backbone One shows up as an extended gamepad with Menu, Options and both stick clicks.
+7. That pulling headphones out of the Backbone's jack is a route change at all. The jack is the Backbone's own sound
+   device, which stays plugged in: iOS may never hear of it. Taking the phone out of the Backbone should be heard.
+8. What rate and buffer iOS gives through the Backbone (the log line).
+9. The microphone question coming up on the first recording, and the first take after a "yes" (it may be silent if
+   the answer came after the recording began).
+10. That the WiFi page's address is the WiFi's (en0), and that the local-network question comes up.
+11. The 16 Pro's speed: SPEED TEST is not on the phone yet; the help card's SOUND and CPU figures are the guide.
+12. That a sound helper thread at normal priority (no realtime on iOS, `realtime.cpp`) keeps up.
+
+---
+
+# The iPhone: the look
+
+The plan: `docs/plans/iphone-plan.md`. The owner's calls (2026-12-02): layout **B** (the handheld's screen at 2.5x
+and a side panel in the extra width; C, two screens, later as a setting), 12 tracks, TestFlight first.
+
+## The look
+
+Built on the desk (batch 0, the shared half). Nothing of it has been seen on a phone yet: only the desk's stills.
+
+### Drawing at a scale (`app/draw_scale.hpp`)
+
+The screens keep their 640 x 480 numbers. The few calls that put pixels down go through `scaled::`: `fillRect`,
+`fillRects`, `drawRect`, `line` (and `ui::fill` / `ui::outline` call them); the letters scale in `text.cpp`.
+`scaled::gPlace` says where the drawing goes: its scale and where its (0, 0) is in real pixels. main.cpp sets it
+between the parts of a frame (the screen, then the panel).
+
+- **At scale 1 with no move every call is SDL's own call**, with the same numbers. The handheld, the port, every
+  still and every test draw what they drew before. Checked three ways: (1) all 402 stills of `tests/stills.hpp` were
+  drawn in-process, with the engine rendered on the drawing thread so they are the same every run, by the old
+  library and the new one, at LARGE in BROWN, XL in LATTE and SMALL in SOLARIZED: all 1206 the same to the pixel
+  but the SET page's BUILD number (the old copy had no git); (2) `phone_test` draws 13 screens at scale 1 MOVED
+  (through the scaled path) and holds each to the plain picture moved; (3) the full suite.
+- **Why not `SDL_RenderSetScale`** (tried on this desk, SDL 2.30, the software renderer): it cuts a scaled box's x
+  and its width each to a whole number, so six 1-wide boxes side by side at 2.5 come out `####.####.####.`, a seam
+  every fifth pixel; and a slanted line is drawn as one 2 x 2 box a logical pixel, broken stairs with gaps.
+- **An edge goes to floor(edge x scale + 0.5)**: a box covers the real pixels between its two edges, so boxes side
+  by side meet with no seam and no overlap (a shade laid over its neighbours never doubles). A 16 wide box is 40.
+- **A thin line (1 wide, a fill or a line along an axis) is 3 pixels at 2.5x** wherever it falls (`thinPixels`, the
+  scale rounded up). By its edges it would be 2 or 3 by turns, and a grid's lines would not match. 3, not 2: a thin
+  line never comes out thinner than the space between its two edges, so shapes built of lines side by side (the top
+  bar's arrows, the play mark) close with no gap; at 2 they would show stripes. And 3 keeps the weight of the letters
+  beside it (the face's strokes come out 3 to 4 real pixels). On the 16 Pro 3 pixels are 0.17 mm; the handheld's one
+  pixel is 0.13 mm.
+- **A slanted line** (the scopes, waves, the dials' needles, icons) is drawn at the real pixels, from the middle of
+  its first logical pixel to the middle of its last, 3 thick: smooth, not stairs.
+- **Two of SDL's own habits are kept** so the moved picture matches: a fill of width or height 0 or less draws a
+  hairline (a meter at nothing shows one on the handheld), and a line of no length draws nothing (the top bar's
+  arrows' tips).
+- **The letters are made at their size times the scale** (`Font::load(..., scale)`, `Fonts::scale`): the sheet
+  doubles from 512 x 256 until they fit. Where a letter sits and its sheet are real
+  pixels; how far the pen moves is logical, so every width a screen measures is the same at any scale (within a
+  quarter of a pixel over a line: `phone_test`). The 1's flag (this face's 1 is a bare stroke) is drawn as the
+  handheld's: n logical pixels down to the left from the top of the stem, as thick as the stem.
+- What does not get sharper: the art drawn pixel by pixel at 640 x 480 (a dial's ring is a ring of 1 x 1 fills, the
+  drum grid's dots) is the handheld's picture made bigger, crisp at its edges but in steps. Each such piece could
+  draw itself at the real pixels later; none is done.
+
+### The canvas (`app/phone_layout.hpp`)
+
+`CanvasFrame` is the canvas's size, the scale, where the screen's (0, 0) is, and the panel's place and logical size.
+`handheldFrame()` is 640 x 480 with no panel; `phoneFrame(islandLeft)` the 16 Pro held sideways:
+
+| | Real pixels | Why |
+| --- | --- | --- |
+| Canvas | 2622 x 1206 | the 16 Pro's screen, sideways |
+| Scale | 2.5 | the owner's call: the screen 1600 x 1200, 3.5 in wide (the RG40XXV's is 3.2) |
+| Screen | x 150, y 3 | 150 clear of the Dynamic Island's edge; 3 over and under |
+| Gap | 10 | between the screen and the panel (4 logical) |
+| Panel | x 1760, 750 x 1200 (300 x 480 logical) | ends 112 from the far edge: clear of the rounded corners |
+
+Turned round (`--phone-right`, the island on the right) it mirrors: the panel at x 112, the screen at x 872. The
+iOS shell picks one from the phone's orientation (the platform half).
+
+**The home bar**: at 2.5x the screen is 1200 of the 1206 rows, so nothing can keep 60 pixels clear of it at the
+foot; it sits over the hints bar's middle. The iOS shell should hide it (`prefersHomeIndicatorAutoHidden`, and defer
+the edge gestures): with a controller in hand nothing touches there.
+
+Only main.cpp knows the frame: `--phone` / `--phone-right` pick it; the window, the still's surface and SDL's
+logical size are the canvas's; `drawFrame` (side_panel.hpp) draws a frame (on the handheld's: `app.draw` and
+nothing else). No `kScreenW` in the screens changed.
+
+### The side panel (`app/side_panel.hpp`)
+
+Beside the screen, 300 x 480 logical, at the screen's scale, in the theme's ten colours and the app's font:
+
+- **LEVELS**: a cell a track, four to a row (three rows hold twelve), each 68 x 53 logical: 170 x 132 real, 57 x 44
+  points, Apple's size for a finger (`phone_test` holds it). In a cell: the track's number and name (SONG's short
+  name where the whole one does not fit), its mixer LEVEL as a bar (a dim mark at 0 DB), and what it sounds now as
+  a brass meter under it. The track up is outlined and lit in the cursor's colour; a muted one is dim. The heading
+  says the track up's name and level.
+- **SCOPE**: the track up's newest sound, SIGNAL's own samples (`Engine::readScope`, the 256 newest), bent as the
+  screen's SIGNAL line is.
+- **SONG**: scenes down, tracks across, as SONG draws them. A cell with something in it is lit (`line`), the cell
+  playing purple with its scene outlined, the scene and track up outlined in the cursor's colour, the scenes'
+  numbers at the left. Nine rows at twelve tracks and more with fewer parts; `firstScene` keeps the scene up and,
+  while playing, the one playing in sight.
+
+**The audio thread is not touched.** The meters are `Engine::trackPeak` (an atomic a track, written once a block);
+the scope is the screen's own scope tap. Nothing new on the audio thread.
+
+**It says so to the redraw**: a meter falls 36 dB a second from its last peak (a peak is one block of sound; it
+would flicker), so it moves by itself. `SidePanel::readouts` gives each meter's height in its pixels; the redraw
+compares them each pass (`Readouts::panel`, stir `kStirPanel`, only with a panel: `Redraw::watchPanel`). The scope
+and the cell playing were already stirs (`kStirScope`, `kStirPlace`). `phone_test` holds the rule to the picture as
+idle_test does for the screen: a drum hit by hand with the song stopped and another track up, so the meter alone
+moves; every pass drawn, every pass left out shows the last picture; and without `kStirPanel` a pass goes wrong.
+(It is not in idle_test's own session: that one draws the 640 x 480 screen only.)
+
+**What it costs** (`phone_test --measure`, this desk, software drawing, the 12-track mixer): the screen 2.5 ms at
+1x and 17 ms at 2.5x (the fills are 6.25 times the pixels); the panel 9 ms; its readouts 0.2 microseconds. Only
+drawn when the redraw wants a picture. On the phone the drawing is SDL on Metal (the GPU), where fills cost next to
+nothing: to be timed there (batch 1).
+
+### Touch on the panel (owner, 2026-12-02)
+
+The panel is new, so it has no handheld habits to keep: **it is touched**. The 640 x 480 screen stays the buttons'
+(a finger on it is passed over). `SidePanel::handle` takes SDL's events: a finger (its 0..1 place times the canvas)
+or the mouse's left button (canvas pixels: SDL's logical size scales it), so the desk can drive it; the mouse SDL
+makes from a finger (`SDL_TOUCH_MOUSEID`) is passed over, or one touch would act twice. One finger at a time. Real
+pixels go back to the panel's logical ones through the scale (`scaled::logicalX`). main.cpp hands it each event: one
+line.
+
+- **LEVELS are faders.** A finger down on a track's cell and moved sideways sets its LEVEL, a dB every 5 logical
+  pixels (46 dB across 230: 575 real, 3.2 cm), wherever the finger goes once down, held to the mixer's -40 to +6.
+  It is the mixer's own value (`Session::setMix`), so the FX MIX line and the mixer card agree. **One step of undo a
+  drag** (`beginHeldUndoStep` / `endHeldUndoStep`, as the step editor's pen). **WRITE on and the song playing**, each
+  dB is written into the LEVEL lane (`Session::recordMix`, as the mixer card's turn). **A double tap** (two taps,
+  each moved under 4 logical, the second within 350 ms of the first) is 0 DB, its own step of undo. A single tap does
+  nothing. While held the cell and the heading are brass (the house's held cursor) and the heading names that track.
+- **An open automation lane is drawn by a finger.** While the step editor is open on the screen (a tap of A on a
+  knob: `App::openLane`, FX's or a synth's), the panel shows that lane large: its name, the cell's bars (the one
+  shown lit), the bar's sixteen steps as columns (a written step purple, as the screen draws automation, brass while
+  a finger draws; an empty one a dim line at the knob's value), the cursor's step, the step playing, and the value
+  under the cursor in words. A finger down on the steps draws: x is the step, y the value (the top full). Every step
+  between two moves is written, the values in a line, so a quick stroke leaves no gaps; a stroke that wanders out
+  keeps drawing at the room's edge; a choice's step goes to the choice under the finger. It goes through the
+  editor's own write (`AutoEditor::strokeBegin / strokeTo / strokeEnd`): the engine, a frozen track refused, and
+  **one step of undo a stroke**. The cursor goes with the finger. A lane closed under a stroke (a button on the
+  screen) ends it.
+- **Targets**: each level cell is 170 x 132 real pixels, Apple's 44 points or more both ways. The lane's steps are 17
+  logical (42 real, 14 points) wide: under 44, but they are drawn through, not tapped.
+
+**Seen only on the desk**: with the mouse and synthetic finger events (`phone_test`: a drag, its ends, undo a drag at
+a time, a double tap and two slow taps, the mouse, the mouse SDL makes from a finger, a finger on the screen, WRITE;
+a quick stroke's every step, its line, undo, a stroke off the edge, one from outside, the lane closed mid-stroke).
+No finger has touched it on a phone.
+
+### The stills
+
+`--phone` (or `--phone-right`) with any `--view`: a 2622 x 1206 still. Kept in `docs/plans/iphone/`:
+`phone-ptrn.png` (the drum grid), `phone-song-latte.png` (SONG on LATTE, a light theme), `phone-fx-xl.png`
+(FX at XL), `phone-mixer-12.png` (twelve tracks: the panel at its fullest), `phone-fader.png` (a finger dragging
+track 2's LEVEL, held mid-drag: `--view song --phone --finger 2042,138,2142,138`), `phone-lane.png` (the step editor
+open on Phazed's TONE, a finger mid-stroke drawing it: `--view auto-lane --phone --finger 1901,378,2326,953`).
+`--finger X,Y,X2,Y2` puts a finger down at X,Y (real pixels) on the first pass, moves it to X2,Y2 on the next, and
+holds it there.

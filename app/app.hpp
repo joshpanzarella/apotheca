@@ -64,6 +64,10 @@ public:
     // help card and the update notice say so. Elsewhere it quits, as it always did.
     void setQuitTurnsOff(bool off) { quitTurnsOff_ = off; }
     bool quitTurnsOff() const { return quitTurnsOff_; }
+    // On the phone the program never quits (iOS has no way back from a program that ends itself): SEL + START is no
+    // combo there (main.cpp) and the help card has no START row.
+    void setQuitHere(bool here) { quitHere_ = here; }
+    bool quitHere() const { return quitHere_; }
     // Its row on the help card: the job (QUIT, or TURN OFF) and how (the song is saved first, main.cpp).
     static const char* quitWords(bool turnsOff) { return turnsOff ? "TURN OFF" : "QUIT"; }
     static const char* quitHow(bool turnsOff) { return turnsOff ? "save the song, turn off" : "save the song, leave Apotheca"; }
@@ -79,6 +83,7 @@ public:
     struct HelpColumns { float job, how; };
     static HelpColumns helpColumns(const Fonts& fonts, bool turnsOff);
     static constexpr float kHelpGap = 12.f, kHelpMargin = 18.f, kHelpChipPad = 8.f;
+    static constexpr float kFootGap = 10.f; // the help card's foot: between the battery and BUILD N (room for N's widest digits at XL)
     // For the stills and the tests: the battery as this, whatever is read (percent -1: none).
     void pretendBattery(int percent, bool charging) { battery_ = percent, charging_ = charging, batteryPretend_ = true; }
     static const char* updateNowWords(bool turnsOff) {
@@ -91,6 +96,11 @@ public:
 
     Project& project() { return *project_; }
     Session& session() { return session_; }
+    const Session& session() const { return session_; }
+    // The automation step editor open on the screen shown (a tap of A on a knob), or none: the phone's side panel
+    // shows that lane large, and a finger draws it.
+    AutoEditor* openLane();
+    const AutoEditor* openLane() const { return const_cast<App*>(this)->openLane(); }
     SongScreen& song() { return song_; }
     PatternScreen& drums() { return drums_; }
     NoteScreen& notes() { return notes_; }
@@ -203,6 +213,7 @@ private:
     SamplerScreen sampler_;
     SettingsScreen settings_;
     bool quitTurnsOff_ = false; // setQuitTurnsOff
+    bool quitHere_ = true;      // setQuitHere
     std::string batteryRoot_;  // where to read it from, if not the usual place (for stills and tests)
     int battery_ = -1;         // percent, or -1 if the device has none to read
     bool charging_ = false;

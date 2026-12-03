@@ -10,4 +10,12 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 
 | The interactive manual's hot spots | `--hotspots FILE` with any view: the parts the screen drew, named (`ui::tag`), as JSON. `scripts/interactive-manual.sh SITE` makes the website's manual from them (`docs/plans/interactive-manual-plan.md`); **run it again when a screen in the manual changes**, and commit both repositories. A new tagged part needs words in `docs/manual-hotspots.json` and its id in that screen's `parts` (ctest `hotspots`, `hotspotviews`) |
 
+**The phone** (`docs/dev/ios.md`, "The look"): `--phone` with any view (and any of its flags: `--text-size xl`,
+`--theme latte`) is the same moment on the iPhone 16 Pro's canvas, 2622 x 1206: the screen at 2.5x beside the side
+panel; `--phone-right` with the Dynamic Island on the right. `docs/plans/iphone/phone-*.png` were made so:
+`--phone` (the drum grid), `--view song --phone --theme latte`, `--view fx --phone --text-size xl`,
+`--view song-mixer-12 --phone`; and a finger on the panel, `--finger X,Y,X2,Y2` (real pixels: down, moved, held):
+`phone-fader.png` (`--view song --phone --finger 2042,138,2142,138`) and `phone-lane.png`
+(`--view auto-lane --phone --finger 1901,378,2326,953`).
+
 The feature clips (short videos, with sound and the keys shown) start from these views: `docs/dev/videos.md`.

@@ -46,6 +46,7 @@ void AutoEditor::close() {
     if (!open_) return;
     letGoStep();
     open_ = false;
+    stroking_ = false;
     aHeld_ = aTap_ = penOn_ = bHeld_ = false;
     deletePart_ = 0.f;
 }
@@ -93,6 +94,33 @@ void AutoEditor::letGoStep() {
     if (!stepHeldOpen_) return;
     session_.endHeldUndoStep();
     stepHeldOpen_ = false;
+}
+
+// ---- the panel's finger ------------------------------------------------------------------------
+
+void AutoEditor::strokeBegin() {
+    if (!open_) return;
+    stroking_ = true;
+    holdStep();
+}
+
+void AutoEditor::strokeTo(int step, float value) {
+    if (!open_ || !stroking_) return;
+    step = step < 0 ? 0 : (step >= kSteps ? kSteps - 1 : step);
+    float v = held01(value);
+    if (const int count = laneChoices(project_, lane_)) { // a choice: the one under the finger, at its middle
+        int which = static_cast<int>(v * static_cast<float>(count));
+        which = which >= count ? count - 1 : which;
+        v = (static_cast<float>(which) + 0.5f) / static_cast<float>(count);
+    }
+    step_ = step;
+    write(bar() * kSteps + step, v);
+}
+
+void AutoEditor::strokeEnd() {
+    if (!stroking_) return;
+    stroking_ = false;
+    if (!aHeld_ && !bHeld_) letGoStep(); // (A's pass or B's hold, begun meanwhile, keeps its own)
 }
 
 // ---- editing ------------------------------------------------------------------------------------

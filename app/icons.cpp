@@ -1,4 +1,5 @@
 #include "icons.hpp"
+#include "draw_scale.hpp"
 
 #include <cstring>
 
@@ -142,7 +143,7 @@ void drawIcon(SDL_Renderer* r, const Icon& icon, int x, int y, bool lit) {
     for (const IconStroke& s : icon.strokes)
         for (int i = 0; i + 1 < s.n; ++i)
             for (int thick = 0; thick < 2; ++thick) // two passes: one pixel is too faint at this size
-                SDL_RenderDrawLine(r, x + s.p[2 * i], y + s.p[2 * i + 1] + thick, x + s.p[2 * i + 2], y + s.p[2 * i + 3] + thick);
+                scaled::line(r, x + s.p[2 * i], y + s.p[2 * i + 1] + thick, x + s.p[2 * i + 2], y + s.p[2 * i + 3] + thick);
 }
 
 } // namespace apotheca

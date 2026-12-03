@@ -1,4 +1,5 @@
 #include "synth_screen.hpp"
+#include "draw_scale.hpp"
 
 #include "fm6_wiring.hpp"
 #include "icons.hpp"
@@ -761,7 +762,7 @@ void SynthScreen::drawTablePicture(SDL_Renderer* r, const Fonts& fonts) const {
         for (int i = 0; i <= ww - 1; ++i) {
             const float s = read(table, place, static_cast<double>(i) / (ww - 1));
             const int px = wx + i, py = wy + wh / 2 - static_cast<int>(std::lround(s * (wh / 2 - 1)));
-            if (i > 0) SDL_RenderDrawLine(r, lastX, lastY, px, py);
+            if (i > 0) scaled::line(r, lastX, lastY, px, py);
             lastX = px, lastY = py;
         }
     };
@@ -1003,8 +1004,8 @@ void SynthScreen::drawEnvelopePage(SDL_Renderer* r, const Fonts& fonts) const {
         const int ny = py + ph - 12 - (ph - 24) * t.patch.value[envLevel(line, env, s)] / 99;
         const bool here = cursor_ == s || cursor_ == kEnvSteps + s;
         SDL_SetRenderDrawColor(r, here ? cursorColor.r : kText.r, here ? cursorColor.g : kText.g, here ? cursorColor.b : kText.b, 255);
-        SDL_RenderDrawLine(r, lastX, lastY, nx, ny);
-        SDL_RenderDrawLine(r, lastX, lastY + 1, nx, ny + 1);
+        scaled::line(r, lastX, lastY, nx, ny);
+        scaled::line(r, lastX, lastY + 1, nx, ny + 1);
         fill(r, nx - 2, ny - 2, 5, 5, here ? cursorColor : kText);
         if (sustain == s + 1) {
             fill(r, nx, py + 6, 1, ph - 12, kBrass); // the note holds here until the key is let go

@@ -58,7 +58,7 @@ New screens and gestures keep these; do not invent a variant.
 | Job | Command |
 | --- | --- |
 | Build | `cmake -S . -B build && cmake --build build -j8` |
-| All tests (108) | `cd build && ctest -j8` (about 10 min at -j3 on a busy desk; use the FULL path to `build`: a bare `cd build` once landed in another checkout; `nextscene` is the longest; `effects_test` runs as `effects1` and `effects2`, `idle_test` as `idle1` to `idle5`; `textsize`, `textviews` and `themeviews` each run by themselves) |
+| All tests (113) | `cd build && ctest -j8` (about 10 min at -j3 on a busy desk; use the FULL path to `build`: a bare `cd build` once landed in another checkout; `nextscene` is the longest; `effects_test` runs as `effects1` to `effects3`, `idle_test` as `idle1` to `idle6`, `hotspots_test views` as `hotspotviews1` and `hotspotviews2`; `textsize`, `textviews` and `themeviews` each run by themselves) |
 | Timings | `./build/bench`, or `apotheca --bench`. On the handheld: SPEED TEST on the WiFi page (the timings are in the program, `app/bench_run.cpp`, so an update over WiFi brings them). `./build/bench --profile NAME [SECONDS]` renders one setup with no clock for callgrind (`--toggle-collect='*profiledRender*'`; NAME empty lists them; `docs/plans/speed-plan.md`) |
 | A still of a screen | `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy ./build/apotheca --demo --view NAME --shot out.bmp` (every NAME: `docs/dev/stills.md`; `--text-size xl`, `--theme solarized`, `--hold-a`, `--frames DIR` to keep every frame) |
 | Handheld build | `scripts/build-handheld.sh` (clang cross-build against an Ubuntu 20.04 arm64 sysroot) |
@@ -98,6 +98,7 @@ were here (moved 2026-11-24, when this file had grown to 3,139 lines); read the 
 | `docs/dev/next.md` | the road map, in the owner's order |
 | `docs/dev/stills.md` | every `--view` |
 | `docs/dev/videos.md` | the feature clips (desk only): `--script`/`--record`, `scripts/make-clips.sh`, the script format, how sound and picture stay in step |
+| `docs/dev/ios.md` | **building for the iPhone** (the owner's steps on a Mac), the Backbone's buttons, files on and off the phone, what the phone does differently, what is not checked on a Mac yet; then the look: drawing at a scale, the phone's canvas, the side panel and its touch |
 
 Plans and reviews: `docs/plans/`. The manual: `docs/manual.md`. **A new decision goes in its `docs/dev/` file; this
 file gets only a new hard rule.**
@@ -122,6 +123,9 @@ file gets only a new hard rule.**
 - **What has no track (the master's effects, LEVEL and PAN; ECHO's and SPACE's) is automated by the SCENE**
   (`kSceneLanes`, `ProjectHead::sceneAuto`, read by the scene's bar and step), and any lane, a track's or the scene's,
   is named one way: `AutoLane` (`app/auto_lane.hpp`). (`notes-and-mods.md`, "Automation's reach")
+- **A folder of the player's comes from `Places`** (`app/places.hpp`, given once by `platform::places()`): never
+  `SDL_GetBasePath()` for songs, samples, settings or logs. The phone keeps them in Documents, apart from the
+  program. What differs by machine goes through `app/platform.hpp`; only `app/ios/` is iOS code. (`ios.md`)
 - **Anything below zero is not a track** (-1 master, -2 and -3 the buses): test `track >= 0`. (`screens.md`)
 - **Which bar of a cell plays goes through `fill_rule.hpp`** (`Engine::slotOf`, `Project::cellBarPlaying`),
   never `bar % bars`: a cell's FILL plays in place of its own bar. (`songs-and-undo.md`)

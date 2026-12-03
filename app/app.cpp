@@ -1,6 +1,7 @@
 #include "app.hpp"
 
 #include "battery.hpp"
+#include "platform.hpp"
 #include "redraw.hpp"
 #include "song_file.hpp"
 #include "version.hpp"
@@ -464,7 +465,7 @@ void App::update(const Input& input, Uint32 nowMs) {
     // The battery, looked at every ten seconds (and at once, the first time).
     if (!batteryPretend_ && (batteryReadAt_ == 0 || nowMs - batteryReadAt_ >= 10000)) {
         batteryReadAt_ = nowMs ? nowMs : 1;
-        battery_ = batteryRoot_.empty() ? batteryPercent(&charging_) : batteryPercent(&charging_, batteryRoot_);
+        battery_ = batteryRoot_.empty() ? platform::battery(&charging_) : batteryPercent(&charging_, batteryRoot_); // (the phone: iOS's figure)
         logBattery(nowMs);
     }
     // The help card: there for as long as MENU is held. On a handheld whose
@@ -585,6 +586,14 @@ std::string App::loadWords(const int load[3]) {
         words += part;
     }
     return words;
+}
+
+AutoEditor* App::openLane() {
+    Screen& up = screenNow();
+    if (&up == &fx_) return fx_.lane().isOpen() ? &fx_.lane() : nullptr;
+    for (SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_})
+        if (&up == synth) return synth->lane().isOpen() ? &synth->lane() : nullptr;
+    return nullptr;
 }
 
 void App::readouts(Readouts& out) const {
@@ -757,7 +766,7 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
         const float headingEnds = x + kHelpMargin + fonts.small.width("WITH SEL HELD") + kLoadClear;
         fonts.within(&Fonts::small, memoryLine.c_str(), right - headingEnds).drawRight(renderer, right, ly, memoryLine.c_str(), kText);
         title("WITH SEL HELD");
-        for (int i = kHelpEveryRows; i < kHelpRows; ++i) row(helpRow(i, quitTurnsOff_));
+        for (int i = kHelpEveryRows; i < kHelpRows - (quitHere_ ? 0 : 1); ++i) row(helpRow(i, quitTurnsOff_)); // (START's is the last)
         const float selBottom = ly < y + h - 28.f ? ly : y + h - 28.f; // (the last row's foot reaches the foot's line)
         tag("help.sel", x + 4, static_cast<int>(selTop), w - 8, static_cast<int>(selBottom - selTop));
         // The foot, one line under the rows: how hard the program works at the left (owner, 2026-11-15), the
@@ -774,7 +783,15 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
         foot.drawRight(renderer, right, footY, version, kDim);
         if (battery_ >= 0) {
             // The battery: a small cell that empties, and the number; CHARGING before it.
-            const float levelRight = right - foot.width(version) - kHelpGap;
+            // The build's room is held to four of the widest digit, whatever N is now, so the battery and CHARGING do
+            // not move as N grows (2026-12-02: 0.04 px short of kLoadClear at XL at one N and not at the next).
+            float widestDigit = 0.f;
+            for (char d = '0'; d <= '9'; ++d) {
+                const char one[2] = {d, 0};
+                widestDigit = std::max(widestDigit, foot.width(one));
+            }
+            const float buildRoom = std::max(foot.width(version), foot.width("BUILD ") + 4.f * widestDigit);
+            const float levelRight = right - buildRoom - kFootGap;
             // CHARGING and its cell in the theme's "on" colour (owner, 2026-12-02: "make the charging text green ... and
             // the battery icon green as well"): teal, green in BROWN and most of the dark themes; low and not charging, stop.
             const SDL_Color color = charging_ ? kTeal : battery_ <= 15 ? kStop : kText;

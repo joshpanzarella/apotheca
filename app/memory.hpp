@@ -19,7 +19,8 @@ constexpr long long kMegabyte = 1024LL * 1024LL;
 // system's other programs. drums-and-samples.md, "The memory guard".
 constexpr long long kMargin = 96 * kMegabyte;
 
-// The system's MemAvailable (/proc/meminfo), in bytes; -1 where there is none to read (not Linux, unreadable).
+// The system's MemAvailable (/proc/meminfo), in bytes; on the phone, iOS's os_proc_available_memory (what the program
+// may still take before iOS ends it); -1 where there is none to read (a Mac desk, unreadable).
 long long systemAvailable();
 // For tests and stills: the figure to use in place of the system's (bytes; below 0: no guard). Empty: the system's.
 void pretend(std::function<long long()> figure);

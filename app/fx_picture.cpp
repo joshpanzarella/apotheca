@@ -1,4 +1,5 @@
 #include "fx_picture.hpp"
+#include "draw_scale.hpp"
 
 #include <cmath>
 #include <cstdlib>
@@ -47,7 +48,7 @@ struct Ink {
     void draw(SDL_Renderer* r) const {
         if (rects.empty()) return;
         SDL_SetRenderDrawColor(r, colour.r, colour.g, colour.b, colour.a);
-        SDL_RenderFillRects(r, rects.data(), static_cast<int>(rects.size()));
+        scaled::fillRects(r, rects.data(), static_cast<int>(rects.size()));
     }
 };
 

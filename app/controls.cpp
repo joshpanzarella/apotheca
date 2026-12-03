@@ -21,7 +21,8 @@ constexpr Uint32 kSettleMs = 600; // at the very start, what the axes say is whe
 constexpr int kAxisPress = 16000, kAxisRelease = 9000; // of 32767, measured from where the axis rests
 
 const char* kindWord(RawControl::Kind kind) {
-    return kind == RawControl::JoyButton ? "button" : kind == RawControl::JoyHat ? "hat" : kind == RawControl::JoyAxis ? "axis" : kind == RawControl::Key ? "key" : "none";
+    return kind == RawControl::JoyButton ? "button" : kind == RawControl::JoyHat ? "hat" : kind == RawControl::JoyAxis ? "axis" : kind == RawControl::Key ? "key"
+         : kind == RawControl::PadButton ? "pad" : kind == RawControl::PadAxis ? "padaxis" : "none";
 }
 
 void put(std::ostringstream& out, const char* name, const RawControl& c) {
@@ -50,9 +51,12 @@ bool ControlMap::parse(const std::string& text) {
         std::string name, kind;
         RawControl c;
         if (!(in >> name >> kind >> c.index >> c.value >> c.rest)) continue;
-        c.kind = kind == "button" ? RawControl::JoyButton : kind == "hat" ? RawControl::JoyHat : kind == "axis" ? RawControl::JoyAxis : kind == "key" ? RawControl::Key : RawControl::None;
-        if (c.kind == RawControl::JoyAxis && c.value != 1 && c.value != -1) continue;
+        c.kind = kind == "button" ? RawControl::JoyButton : kind == "hat" ? RawControl::JoyHat : kind == "axis" ? RawControl::JoyAxis : kind == "key" ? RawControl::Key
+               : kind == "pad" ? RawControl::PadButton : kind == "padaxis" ? RawControl::PadAxis : RawControl::None;
+        if ((c.kind == RawControl::JoyAxis || c.kind == RawControl::PadAxis) && c.value != 1 && c.value != -1) continue;
         if ((c.kind == RawControl::JoyAxis || c.kind == RawControl::JoyHat || c.kind == RawControl::JoyButton) && (c.index < 0 || c.index > 255)) continue;
+        if (c.kind == RawControl::PadButton && (c.index < 0 || c.index >= SDL_CONTROLLER_BUTTON_MAX)) continue;
+        if (c.kind == RawControl::PadAxis && (c.index < 0 || c.index >= SDL_CONTROLLER_AXIS_MAX)) continue;
         if (name == "STICK-RIGHT") made.stickRight = c;
         else if (name == "STICK-DOWN") made.stickDown = c;
         else
@@ -64,6 +68,41 @@ bool ControlMap::parse(const std::string& text) {
         if (made.button[static_cast<int>(needed)].kind == RawControl::None) return false;
     *this = made;
     return true;
+}
+
+ControlMap ControlMap::byPosition() {
+    ControlMap m;
+    const auto pad = [](int button) { RawControl c; c.kind = RawControl::PadButton, c.index = button; return c; };
+    const auto axis = [](int which) { RawControl c; c.kind = RawControl::PadAxis, c.index = which, c.value = 1; return c; };
+    const auto at = [&m](Button b) -> RawControl& { return m.button[static_cast<int>(b)]; };
+    at(Button::Up) = pad(SDL_CONTROLLER_BUTTON_DPAD_UP);
+    at(Button::Down) = pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    at(Button::Left) = pad(SDL_CONTROLLER_BUTTON_DPAD_LEFT);
+    at(Button::Right) = pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+    // SDL names the face buttons by position on an Xbox pad (its A the bottom one); the handheld's are Nintendo's.
+    at(Button::A) = pad(SDL_CONTROLLER_BUTTON_B); // right
+    at(Button::B) = pad(SDL_CONTROLLER_BUTTON_A); // bottom
+    at(Button::X) = pad(SDL_CONTROLLER_BUTTON_Y); // top
+    at(Button::Y) = pad(SDL_CONTROLLER_BUTTON_X); // left
+    at(Button::L1) = pad(SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+    at(Button::R1) = pad(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+    at(Button::L2) = axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT); // (rests at 0, pulls to 32767)
+    at(Button::R2) = axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+    at(Button::Start) = pad(SDL_CONTROLLER_BUTTON_START); // iOS's buttonMenu
+    at(Button::Select) = pad(SDL_CONTROLLER_BUTTON_BACK); // iOS's buttonOptions
+    at(Button::L3) = pad(SDL_CONTROLLER_BUTTON_LEFTSTICK);
+    at(Button::R3) = pad(SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+    // (MENU stays None: SDL_CONTROLLER_BUTTON_GUIDE is the home button, which iOS keeps.)
+    m.stickRight = axis(SDL_CONTROLLER_AXIS_LEFTX);
+    m.stickDown = axis(SDL_CONTROLLER_AXIS_LEFTY); // (SDL's y is down already)
+    m.version = kVersion;
+    return m;
+}
+
+bool ControlMap::usesPad() const {
+    for (const RawControl& c : button)
+        if (c.kind == RawControl::PadButton || c.kind == RawControl::PadAxis) return true;
+    return stickRight.kind == RawControl::PadAxis || stickDown.kind == RawControl::PadAxis;
 }
 
 // ---- learning ---------------------------------------------------------------------------

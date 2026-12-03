@@ -550,6 +550,9 @@ public:
     // the launcher keeps the old one and goes back to it if the new one
     // does not get going (scripts/Apotheca.sh).
     void useProgramFolder(const std::string& folder);
+    // The phone (places.hpp): the folder above holds the settings only. No program is put in place there, and none
+    // is run again by itself, so the WiFi page has no UPDATE and no SPEED TEST (Transfer::setProgramParts).
+    void noProgramParts() { transfer_.setProgramParts(false); }
     bool updateWaiting() const { return updateWaiting_; }   // one has arrived and wants an answer
     float updateMegabytes() const { return updateMegabytes_; }
     bool acceptUpdate();   // true if it is now in place for the next start

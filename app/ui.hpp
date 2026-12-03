@@ -33,6 +33,7 @@ struct Fonts {
     Font medium; // names
     Font large;  // values
     const Fonts* fixedSet = nullptr; // LARGE's; none: this set is it (the tests' canvas)
+    float scale = 1.f; // the letters made this many times bigger, for a canvas drawn at a scale (draw_scale.hpp)
     const Fonts& fixed() const { return fixedSet ? *fixedSet : *this; }
     // The largest of them that a text fits a width in: for a name that may be long.
     const Font& fit(const char* text, float room) const { return large.width(text) <= room ? large : medium.width(text) <= room ? medium : small; }
@@ -49,8 +50,8 @@ struct Fonts {
     // All three at a size. False if the font data cannot be read.
     bool load(SDL_Renderer* renderer, const std::vector<unsigned char>& ttf, int size) {
         if (size < 0 || size >= kTextSizes) size = kTextLarge;
-        return small.load(renderer, ttf, kTextPoints[size][0]) && medium.load(renderer, ttf, kTextPoints[size][1]) &&
-               large.load(renderer, ttf, kTextPoints[size][2]);
+        return small.load(renderer, ttf, kTextPoints[size][0], scale) && medium.load(renderer, ttf, kTextPoints[size][1], scale) &&
+               large.load(renderer, ttf, kTextPoints[size][2], scale);
     }
 };
 

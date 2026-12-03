@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "pattern_layout.hpp"
+#include "draw_scale.hpp"
 #include "pattern_screen.hpp"
 
 namespace apotheca {
@@ -22,7 +23,7 @@ constexpr int kStepsY = kWaveY + kWaveH + 44, kStepsH = 96, kHitFull = kStepsH -
 void line(SDL_Renderer* r, int x1, int y1, int x2, int y2, SDL_Color c) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
-    SDL_RenderDrawLine(r, x1, y1, x2, y2);
+    scaled::line(r, x1, y1, x2, y2);
 }
 
 // Where a point of the recording (0 to 1) is across the picture.

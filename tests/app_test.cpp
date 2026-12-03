@@ -3537,7 +3537,7 @@ void testTheHelpCardSaysTheLoad() {
                 for (const DrawLog::Text* t : part) CHECK(t->font == &fonts.small); // (the chosen size: it fits at XL)
                 CHECK(part[0]->x == left && part[0]->x + part[0]->w + App::kLoadClear <= part[1]->x + 0.5f);
                 CHECK(part[1]->x + part[1]->w + 10.f + 34.f <= part[2]->x + 1.f);
-                CHECK(part[2]->x + part[2]->w + App::kHelpGap <= part[3]->x + 1.f);
+                CHECK(part[2]->x + part[2]->w + App::kFootGap <= part[3]->x + 1.f);
                 CHECK(std::fabs(part[3]->x + part[3]->w - (x + 560 - 18)) < 1.f);
             }
             fonts.unload();

@@ -1,4 +1,5 @@
 #include "note_screen.hpp"
+#include "draw_scale.hpp"
 
 #include "apotheca/sampler.hpp"
 #include "lane_feel.hpp"
@@ -2241,7 +2242,7 @@ void NoteScreen::drawGlideLines(SDL_Renderer* r) const {
                 for (int layer = 0; layer < 2; ++layer) {
                     const SDL_Color c = layer == 0 ? kBg : kPurple;
                     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
-                    if (held[layer]) SDL_RenderFillRects(r, rects[layer], held[layer]);
+                    if (held[layer]) scaled::fillRects(r, rects[layer], held[layer]);
                     held[layer] = 0;
                 }
             };

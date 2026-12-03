@@ -1,4 +1,5 @@
 #include "ui.hpp"
+#include "draw_scale.hpp"
 
 #include "fx_picture.hpp"
 #include "icons.hpp"
@@ -18,16 +19,14 @@ namespace ui {
 void fill(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color c) {
     if (gDrawLog) gDrawLog->boxes.push_back({gDrawLog->drawn++, c.a == 255, x, y, w, h});
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
-    SDL_Rect rect = {x, y, w, h};
-    SDL_RenderFillRect(r, &rect);
+    scaled::fillRect(r, x, y, w, h);
 }
 
 void outline(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color c, int thickness) {
     if (gDrawLog) gDrawLog->boxes.push_back({gDrawLog->drawn++, false, x, y, w, h});
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
     for (int i = 0; i < thickness; ++i) {
-        SDL_Rect rect = {x + i, y + i, w - 2 * i, h - 2 * i};
-        SDL_RenderDrawRect(r, &rect);
+        scaled::drawRect(r, x + i, y + i, w - 2 * i, h - 2 * i);
     }
 }
 
@@ -127,7 +126,7 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
         SDL_SetRenderDrawColor(r, kBrass.r, kBrass.g, kBrass.b, 255);
         for (int i = 0; i < 5; ++i) {
             const int px = static_cast<int>(ax) + (left ? i : 4 - i);
-            SDL_RenderDrawLine(r, px, kTopBarH / 2 - i, px, kTopBarH / 2 + i);
+            scaled::line(r, px, kTopBarH / 2 - i, px, kTopBarH / 2 + i);
         }
     };
     const auto chip = [&](float cx, const char* name) {
@@ -162,7 +161,7 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     const int markX = kScreenW - 20;
     SDL_SetRenderDrawColor(r, kPurple.r, kPurple.g, kPurple.b, 255);
     if (project.playing) {
-        for (int i = 0; i <= 12; ++i) SDL_RenderDrawLine(r, markX, 7 + i, markX + (i <= 6 ? i : 12 - i) * 2, 7 + i);
+        for (int i = 0; i <= 12; ++i) scaled::line(r, markX, 7 + i, markX + (i <= 6 ? i : 12 - i) * 2, 7 + i);
     } else {
         fill(r, markX, 8, 10, 10, kStop);
     }
@@ -595,7 +594,7 @@ void scopeStrip(SDL_Renderer* r, const Fonts& fonts, const Engine& engine) {
     for (int i = 0; i < count; ++i) {
         const int px = x + 1 + (w - 3) * i / (count - 1);
         const int py = scopeLineY(samples[i]);
-        if (i > 0) SDL_RenderDrawLine(r, lastX, lastY, px, py);
+        if (i > 0) scaled::line(r, lastX, lastY, px, py);
         lastX = px;
         lastY = py;
     }
@@ -617,8 +616,8 @@ void scopeBox(SDL_Renderer* r, const Fonts& fonts, const Engine& engine, int x, 
         const int px = x + 2 + (w - 5) * i / (kScopeSamples - 1);
         const int py = scopeBoxLineY(samples[i], y, h);
         if (i > 0) {
-            SDL_RenderDrawLine(r, lastX, lastY, px, py);
-            SDL_RenderDrawLine(r, lastX, lastY + 1, px, py + 1); // two pixels: a screen this size wants a heavier line
+            scaled::line(r, lastX, lastY, px, py);
+            scaled::line(r, lastX, lastY + 1, px, py + 1); // two pixels: a screen this size wants a heavier line
         }
         lastX = px;
         lastY = py;
