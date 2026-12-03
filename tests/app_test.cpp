@@ -14760,7 +14760,7 @@ void testClairaudientOnATrack() {
             spec.item(page, i, id, name);
             CHECK(id >= 0 && id < clairaudient::kSettings && name[0]);
             if (id >= 0 && id < clairaudient::kSettings) ++seen[id];
-            CHECK(std::string(name).find("OVERSAMPL") == std::string::npos);
+            CHECK((id == clairaudient::Oversample) == (std::string(name) == "OVERSAMPLE")); // the module's own word (owner, 2026-12-03)
         }
     for (int id = 0; id < clairaudient::kSettings; ++id) CHECK(seen[id] == 1);
     CHECK(spec.pages == 5 && spec.itemCount(1) == 8 && spec.itemCount(2) == 6 && spec.itemCount(3) == 4 && spec.itemCount(4) == 5 && spec.itemCount(5) == 0);
