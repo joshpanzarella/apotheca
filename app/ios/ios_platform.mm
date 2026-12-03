@@ -5,6 +5,7 @@
 
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
 
 #include <cstdio>
 
@@ -80,6 +81,47 @@ void watchSound(Uint32 eventType) {
                                         if (reason && reason.unsignedIntegerValue == AVAudioSessionRouteChangeReasonOldDeviceUnavailable)
                                             push(SoundNews::OutGone);
                                     }];
+}
+
+// The clicks a finger feels on the panel (platform::Feel, in its order): a selection tick for a detent, a light impact
+// for a grab and a press, a soft one for a release, rigid for a switch thrown, medium for an end stop. Made once, kept.
+namespace {
+UISelectionFeedbackGenerator* gDetent = nil;
+UIImpactFeedbackGenerator* gLight = nil;
+UIImpactFeedbackGenerator* gSoft = nil;
+UIImpactFeedbackGenerator* gRigid = nil;
+UIImpactFeedbackGenerator* gMedium = nil;
+
+void makeGenerators() {
+    if (gDetent) return;
+    gDetent = [[UISelectionFeedbackGenerator alloc] init];
+    gLight = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+    gSoft = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleSoft];
+    gRigid = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleRigid];
+    gMedium = [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium];
+}
+} // namespace
+
+void feelSoon() {
+    makeGenerators();
+    [gDetent prepare];
+    [gLight prepare];
+    [gSoft prepare];
+    [gRigid prepare];
+    [gMedium prepare];
+}
+
+void feel(int what) {
+    makeGenerators();
+    switch (what) {
+    case 0: [gLight impactOccurred]; break;  // Grab
+    case 1: [gDetent selectionChanged]; break; // Detent
+    case 2: [gRigid impactOccurred]; break;  // Throw
+    case 3: [gMedium impactOccurred]; break; // EndStop
+    case 4: [gLight impactOccurred]; break;  // Press
+    case 5: [gSoft impactOccurred]; break;   // Release
+    default: break;
+    }
 }
 
 } // namespace ios

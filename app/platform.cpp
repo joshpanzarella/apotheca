@@ -13,6 +13,7 @@ namespace platform {
 
 namespace {
 Uint32 gSoundEvent = 0;
+unsigned long gFelt[kFeels] = {};
 
 std::string basePath() {
     char* base = SDL_GetBasePath();
@@ -81,6 +82,26 @@ int battery(bool* charging) {
 #else
     return batteryPercent(charging);
 #endif
+}
+
+void feel(Feel what) {
+    const int k = static_cast<int>(what);
+    if (k < 0 || k >= kFeels) return;
+    ++gFelt[k];
+#if APOTHECA_PHONE
+    ios::feel(k);
+#endif
+}
+
+void feelSoon() {
+#if APOTHECA_PHONE
+    ios::feelSoon();
+#endif
+}
+
+unsigned long felt(Feel what) {
+    const int k = static_cast<int>(what);
+    return k >= 0 && k < kFeels ? gFelt[k] : 0;
 }
 
 } // namespace platform

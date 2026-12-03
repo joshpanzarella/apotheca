@@ -21,5 +21,10 @@ void preferBuffer(int rate, int frames);
 // on threads of iOS's choosing; SDL_PushEvent is safe from any of them, and the program reads them in its own loop.
 void watchSound(Uint32 eventType);
 
+// The Taptic Engine, for platform::feel (`what` is platform::Feel's number): UIKit's feedback generators. The main
+// thread only (SDL's loop runs there on iOS).
+void feel(int what);
+void feelSoon(); // every generator prepared: a finger just went down
+
 } // namespace ios
 } // namespace apotheca

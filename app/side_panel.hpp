@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "phone_layout.hpp"
+#include "touch_gesture.hpp"
 #include "ui.hpp"
 
 namespace apotheca {
@@ -65,8 +66,10 @@ public:
     // ---- touch (owner, 2026-12-02: the panel is new, so it has no handheld habits to keep; the screen stays the
     // buttons'). A finger, or the desk's mouse, in REAL canvas pixels; one at a time.
     //  - LEVELS: a track's cell dragged sideways sets its LEVEL (the mixer's own: the FX MIX line and the mixer card
-    //    agree), kLogicalPerDb a dB, wherever the finger goes once down; one step of undo a drag; WRITE on and the
-    //    song playing, it is written into the LEVEL lane as the mixer card's turn is. A double tap: 0 DB.
+    //    agree), kLogicalPerDb a dB from where the cap was (it never jumps to the finger), wherever the finger goes once
+    //    down, holding at 0 DB for gesture::kFaderDetentHold more; one step of undo a drag; WRITE on and the song
+    //    playing, it is written into the LEVEL lane as the mixer card's turn is. A double tap: 0 DB. The rules are
+    //    touch_gesture.hpp's FaderGesture; what it cues is felt (platform::feel).
     //  - An automation lane open on the screen (a tap of A on a knob): the panel shows it large and a finger draws
     //    the bar shown, every step it crosses (AutoEditor::strokeTo); one step of undo a stroke.
     enum class Touch { Down, Move, Up };
@@ -74,10 +77,8 @@ public:
     // SDL's events: a finger (its 0..1 place on the canvas) or the mouse's left button (canvas pixels: SDL's logical
     // size). The mouse SDL makes from a finger is passed over (it would be the same touch twice). True: the panel took it.
     bool handle(const SDL_Event& event, App& app, const CanvasFrame& frame, Uint32 nowMs);
-    int dragging() const { return dragTrack_; } // the track whose LEVEL a finger holds (-1: none)
+    int dragging() const { return fader_.id(); } // the track whose LEVEL a finger holds (-1: none)
     static constexpr float kLogicalPerDb = 5.f;  // 46 dB across 230 logical: 575 real pixels, 3.2 cm on a 16 Pro
-    static constexpr float kTapSlop = 4.f;       // logical: a finger moved further is a drag, not a tap
-    static constexpr Uint32 kDoubleTapMs = 350;  // between two taps' downs
     // The lane, when one is open: its heading, the bar's sixteen steps (the finger's room), and a line under them.
     struct LaneLayout {
         SDL_Rect head, steps, foot;
@@ -89,11 +90,9 @@ public:
     static bool laneAt(const LaneLayout& l, float x, float y, bool hold, int* step, float* value);
 
 private:
-    int dragTrack_ = -1, startDb_ = 0;
-    float downX_ = 0.f, downY_ = 0.f;
-    bool moved_ = false;
-    int lastTapTrack_ = -1;
-    Uint32 lastTapAt_ = 0;
+    gesture::FaderGesture fader_; // a finger on a LEVEL
+    gesture::FeelPacer pacer_;
+    void feelAll(const gesture::Cues& cues, Uint32 nowMs);
     bool stroke_ = false;
     int lastStep_ = -1;
     float lastValue_ = 0.f;

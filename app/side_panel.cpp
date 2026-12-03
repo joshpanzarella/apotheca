@@ -145,17 +145,18 @@ void SidePanel::draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w,
     };
 
     // LEVELS: each track's mixer level (its bar) and what it sounds now (the brass meter under it).
-    const int said = dragTrack_ >= 0 && dragTrack_ < tracks ? dragTrack_ : up; // a finger's track, or the track up
+    const int dragTrack = fader_.id();
+    const int said = dragTrack >= 0 && dragTrack < tracks ? dragTrack : up; // a finger's track, or the track up
     trackName(project, said, name, sizeof name);
     char upWords[64];
     std::snprintf(upWords, sizeof upWords, "%s  %+d DB", name, session.mixDb(said));
     if (session.mixDb(said) == 0) std::snprintf(upWords, sizeof upWords, "%s  0 DB", name);
-    heading(l.levelsHead, "LEVELS", upWords, said == dragTrack_ ? kBrass : kText);
+    heading(l.levelsHead, "LEVELS", upWords, said == dragTrack ? kBrass : kText);
     for (int t = 0; t < tracks; ++t) {
         const SDL_Rect& c = l.fader[t];
         const bool here = t == up;
         const bool muted = project.tracks[t].muted;
-        const bool held = t == dragTrack_; // a finger on it: brass, as a held cursor
+        const bool held = t == dragTrack; // a finger on it: brass, as a held cursor
         box(r, c.x, c.y, c.w, c.h, here || held ? kPanel2 : kPanel, held ? kBrass : here ? kTeal : kLine);
         if (held) outline(r, c.x - 1, c.y - 1, c.w + 2, c.h + 2, kBrass);
         // Its number and name: the player's own, or the instrument's, or (narrow) SONG's short one.

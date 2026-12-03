@@ -427,6 +427,33 @@ a time, a double tap and two slow taps, the mouse, the mouse SDL makes from a fi
 a quick stroke's every step, its line, undo, a stroke off the edge, one from outside, the lane closed mid-stroke).
 No finger has touched it on a phone.
 
+### The gestures' rules and haptics (batch H1, 2026-12-03)
+
+The plan's section 2 (`docs/plans/iphone-hardware-look.md`): one standard a kind. **A plain tap never changes a
+switch, a fader, a knob or a selector; only a button acts on a tap, on its way down.**
+
+- **The rules are `app/touch_gesture.hpp`, with no SDL** (`gesture_test`, built without SDL; mutation-tested, 85 mutants
+  killed, none survived): `SwitchGesture`, `FaderGesture`, `KnobGesture`, `SelectorGesture`, `ButtonGesture`. Each is fed
+  Down, Move (a switch also `tick`, the time passing with the finger still) and Up, in the panel's LOGICAL pixels and
+  ms, and gives back what changed and its **cues** (`Grab`, `Detent`, `Throw`, `EndStop`, `Press`, `Release`). Each Move
+  is told the value as it stands, so a button that changes it mid-hold is taken and the drag carries on from there.
+- **The fader's drag moved into `FaderGesture`**, as built but for one thing: the cap **holds at 0 DB for
+  `kFaderDetentHold` (3 logical) more travel**, the plan's detent. So a drag across 0 DB is 3 logical longer
+  (`phone_test`'s second drag: 9 dB, not 10). Felt: the grab, 0 DB landed on or crossed, a bump at -40 and +6.
+- **Only the fader is on the panel so far.** The switch, knob, selector and button rules wait for their parts
+  (batch H5: which switches is the owner's open question 2).
+- **The numbers still open** (question 5) are the plan's defaults, each one constant in the header: a switch held
+  `kSwitchHoldMs` 150 ms, thrown at `kSwitchThrowPoints` 12 points (the lever's middle); a selector's stop
+  `kSelectorStopPoints` 24 points; a knob's sweep 200 points, a quarter as fast past 40 points sideways. A point is
+  1.2 logical (`gesture::points`: 3 real a point on the 16 Pro, 2.5 real a logical pixel).
+- **Haptics: `platform::feel(Feel)`** (and `feelSoon()` on every finger down: UIKit's `prepare`). On the phone UIKit's
+  feedback generators (`ios_platform.mm`): a selection tick for a detent, light impact for a grab and a press, soft for
+  a release, rigid for a throw, medium for an end stop. **Nothing on the handheld or a desk**; there it only counts them
+  (`platform::felt`, for the tests). Called from the panel's touch on the main thread, never the audio thread. At most
+  one detent each 25 ms (`gesture::FeelPacer`). On always for now (open question 8); iOS's System Haptics switch turns
+  them off. **Not felt: nothing here has been on a phone.**
+- `--finger X,Y,X2,Y2,MS`: the finger held still MS ms before it moves (to show a held switch, once there is one).
+
 ### The stills
 
 `--phone` (or `--phone-right`) with any `--view`: a 2622 x 1206 still. Kept in `docs/plans/iphone/`:

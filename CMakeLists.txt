@@ -254,6 +254,11 @@ if(APOTHECA_BUILD_APP)
     endforeach()
     # A test that hangs is a failed test in two minutes, not a run that never ends.
     set_tests_properties(ui phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock backup autoreachapp knobart PROPERTIES TIMEOUT 120)
+    # The phone's touch rules (app/touch_gesture.hpp): no SDL, so built without it.
+    add_executable(gesture_test tests/gesture_test.cpp)
+    target_include_directories(gesture_test PRIVATE app)
+    add_test(NAME gesture COMMAND gesture_test)
+    set_tests_properties(gesture PROPERTIES TIMEOUT 60)
     # app_test is the biggest (every part of the app, CLAIRAUDIENT's pages among them since 2026-12-03): 112 s alone on
     # a busy desk, so four minutes before a hang is called.
     set_tests_properties(app PROPERTIES TIMEOUT 240)

@@ -10,6 +10,7 @@
 #include "auto_editor.hpp"
 #include "auto_lane.hpp"
 #include "draw_scale.hpp"
+#include "platform.hpp"
 #include "session.hpp"
 
 namespace apotheca {
@@ -94,6 +95,11 @@ void SidePanel::drawLane(SDL_Renderer* r, const Fonts& fonts, const App& app, co
     vf.draw(r, l.foot.x, l.foot.y + (l.foot.h - vf.capHeight()) / 2.f, cutToRoom(words, vf, static_cast<float>(l.foot.w)).c_str(), kText);
 }
 
+void SidePanel::feelAll(const gesture::Cues& cues, Uint32 nowMs) {
+    for (int i = 0; i < cues.count; ++i)
+        if (pacer_.allow(cues.list[i], nowMs)) platform::feel(static_cast<platform::Feel>(cues.list[i]));
+}
+
 bool SidePanel::touch(Touch what, float realX, float realY, App& app, const CanvasFrame& frame, Uint32 nowMs) {
     if (!frame.panel) return false;
     const scaled::Place place = frame.panelPlace();
@@ -102,6 +108,7 @@ bool SidePanel::touch(Touch what, float realX, float realY, App& app, const Canv
     AutoEditor* lane = app.openLane();
     if (what == Touch::Down) {
         if (x < 0.f || y < 0.f || x >= static_cast<float>(frame.panelW) || y >= static_cast<float>(frame.panelH)) return false; // the screen: buttons only
+        platform::feelSoon(); // (the phone: the first click not late)
         if (lane) {
             int step;
             float value;
@@ -110,6 +117,9 @@ bool SidePanel::touch(Touch what, float realX, float realY, App& app, const Canv
             lane->strokeBegin();
             lane->strokeTo(step, value);
             lastStep_ = step, lastValue_ = value;
+            gesture::Cues tick;
+            tick.add(gesture::Cue::Grab); // a tick as a stroke starts; none a step (too many)
+            feelAll(tick, nowMs);
             return true;
         }
         const int tracks = session.project.trackCount();
@@ -117,8 +127,8 @@ bool SidePanel::touch(Touch what, float realX, float realY, App& app, const Canv
         for (int t = 0; t < tracks; ++t) {
             const SDL_Rect& c = l.fader[t];
             if (x < c.x || x >= c.x + c.w || y < c.y || y >= c.y + c.h) continue;
-            dragTrack_ = t, startDb_ = session.mixDb(t);
-            downX_ = x, downY_ = y, moved_ = false;
+            fader_.perStep = kLogicalPerDb, fader_.least = kMixLeastDb, fader_.most = kMixMostDb, fader_.usual = 0;
+            feelAll(fader_.down(t, x, y, nowMs, session.mixDb(t)).cues, nowMs);
             session.beginHeldUndoStep(); // the drag, however long, is one step of undo
             return true;
         }
@@ -142,34 +152,21 @@ bool SidePanel::touch(Touch what, float realX, float realY, App& app, const Canv
         if (what == Touch::Up) lane->strokeEnd(), stroke_ = false, lastStep_ = -1;
         return true;
     }
-    if (dragTrack_ < 0) return false;
-    const int t = dragTrack_;
-    if (std::fabs(x - downX_) > kTapSlop || std::fabs(y - downY_) > kTapSlop) moved_ = true;
-    if (moved_) {
-        int db = startDb_ + static_cast<int>(std::lround((x - downX_) / kLogicalPerDb));
-        db = db < kMixLeastDb ? kMixLeastDb : (db > kMixMostDb ? kMixMostDb : db);
-        if (db != session.mixDb(t)) {
-            const int pan = session.mixPan(t);
-            session.recordMix(t, true, db, pan); // WRITE on and the song playing: into the LEVEL lane, as the mixer card
-            session.setMix(t, db, pan);
-        }
-    }
-    if (what == Touch::Up) {
-        if (!moved_) {
-            if (lastTapTrack_ == t && nowMs - lastTapAt_ <= kDoubleTapMs) { // a double tap: 0 DB
-                const int pan = session.mixPan(t);
-                session.recordMix(t, true, 0, pan);
-                session.setMix(t, 0, pan);
-                lastTapTrack_ = -1;
-            } else {
-                lastTapTrack_ = t, lastTapAt_ = nowMs;
-            }
-        } else {
-            lastTapTrack_ = -1;
-        }
+    if (!fader_.held()) return false;
+    const int t = fader_.id();
+    if (t >= session.project.trackCount()) { // the track went from under the finger
+        fader_.cancel();
         session.endHeldUndoStep();
-        dragTrack_ = -1;
+        return true;
     }
+    const gesture::FaderGesture::Result r = what == Touch::Up ? fader_.up(x, y, session.mixDb(t)) : fader_.move(x, y, session.mixDb(t));
+    if (r.changed) {
+        const int pan = session.mixPan(t);
+        session.recordMix(t, true, r.value, pan); // WRITE on and the song playing: into the LEVEL lane, as the mixer card
+        session.setMix(t, r.value, pan);
+    }
+    feelAll(r.cues, nowMs);
+    if (what == Touch::Up) session.endHeldUndoStep();
     return true;
 }
 

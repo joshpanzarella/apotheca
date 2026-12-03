@@ -31,6 +31,7 @@
 #include "auto_lane.hpp"
 #include "draw_scale.hpp"
 #include "phone_layout.hpp"
+#include "platform.hpp"
 #include "redraw.hpp"
 #include "side_panel.hpp"
 #include "../app/stills.hpp" // (tests/ has a stills.hpp of its own: the list of views)
@@ -533,6 +534,8 @@ void testFaders(const std::string& folder) {
     const float cx = c.x + c.w / 2.f, cy = c.y + c.h / 2.f;
     const int before = session.mixDb(1);
     CHECK(before == -6);
+    const unsigned long grabs = platform::felt(platform::Feel::Grab), stops = platform::felt(platform::Feel::EndStop),
+                        detents = platform::felt(platform::Feel::Detent);
     // A drag: a dB every kLogicalPerDb sideways, wherever the finger goes once down; the cell shows it held.
     CHECK(finger.down(cx, cy));
     CHECK(panel.dragging() == 1);
@@ -546,11 +549,16 @@ void testFaders(const std::string& folder) {
     CHECK(session.mixDb(1) == kMixMostDb);
     CHECK(finger.up(cx + 2000.f, cy));
     CHECK(panel.dragging() == -1);
+    // What it was felt by (platform::feel: the phone's clicks; counted here): the cap lifted, 0 DB crossed, the top.
+    CHECK(platform::felt(platform::Feel::Grab) == grabs + 1);
+    CHECK(platform::felt(platform::Feel::EndStop) == stops + 1);
+    CHECK(platform::felt(platform::Feel::Detent) == detents + 1);
     CHECK(session.project.tracks[1].mixDb == kMixMostDb); // the mixer's own value: the FX MIX line and the card read it
-    // A second drag; each is ONE step of undo.
+    // A second drag; each is ONE step of undo. (Across 0 DB the cap holds for gesture::kFaderDetentHold: 50 logical
+    // down from +6 is 9 dB, not 10.)
     CHECK(finger.down(cx, cy));
     finger.move(cx - 25.f, cy), finger.move(cx - 50.f, cy), finger.up(cx - 50.f, cy);
-    CHECK(session.mixDb(1) == kMixMostDb - 10);
+    CHECK(session.mixDb(1) == kMixMostDb - 9);
     CHECK(session.undo());
     CHECK(session.mixDb(1) == kMixMostDb);
     CHECK(session.undo());

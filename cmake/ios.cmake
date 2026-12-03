@@ -45,7 +45,7 @@ set(APOTHECA_ASSETS ${CMAKE_SOURCE_DIR}/ios/Assets.xcassets)
 add_executable(Apotheca MACOSX_BUNDLE ${APOTHECA_PHONE_SOURCES} ${APOTHECA_FONT} ${APOTHECA_ASSETS})
 target_include_directories(Apotheca PRIVATE ${CMAKE_SOURCE_DIR}/app ${CMAKE_SOURCE_DIR}/third_party)
 target_link_libraries(Apotheca PRIVATE apotheca_engine SDL2::SDL2main SDL2::SDL2-static
-  "$<LINK_LIBRARY:FRAMEWORK,AVFoundation>" "$<LINK_LIBRARY:FRAMEWORK,Foundation>")
+  "$<LINK_LIBRARY:FRAMEWORK,AVFoundation>" "$<LINK_LIBRARY:FRAMEWORK,Foundation>" "$<LINK_LIBRARY:FRAMEWORK,UIKit>")
 target_compile_options(Apotheca PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/app/text.cpp PROPERTIES COMPILE_OPTIONS "-Wno-unused-function")
 set_source_files_properties(${CMAKE_SOURCE_DIR}/app/version.cpp PROPERTIES

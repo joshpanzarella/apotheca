@@ -57,7 +57,8 @@
 //   --learn        set up the controls again (as on a first start with a joystick)
 //   --phone        draw as on the iPhone 16 Pro held sideways: a 2622 x 1206 canvas, the screen at 2.5x
 //                  beside the side panel (layout B; docs/dev/ios.md). --phone-right: the island on the right
-//   --finger X,Y,X2,Y2  with --phone: a finger down on the panel at X,Y (real pixels), moved to X2,Y2 and held
+//   --finger X,Y,X2,Y2[,MS]  with --phone: a finger down on the panel at X,Y (real pixels), moved to X2,Y2 and held;
+//                  with MS, held still MS ms before it moves (a switch is held before it is pushed: touch_gesture.hpp)
 //   --handheld     what the launcher passes: set up the controls on a first start
 //                  even if the buttons do not show up as a joystick (some
 //                  firmwares send them as keys)
@@ -311,7 +312,7 @@ int main(int argc, char** argv) {
     // The handheld's 640 x 480, or on the iPhone (and with --phone on the desk) the phone's canvas: the screen at
     // 2.5x and the side panel (phone_layout.hpp). On the phone it follows which way round the phone is held.
     CanvasFrame frame = platform::kPhone ? phoneFrame(true) : handheldFrame();
-    float finger[4] = {-1.f, -1.f, -1.f, -1.f}; // --finger X,Y,X2,Y2: real canvas pixels
+    float finger[5] = {-1.f, -1.f, -1.f, -1.f, 0.f}; // --finger X,Y,X2,Y2[,MS]: real canvas pixels, and the hold before the move
     bool handheld = false; // started by the handheld's launcher: with no controls learned yet, ask, joystick or not
     bool noMenu = false;
     bool smoke = false, demo = false, holdA = false, holdY = false, onName = false, onTempo = false, dice = false;
@@ -339,7 +340,7 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--handheld") == 0) handheld = true;
         else if (std::strcmp(argv[i], "--phone") == 0) frame = phoneFrame(true);
         else if (std::strcmp(argv[i], "--phone-right") == 0) frame = phoneFrame(false);
-        else if (std::strcmp(argv[i], "--finger") == 0 && i + 1 < argc) std::sscanf(argv[++i], "%f,%f,%f,%f", &finger[0], &finger[1], &finger[2], &finger[3]);
+        else if (std::strcmp(argv[i], "--finger") == 0 && i + 1 < argc) std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &finger[0], &finger[1], &finger[2], &finger[3], &finger[4]);
         else if (std::strcmp(argv[i], "--demo") == 0) demo = true;
         else if (std::strcmp(argv[i], "--hold-a") == 0) holdA = true;
         else if (std::strcmp(argv[i], "--no-menu") == 0) noMenu = true;
@@ -687,6 +688,7 @@ int main(int argc, char** argv) {
     const auto drawApp = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { app.draw(renderer, fonts); }); };
     const auto drawLearner = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { learner.draw(renderer, fonts); }); };
     int fingerPasses = 0; // --finger: the passes since it went down
+    Uint32 fingerAt = 0;  // ...and when
     int drawnTheme = -1;
     const char* offWhy = nullptr; // set: the program ends to turn the handheld off ("quit", "idle")
     powerOff.busy(SDL_GetTicks());
@@ -858,9 +860,13 @@ int main(int argc, char** argv) {
         if (app.session().theme() != drawnTheme) drawnTheme = app.session().theme(), redraw.forget();
         if (life.takeRedraw()) redraw.forget(); // (back from the background: everything drawn again)
         // Drawn this pass? Asked every pass, so it keeps count; a still is drawn on every pass.
-        if (frame.panel && finger[0] >= 0.f && fingerPasses < 2) { // --finger: down on the first pass, moved on the next, held
-            const bool down = fingerPasses++ == 0;
-            panel.touch(down ? SidePanel::Touch::Down : SidePanel::Touch::Move, finger[down ? 0 : 2], finger[down ? 1 : 3], app, frame, appNow);
+        if (frame.panel && finger[0] >= 0.f && fingerPasses < 2) { // --finger: down on the first pass, moved on the next (or once held MS), held
+            const bool down = fingerPasses == 0;
+            if (down) fingerAt = appNow;
+            if (down || appNow - fingerAt >= static_cast<Uint32>(finger[4] > 0.f ? finger[4] : 0.f)) {
+                ++fingerPasses;
+                panel.touch(down ? SidePanel::Touch::Down : SidePanel::Touch::Move, finger[down ? 0 : 2], finger[down ? 1 : 3], app, frame, appNow);
+            }
         }
         if (frame.panel) panel.update(app.session(), appNow);
         const bool wanted = redraw.wanted(app, input, stirred, SDL_GetTicks());
