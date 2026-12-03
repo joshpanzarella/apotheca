@@ -5,6 +5,7 @@
 #include "apotheca/physic.hpp"
 #include "apotheca/acid.hpp"
 #include "apotheca/clairaudient.hpp"
+#include "apotheca/legion.hpp"
 #include "apotheca/cloud.hpp"
 #include "apotheca/morph.hpp"
 #include "apotheca/physic_rule.hpp"
@@ -927,6 +928,7 @@ bool Engine::addSynthTrack(int track, SynthKind kind) {
     else if (kind == SynthKind::Cloud) synth.reset(new Cloud);
     else if (kind == SynthKind::Morph) synth.reset(new Morph);
     else if (kind == SynthKind::Clairaudient) synth.reset(new Clairaudient);
+    else if (kind == SynthKind::Legion) synth.reset(new Legion);
     else synth.reset(new Phazed);
     if (!synth->ok()) return false;
     synth->prepare(sampleRate_);

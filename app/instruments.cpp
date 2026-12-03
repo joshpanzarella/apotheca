@@ -39,6 +39,9 @@ const InstrumentInfo kInstruments[] = {
     // offerPhoneOnly(). Its name is the module's; the narrow column's is CLAIR.
     {TrackKind::Clairaudient, "CLAIRAUDIENT", "CLAIR", "CLAIRAUDIENT", "two sigmoid oscillators and a formant", false, "clairaudient", SynthKind::Clairaudient,
      ".clairaudient", true},
+    // LEGION (owner, 2026-12-03; docs/plans/shapetaker-ports-plan.md, "LEGION"): the owner's Shapetaker module, a
+    // chaotic super saw, seven saws a key. PHONE ONLY, as CLAIRAUDIENT; the narrow column's name is LEGN.
+    {TrackKind::Legion, "LEGION", "LEGN", "LEGION", "seven saws that drift, pull and tear", false, "legion", SynthKind::Legion, ".legion", true},
 };
 const int kInstrumentCount = static_cast<int>(sizeof kInstruments / sizeof kInstruments[0]);
 

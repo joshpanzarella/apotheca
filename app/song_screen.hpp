@@ -107,7 +107,11 @@ public:
     // line's tails and the outline take (3 and a pixel either end): both lines fit a box of their sum.
     static constexpr float kListLineGap = 4.f;
     static constexpr float kListTailRoom = 5.f;
-    static constexpr int rowH(int instruments, bool changing) { return listPitch(instruments, changing) - 1 < 46 ? listPitch(instruments, changing) - 1 : 46; }
+    // (Eleven, the phone's since LEGION, changing a track: a pitch of 30, where the boxes share their edge instead,
+    // so the two lines keep a pixel between them.)
+    static constexpr int rowH(int instruments, bool changing) {
+        return listPitch(instruments, changing) <= 30 ? listPitch(instruments, changing) : listPitch(instruments, changing) - 1 < 46 ? listPitch(instruments, changing) - 1 : 46;
+    }
     static constexpr int listH(int instruments, bool changing) { return 46 + instruments * listPitch(instruments, changing) + (changing ? kChangeLostH : 0); }
     static constexpr int listTop(int instruments, bool changing) {
         return kListBottom - listH(instruments, changing) < kListY ? kListBottom - listH(instruments, changing) : kListY;

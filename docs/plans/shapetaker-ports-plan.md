@@ -70,7 +70,7 @@ handheld core, unmeasured).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | **Clairaudient** | dual sigmoid oscillator, formant, stereo crossfade | instrument CLAIRAUDIENT | in the module struct; `src/dsp/oscillators.hpp` needs rack.hpp; rack resamplers | 14 knobs + 5 menu items: 23 settings on 3 pages, 8 macros | **HEAVY, measured** | no envelope (a VCA's job in Rack): the port adds one; Z's own V/OCT jack (follows V here) |
 | 2 | **Involution** | two 6th-order liquid filters, cross-coupling, Lorenz chaos | FILTER type INVOLUTION | `liquid_filter.hpp` includes plugin.hpp (rack resamplers, clamp); module code in the struct | 11 knobs + 5 menu items into **4 settings** | **HEAVY, measured** | 4 settings for 16 controls (the rest fixed at the module's usual); released, so its sound is the reference |
-| 3 | Legion | seven drifting saws, tearing and locking | instrument | `src/legion/` Rack-free (own clamp), `make test-legion` | 12: one page + macros | MEDIUM (7 saws a key, a lowpass in FEEDBACK) | the synchroscope is a picture; "slow-motion screen" |
+| 3 | **Legion** | seven drifting saws, tearing and locking | instrument LEGION (**built**, section 8) | `src/legion/` Rack-free (own clamp), `make test-legion` | 17 settings on 3 pages, 8 macros | **MEDIUM, measured** (0.3% a desk core a key at 1X, 0.6 to 0.9% at 2X) | the synchroscope is a picture; "slow-motion screen" |
 | 4 | Reverie | five-mode stereo reverb on a Dattorro plate | REVERB types (FIELD BLUR, AFTERIMAGE, REVERSE, LO-FI, MODULATED), or one type with a MODE choice | `src/reverie/` mostly Rack-free; `dattorro_plate.hpp` and `reverb_modes.hpp` include Rack; `make test-reverie` | about 8 context-sensitive knobs: 4 a type works only if each mode's four are chosen | MEDIUM | a send bus (wet only, the house rule); FREEZE (never saved: fits a held button); the waterfall display |
 | 5 | Entanglement | 8-operator constellation FM, mutating algorithms | instrument | `constellation.hpp` Rack-free, tested (`make test-entanglement`) | 14: two pages | HEAVY (8 operators a voice, the accurate sine: a guess) | ORBIT (a menu motion) as a setting; MUTATE as a button; algorithms 4 and 8 pinned as they are |
 | 6 | Figura | stereo Z-plane filter: a cube of eight 14-pole filters | FILTER type | `src/figura/` Rack-free, `make test-figura` | 5 knobs + PITCH: X, Y, Z, EMPHASIS fit 4; PITCH and MIX left fixed or a second type | HEAVY (seven sections in series, two sides) | coefficients re-set per `Key`; trims measured at 48 kHz (Apotheca's rate: fine) |
@@ -95,7 +95,7 @@ Nocturne TV (a visualizer: perhaps a side-panel picture later), Utility Panel (a
 
 ### Recommended order
 
-**Next to port: Torsion and Legion** (owner, 2026-12-03), after the quality measurements.
+**Next to port: Torsion and Legion** (owner, 2026-12-03), after the quality measurements. LEGION is built (section 8); Torsion is not started.
 
 1. CLAIRAUDIENT (built) 2. INVOLUTION (built) 3. Legion 4. Reverie 5. Entanglement 6. Figura 7. Fatebinder (the first MOD
 type) 8. Torsion 9. Concordance 10. Tessellation 11. Chiaroscuro 12. Reliquary 13. Incantation 14. Athanor
@@ -669,3 +669,146 @@ Tools (`tools/port_quality/`, desk only, not ctests): `render.cpp` renders one c
 it (and the module beside it, given the Shapetaker checkout and a Rack-helpers header); `gen_double.sh` makes the
 double copy of INVOLUTION; `analyze.py` runs every case and prints these tables and the plots;
 `trial_fixes.py` patches a copy of the core with the trial fixes (switched by `PQ_FIX`).
+
+## 8. Built: LEGION (2026-12-03)
+
+The owner's Legion (a chaotic super saw: seven saws a voice that DRIFT and FEEDBACK pull apart and COUPLING and
+LOCK pull together) as an instrument, PHONE ONLY. **Nobody has heard it**, on the desk, the phone or the handheld.
+Torsion, the other port asked for the same day, is **not started** (below, "What is not done").
+
+### What it is in Apotheca
+
+- **The voice is the module's own code, word for word**: `src/legion/supersaw.hpp` and `swarm.hpp` are Rack-free
+  (their own clamp), so `engine/src/shapetaker/legion_core.hpp` is those two files in Apotheca's namespace, made by a
+  script and not edited (a pragma quiets one GCC warning around them). No Rack helper was needed, so `house.hpp` is
+  not used for the sums.
+- **A key is one module voice** (`legion.cpp`): 8 keys, a ninth steals the oldest let-go key, then the oldest, with a
+  5 ms fade (a key struck that very moment, with nothing out yet, is taken at once). The shared envelope and a level
+  are the port's (the module has neither: a VCA does it in Rack).
+- **The dice go through `takeSeed`**: each strike's seed (`noteSeed`, from the engine's `takeSeed(strikeSeed)`) rolls
+  the seven saws' places and the drift's walk. A key played by hand rolls from its count since `allNotesOff`
+  (MORPH's way), so two takes of a bounce differ and take 0 is the live song.
+- **Knobs**: every continuous setting slides over about 10 ms, a sample at a time; a macro's new value comes in a
+  straight line over the engine's 512-sample tick (CLAIRAUDIENT's fix 4, from the start). The same however the
+  block is cut (tested on every preset at 1X, and preset 0 at every OVERSAMPLE).
+- **Sleep**: no key, no work, exact zeros (at 2X and up the half-bands ring 64 samples first).
+
+**Pages** (seventeen settings, every one once):
+
+| Page | Settings | Whose |
+| --- | --- | --- |
+| SAWS | OCTAVE (-2..2), TUNE (cents), DETUNE (reads half the outer saws' spread in cents, as the module's tooltip: 28 at its usual 62%), MIX (the side saws against the centre, dB: -2.4 at 55%), WIDTH, HIGHPASS (on / off, the module's menu item), OVERSAMPLE (1X to 8X) | the module's, but OCTAVE and TUNE (its FREQ knob, here the key is the pitch) and OVERSAMPLE |
+| SWARM | DRIFT (reads the module's cents), COUPLING (-100..100%), FEEDBACK, LOCK (the module's gate, held), START | the module's; START is its SCATTER jack and menu as what a strike does: FREE (nothing), SCATTER (a key struck again scrambles its saws, the module's crossfade), ALIGN (every strike starts the seven at zero, the module's aligned scatter: hard sync) |
+| AMP | ATTACK, DECAY, SUSTAIN, RELEASE, LEVEL | the port's |
+
+**Macros** (each takes a MOD, none a choice): DETUNE, MIX, DRIFT, COUPLING, FEEDBACK (the module's five CV jacks),
+WIDTH, ATTACK, RELEASE. No roll: Y on MAIN does nothing (the saws' own dice are the strike's).
+
+**Presets**: ten in the engine's table, the first the module as it comes (As It Comes, Plain Super Saw, Wide Pad,
+Bees, Gathering, Pushed Apart, One Saw (LOCK), Growl, Torn Lead, Hard Stab). Hard Stab carries LEVEL -4: ALIGN starts
+eight keys' 56 saws in step and peaked 0.82 through the engine without it. `app/presets/legion.inc` adds none.
+
+**The level**: `kOutputGain` 0.025 (the module's volts to Apotheca's 1.0). Eight keys at velocity 1, struck together,
+every preset, two chords: loudest 0.62 through the engine (under the master's 0.8 bend; `testLegionLevel`). One key
+held at C3 is about -24 dBFS RMS (peaks about -10).
+
+### How faithful (tools/shapetaker_compare/legion.sh, 2026-12-03)
+
+`legion.sh SHAPETAKER` builds the owner's own `src/legion/` headers beside Apotheca's engine and runs 11 settings
+(as it comes at C4, A5 and C2 without the highpass; DETUNE 100 MIX 90; DRIFT 70; COUPLING +60 and -80; LOCK with
+DRIFT 40; FEEDBACK 60 and 100; everything at once), each held 1 s from one seed.
+
+| What | Result |
+| --- | --- |
+| The port's core against the module's voice | **EQUAL to the bit**, all 11 (apart -359 to -363 dB) |
+| **1X**, the instrument (envelope at its top) against the module's voice x the same envelope x the gain | **EQUAL to the bit**, all 11 (-326 to -329 dB) |
+| 2X, 4X, 8X: third-octave bands below 16 kHz | within **0.01 to 0.24 dB** of the module's (16 to 20 kHz: within 0.09) |
+| 2X, 4X, 8X: FEEDBACK 100 with COUPLING +30 | 2.65, 4.12, 4.86 dB: **chaos**, not a fault (a hair's difference in the first sample grows; it is not judged) |
+
+At 2X and up the waveform is not the module's sample for sample (the half-bands' phase, and the saws' edges
+smoothed at a higher rate): "apart" is -11 to +3 dB there. What is held is the tone, band by band.
+
+**The top octave** (`Top` in `legion.cpp`): the module smooths each saw's edge with a two-sample PolyBLEP at the plain
+rate, which also takes the top down (against the same saws at 16X: -0.8 dB at 8 kHz, -1.8 at 12k, -3.1 at 16k, -4.5 at
+19k). Worked at 2X and up the edges are smoothed higher, so before `Top` the port was brighter than the module: 2X
++0.39 dB at 12 kHz and +0.63 at 16k against 1X, 4X and 8X about +1.8 and +3.1. `Top` is a 9-tap linear-phase filter
+a setting, fitted by least squares to that difference (twelfth-octave averages of single saws' harmonics, C3 to G6):
+the bands above are with it. `testLegionOversample` holds every harmonic of a C6 saw below 16 kHz within 0.5 dB of
+1X's (it measures 0.14).
+
+### Quality (tools/port_quality/legion.py, 2026-12-03)
+
+**Aliasing**, alias to signal, A-weighted, power mean over C4 to C7 (dB). The reference is the module's voice at 16
+times the rate brought down by a long filter. What counts as the note: every harmonic of each of the seven saws.
+
+| Setting | 1X (the module) | 2X | 4X | 8X | Reference | Worst at 1X |
+| --- | --- | --- | --- | --- | --- | --- |
+| nearly one saw (DETUNE 0, MIX 0: the sides 27 dB down, 0.6 cents) | -42.8 | -66.4 | -84.9 | -92.4 | -116.5 | -40.6 |
+| as it comes (DETUNE 62, MIX 55) | -43.4 | -54.4 | -54.0 | -53.6 | -50.4 | -40.5 |
+| DETUNE 100, MIX 90 | -43.4 | -54.6 | -54.7 | -55.4 | -52.6 | -40.1 |
+| as it comes, HIGHPASS off | -45.5 | -68.7 | -87.2 | -94.7 | -96.2 | -42.7 |
+
+**The -54 floor with HIGHPASS on is not aliasing**: the reference at 16X has it too (-50 to -53). The module's own
+note on `softLimit` says why: the highpass makes the detuned saws' peaks taller (16 V against 2.3 V RMS), and the
+bend above 10 V (0.03 to 0.06% of samples) makes intermodulation between the seven saws, which lands between their
+harmonics. It is the module's sound at any rate; with HIGHPASS off nothing reaches the bend and the floor goes.
+`testLegionOversample` holds a C6 saw at 1X -35.9, 2X -59.9, 4X -78.9, 8X -85.3 dB (flat, not A-weighted).
+
+**DC** at the output, one key C2 to C5, the most (dBFS): -76 to -96 everywhere but **FEEDBACK 100 with HIGHPASS off:
+-31** (the module's own: the port is the module to the bit at 1X; why the feedback leaves DC was not traced). The same at
+every OVERSAMPLE, so it is the module's, kept at 1X; not fixed (HIGHPASS is on as it comes, and a DC blocker after
+it would change the module's 1X). Open to the owner.
+
+**Zipper**: a macro swept by a MOD (a value every 512 samples), the knob as the saws see it, its ripple above 70 Hz:
+DETUNE -58.4 / -75.9 dB (a 0.1 s / 0.5 s sweep), MIX -59.3 / -80.3, COUPLING -59.1 / -82.0. The line and the glide
+leave no step. What the steps add to the SOUND could not be measured: the seven saws' beating hangs on the knob's
+exact path, so any two sweeps not the same to the sample differ by -9 to -22 dB in their spectra, steps or none
+(tried against the module's voice and against a value every sample).
+
+**Level**, one key at C3 by preset: peaks -10.1 to -13.6 dBFS, RMS held -23.8 to -27.3 (Hard Stab: -22.4 peak, no
+sustain).
+
+### Cost (this desk, 2026-12-03, under other agents' load: the figures move by half between runs)
+
+`shapetaker_test --measure`, eight keys, a second of 64-frame blocks, the best of five:
+
+| OVERSAMPLE | Eight keys | A key |
+| --- | --- | --- |
+| 1X | 2.2 to 2.9% of a desk core | **0.28 to 0.36%** |
+| 2X (as it comes) | 4.5 to 6.9% | **0.56 to 0.86%** |
+| 4X | 9.1 to 13.3% | **1.1 to 1.7%** |
+| 8X | 17.7 to 26.4% | **2.2 to 3.3%** |
+
+About a quarter of CLAIRAUDIENT's at each setting (measured beside it in the same runs: 1.1, 1.9, 3.2, 5.7% a key).
+MEDIUM on the phone, as guessed.
+
+### Mutation testing (26 mutants of `legion.cpp`)
+
+12 killed at once. Nine lived and were killed by new checks: ALIGN on a fresh slot (`testLegionSeeds`: two rolls,
+aligned, are the same), TUNE not gliding (`testLegionKnobsSlide`), the half-bands' tail cut short
+(`testLegionSilence`), a seed used for two strikes and `allNotesOff` not starting the count again
+(`testLegionSeeds`), LEVEL's dB read as tenths (`testLegionLevelSetting`), a key struck that moment stolen with a fade
+and a stolen key not faded (`testLegionStealFade`), GLIDE the wrong way (`testLegionGlide`). Five live:
+
+- **Equivalent**: the half-bands not settled every 256 samples (the same sound; only time on tiny numbers), the
+  scatter flag read on every sub-sample (it is cleared on the first), a fresh slot keeping the pitch cache (it is
+  keyed by its own pitch), `noteOff` on a key already let go (release again from where it is: the same).
+- **Lives, not equivalent**: OVERSAMPLE changed while a key sounds without clearing the half-bands. Either way the
+  change is a short blip (old memory, or a filter starting from zero); not judged which is better.
+
+### LEGION in the app
+
+`TrackKind::Legion` appended, its row last in instruments.cpp with `phoneOnly` (word `legion`, presets
+`NAME.legion`, LEGN in a narrow column). SONG's + TRACK list: nine on the desk and the handheld, **eleven** where
+`offerPhoneOnly()`; eleven rows close to 30 pixels changing a track (34 adding), so both lines are in the small lettering and, changing, the boxes share their edges (`SongScreen::rowH`) and the two lines close up by what the box needs (`song_screen.cpp`). Tight but read in the stills, XL too.
+Icons for the new words (HIGHPASS the high pass, DRIFT the wobble, COUPLING two waves, LOCK the gate). Stills
+`legion`, `legion-1` to `-3`, `legion-long`. `app_test` (with `--clairaudient`): the offer, the sound against a fresh
+LEGION, the pages, every reading, no roll, undo, a player's preset, the built-in data, the song file, and the hints
+at every stop.
+
+### What is not done
+
+- **Torsion**: not started (time). It overlaps PHAZED; why both, and how they differ, is still to write.
+- **Nothing heard**; nothing run on the phone or the handheld (Legion is phone only: the handheld never offers it).
+- The synchroscope (the module's screen) is not drawn: MAIN shows the usual page.
+- `app/bench_run.cpp` does not time it (phone only; the handheld's SPEED TEST does not need it).

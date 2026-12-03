@@ -28,7 +28,7 @@ constexpr long kBatteryLogTrimOver = 256 * 1024; // bytes over: cut back to the 
 App::App(Engine& engine)
     : project_(new Project), session_(engine, *project_), song_(session_), drums_(session_), notes_(session_), pads_(session_), kit_(session_), fx_(session_), mods_(session_), sampler_(session_), settings_(session_),
       phazed_(session_, phazedSpec()), jaxep_(session_, jx3pSpec()), fm6_(session_, fm6Spec()), physic_(session_, physicSpec()), acid_(session_, acidSpec()), cloud_(session_, cloudSpec()), morph_(session_, morphSpec()),
-      clairaudient_(session_, clairaudientSpec()) {}
+      clairaudient_(session_, clairaudientSpec()), legion_(session_, legionSpec()) {}
 
 // The one screen that is up: by the tab, and for PATTERN and DEVICE by the
 // track's instrument.
@@ -48,6 +48,7 @@ Screen& App::screenNow() {
         if (kind == TrackKind::Cloud) return cloud_;
         if (kind == TrackKind::Morph) return morph_;
         if (kind == TrackKind::Clairaudient) return clairaudient_;
+        if (kind == TrackKind::Legion) return legion_;
         if (kind == TrackKind::Sampler) return sampler_;
         return kit_;
     case View::Effects: return fx_;
@@ -376,7 +377,7 @@ void App::showTab(View to) {
 }
 
 void App::closePresetKeys() {
-    for (SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_, &clairaudient_}) synth->closeKeys();
+    for (SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_, &clairaudient_, &legion_}) synth->closeKeys();
     sampler_.closeKeys();
 }
 
@@ -552,7 +553,7 @@ void App::update(const Input& input, Uint32 nowMs) {
     if (&screenNow() != &song_) song_.callOffDelete();
     // ...and so is a hold of B on a preset, a kit, EDIT or VOICE, or in a list of recordings: back with B still held,
     // the bar would have been full at once (its file deleted, never seen filling).
-    for (SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_, &clairaudient_})
+    for (SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_, &clairaudient_, &legion_})
         if (&screenNow() != synth) synth->callOffDelete(), synth->closeLane(); // (and the step editor: back on the knob)
     if (&screenNow() != &sampler_) sampler_.callOffDelete();
     if (&screenNow() != &kit_) kit_.callOffDelete();
@@ -593,7 +594,7 @@ std::string App::loadWords(const int load[3]) {
 AutoEditor* App::openLane() {
     Screen& up = screenNow();
     if (&up == &fx_) return fx_.lane().isOpen() ? &fx_.lane() : nullptr;
-    for (SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_, &clairaudient_})
+    for (SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_, &clairaudient_, &legion_})
         if (&up == synth) return synth->lane().isOpen() ? &synth->lane() : nullptr;
     return nullptr;
 }

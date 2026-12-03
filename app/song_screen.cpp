@@ -1585,7 +1585,11 @@ void SongScreen::drawInstrumentList(SDL_Renderer* r, const Fonts& fonts) const {
             // lettering, as LARGE's, where the medium would not fit.
             if (name->capHeight() + fonts.fixed().small.capHeight() + kListLineGap > bh - kListTailRoom) name = &fonts.fixed().small;
             const Font& aboutFont = name == &fonts.medium ? about2 : fonts.fixed().small;
-            const float gap = name == &fonts.fixed().small ? kListLineGap - 1.f : kListLineGap; // (ten: a pixel closer, so both fit)
+            // (Ten: a pixel closer, so both fit. Eleven, the phone's since LEGION, changing a track: closer by as much
+            // again as the box needs, never under a pixel.)
+            float gap = name == &fonts.fixed().small ? kListLineGap - 1.f : kListLineGap;
+            const float spare = bh - kListTailRoom - name->capHeight() - aboutFont.capHeight();
+            if (name == &fonts.fixed().small && spare < gap) gap = spare < 1.f ? 1.f : spare;
             const float used = name->capHeight() + gap + aboutFont.capHeight();
             const float top = by + (bh - kListTailRoom - used) / 2.f + 1.f; // (the second line's tails, "g" and "p", stay inside)
             name->draw(r, x + 24.f, top, info.listName, i == choice_ ? kTeal : kText);
