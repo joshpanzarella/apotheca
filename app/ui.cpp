@@ -590,6 +590,15 @@ void scopeStrip(SDL_Renderer* r, const Fonts& fonts, const Engine& engine) {
     float samples[kScopeSamples];
     engine.readScope(samples, count);
     SDL_SetRenderDrawColor(r, kTeal.r, kTeal.g, kTeal.b, 255);
+    if (scaled::sharp()) { // the phone: one smooth line through each sample's own height, not rounded to a 1x pixel
+        float xy[2 * kScopeSamples];
+        for (int i = 0; i < count; ++i) {
+            xy[2 * i] = x + 1.5f + static_cast<float>(w - 3) * static_cast<float>(i) / static_cast<float>(count - 1);
+            xy[2 * i + 1] = kScopeMiddle + 0.5f - scopeBent(samples[i]) * kScopeHalf;
+        }
+        scaled::polyline(r, xy, count, scaled::thinPixels(scaled::gPlace.scale) / scaled::gPlace.scale, 0.5f); // (a thin line's weight)
+        return;
+    }
     int lastX = x + 1, lastY = kScopeMiddle;
     for (int i = 0; i < count; ++i) {
         const int px = x + 1 + (w - 3) * i / (count - 1);
@@ -611,6 +620,16 @@ void scopeBox(SDL_Renderer* r, const Fonts& fonts, const Engine& engine, int x, 
     float samples[kScopeSamples];
     engine.readScope(samples, kScopeSamples);
     SDL_SetRenderDrawColor(r, kTeal.r, kTeal.g, kTeal.b, 255);
+    if (scaled::sharp()) { // the phone: one smooth line two wide (the two 1x passes' weight), at each sample's own height
+        float xy[2 * kScopeSamples];
+        const float half = (h - 2 * kScopeBoxInset) / 2.f;
+        for (int i = 0; i < kScopeSamples; ++i) {
+            xy[2 * i] = x + 2.5f + static_cast<float>(w - 5) * static_cast<float>(i) / static_cast<float>(kScopeSamples - 1);
+            xy[2 * i + 1] = y + h / 2 + 1.f - scopeBent(samples[i]) * half;
+        }
+        scaled::polyline(r, xy, kScopeSamples, 2.f, 0.5f);
+        return;
+    }
     int lastX = x + 2, lastY = y + h / 2;
     for (int i = 0; i < kScopeSamples; ++i) {
         const int px = x + 2 + (w - 5) * i / (kScopeSamples - 1);

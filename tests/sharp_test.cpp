@@ -146,6 +146,8 @@ void testNoAllocationOnceWarm() {
         smooth::roundRect(s.r, 5.f, 5.f, 60.f, 30.f, 6.f, kWhite);
         smooth::roundFrame(s.r, 5.f, 5.f, 60.f, 30.f, 6.f, 1.f, kWhite);
         smooth::glow(s.r, 60.f, 60.f, 20.f, kWhite, 0.5f);
+        const float zig[] = {0.f, 7.f, 3.f, 2.f, 6.f, 7.f, 9.f, 12.f};
+        scaled::polyline(s.r, zig, 4, 2.f, 0.5f);
     };
     all(); // warm: the buffers grow to the biggest
     const unsigned long shapes = smooth::shapesDrawn();
@@ -154,7 +156,7 @@ void testNoAllocationOnceWarm() {
     all();
     gCounting = false;
     CHECK(gNews == 0);
-    CHECK(smooth::shapesDrawn() == shapes + 18);
+    CHECK(smooth::shapesDrawn() == shapes + 20);
 }
 
 void testLineEdges() {
@@ -263,6 +265,79 @@ void testBand() {
 }
 
 // ---- the callers ---------------------------------------------------------------------------------
+void testIcons() {
+    ui::useTheme(kThemeBrown);
+    const Icon* fall = iconFor("RELEASE"); // one stroke with corners
+    CHECK(fall != nullptr);
+    if (!fall) return;
+    // Faded at 2.5 over black: one shade, in one pass (two 1x passes overlapped a band darker than the rest).
+    Surface s(100, 60);
+    s.clear();
+    {
+        AtScale at(2.5f);
+        drawIcon(s.r, *fall, 4, 4, false);
+    }
+    const int top = ui::kText.r * 110 / 255;
+    int most = 0, atTop = 0;
+    for (int y = 0; y < 60; ++y)
+        for (int x = 0; x < 100; ++x) {
+            most = s.red(x, y) > most ? s.red(x, y) : most;
+            atTop += s.red(x, y) >= top - 1;
+        }
+    CHECK(most <= top + 1);
+    CHECK(atTop > 150);
+    // Two wide: across its first level piece (1x rows 5 and 6, a pixel at 2.5 is 2.5 rows) about 5 real pixels lit.
+    int across = 0;
+    for (int y = 0; y < 60; ++y) across += s.red(20, y);
+    CHECK(std::abs(across - 5 * top) <= top);
+    // ...its slant feathered: the piece from (6, 1) down to (9, 8) of the 20 x 14 grid.
+    const Edge e = topEdges(s, 30, 38, 10, 40);
+    CHECK(e.columns >= 6 && e.feathered * 4 >= e.columns * 3);
+    // At scale 1 it is the 1x drawing: two passes of SDL's line, nothing smooth.
+    Surface one(40, 30), plain(40, 30);
+    one.clear(), plain.clear();
+    const unsigned long shapes = smooth::shapesDrawn();
+    {
+        AtScale at(1.f, 0, 0);
+        drawIcon(one.r, *fall, 4, 4, true);
+    }
+    SDL_SetRenderDrawColor(plain.r, ui::kText.r, ui::kText.g, ui::kText.b, 255);
+    const IconStroke& st = fall->strokes[0];
+    for (int i = 0; i + 1 < st.n; ++i)
+        for (int k = 0; k < 2; ++k) SDL_RenderDrawLine(plain.r, 4 + st.p[2 * i], 4 + st.p[2 * i + 1] + k, 4 + st.p[2 * i + 2], 4 + st.p[2 * i + 3] + k);
+    bool same = true;
+    for (int y = 0; y < 30; ++y)
+        for (int x = 0; x < 40; ++x) same = same && one.at(x, y) == plain.at(x, y);
+    CHECK(same);
+    CHECK(smooth::shapesDrawn() == shapes);
+}
+
+void testScaledLine() {
+    // scaled::line slanted at 2.5: a smooth stroke a thin line wide (its weight across about 3 pixels), feathered.
+    Surface s(160, 120);
+    s.clear();
+    SDL_SetRenderDrawColor(s.r, 255, 255, 255, 255);
+    {
+        AtScale at(2.5f);
+        scaled::line(s.r, 2, 4, 50, 20);
+    }
+    const Edge e = topEdges(s, 15, 115, 0, 120);
+    CHECK(e.columns > 90 && e.feathered * 5 >= e.columns * 3);
+    for (int x : {30, 60, 100}) {
+        int sum = 0;
+        for (int y = 0; y < 120; ++y) sum += s.red(x, y);
+        CHECK(std::abs(sum - 3 * 255 * 1.054) <= 0.4 * 255); // 3 real pixels across the line, measured down a column
+    }
+    // ...from the middle of its first 1x pixel to the middle of its last, and half a pixel on.
+    // (2.5 x 2.5 + 1.25 = 6.25, less its half-pixel end; 50.5 x 2.5 = 126.25, and its end.)
+    int left = 999, right = -1;
+    for (int y = 0; y < 120; ++y)
+        for (int x = 0; x < 160; ++x)
+            if (s.red(x, y) > 0) left = x < left ? x : left, right = x > right ? x : right;
+    CHECK(left >= 4 && left <= 6);
+    CHECK(right >= 126 && right <= 128);
+}
+
 // ---- every still at scale 1 ----------------------------------------------------------------------
 void fillLittleSong(App& app) {
     Project& project = app.project();
@@ -372,6 +447,8 @@ int main(int argc, char** argv) {
         testLineOneShade();
         testSharpCorner();
         testBand();
+        testIcons();
+        testScaledLine();
     }
     std::printf(failures ? "sharp_test: %d FAILED\n" : "sharp_test: all passed\n", failures);
     return failures ? 1 : 0;

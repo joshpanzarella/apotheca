@@ -141,6 +141,16 @@ void drawIcon(SDL_Renderer* r, const Icon& icon, int x, int y, bool lit) {
     const SDL_Color family = icon.family == IconFamily::Sound ? kTeal : icon.family == IconFamily::Movement ? kPurple : kText;
     const SDL_Color c = lit ? family : faded(family, 110);
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+    if (scaled::sharp()) {
+        // The phone: each stroke one smooth line kIconStrokeW wide in one pass, through the middle of the two 1x passes
+        // (so a faded icon is one shade, with no darker band where two passes overlap).
+        for (const IconStroke& s : icon.strokes) {
+            float xy[16];
+            for (int i = 0; i < s.n && i < 8; ++i) xy[2 * i] = x + s.p[2 * i] + 0.5f, xy[2 * i + 1] = y + s.p[2 * i + 1] + 1.f;
+            scaled::polyline(r, xy, s.n, kIconStrokeW, 0.5f);
+        }
+        return;
+    }
     for (const IconStroke& s : icon.strokes)
         for (int i = 0; i + 1 < s.n; ++i)
             for (int thick = 0; thick < 2; ++thick) // two passes: one pixel is too faint at this size

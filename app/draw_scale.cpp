@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdlib>
 
+#include "smooth_draw.hpp"
+
 namespace apotheca {
 namespace scaled {
 
@@ -89,9 +91,16 @@ void line(SDL_Renderer* r, int x1, int y1, int x2, int y2) {
         SDL_RenderFillRect(r, &rect);
         return;
     }
-    // Slanted: at the real pixels, from the middle of the first logical pixel to the middle of the last,
-    // thin pixels thick across its run (a mostly level line is thickened up and down).
+    // Slanted, above scale 1: a smooth stroke from the middle of the first logical pixel to the middle of the last,
+    // thin pixels wide, its ends half a pixel on (to the far side of the end pixels, as the 1x line covers them).
     const float s = gPlace.scale;
+    if (sharp()) {
+        const float xy[4] = {x1 + 0.5f, y1 + 0.5f, x2 + 0.5f, y2 + 0.5f};
+        polyline(r, xy, 2, static_cast<float>(thinPixels(s)) / s, 0.5f);
+        return;
+    }
+    // Slanted, at scale 1 moved: from the middle of the first logical pixel to the middle of the last, thin pixels
+    // thick across its run (a mostly level line is thickened up and down).
     const int ax = gPlace.x + static_cast<int>(std::floor((x1 + 0.5f) * s)), ay = gPlace.y + static_cast<int>(std::floor((y1 + 0.5f) * s));
     const int bx = gPlace.x + static_cast<int>(std::floor((x2 + 0.5f) * s)), by = gPlace.y + static_cast<int>(std::floor((y2 + 0.5f) * s));
     const int t = thinPixels(s);
@@ -100,6 +109,18 @@ void line(SDL_Renderer* r, int x1, int y1, int x2, int y2) {
         if (level) SDL_RenderDrawLine(r, ax, ay + k, bx, by + k);
         else SDL_RenderDrawLine(r, ax + k, ay, bx + k, by);
     }
+}
+
+void polyline(SDL_Renderer* r, const float* xy, int count, float width, float cap) {
+    if (sharp()) {
+        SDL_Color c = {255, 255, 255, 255};
+        SDL_GetRenderDrawColor(r, &c.r, &c.g, &c.b, &c.a);
+        smooth::polyline(r, xy, count, width, c, cap);
+        return;
+    }
+    for (int i = 0; i + 1 < count; ++i)
+        line(r, static_cast<int>(std::floor(xy[2 * i])), static_cast<int>(std::floor(xy[2 * i + 1])), static_cast<int>(std::floor(xy[2 * i + 2])),
+             static_cast<int>(std::floor(xy[2 * i + 3])));
 }
 
 void fillReal(SDL_Renderer* r, int x, int y, int w, int h) {
