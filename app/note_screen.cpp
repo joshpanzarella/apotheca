@@ -1,5 +1,6 @@
 #include "note_screen.hpp"
 #include "draw_scale.hpp"
+#include "smooth_draw.hpp"
 
 #include "apotheca/sampler.hpp"
 #include "lane_feel.hpp"
@@ -2107,6 +2108,13 @@ void NoteScreen::drawNotesAndChords(SDL_Renderer* r, const Fonts& fonts, bool he
         for (const NoteEvent& n : pat().notes) {
             if (!(n.velocity >= acid::kAccentAt) || isUnderAnother(n) || !keyShows(n.pitch)) continue;
             const AccentMark a = accentMark(keyX(n.pitch) + 1, stepY(n.step) + 1 + static_cast<int>(std::round(n.nudge * kRowH)), cellW() - 2, n.ratchet >= 2);
+            if (scaled::sharp()) { // the phone: the corner and its dark edge as the triangles their rows make, smooth
+                const float x0 = static_cast<float>(a.x), y0 = static_cast<float>(a.y), x1 = x0 + a.size;
+                const float edge[6] = {x0 - 1.5f, y0, x1, y0, x1, y0 + a.size + 1.5f}, mark[6] = {x0 - 0.5f, y0, x1, y0, x1, y0 + a.size + 0.5f};
+                smooth::polygon(r, edge, 3, kBg);
+                smooth::polygon(r, mark, 3, kBrass);
+                continue;
+            }
             for (int d = 0; d < a.size; ++d) {
                 fill(r, a.x + d, a.y + d, a.size - d, 1, kBrass);
                 fill(r, a.x + d - 1, a.y + d, 1, 1, kBg); // a dark edge, so it stands clear of the note
@@ -2134,7 +2142,13 @@ void NoteScreen::drawMarks(SDL_Renderer* r, int pitch, int step, float nudge, fl
         // Ten across where there is room. On narrow keys it stops short of a ratchet's purple edge.
         const int room = ratchet >= 2 ? full - 6 : full - 2;
         const int corner = room > 10 ? 10 : (room < 3 ? 3 : room);
-        for (int d = 0; d < corner; ++d) {
+        if (scaled::sharp()) { // the phone: the corner and its dark edge as the triangles their rows make, smooth
+            const float c = corner + 0.5f, fx = static_cast<float>(x), fy = static_cast<float>(y);
+            const float edge[6] = {fx, fy, fx + c + 1.f, fy, fx, fy + c + 1.f}, mark[6] = {fx, fy, fx + c, fy, fx, fy + c};
+            smooth::polygon(r, edge, 3, kBg);
+            smooth::polygon(r, mark, 3, plays ? kText : kPurple);
+        }
+        for (int d = 0; d < corner && !scaled::sharp(); ++d) {
             fill(r, x, y + d, corner - d, 1, plays ? kText : kPurple);
             fill(r, x + corner - d, y + d, 1, 1, kBg); // a dark edge, so it stands clear of the note and of a ratchet's lines
         }

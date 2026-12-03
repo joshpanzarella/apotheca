@@ -1,6 +1,8 @@
 // The PADS screen: the controller as an instrument (pad_screen.hpp).
 
 #include "pad_screen.hpp"
+#include "draw_scale.hpp"
+#include "smooth_draw.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -70,6 +72,35 @@ void triangle(SDL_Renderer* r, float cx, float cy, float rad, SDL_Color c) {
 }
 void padMark(SDL_Renderer* r, int pad, float cx, float cy, float size, SDL_Color c, SDL_Color ground) {
     const float rad = size / 2.f, thick = size > 30.f ? 4.f : 3.f;
+    if (scaled::sharp() && pad != 5 && pad != 6) { // the phone: the same shapes, smooth (5 and 6 are boxes: sharp already)
+        const auto diamondAt = [&](float rx, float ry, SDL_Color colour) {
+            const float d[8] = {cx, cy - ry, cx + rx, cy, cx, cy + ry, cx - rx, cy};
+            smooth::polygon(r, d, 4, colour);
+        };
+        switch (pad) {
+        case 0: smooth::disc(r, cx, cy, rad, c); break;
+        case 1:
+            smooth::arc(r, cx, cy, rad - thick, rad, 0.f, 360.f, c);
+            smooth::disc(r, cx, cy, rad * 0.28f, c);
+            break;
+        case 2: diamondAt(rad * 0.62f, rad * 0.62f, c); break;
+        case 3:
+            diamondAt(rad, rad, c);
+            diamondAt(rad - thick * 1.4f, rad - thick * 1.4f, ground);
+            break;
+        case 4: {
+            const float top = static_cast<float>(static_cast<int>(cy - rad)), foot = static_cast<float>(static_cast<int>(cy + rad * 0.8f)) + 1.f;
+            const float t[6] = {cx, top, cx + rad * 1.15f, foot, cx - rad * 1.15f, foot};
+            smooth::polygon(r, t, 3, c);
+            break;
+        }
+        default: // a star of four points: two thin diamonds across
+            diamondAt(rad * 0.22f, rad, c);
+            diamondAt(rad * 1.22f, 2.f, c);
+            break;
+        }
+        return;
+    }
     switch (pad) {
     case 0: disc(r, cx, cy, rad, c); break;
     case 1:

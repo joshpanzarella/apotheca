@@ -1,4 +1,6 @@
 #include "kit_screen.hpp"
+#include "draw_scale.hpp"
+#include "smooth_draw.hpp"
 #include "drum_voices.hpp"
 #include "samples.hpp"
 
@@ -964,7 +966,13 @@ void KitScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         // The arrows: it steps, a kit a press. In the cursor's colour on the stop.
         const SDL_Color arrows = onKit_ ? cursorColor : kDim;
         const int mid = y + h / 2, right = soundX + soundW - 8;
-        for (int i = 0; i < 5; ++i) {
+        if (scaled::sharp()) { // the phone: the triangles their columns make, smooth
+            const float l = static_cast<float>(right - arrowsW + 6), m = mid + 0.5f, rt = right + 1.f;
+            const float leftMark[6] = {l, m, l + 5.f, m - 5.f, l + 5.f, m + 5.f}, rightMark[6] = {rt, m, rt - 5.f, m + 5.f, rt - 5.f, m - 5.f};
+            smooth::polygon(r, leftMark, 3, arrows);
+            smooth::polygon(r, rightMark, 3, arrows);
+        }
+        for (int i = 0; i < 5 && !scaled::sharp(); ++i) {
             fill(r, right - arrowsW + 6 + i, mid - i, 1, 2 * i + 1, arrows); // LEFT
             fill(r, right - i, mid - i, 1, 2 * i + 1, arrows);               // RIGHT
         }

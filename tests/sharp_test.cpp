@@ -416,6 +416,41 @@ void testVintageDots() {
     CHECK(even);
 }
 
+void testKeyArrows() {
+    // The hint keys' arrows at 2.5 (batch 4): smooth, each the 1x shape's outline (its area about the same,
+    // its box the 1x one's, out to the corners of its steps), slants feathered.
+    ui::useTheme(kThemeBrown);
+    Surface s(400, 200, 2.5f, true);
+    for (const char* key : {"UP", "DOWN", "LEFT", "RIGHT"}) {
+        s.clear();
+        const unsigned long shapes = smooth::shapesDrawn();
+        {
+            AtScale at(2.5f);
+            ui::drawKey(s.r, *s.fonts, 20.f, 30.f, key, kWhite);
+        }
+        CHECK(smooth::shapesDrawn() > shapes);
+        long sum = 0;
+        double sumX = 0, sumY = 0; // its weight's middle: toward the base, away from the point
+        int partial = 0, left = 999, right = -1, top = 999, bottom = -1;
+        for (int y = 0; y < s.h(); ++y)
+            for (int x = 0; x < s.w(); ++x) {
+                const int v = s.red(x, y);
+                sum += v, partial += v > 0 && v < 255, sumX += double(v) * x, sumY += double(v) * y;
+                if (v > 0) left = x < left ? x : left, right = x > right ? x : right, top = y < top ? y : top, bottom = y > bottom ? y : bottom;
+            }
+        const double area = sum / 255.0 / 6.25; // in 1x pixels: the 1x arrow is 25 (1 + 3 + 5 + 7 + 9)
+        if (std::fabs(area - 25.0) > 4.0) std::printf("    %s: %.1f 1x pixels\n", key, area);
+        CHECK(std::fabs(area - 25.0) <= 4.0);
+        CHECK(partial > 12);
+        const bool upDown = key[0] == 'U' || key[0] == 'D';
+        const double across = (right - left + 1) / 2.5, along = (bottom - top + 1) / 2.5;
+        CHECK((upDown ? across : along) >= 9.0 && (upDown ? across : along) <= 10.6); // the 1x nine, out to its steps' corners
+        CHECK(std::fabs((upDown ? along : across) - 5.0) <= 1.0); // five deep
+        const double cx = sumX / sum - (left + right) / 2.0, cy = sumY / sum - (top + bottom) / 2.0;
+        CHECK(key[0] == 'U' ? cy > 1 : key[0] == 'D' ? cy < -1 : key[0] == 'L' ? cx > 1 : cx < -1); // pointing the way
+    }
+}
+
 // ---- every still at scale 1 ----------------------------------------------------------------------
 void fillLittleSong(App& app) {
     Project& project = app.project();
@@ -529,6 +564,7 @@ int main(int argc, char** argv) {
         testScaledLine();
         testCurve();
         testVintageDots();
+        testKeyArrows();
     }
     std::printf(failures ? "sharp_test: %d FAILED\n" : "sharp_test: all passed\n", failures);
     return failures ? 1 : 0;

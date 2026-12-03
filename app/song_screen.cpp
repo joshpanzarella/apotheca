@@ -1,4 +1,6 @@
 #include "song_screen.hpp"
+#include "draw_scale.hpp"
+#include "smooth_draw.hpp"
 
 #include <algorithm>
 #include "instruments.hpp"
@@ -1075,6 +1077,11 @@ void SongScreen::drawSongEnd(SDL_Renderer* r, int cx, int cy, int end, SDL_Color
     }
     outline(r, cx - 9, cy - 5, 18, 12, color, 2);
     fill(r, cx + 1, cy - 5, 6, 2, kBg); // a gap in the ring's top, where it comes round...
+    if (scaled::sharp()) { // the phone: the arrowhead its columns make, smooth
+        const float head[6] = {cx + 1.f, cy - 8.5f, cx + 6.f, cy - 3.5f, cx + 1.f, cy + 1.5f};
+        smooth::polygon(r, head, 3, color);
+        return;
+    }
     for (int i = 0; i < 5; ++i) fill(r, cx + 1 + i, cy - 8 + i, 1, 9 - 2 * i, color); // ...to an arrowhead pointing on
 }
 

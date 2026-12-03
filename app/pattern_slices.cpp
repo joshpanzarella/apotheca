@@ -7,6 +7,7 @@
 
 #include "pattern_layout.hpp"
 #include "draw_scale.hpp"
+#include "smooth_draw.hpp"
 #include "pattern_screen.hpp"
 
 namespace apotheca {
@@ -41,7 +42,10 @@ void PatternScreen::drawFxMarks(SDL_Renderer* r, const StepFx& fx, int x, int y,
     if (!fx.any()) return;
     for (int k = 1; k < fx.hits(); ++k) fill(r, x + w * k / fx.hits() - 1, y, 3, h, kBg);
     if (fx.cut) fill(r, x + w - 4, y, 4, h, kStop);
-    if (fx.reverse)
+    if (fx.reverse && scaled::sharp()) { // the phone: the arrow its rows make, smooth
+        const float back[6] = {x - 6.f, middleY + 0.5f, static_cast<float>(x), middleY - 5.5f, static_cast<float>(x), middleY + 6.5f};
+        smooth::polygon(r, back, 3, kPurple);
+    } else if (fx.reverse)
         for (int dy = -5; dy <= 5; ++dy) fill(r, x - 6 + std::abs(dy), middleY + dy, 6 - std::abs(dy), 1, kPurple);
     if (fx.throwTo & kThrowEcho) fill(r, x, y - 3, w / 2 - 1, 2, kPurple);
     if (fx.throwTo & kThrowSpace) fill(r, x + w - (w / 2 - 1), y - 3, w / 2 - 1, 2, kPurple);

@@ -3,6 +3,7 @@
 
 #include "fx_picture.hpp"
 #include "icons.hpp"
+#include "smooth_draw.hpp"
 #include "instruments.hpp"
 
 #include <cctype>
@@ -124,6 +125,12 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     // bar, each with an arrow pointing the way it goes.
     const auto arrow = [&](float ax, bool left) {
         SDL_SetRenderDrawColor(r, kBrass.r, kBrass.g, kBrass.b, 255);
+        if (scaled::sharp()) { // the phone: the triangle its columns make, smooth
+            const float a = static_cast<float>(static_cast<int>(ax)), m = kTopBarH / 2 + 0.5f;
+            const float left_[6] = {a, m, a + 5.f, m - 5.f, a + 5.f, m + 5.f}, right_[6] = {a + 5.f, m, a, m + 5.f, a, m - 5.f};
+            smooth::polygon(r, left ? left_ : right_, 3, kBrass);
+            return;
+        }
         for (int i = 0; i < 5; ++i) {
             const int px = static_cast<int>(ax) + (left ? i : 4 - i);
             scaled::line(r, px, kTopBarH / 2 - i, px, kTopBarH / 2 + i);
@@ -160,7 +167,10 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     // Tempo, then a triangle while playing or a square when stopped.
     const int markX = kScreenW - 20;
     SDL_SetRenderDrawColor(r, kPurple.r, kPurple.g, kPurple.b, 255);
-    if (project.playing) {
+    if (project.playing && scaled::sharp()) { // the phone: the triangle its rows make, smooth
+        const float mark[6] = {static_cast<float>(markX), 7.f, markX + 13.f, 13.5f, static_cast<float>(markX), 20.f};
+        smooth::polygon(r, mark, 3, kPurple);
+    } else if (project.playing) {
         for (int i = 0; i <= 12; ++i) scaled::line(r, markX, 7 + i, markX + (i <= 6 ? i : 12 - i) * 2, 7 + i);
     } else {
         fill(r, markX, 8, 10, 10, kStop);
@@ -420,6 +430,18 @@ void drawKey(SDL_Renderer* r, const Fonts& fonts, float x, float textY, const ch
         } else {
             // A solid triangle, nine across, pointing the way.
             const int cx = static_cast<int>(x) + 4;
+            if (scaled::sharp()) { // the phone: the same triangle (its rows' outline), smooth
+                const float c = cx + 0.5f, m = midY + 0.5f;
+                const float shapes[4][6] = {{c, midY - 2.f, c + 5.f, midY + 3.f, c - 5.f, midY + 3.f},  // up
+                                            {c, midY + 3.f, c - 5.f, midY - 2.f, c + 5.f, midY - 2.f},  // down
+                                            {cx - 2.f, m, cx + 3.f, m - 5.f, cx + 3.f, m + 5.f},        // left
+                                            {cx + 3.f, m, cx - 2.f, m + 5.f, cx - 2.f, m - 5.f}};       // right
+                smooth::polygon(r, shapes[arrow], 3, color);
+                x += kArrowW;
+                first = false;
+                lastArrow = true;
+                return;
+            }
             for (int d = 0; d <= 4; ++d) {
                 if (arrow == 0) fill(r, cx - d, midY - 2 + d, 2 * d + 1, 1, color);      // up
                 else if (arrow == 1) fill(r, cx - d, midY + 2 - d, 2 * d + 1, 1, color); // down
@@ -435,12 +457,18 @@ void drawKey(SDL_Renderer* r, const Fonts& fonts, float x, float textY, const ch
 
 namespace {
 constexpr int kDie = 13; // a die's face, across
+constexpr float kDieCorner = 2.f; // on the phone, its corners' radius (the 1x die cuts one pixel off each)
 // "dice" as a picture, the way plugins show it: a die's face, five pips.
 bool isDice(const char* does) { return std::strcmp(does, "dice") == 0; }
 void drawDie(SDL_Renderer* r, int x, int y, SDL_Color color) {
+    static const int at[5][2] = {{3, 3}, {9, 3}, {6, 6}, {3, 9}, {9, 9}};
+    if (scaled::sharp()) { // the phone: a box with round corners and five round pips, smooth
+        smooth::roundRect(r, static_cast<float>(x), static_cast<float>(y), kDie, kDie, kDieCorner, color);
+        for (const auto& pip : at) smooth::disc(r, x + pip[0] + 0.5f, y + pip[1] + 0.5f, 1.5f, kPanel);
+        return;
+    }
     fill(r, x + 1, y, kDie - 2, kDie, color);
     fill(r, x, y + 1, kDie, kDie - 2, color); // (the corners off: a rounded square)
-    static const int at[5][2] = {{3, 3}, {9, 3}, {6, 6}, {3, 9}, {9, 9}};
     for (const auto& pip : at) fill(r, x + pip[0] - 1, y + pip[1] - 1, 3, 3, kPanel);
 }
 } // namespace
