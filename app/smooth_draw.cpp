@@ -5,6 +5,17 @@
 
 #include "draw_scale.hpp"
 
+// SDL_Vertex and SDL_RenderGeometry came in SDL 2.0.18; the handheld's sysroot has 2.0.10. The handheld draws at
+// scale 1 only, where nothing here is ever called, so on an older SDL a shape is simply not drawn (the type is
+// stood in for so the rest still compiles).
+#if !SDL_VERSION_ATLEAST(2, 0, 18)
+struct SDL_Vertex {
+    SDL_FPoint position;
+    SDL_Color color;
+    SDL_FPoint tex_coord;
+};
+#endif
+
 namespace apotheca {
 namespace smooth {
 
@@ -33,7 +44,9 @@ void put(SDL_Renderer* r, const std::vector<SDL_Vertex>& v, const std::vector<in
     SDL_BlendMode was = SDL_BLENDMODE_NONE;
     SDL_GetRenderDrawBlendMode(r, &was);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+#if SDL_VERSION_ATLEAST(2, 0, 18)
     SDL_RenderGeometry(r, nullptr, v.data(), static_cast<int>(v.size()), i.data(), static_cast<int>(i.size()));
+#endif
     SDL_SetRenderDrawBlendMode(r, was);
     ++gShapes;
 }

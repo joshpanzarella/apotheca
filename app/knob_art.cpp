@@ -99,7 +99,9 @@ SDL_Texture* KnobArt::layer(KnobKind kind, int layer, int size) {
     if (surface) SDL_FreeSurface(surface);
     if (!t) return nullptr;
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+#if SDL_VERSION_ATLEAST(2, 0, 12) // (the handheld's SDL 2.0.10 has none; it never draws the art)
     SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+#endif
     textures_[k][layer][which] = t;
     return t;
 }
