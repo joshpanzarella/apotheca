@@ -13,7 +13,8 @@
 //   clair       ClairaudientCore, one channel (os, note, zsemi, shape1, shape2, xfade, sync, chance, depth,
 //               ratio, asym, width, wave, fade, vintage, noise, fine1, fine2, rate, seconds; a knob swept:
 //               sweep=shape1|shape2|xfade|depth from= to= at= over=, tick= (samples between two new targets),
-//               slide=1 (the instrument's 10 ms glide), ctrl=32 (the module's: knobs read every 32 samples)
+//               line=1 (each new target reached in a straight line over its tick, as the instrument
+//               glides a macro: fix 4), curve=1 (the sweep half a cosine, as an LFO's, not straight), slide=1 (the instrument's 10 ms glide), ctrl=32 (the module's: knobs read every 32 samples)
 //               or ctrl=1 (every sample)). Volts out (the module's +-5 V).
 //   clairmod    the same case on the module itself (only built with the module)
 //   synth       an instrument through its own render(): name=clairaudient|jx3p|fm6|acid|morph|physic|phazed,
@@ -84,19 +85,32 @@ struct Sweep {
     std::string what;
     double from = 0, to = 0, at = 0, over = 1;
     long tick = 1;
+    bool line = false; // (CLAIRAUDIENT: each target reached in a straight line over its tick, from the last)
+    bool curve = false; // half a cosine from `from` to `to` (as an LFO's half cycle), not a straight line
     bool on() const { return !what.empty(); }
     double value(long i, double rate) const {
+        if (line && tick > 1) {
+            const long held = (i / tick) * tick, into = i - held;
+            const double was = held >= tick ? stepped(held - tick, rate) : stepped(0, rate);
+            return was + (stepped(held, rate) - was) * (double)into / (double)tick;
+        }
+        return stepped(i, rate);
+    }
+    double stepped(long i, double rate) const {
         const long held = (i / tick) * tick;
         const double t = held / rate - at;
         if (t <= 0) return from;
         if (t >= over) return to;
-        return from + (to - from) * t / over;
+        const double u = t / over;
+        return from + (to - from) * (curve ? 0.5 - 0.5 * std::cos(M_PI * u) : u);
     }
     static Sweep read() {
         Sweep s;
         s.what = str("sweep", "");
         s.from = num("from", 0), s.to = num("to", 1), s.at = num("at", 0.1), s.over = num("over", 1), s.tick = (long)num("tick", 1);
         if (s.tick < 1) s.tick = 1;
+        s.line = num("line", 0) != 0;
+        s.curve = num("curve", 0) != 0;
         return s;
     }
 };
@@ -281,6 +295,10 @@ void invCore(Core& core, typename Core::Controls& c, const Sweep& sw, std::vecto
         c.form = f, c.mod = ch;
     };
     give(cut, res, form, chaos);
+    if (sw.on()) { // (it starts where the sweep does)
+        const float v = (float)sw.value(0, rate);
+        give(sw.what == "cutoff" ? v : cut, sw.what == "res" ? v : res, sw.what == "form" ? v : form, chaos);
+    }
     core.setSampleRate((float)rate);
     core.reset(c);
     for (long i = 0; i < frames; ++i) {
@@ -329,10 +347,11 @@ void inv() {
                 char key[4] = {'p', (char)('0' + i), 0};
                 p[i] = (float)num(key, apotheca::effectInfo(kind).defaults[i]);
             }
+        const int sweptIndex = sw.what == "cutoff" ? 0 : (sw.what == "res" ? 1 : (sw.what == "form" ? 2 : 3));
+        if (sw.on()) p[sweptIndex] = (float)sw.value(0, rate); // (it starts where the sweep does)
         for (int i = 0; i < 4; ++i) fx->setParam(i, p[i]);
         fx->reset();
         const long block = (long)num("block", 64);
-        const int sweptIndex = sw.what == "cutoff" ? 0 : (sw.what == "res" ? 1 : (sw.what == "form" ? 2 : 3));
         for (long i = 0; i < frames; ++i) l[i] = r[i] = in.next(i);
         long at = 0;
         while (at < frames) {

@@ -490,45 +490,89 @@ def excess_db(f, pa, pb):
     return 10 * np.log10(np.abs(pa - pb)[band].sum() / pb[band].sum() + 1e-30)
 
 
+def knob_ripple(over, curve, line, hold32):
+    """CLAIRAUDIENT's knob as the core sees a MOD's sweep (0 to 1, from 0.05 s), worked out here: a value every
+    512 samples, stepped (before fix 4) or in a straight line over the tick (fix 4), the instrument's 10 ms
+    glide, then held 32 samples (the module's read, 1X) or not (2X and up, fix 4). What of its movement is at
+    70 Hz and above (the tick is 93.75 Hz: the zipper's own rate and its harmonics), dB against the whole."""
+    T, n = 512, int((over + 0.1) * RATE)
+    t = np.arange(n) / RATE - 0.05
+    u = np.clip(t / over, 0, 1)
+    v = 0.5 - 0.5 * np.cos(np.pi * u) if curve else u
+    i = np.arange(n)
+    held = v[(i // T) * T]
+    if line is None:
+        x = v
+    else:
+        target = held
+        if line:
+            before = v[np.maximum((i // T) * T - T, 0)]
+            target = before + (held - before) * (i % T) / T
+        k = 1 - np.exp(-1 / (0.010 * RATE / 3))
+        x = signal.lfilter([k], [1, -(1 - k)], target, zi=[(1 - k) * target[0]])[0]
+        if hold32:
+            x = x[(i // 32) * 32]
+    x = x - x.mean()
+    p = np.abs(np.fft.rfft(x * np.hanning(n))) ** 2
+    f = np.fft.rfftfreq(n, 1 / RATE)
+    return 10 * np.log10(p[f >= 70].sum() / p.sum())
+
+
 def part_zipper():
     print("\n## Zipper noise: a knob swept fast against the same sweep made smooth")
     rows = []
     plt, fig, ax0 = plot_setup(7.0, 3.2)
     plt.close(fig)
     fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(7.0, 3.2), dpi=100, sharey=True)
-    ax = ax0
-    # INVOLUTION: CUTOFF, FORM, RES; a MOD gives an effect a value every 64 samples (mod_rule.hpp kModTick).
+    # INVOLUTION: CUTOFF, FORM, RES; a MOD gives an effect a value every 64 samples (mod_rule.hpp kModTick), and
+    # the effect takes each in a straight line over the tick (fix 4). The smooth sweep is the module's own sums
+    # (InvolutionCore) given the setting every sample, as late as the line is (63 samples: it reads its
+    # setting a sample before the line lands).
     for what, lo, hi in (("cutoff", 0.3, 0.9), ("form", 0.0, 1.0), ("res", 0.0, 0.75)):
         for over in (0.5, 0.1):
             kw = dict(input="saw", freq=110, level=-12, res=0.6, cutoff=0.6, chaos=0, sweep=what, at=0.1, over=over, seconds=0.2 + over)
             kw["from"] = lo
             kw["to"] = hi
             got, _ = render("inv", tick=64, block=64, **kw)
-            kw["at"] = 0.1 + 31.5 / RATE  # the smooth sweep as late as the steps are on average (not heard)
-            ideal, _ = render("inv", tick=1, block=1, **kw)
+            kw["at"] = 0.1 + 63 / RATE
+            ideal, _ = render("inv", mode="core", tick=1, **kw)
+            ideal = ideal / 5.0  # (the core's volts to the effect's +-1)
             f, pa, pb = sweep_spectra(got, ideal, 0.1, over + 0.02)
-            rows.append(["INVOLUTION", what.upper(), f"{lo} to {hi} in {over} s", "a MOD's value every 64", f"{excess_db(f, pa, pb):.1f}"])
+            rows.append(["INVOLUTION", what.upper(), f"{lo} to {hi} in {over} s", "a MOD's value every 64, in a line over it", f"{excess_db(f, pa, pb):.1f}"])
             if what == "cutoff" and over == 0.1:
                 ax0.plot(f / 1000, 10 * np.log10(pb / pb.max() + 1e-24), color=INK2, lw=0.6, label="the smooth sweep")
-                ax0.plot(f / 1000, 10 * np.log10(np.abs(pa - pb) / pb.max() + 1e-24), color=C[0], lw=0.7, label="what a MOD's 64-sample steps add")
-    # CLAIRAUDIENT: a macro reaches the synth every 512 samples (kModMacroTicks x 64) and glides 10 ms; the
-    # core reads its knobs every 32 samples (the module's own).
+                ax0.plot(f / 1000, 10 * np.log10(np.abs(pa - pb) / pb.max() + 1e-24), color=C[0], lw=0.7, label="what a MOD's 64-sample ticks add")
+    # CLAIRAUDIENT: a macro reaches the synth every 512 samples (kModMacroTicks x 64): stepped and glided 10 ms
+    # before fix 4; now in a straight line over the tick, then the glide. The core reads its knobs every 32
+    # samples at 1X (the module's own), and as they move at 2X and up (fix 4). The sweep starts and ends on
+    # the 512 grid, so a straight one is matched exactly by the line: what is left is the every-32 read.
     for what, lo, hi in (("shape", 0.1, 0.9), ("xfade", 0.0, 1.0), ("depth", 0.0, 1.0)):
         for over in (0.5, 0.1):
-            kw = dict(note=48, os=4, vintage=0, sweep=what, at=0.1, over=over, seconds=0.2 + over)
+            kw = dict(note=48, vintage=0, sweep=what, at=9 * 512 / RATE, over=round(over * RATE / 512) * 512 / RATE, seconds=0.2 + over + 0.02)
             kw["from"] = lo
             kw["to"] = hi
-            for tick, ctrl, label in ((1, 32, "knobs read every 32 (the module)"), (512, 1, "a macro every 512, glided 10 ms"), (512, 32, "both (as it ships)")):
-                got, _ = render("clair", tick=tick, slide=1, ctrl=ctrl, **kw)
-                # The smooth sweep as late as the steps are on average (half a step of each hold: not heard).
-                ideal, _ = render("clair", tick=1, slide=1, ctrl=1, **dict(kw, at=0.1 + ((tick - 1) / 2 + (ctrl - 1) / 2) / RATE))
-                f, pa, pb = sweep_spectra(got, ideal, 0.1, over + 0.02)
-                rows.append(["CLAIRAUDIENT", what.upper(), f"{lo} to {hi} in {over} s", label, f"{excess_db(f, pa, pb):.1f}"])
-                if what == "depth" and over == 0.1 and tick == 512 and ctrl == 32:
+            for os_, line, label in ((4, 0, "4X, a macro stepped every 512, glided 10 ms (before fix 4's line)"), (4, 1, "4X, as it ships: the line, the glide, read as they move"),
+                                     (1, 1, "1X, as it ships: the line, the glide, read every 32")):
+                late = (512 if line else 511 / 2) + (31 / 2 if os_ == 1 else 0)  # (how late the steps are on average: not heard)
+                got, _ = render("clair", os=os_, tick=512, line=line, slide=1, ctrl=32, **kw)
+                ideal, _ = render("clair", os=os_, tick=1, slide=1, ctrl=1, **dict(kw, at=kw["at"] + late / RATE))
+                f, pa, pb = sweep_spectra(got, ideal, kw["at"], kw["over"] + 0.02)
+                added = excess_db(f, pa, pb)
+                rows.append(["CLAIRAUDIENT", what.upper(), f"{lo} to {hi} in {over} s", label, "none (the same)" if added < -200 else f"{added:.1f}"])
+                if what == "depth" and over == 0.1 and os_ == 4 and line == 0:
                     ax1.plot(f / 1000, 10 * np.log10(pb / pb.max() + 1e-24), color=INK2, lw=0.6, label="the smooth sweep")
-                    ax1.plot(f / 1000, 10 * np.log10(np.abs(pa - pb) / pb.max() + 1e-24), color=C[1], lw=0.7, label="what the steps add (as it ships)")
+                    ax1.plot(f / 1000, 10 * np.log10(np.abs(pa - pb) / pb.max() + 1e-24), color=C[1], lw=0.7, label="what the steps add (before fix 4)")
+                if what == "depth" and over == 0.1 and os_ == 1:
+                    ax1.plot(f / 1000, 10 * np.log10(np.abs(pa - pb) / pb.max() + 1e-24), color=C[2], lw=0.7, label="what is left at 1X (fix 4)")
     table("What the steps add to a fast sweep: the spectra's difference against the smooth sweep's (dB)",
           ["port", "knob", "sweep", "steps", "added dB"], rows)
+    rows = []
+    for curve in (1, 0):
+        for over in (0.1, 0.5):
+            rows.append([("half a cosine (an LFO's)" if curve else "a straight line") + f", {over} s", f"{knob_ripple(over, curve, None, False):.1f}",
+                         f"{knob_ripple(over, curve, False, True):.1f}", f"{knob_ripple(over, curve, True, True):.1f}", f"{knob_ripple(over, curve, True, False):.1f}"])
+    table("CLAIRAUDIENT's knob itself under a MOD: its movement at 70 Hz and above (the zipper), dB against the whole",
+          ["sweep", "smooth", "before fix 4", "fix 4 at 1X", "fix 4 at 2X and up"], rows)
     for a, t in ((ax0, "INVOLUTION CUTOFF, 0.1 s sweep"), (ax1, "CLAIRAUDIENT DEPTH, 0.1 s sweep")):
         a.set_xscale("log")
         a.set_xlim(0.05, 20)

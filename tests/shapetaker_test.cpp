@@ -680,7 +680,7 @@ static void testClairaudientSum() {
     renderBlocks(*s, l2, r2, 24000, 0);
     Sum sum;
     sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
-    static const std::uint64_t kSum = 0x45aa8f5e500e5a9aull; // --print (remade 2026-12-03: section 7 fix 3, the bus colour at 2X and its DC blocker)
+    static const std::uint64_t kSum = 0x37f368bf63242c14ull; // --print (remade 2026-12-03: section 7 fix 4, the knobs read as they move at 2X and up)
     if (gPrint) std::printf("CLAIRAUDIENT sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
     else if (sameMaths()) CHECK(sum.h == kSum);
     else std::printf("(another maths library: CLAIRAUDIENT's sum not compared)\n");
@@ -911,6 +911,178 @@ static void testClairaudientColor() {
     CHECK(apart < 1e-3);
 }
 
+// Fix 4, CLAIRAUDIENT: a macro's new value comes in a straight line over 512 samples (the engine's macro tick)
+// from where its last line had got to, at every setting; RELEASE, and any macro with nothing sounding, at once.
+static void testClairaudientMacroLine() {
+    using namespace clairaudient;
+    auto s = clairaudientSynth();
+    std::vector<float> l, r;
+    s->setMacro(MacroDepth, 0.25f); // nothing sounding: at once
+    CHECK(s->macroNow(MacroDepth) == 0.25f);
+    s->setMacro(MacroDepth, 0.5f);
+    s->noteOn(48, 1.f);
+    renderBlocks(*s, l, r, 4800, 0);
+    s->setMacro(MacroDepth, 1.f);
+    bool straight = true;
+    float most = 0.f;
+    for (int i = 1; i <= 512; ++i) {
+        float a = 0.f, b = 0.f;
+        s->render(&a, &b, 1);
+        const float want = 0.5f + 0.5f * static_cast<float>(i) / 512.f;
+        straight = straight && std::fabs(s->macroNow(MacroDepth) - want) < 1e-6f;
+        if (i == 256) most = s->settingNow(Depth);
+    }
+    CHECK(straight);
+    CHECK(s->macroNow(MacroDepth) == 1.f);
+    CHECK(most > 55.f && most < 90.f); // DEPTH on its way (50 to 100), not there, not still
+    // A new value mid-line: from where the line has got to.
+    s->setMacro(MacroDepth, 0.f);
+    renderBlocks(*s, l, r, 128, 0);
+    s->setMacro(MacroDepth, 1.f);
+    CHECK(std::fabs(s->macroNow(MacroDepth) - 0.75f) < 1e-6f);
+    renderBlocks(*s, l, r, 2400, 0);
+    CHECK(s->macroNow(MacroDepth) == 1.f && s->settingNow(Depth) == 100.f); // landed, and the glide after it
+    s->setMacro(MacroRelease, 0.f); // RELEASE: at once (an envelope's time)
+    CHECK(s->macroNow(MacroRelease) == 0.f);
+    s->setMacro(MacroWidth, 0.f); // a new rate: every line landed
+    s->prepare(48000.f);
+    CHECK(s->macroNow(MacroWidth) == 0.f);
+    // The same however the blocks are cut, with a macro given every 512 samples, as a MOD gives it.
+    auto a = clairaudientSynth(2), b = clairaudientSynth(2);
+    std::vector<float> l1, r1, l2, r2;
+    for (Clairaudient* x : {a.get(), b.get()}) x->noteOn(50, 1.f), x->noteOn(57, 0.8f);
+    std::uint32_t cut = 99;
+    for (int tick = 0; tick < 40; ++tick) {
+        const float v = 0.5f + 0.5f * std::sin(static_cast<float>(tick) * 0.3f);
+        a->setMacro(MacroVShape, v), b->setMacro(MacroVShape, v);
+        a->setMacro(MacroXfade, 1.f - v), b->setMacro(MacroXfade, 1.f - v);
+        std::vector<float> p, q;
+        renderBlocks(*a, p, q, 512, 0);
+        l1.insert(l1.end(), p.begin(), p.end()), r1.insert(r1.end(), q.begin(), q.end());
+        cut = cut * 1103515245u + 12345u;
+        renderBlocks(*b, p, q, 512, cut | 1u);
+        l2.insert(l2.end(), p.begin(), p.end()), r2.insert(r2.end(), q.begin(), q.end());
+    }
+    CHECK(l1 == l2 && r1 == r2);
+    CHECK(rmsOf(l1) > 0.01);
+}
+
+// Fix 4, the core at 2X and up: the knobs read again the sample they move (the module reads them every 32,
+// kept at 1X). SHAPE turned on a sample that is not one of the 32: at 2X the sound moves at once, at 1X on
+// the next of the 32.
+static void testClairaudientKnobsRead() {
+    // What "moved" means: any knob the every-32 read takes, each by itself.
+    {
+        const ClairaudientCore::Knobs k;
+        bool each = ClairaudientCore::sameKnobs(k, k);
+        for (int f = 0; f < 16; ++f) {
+            ClairaudientCore::Knobs m = k;
+            float* v[14] = {&m.freq1, &m.freq2, &m.fine1, &m.fine2, &m.shape1, &m.shape2, &m.xfade, &m.sync1, &m.sync2, &m.revChance,
+                            &m.formantDepth, &m.formantRatio, &m.formantAsym, &m.formantWidth};
+            if (f < 14) *v[f] += 0.25f;
+            else if (f == 14) m.quantizeV = !m.quantizeV;
+            else m.quantizeZ = !m.quantizeZ;
+            each = each && !ClairaudientCore::sameKnobs(k, m) && !ClairaudientCore::sameKnobs(m, k);
+        }
+        CHECK(each);
+    }
+    for (int os : {1, 2, 4}) {
+        std::unique_ptr<ClairaudientCore> kept(new ClairaudientCore), turned(new ClairaudientCore);
+        ClairaudientCore::Knobs k = clairKnobs(os), t = clairKnobs(os);
+        t.shape1 = t.shape2 = 0.9f;
+        const float voct = clairaudient::voctOf(60);
+        const int at = 4801; // (4801 % 32 == 1)
+        int first = -1;
+        for (int i = 0; i < 4900; ++i) {
+            float a = 0.f, b = 0.f, c = 0.f, d = 0.f;
+            kept->beginSample(k, 48000.f);
+            kept->voiceSample(0, voct, voct, a, b);
+            turned->beginSample(i < at ? k : t, 48000.f);
+            turned->voiceSample(0, voct, voct, c, d);
+            if (first < 0 && (a != c || b != d)) first = i;
+        }
+        if (gMeasure) std::printf("CLAIRAUDIENT at %dX: SHAPE turned on sample %d is heard from sample %d\n", os, at, first);
+        CHECK(first >= at);
+        if (os == 1) CHECK(first >= 4832);
+        else CHECK(first < at + 8); // (the decimator's lateness: a few samples)
+    }
+}
+
+// Fix 4, INVOLUTION: each new setting comes in a straight line over 64 samples (a MOD's tick), so a MOD's
+// staircase reaches the module's smoothers as a line. A sweep given every 64 samples is the module's own
+// sums given the sweep every sample, 63 samples late, to float's rounding.
+static void testInvolutionRamp() {
+    std::vector<float> l0, r0;
+    testSound(l0, r0, 9600);
+    auto sweep = [](long i) { // CUTOFF from 0.3 to 0.9 over 3200 samples (50 ticks), from sample 1280
+        const double t = static_cast<double>(i - 1280) / 3200.0;
+        return static_cast<float>(0.3 + 0.6 * (t < 0.0 ? 0.0 : (t > 1.0 ? 1.0 : t)));
+    };
+    auto fx = involution(sweep(0), 0.6f, 0.f, 0.f);
+    std::vector<float> a = l0, b = r0;
+    for (std::size_t at = 0; at < a.size(); at += 64) {
+        fx->setParam(0, sweep(static_cast<long>(at)));
+        fx->process(&a[at], &b[at], 64);
+    }
+    shapetaker::InvolutionCore core;
+    core.setSampleRate(48000.f);
+    shapetaker::InvolutionCore::Controls ctl;
+    ctl.cutoffA = ctl.cutoffB = sweep(0);
+    ctl.resonanceA = ctl.resonanceB = shapetaker::LiquidFilter::RESONANCE_MIN + 0.6f * (shapetaker::LiquidFilter::RESONANCE_MAX - shapetaker::LiquidFilter::RESONANCE_MIN);
+    ctl.form = 0.f, ctl.mod = 0.f;
+    core.reset(ctl);
+    double worst = 0.0, loudest = 0.0;
+    for (std::size_t i = 0; i < l0.size(); ++i) {
+        float oa, ob;
+        ctl.cutoffA = ctl.cutoffB = sweep(static_cast<long>(i) - 63);
+        core.control(ctl);
+        core.voice(ctl, l0[i] * 5.f, r0[i] * 5.f, oa, ob);
+        worst = std::max(worst, static_cast<double>(std::max(std::fabs(oa / 5.f - a[i]), std::fabs(ob / 5.f - b[i]))));
+        loudest = std::max(loudest, static_cast<double>(std::fabs(a[i])));
+    }
+    if (gMeasure) std::printf("INVOLUTION: a sweep in 64-sample ticks against the module's every sample, 63 late: %.2e (loudest %.2f)\n", worst, loudest);
+    CHECK(loudest > 0.05);
+    CHECK(worst < 1e-4); // (stepped, as before fix 4: about 1e-2)
+    // Asleep, the line goes on as it would awake (restFor): a setting turned while asleep, then sound.
+    {
+        auto x = involution(0.3f, 0.6f, 0.f, 0.f), y = involution(0.3f, 0.6f, 0.f, 0.f);
+        x->setParam(0, 0.9f), y->setParam(0, 0.9f);
+        x->restFor(32);
+        std::vector<float> zl(32, 0.f), zr(32, 0.f);
+        y->process(zl.data(), zr.data(), 32);
+        std::vector<float> c = l0, d = r0, e = l0, f = r0;
+        runBlocks(*x, c, d, 0);
+        runBlocks(*y, e, f, 0);
+        CHECK(c == e && d == f);
+    }
+    // Reset lands it: no line after a reset.
+    auto x = involution(0.3f, 0.6f, 0.f, 0.f), y = involution(0.9f, 0.6f, 0.f, 0.f);
+    x->setParam(0, 0.9f);
+    x->reset();
+    std::vector<float> c = l0, d = r0, e = l0, f = r0;
+    runBlocks(*x, c, d, 0);
+    runBlocks(*y, e, f, 0);
+    CHECK(c == e && d == f);
+    // The same however the blocks are cut, a setting given between them (a MOD's tick need not be a block's).
+    auto p = involution(), q = involution();
+    std::vector<float> g = l0, h = r0, m = l0, n = r0;
+    std::uint32_t cut = 5;
+    for (std::size_t at = 0; at < g.size(); at += 480) {
+        const float v = 0.2f + 0.7f * static_cast<float>((at / 480) % 7) / 6.f;
+        p->setParam(0, v), q->setParam(0, v), p->setParam(1, 1.f - v), q->setParam(1, 1.f - v);
+        p->process(&g[at], &h[at], 480);
+        std::size_t done = 0;
+        while (done < 480) {
+            cut = cut * 1103515245u + 12345u;
+            std::size_t frames = 1 + (cut >> 16) % 97;
+            if (done + frames > 480) frames = 480 - done;
+            q->process(&m[at + done], &n[at + done], static_cast<int>(frames));
+            done += frames;
+        }
+    }
+    CHECK(g == m && h == n);
+}
+
 // ---- costs (--measure) ----------------------------------------------------------------------------------
 static void measureCost() {
     using clock = std::chrono::steady_clock;
@@ -991,6 +1163,9 @@ int main(int argc, char** argv) {
         {"testClairaudientEdges", testClairaudientEdges},
         {"testClairaudientSync", testClairaudientSync},
         {"testClairaudientColor", testClairaudientColor},
+        {"testClairaudientMacroLine", testClairaudientMacroLine},
+        {"testClairaudientKnobsRead", testClairaudientKnobsRead},
+        {"testInvolutionRamp", testInvolutionRamp},
     };
     std::vector<std::string> only;
     for (int i = 1; i < argc; ++i) {

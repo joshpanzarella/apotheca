@@ -54,6 +54,8 @@ public:
     int keysSounding() const;
     bool sounding(int note) const; // a key playing this note (or about to, after a stolen slot's fade)
     long samplesRendered() const;  // samples a key was worked out for (sleep does none)
+    float macroNow(int macro) const;  // where a macro's straight line has got to (0..1)
+    float settingNow(int id) const;   // where a setting has slid to, macros on it (the setting's units)
 
 private:
     struct State;

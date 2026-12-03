@@ -257,6 +257,14 @@ struct ClairaudientCore {
     static float quantizeToOctave(float voltage) { return std::round(clamp(voltage, -2.f, 2.f)); }
     static float quantizeToSemitone(float semitones, float range) { return std::round(clamp(semitones, -range, range)); }
 
+    // What the every-32 read takes, the same as when it last took it.
+    static bool sameKnobs(const Knobs& a, const Knobs& b) {
+        return a.freq1 == b.freq1 && a.freq2 == b.freq2 && a.fine1 == b.fine1 && a.fine2 == b.fine2 && a.shape1 == b.shape1 &&
+               a.shape2 == b.shape2 && a.xfade == b.xfade && a.sync1 == b.sync1 && a.sync2 == b.sync2 && a.revChance == b.revChance &&
+               a.formantDepth == b.formantDepth && a.formantRatio == b.formantRatio && a.formantAsym == b.formantAsym &&
+               a.formantWidth == b.formantWidth && a.quantizeV == b.quantizeV && a.quantizeZ == b.quantizeZ;
+    }
+
     // ---- once a sample ----------------------------------------------------------------------------
     void beginSample(const Knobs& k, float sampleRate) {
         sampleTime = 1.f / sampleRate;
@@ -293,7 +301,10 @@ struct ClairaudientCore {
             cachedDCCoeff = 1.f - (2.f * float(M_PI) * 10.f / sampleRate);
             colorDCCoeff = 1.f - (2.f * float(M_PI) * COLOR_DC_HZ / sampleRate);
         }
-        if (paramDecimationCounter == 0) {
+        // FIX 4, 2X and up: the knobs read again the sample they move, not on the next of every 32 (the module's,
+        // kept at 1X), so a glided knob is a line, not 32-sample steps. Unmoved, they read the same: nothing changes.
+        if (paramDecimationCounter == 0 || (oversample > 1 && !sameKnobs(k, lastRead))) {
+            lastRead = k;
             cachedBasePitch1 = k.freq1;
             if (k.quantizeV) cachedBasePitch1 = quantizeToOctave(cachedBasePitch1);
             cachedBaseSemitoneZ = k.freq2;
@@ -931,6 +942,7 @@ struct ClairaudientCore {
 
     int paramDecimationCounter = 0, driftDecimationCounter = 0;
     int oversample = 4, lastAskedOversample = 0, cachedOversample = 0;
+    Knobs lastRead; // (what the knobs read last: 2X and up read them again when they move)
     int crossfadeModeLocal = 0, waveformModeLocal = 0;
     bool updateDrift = true;
     float sampleTime = 1.f / 48000.f, driftSampleTime = 1.f / 48000.f;
