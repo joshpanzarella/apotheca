@@ -92,6 +92,7 @@
 #include "drum_voices.hpp"
 #include "power_off.hpp"
 #include "redraw.hpp"
+#include "faceplate.hpp"
 #include "side_panel.hpp"
 #include "pass_wait.hpp"
 #include "bench_run.hpp"
@@ -435,6 +436,10 @@ int main(int argc, char** argv) {
     // phone), never on the handheld. It goes with the renderer, as the letters.
     std::unique_ptr<KnobArt> knobArt(new KnobArt(renderer));
     gKnobArt = knobArt.get();
+    // The phone's faceplate (faceplate.hpp): the leather, the bezel, the screws and the printed words, baked once into a
+    // texture the first time a frame with a panel is drawn above scale 1. Never on the handheld. It goes with the renderer.
+    std::unique_ptr<faceplate::Faceplate> plate(new faceplate::Faceplate(renderer));
+    gFaceplate = plate.get();
 
     // ---- the controls ----------------------------------------------------------------
     // What the device has, for the log: a start that hears no buttons leaves
@@ -731,6 +736,7 @@ int main(int argc, char** argv) {
         while (wait.next(event)) { // (what came during the rest first, then SDL's own)
             if (event.type != SDL_JOYAXISMOTION && event.type != SDL_CONTROLLERAXISMOTION) stirred = true;
             if (life.handle(event)) continue; // (the phone's audio session: a call, the headphones out)
+            if (event.type == SDL_RENDER_TARGETS_RESET || event.type == SDL_RENDER_DEVICE_RESET) gFaceplate->forget(), redraw.forget(); // (baked again)
             if (event.type == SDL_QUIT) running = false;
             // The phone turned round: the island changes side, so the screen and the panel swap (phone_layout.hpp).
             if (platform::kPhone && event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) {
@@ -972,6 +978,7 @@ int main(int argc, char** argv) {
     fonts.unload();
     fixedFonts.unload();
     gKnobArt = nullptr, knobArt.reset();
+    gFaceplate = nullptr, plate.reset();
     SDL_DestroyRenderer(renderer);
     if (memory) SDL_FreeSurface(memory);
     SDL_DestroyWindow(window);

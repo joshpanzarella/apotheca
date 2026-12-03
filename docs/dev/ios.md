@@ -476,6 +476,43 @@ equivalent: `>=` for `>` where the step equals the distance left, and `target >=
   program would leave out shows the last picture, and without `kStirMotion` a pass goes wrong. It is in `phone_test`,
   not `idle_test`, because idle_test draws the 640 x 480 screen alone (the meters' rule is held the same way).
 
+### The faceplate (batch H3, 2026-12-03)
+
+**Material A, the owner's call (2026-12-03): the Shapetaker leather and brass.** `app/faceplate.hpp`. On a frame with
+a panel above scale 1 the canvas round the screen is no longer cleared to `bg`: it is a faceplate.
+
+- **The leather**: `assets/faceplate/leather_grain.png`, a grey crop of the owner's leather (its README; made by
+  `scripts/make-faceplate-art.py`), 1311 x 603, scaled up with bilinear filtering. **A material is grain times a
+  name**: a dark theme's leather is `bg` toward `panel` (30%) times the grain; a light theme's is `bg` toward `line`
+  (25%), its grain softened to 18% (`kLightGrainSoftened`), so LATTE gets pale leather. Light from the upper left,
+  +-12% across the canvas (`kLeatherLight`), the same whichever way the phone is turned.
+- **The bezel**: 18 real pixels each side of the screen (`kBezelSide`), in bands from the outside in: the rim in its own
+  shadow (`brass` x 0.55), `brass`, a bright bevel (`brass` toward the theme's lightest name), darker `brass`, then a
+  3-pixel lip of the theme's darkest name the screen sits in. Over and under it is the lip alone: the screen is 1200 of
+  the 1206 rows (a whole bezel needs a smaller scale: open question 7, kept at 2.5x). On the panel's side it covers the
+  10-pixel gap and 8 of the panel's 20-pixel inset, where the panel draws nothing. Its shadow falls down and right.
+- **Screws**: four brass slotted screws (`kScrewRadius` 17), each slot at its own angle, a highlight toward the light,
+  a soft shadow down and right. Two 70 from the island's edge, two in the middle of the far margin, at y 230 and 976:
+  clear of the rounded corners and the island (`phone_test` holds both ways round). **Drawn in code, not from art**: the
+  Shapetaker art the owner licensed has no screw (Rack's own screws are Rack's).
+- **The printed words**: LEVELS, SCOPE, SONG (LANE while a lane is open) and their rules are printed on the faceplate
+  in `SidePanel::legendColour()` (`text` a quarter toward `brass`: printed cream), and the panel leaves them out and
+  fills no background (`draw(..., printed)`), so the leather shows round its parts. **Words that change** (the track
+  and its level, SCENE 1 OF 3) are drawn by the panel as before: their windows are batch H4.
+- **Baked once.** The material (leather, bezel, screws, shadows) is made on the CPU into a texture: **about 70 ms on this
+  desk**, again only when the theme or the way round changes (to be timed on the phone). The printed words go onto a
+  copy of it (a render target: SDL's software renderer and Metal both have them) when the text size or their places
+  change (a lane opened, a row of level cells added): one copy and three words. Each frame: one copy of the texture.
+  Where a renderer has no render targets, the words are drawn over the material each frame. `SDL_RENDER_TARGETS_RESET`
+  bakes it again (main.cpp). It is 12.6 MB a texture on the GPU, two of them.
+- **The handheld is untouched**: `drawFrame` takes the faceplate only on a frame with a panel; `Faceplate::draw` says no
+  at scale 1 or without a panel, before anything is read (`phone_test`: nothing baked or drawn, the 640 x 480 picture
+  the same as without it). The stills at scale 1 were compared before and after: the same to the pixel (the report of
+  batch H3).
+- **Checked**: `phone_test` (the parts' places both ways round, every theme's leather from its names, the bands, the
+  screws, the shadows, the screen's pixels untouched, the words printed, when it bakes again); light theme (LATTE) and
+  XL seen in the stills. **Seen only on the desk** (the software renderer), not on a phone's Metal.
+
 ### The stills
 
 `--phone` (or `--phone-right`) with any `--view`: a 2622 x 1206 still. Kept in `docs/plans/iphone/`:

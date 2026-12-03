@@ -44,19 +44,19 @@ bool SidePanel::laneAt(const LaneLayout& l, float x, float y, bool hold, int* st
 // the bar's sixteen steps as columns (a written step a bar to its value in purple, as the screen draws it (brass while a finger draws); an empty one a dim
 // line at the knob's value, "rests at the knob"), the cursor's step outlined, the step playing marked in purple, and
 // the value under the cursor in words at the foot.
-void SidePanel::drawLane(SDL_Renderer* r, const Fonts& fonts, const App& app, const AutoEditor& lane, int w, int h) const {
+void SidePanel::drawLane(SDL_Renderer* r, const Fonts& fonts, const App& app, const AutoEditor& lane, int w, int h, bool printed) const {
     const Project& project = app.session().project;
     const LaneLayout l = laneLayout(w, h);
-    fill(r, 0, 0, w, h, kBg);
+    if (!printed) fill(r, 0, 0, w, h, kBg); // (on the faceplate: the leather shows)
     char name[48];
     laneName(project, lane.lane(), name, sizeof name);
     const Font& small = fonts.small;
     const float ty = l.head.y + (l.head.h - small.capHeight()) / 2.f - 2.f;
-    small.draw(r, l.head.x, ty, "LANE", kDim);
+    if (!printed) small.draw(r, l.head.x, ty, "LANE", kDim); // (on the faceplate it is printed)
     const float room = l.head.w - small.width("LANE") - 12.f;
     const Font& nf = fonts.within(&Fonts::small, name, room);
     nf.drawRight(r, l.head.x + l.head.w, ty, cutToRoom(name, nf, room).c_str(), kPurple);
-    fill(r, l.head.x, l.head.y + l.head.h - 3, l.head.w, 1, kLine);
+    if (!printed) fill(r, l.head.x, l.head.y + l.head.h - 3, l.head.w, 1, kLine);
     // The cell's bars: a mark each, the one shown lit.
     const int bars = lane.barsShown() < 1 ? 1 : lane.barsShown();
     char barWords[24];

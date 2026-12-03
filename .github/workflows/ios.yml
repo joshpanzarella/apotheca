@@ -69,6 +69,7 @@ jobs:
           n=$(ls "$app/chords"/*.json | wc -l); echo "chord packs: $n"; test "$n" -gt 10
           ls "$app/licences"; test "$(ls "$app/licences" | wc -l)" -ge 7
           n=$(ls "$app/knobs"/*.png | wc -l); echo "knob art: $n"; test "$n" -eq 18
+          test -f "$app/faceplate/leather_grain.png"; echo "faceplate grain: yes"
           # (nothing left in a folder named after an unexpanded Xcode setting)
           test -z "$(find build-ios -path '*EFFECTIVE_PLATFORM_NAME*' -print -quit)"
 

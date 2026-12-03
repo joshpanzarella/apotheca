@@ -30,6 +30,8 @@
 #include "auto_editor.hpp"
 #include "auto_lane.hpp"
 #include "draw_scale.hpp"
+#include "faceplate.hpp"
+#include "knob_art.hpp"
 #include "motion.hpp"
 #include "phone_layout.hpp"
 #include "platform.hpp"
@@ -430,6 +432,270 @@ void testPanelBesideScreen(const std::string& folder) {
         const SDL_Rect cell = scaled::rectFor(f.panelPlace(), l.fader[0].x, l.fader[0].y, l.fader[0].w, l.fader[0].h);
         CHECK(whole.at(cell.x + 1, cell.y + cell.h / 2) == argb(ui::kTeal));
     }
+}
+
+// ---- the faceplate (faceplate.hpp: batch H3) --------------------------------------------------------------------
+// Its parts' places; its colours from the theme's names; baked once and again only when its key changes; the printed
+// words baked in; the screen's pixels untouched; and on the handheld's frame nothing of it read, baked or drawn.
+SDL_Color pixel(const Surface& s, int x, int y) {
+    const Uint32 p = s.at(x, y);
+    return {static_cast<Uint8>(p >> 16), static_cast<Uint8>(p >> 8), static_cast<Uint8>(p), 255};
+}
+bool brassish(SDL_Color c) { // a shade of the theme's brass: its three in the same proportion, near enough
+    const SDL_Color b = ui::kBrass;
+    const float k = (c.r + c.g + c.b + 1.f) / (b.r + b.g + b.b + 1.f);
+    return std::fabs(c.r - b.r * k) < 14.f && std::fabs(c.g - b.g * k) < 14.f && std::fabs(c.b - b.b * k) < 14.f && k > 0.3f && k < 1.6f;
+}
+
+void testFaceplateParts() {
+    for (bool left : {true, false}) {
+        const CanvasFrame f = phoneFrame(left);
+        const faceplate::Parts p = faceplate::partsFor(f);
+        const SDL_Rect canvas = {0, 0, f.canvasW, f.canvasH};
+        CHECK(p.screen.x == f.screenX && p.screen.y == f.screenY && p.screen.w == 1600 && p.screen.h == 1200);
+        CHECK(inside(p.bezel, canvas) && inside(p.screen, p.bezel));
+        CHECK(p.bezel.x == p.screen.x - faceplate::kBezelSide && p.bezel.w == p.screen.w + 2 * faceplate::kBezelSide);
+        CHECK(p.bezel.y == 0 && p.bezel.h == f.canvasH); // over and under: all the room there is
+        // The bezel goes into the panel's inset, never as far as its parts.
+        const SDL_Rect panel = scaled::rectFor(f.panelPlace(), SidePanel::kInset, 0, f.panelW - 2 * SidePanel::kInset, f.panelH);
+        CHECK(!overlap(p.bezel, panel));
+        const SDL_Rect panelAll = scaled::rectFor(f.panelPlace(), 0, 0, f.panelW, f.panelH);
+        for (int i = 0; i < 4; ++i) {
+            const faceplate::Screw& s = p.screws[i];
+            const int r = faceplate::kScrewRadius;
+            const SDL_Rect box = {static_cast<int>(s.x) - r, static_cast<int>(s.y) - r, 2 * r, 2 * r};
+            CHECK(inside(box, canvas));
+            CHECK(!overlap(box, p.bezel) && !overlap(box, panelAll)); // in the margins
+            // Clear of the rounded corners (about 165 round): in a corner's square, inside its circle.
+            for (float cx : {165.f, f.canvasW - 165.f})
+                for (float cy : {165.f, f.canvasH - 165.f}) {
+                    const bool inSquare = (cx < 1000.f ? s.x - r < cx : s.x + r > cx) && (cy < 600.f ? s.y - r < cy : s.y + r > cy);
+                    if (inSquare) CHECK(std::hypot(s.x - cx, s.y - cy) + r <= 165.f);
+                }
+            // Clear of the island (about 126 x 380 real, at the island's edge, in the middle).
+            const SDL_Rect island = {left ? 0 : f.canvasW - 130, f.canvasH / 2 - 200, 130, 400};
+            CHECK(!overlap(box, island));
+        }
+        // Turned round, the same parts mirrored.
+        const faceplate::Parts q = faceplate::partsFor(phoneFrame(!left));
+        for (int i = 0; i < 4; ++i) CHECK(std::fabs(q.screws[i].x - (f.canvasW - p.screws[i].x)) < 1.f && q.screws[i].y == p.screws[i].y);
+        CHECK(q.bezel.x == f.canvasW - (p.bezel.x + p.bezel.w));
+    }
+}
+
+void testFaceplateColours() {
+    faceplate::Grain g;
+    CHECK(!g.from({}, 0, 0) && g.empty() && g.at(0.5f, 0.5f) == 1.f);
+    CHECK(!g.from(std::vector<unsigned char>(4, 0), 2, 2)); // no grain in black
+    CHECK(!g.from(std::vector<unsigned char>(3, 9), 2, 2)); // too few
+    CHECK(g.from({10, 30, 30, 10}, 2, 2));
+    CHECK(std::fabs(g.at(0.f, 0.f) - 0.5f) < 1e-5f && std::fabs(g.at(1.f, 0.f) - 1.5f) < 1e-5f);
+    CHECK(std::fabs(g.at(0.f, 1.f) - 1.5f) < 1e-5f && std::fabs(g.at(1.f, 1.f) - 0.5f) < 1e-5f);
+    CHECK(std::fabs(g.at(0.5f, 0.5f) - 1.f) < 1e-5f); // bilinear, the middle
+    CHECK(std::fabs(g.at(0.25f, 0.f) - 0.75f) < 1e-5f && std::fabs(g.at(0.f, 0.25f) - 0.75f) < 1e-5f);
+    CHECK(std::fabs(g.at(-3.f, 7.f) - 1.5f) < 1e-5f); // held to its edges
+    // The real grain: read, its mean 1.
+    std::vector<unsigned char> grey;
+    int w = 0, h = 0;
+    CHECK(readArtPng("faceplate", "leather_grain.png", 1, grey, &w, &h));
+    CHECK(w == 1311 && h == 603);
+    faceplate::Grain leatherGrain;
+    CHECK(leatherGrain.from(grey, w, h));
+    double sum = 0.0;
+    for (float v : leatherGrain.m) sum += v;
+    CHECK(std::fabs(sum / leatherGrain.m.size() - 1.0) < 1e-3);
+    // A material is grain times a name: a dark theme's leather is bg toward panel; a light theme's bg toward line, its
+    // grain softened. The light from the upper left.
+    for (int theme = 0; theme < kThemes; ++theme) {
+        ui::useTheme(theme);
+        const SDL_Color mid = faceplate::leather(1.f, 1311, 603, 2622, 1206); // the middle: no light, no grain
+        const SDL_Color& bg = ui::kBg;
+        const SDL_Color toward = ui::lightTheme() ? ui::kLine : ui::kPanel;
+        const float t = ui::lightTheme() ? 0.25f : 0.3f;
+        CHECK(std::abs(mid.r - static_cast<int>(std::lround(bg.r + (toward.r - bg.r) * t))) <= 1);
+        CHECK(std::abs(mid.g - static_cast<int>(std::lround(bg.g + (toward.g - bg.g) * t))) <= 1);
+        CHECK(std::abs(mid.b - static_cast<int>(std::lround(bg.b + (toward.b - bg.b) * t))) <= 1);
+        const SDL_Color upLeft = faceplate::leather(1.f, 0, 0, 2622, 1206), downRight = faceplate::leather(1.f, 2621, 1205, 2622, 1206);
+        const float lit = (upLeft.r + upLeft.g + upLeft.b) / static_cast<float>(mid.r + mid.g + mid.b + 1);
+        CHECK(lit > 1.06f && lit < 1.16f);
+        CHECK(downRight.r + downRight.g + downRight.b < mid.r + mid.g + mid.b);
+        const SDL_Color grained = faceplate::leather(1.5f, 1311, 603, 2622, 1206);
+        const float rise = (grained.r + grained.g + grained.b) / static_cast<float>(mid.r + mid.g + mid.b + 1);
+        if (ui::lightTheme()) CHECK(rise > 1.03f && rise < 1.15f); // softened
+        else CHECK(rise > 1.3f);
+    }
+    ui::useTheme(kThemeBrown);
+    // Baked: the bezel's bands are brass, the lip dark, the screws brass with a dark slot, the leather the leather.
+    const CanvasFrame f = phoneFrame();
+    std::vector<Uint32> px(static_cast<std::size_t>(f.canvasW) * f.canvasH, 0xff123456u);
+    const auto began = std::chrono::steady_clock::now();
+    faceplate::bake(px.data(), f.canvasW, f, leatherGrain);
+    std::printf("  the faceplate baked on this desk in %.1f ms (2622 x 1206, the CPU)\n",
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
+    const auto colourAt = [&](int x, int y) {
+        const Uint32 p = px[y * f.canvasW + x];
+        return SDL_Color{static_cast<Uint8>(p >> 16), static_cast<Uint8>(p >> 8), static_cast<Uint8>(p), 255};
+    };
+    const faceplate::Parts parts = faceplate::partsFor(f);
+    for (int d : {5, 15, 17}) { // (the bevel, 12 to 14 out, is brass toward the lightest: checked below)
+        CHECK(brassish(colourAt(parts.screen.x - d, 600)));
+        CHECK(brassish(colourAt(parts.screen.x + parts.screen.w - 1 + d, 600)));
+    }
+    const SDL_Color lip = colourAt(parts.screen.x - 2, 600), lipTop = colourAt(800, parts.screen.y - 1);
+    CHECK(lip.r + lip.g + lip.b < (ui::kBg.r + ui::kBg.g + ui::kBg.b)); // darker than the theme's darkest
+    CHECK(lip.r == lipTop.r && lip.g == lipTop.g && lip.b == lipTop.b);
+    CHECK(px[600 * f.canvasW + parts.screen.x + 800] != 0xff123456u); // (under the screen: leather; the screen covers it)
+    const SDL_Color outer = colourAt(parts.screen.x - 17, 600), bevel = colourAt(parts.screen.x - 13, 600), inner = colourAt(parts.screen.x - 8, 600);
+    CHECK(bevel.r > outer.r && bevel.r > inner.r); // the bevel catches the light; the rim is in its own shadow
+    const SDL_Color band = colourAt(parts.screen.x - 15, 600);
+    CHECK(inner.r < band.r);
+    CHECK(bevel.b > band.b + 10); // the bevel is brass toward the lightest name, not plain brass
+    CHECK(outer.r * 10 < band.r * 7); // the rim darker than the brass band by more than a shade
+    // Under the screen: the leather, not the bezel's lip (the screen covers it, but the bezel stops at its edge).
+    const SDL_Color under = colourAt(parts.screen.x + 1, 600);
+    const SDL_Color underWant = faceplate::leather(leatherGrain.at((parts.screen.x + 1.5f) / f.canvasW, 600.5f / f.canvasH), parts.screen.x + 1, 600, f.canvasW, f.canvasH);
+    CHECK(std::abs(under.r - underWant.r) <= 1 && std::abs(under.g - underWant.g) <= 1 && std::abs(under.b - underWant.b) <= 1);
+    for (const faceplate::Screw& s : parts.screws) {
+        const float a = (s.angle + 90.f) * 3.14159f / 180.f; // across the slot
+        CHECK(brassish(colourAt(static_cast<int>(s.x + 9.f * std::cos(a)), static_cast<int>(s.y + 9.f * std::sin(a)))));
+        const SDL_Color slot = colourAt(static_cast<int>(s.x), static_cast<int>(s.y));
+        CHECK(slot.r + slot.g + slot.b < 60);
+        const SDL_Color rim = colourAt(static_cast<int>(s.x + faceplate::kScrewRadius - 1), static_cast<int>(s.y));
+        CHECK(brassish(rim) && rim.r < colourAt(static_cast<int>(s.x + 9.f * std::cos(a)), static_cast<int>(s.y + 9.f * std::sin(a))).r);
+        // Its shadow: down and right of it, darker than the same spot's leather; up and left, not.
+        const int sx = static_cast<int>(s.x) + 10, sy = static_cast<int>(s.y) + 10; // (+3 each: just past its rim, down and right)
+        const SDL_Color sh = colourAt(sx + 3, sy + 3);
+        const SDL_Color shWant = faceplate::leather(leatherGrain.at((sx + 3 + 0.5f) / f.canvasW, (sy + 3 + 0.5f) / f.canvasH), sx + 3, sy + 3, f.canvasW, f.canvasH);
+        CHECK(sh.r + 2 < shWant.r);
+    }
+    // Far from every part: the leather, as leather() says.
+    const SDL_Color away = colourAt(2560, 600);
+    const SDL_Color want = faceplate::leather(leatherGrain.at((2560 + 0.5f) / f.canvasW, (600 + 0.5f) / f.canvasH), 2560, 600, f.canvasW, f.canvasH);
+    CHECK(std::abs(away.r - want.r) <= 1 && std::abs(away.g - want.g) <= 1 && std::abs(away.b - want.b) <= 1);
+    // The bezel's shadow falls right of its right edge (on the panel's inset), not left of its left one.
+    const int rightOut = parts.bezel.x + parts.bezel.w + 1, leftOut = parts.bezel.x - 3;
+    const SDL_Color shaded = colourAt(rightOut, 600), plain = colourAt(leftOut, 600);
+    const SDL_Color shadedWant = faceplate::leather(leatherGrain.at((rightOut + 0.5f) / f.canvasW, (600 + 0.5f) / f.canvasH), rightOut, 600, f.canvasW, f.canvasH);
+    const SDL_Color plainWant = faceplate::leather(leatherGrain.at((leftOut + 0.5f) / f.canvasW, (600 + 0.5f) / f.canvasH), leftOut, 600, f.canvasW, f.canvasH);
+    CHECK(shaded.r + 3 < shadedWant.r);
+    CHECK(std::abs(plain.r - plainWant.r) <= 1);
+}
+
+void testFaceplateDrawn(const std::string& folder) {
+    Rig rig(folder + "/plate", "song");
+    for (int i = 0; i < 20; ++i) rig.pass();
+    const CanvasFrame f = phoneFrame();
+    SidePanel panel;
+    panel.update(rig.app->session(), rig.clock);
+    { // the handheld's frame (and any frame with no panel, or at scale 1): nothing of it baked or drawn, the picture as before
+        Surface with(640, 480), without(640, 480);
+        faceplate::Faceplate plate(with.r);
+        const unsigned long baked = faceplate::baked(), drawn = faceplate::drawn();
+        gFaceplate = &plate;
+        drawFrame(with.r, *with.fonts, *rig.app, handheldFrame(), panel, [&] { rig.app->draw(with.r, *with.fonts); });
+        CHECK(!plate.draw(handheldFrame(), *with.fonts, *rig.app));
+        CanvasFrame moved = handheldFrame();
+        moved.canvasW = 660, moved.screenX = 10; // scale 1, moved, no panel
+        CHECK(!plate.draw(moved, *with.fonts, *rig.app));
+        CanvasFrame noPanel = phoneFrame();
+        noPanel.panel = false;
+        CHECK(!plate.draw(noPanel, *with.fonts, *rig.app));
+        CanvasFrame flat = phoneFrame();
+        flat.scale = 1.f;
+        CHECK(!plate.draw(flat, *with.fonts, *rig.app));
+        gFaceplate = nullptr;
+        rig.app->draw(without.r, *without.fonts);
+        CHECK(with.part(0, 0, 640, 480) == without.part(0, 0, 640, 480));
+        CHECK(faceplate::baked() == baked && faceplate::drawn() == drawn);
+    }
+    Surface canvas(f.canvasW, f.canvasH, f.scale), alone(f.canvasW, f.canvasH, f.scale);
+    faceplate::Faceplate plate(canvas.r);
+    gFaceplate = &plate;
+    const unsigned long baked = faceplate::baked(), drawn = faceplate::drawn(), printed = faceplate::printed();
+    canvas.clear(0xff123456u);
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    CHECK(faceplate::baked() == baked + 1 && faceplate::drawn() == drawn + 1 && faceplate::printed() == printed + 1);
+    CHECK(plate.legendsBaked()); // (the software renderer draws into a texture)
+    // The screen's pixels are the screen's: the same as it drawn alone.
+    scaled::gPlace = f.screenPlace();
+    rig.app->draw(alone.r, *alone.fonts);
+    scaled::gPlace = scaled::Place();
+    CHECK(canvas.part(f.screenX, f.screenY, 1600, 1200) == alone.part(f.screenX, f.screenY, 1600, 1200));
+    // Nothing of the cleared colour is left: the faceplate covers the canvas.
+    bool covered = true;
+    for (int y = 0; y < f.canvasH; y += 7)
+        for (int x = 0; x < f.canvasW; x += 7)
+            if (canvas.at(x, y) == 0xff123456u) covered = false;
+    CHECK(covered);
+    // LEVELS is printed: some of its pixels are the printed colour, none the old dim one.
+    const SidePanel::Layout l = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount());
+    const auto countIn = [&](const SDL_Rect& logical, SDL_Color c) {
+        const SDL_Rect at = scaled::rectFor(f.panelPlace(), logical.x, logical.y, logical.w, logical.h);
+        int n = 0;
+        for (int y = at.y; y < at.y + at.h; ++y)
+            for (int x = at.x; x < at.x + at.w; ++x) n += canvas.at(x, y) == argb(c) ? 1 : 0;
+        return n;
+    };
+    const SDL_Rect levelsWord = {l.levelsHead.x, l.levelsHead.y, 60, l.levelsHead.h - 4};
+    CHECK(countIn(levelsWord, SidePanel::legendColour()) > 40 && countIn(levelsWord, ui::kDim) == 0);
+    CHECK(countIn({l.scopeHead.x, l.scopeHead.y, 60, l.scopeHead.h - 4}, SidePanel::legendColour()) > 40);
+    CHECK(countIn({l.songHead.x, l.songHead.y, 50, l.songHead.h - 4}, SidePanel::legendColour()) > 40);
+    CHECK(countIn({l.levelsHead.x, l.levelsHead.y + l.levelsHead.h - 3, l.levelsHead.w, 1}, ui::kLine) > 1000); // its rule
+    // The leather shows through the panel: no background filled over it (under the map: bare leather, never bg).
+    CHECK(countIn({150, 440, 40, 20}, ui::kBg) < 500); // (of 5000: a grain may meet bg's own colour here and there)
+    // Drawn again: not baked again. A new theme, the way round, a lane open or forgotten: baked again.
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    CHECK(faceplate::baked() == baked + 1 && faceplate::drawn() == drawn + 2 && faceplate::printed() == printed + 1);
+    ui::useTheme(kThemeLatte);
+    CHECK(plate.draw(f, *canvas.fonts, *rig.app));
+    CHECK(faceplate::baked() == baked + 2);
+    const SDL_Color pale = pixel(canvas, 2560, 600);
+    CHECK(pale.r + pale.g + pale.b > 400); // pale leather on a light theme
+    ui::useTheme(kThemeBrown);
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app));
+    CHECK(faceplate::baked() == baked + 3);
+    plate.forget();
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app));
+    CHECK(faceplate::baked() == baked + 4);
+    CHECK(SidePanel::legendKey(*rig.app, f.panelW, f.panelH) == 1);
+    { // a canvas of another size (none yet, but a phone could have one): baked at its size, drawn at its size
+        CanvasFrame narrow = phoneFrame();
+        narrow.canvasW = 2560;
+        CHECK(plate.draw(narrow, *canvas.fonts, *rig.app));
+        const faceplate::Screw far = faceplate::partsFor(narrow).screws[2];
+        CHECK(std::fabs(far.x - (narrow.panelX + 750 + 2560) / 2.f) < 1.f);
+        const SDL_Color slot = pixel(canvas, static_cast<int>(far.x), static_cast<int>(far.y));
+        CHECK(slot.r + slot.g + slot.b < 60);
+        // To the pixel, as baked at its size: the far margin, every pixel.
+        std::vector<unsigned char> grey;
+        int gw = 0, gh = 0;
+        faceplate::Grain grain;
+        CHECK(readArtPng("faceplate", "leather_grain.png", 1, grey, &gw, &gh) && grain.from(grey, gw, gh));
+        std::vector<Uint32> want(static_cast<std::size_t>(narrow.canvasW) * narrow.canvasH);
+        faceplate::bake(want.data(), narrow.canvasW, narrow, grain);
+        int differ = 0;
+        for (int y = 0; y < narrow.canvasH; y += 3)
+            for (int x = 2512; x < narrow.canvasW; ++x) differ += canvas.at(x, y) != want[y * narrow.canvasW + x] ? 1 : 0;
+        CHECK(differ == 0);
+        CHECK(faceplate::baked() == baked + 5);
+        CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app)); // (back as it was)
+    }
+    Rig twelve(folder + "/plate12", "song-mixer-12");
+    for (int i = 0; i < 4; ++i) twelve.pass();
+    CHECK(SidePanel::legendKey(*twelve.app, f.panelW, f.panelH) == 3);
+    Rig lane(folder + "/plate-lane", "auto-lane");
+    for (int i = 0; i < 6; ++i) lane.pass();
+    CHECK(SidePanel::legendKey(*lane.app, f.panelW, f.panelH) == -1);
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *lane.app));
+    CHECK(faceplate::baked() == baked + 6); // a lane open: the words printed again, the material kept
+    CHECK(faceplate::printed() == printed + 7);
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app));
+    CHECK(faceplate::printed() == printed + 8);
+    rig.app->session().setTextSize(kTextXl); // the text size alone: the words printed again
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app));
+    CHECK(faceplate::baked() == baked + 6 && faceplate::printed() == printed + 9);
+    rig.app->session().setTextSize(kTextLarge);
+    gFaceplate = nullptr;
 }
 
 // ---- the redraw's rule, held to the picture (as idle_test holds it for the screen) -------------------
@@ -835,6 +1101,9 @@ int main(int argc, char** argv) {
     testPanelLayout();
     testMovedAtOneIsTheHandheld(folder);
     testPanelBesideScreen(folder);
+    testFaceplateParts();
+    testFaceplateColours();
+    testFaceplateDrawn(folder);
     testPanelRedraw(folder);
     testFaders(folder);
     testMotion(folder);

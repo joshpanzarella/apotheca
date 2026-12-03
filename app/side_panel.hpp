@@ -12,6 +12,7 @@
 
 #include <vector>
 
+#include "faceplate.hpp"
 #include "motion.hpp"
 #include "phone_layout.hpp"
 #include "touch_gesture.hpp"
@@ -58,8 +59,16 @@ public:
     }
     // Once a pass, before the redraw asks: reads the meters (the engine's peaks: no lock).
     void update(const Session& session, Uint32 nowMs);
-    // Drawn at the place set (draw_scale.hpp), `w` x `h` logical.
-    void draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w, int h) const;
+    // Drawn at the place set (draw_scale.hpp), `w` x `h` logical. `printed`: on the phone's faceplate (faceplate.hpp),
+    // which carries the background and the fixed words (drawLegends), so they are left out here.
+    void draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w, int h, bool printed = false) const;
+    // The words that never change (LEVELS, SCOPE, SONG; LANE while a lane is open) and the rules under them, in the
+    // faceplate's printed colour (legendColour): drawn into the faceplate once (faceplate.hpp), at the place set.
+    static void drawLegends(SDL_Renderer* r, const Fonts& fonts, const App& app, int w, int h);
+    // Where they are, as a number (the faceplate is baked again when it changes): the rows of level cells, or -1
+    // while a lane is open.
+    static int legendKey(const App& app, int w, int h);
+    static SDL_Color legendColour(); // printed cream: text toward brass
     // What it draws that moves with no button: each meter's height in its pixels, then the scope's
     // pixels (redraw.hpp compares them to the last picture's).
     void readouts(const Session& session, int w, int h, std::vector<float>& out) const;
@@ -105,7 +114,7 @@ private:
     float lastValue_ = 0.f;
     bool fingerDown_ = false, mouseDown_ = false;
     SDL_FingerID finger_ = 0;
-    void drawLane(SDL_Renderer* r, const Fonts& fonts, const App& app, const AutoEditor& lane, int w, int h) const;
+    void drawLane(SDL_Renderer* r, const Fonts& fonts, const App& app, const AutoEditor& lane, int w, int h, bool printed) const;
 
     float shownDb_[kNumTracks] = {}; // each meter as it stands, dB (kMeterFloorDb: silent)
     motion::Motor level_[kNumTracks]; // each LEVEL's cap
@@ -117,7 +126,7 @@ private:
 // A whole frame on the canvas: the app's screen at the frame's place and, where the frame has one,
 // the side panel beside it (the canvas cleared to the theme's background first). On the handheld's
 // frame it is app.draw and nothing else. `screen`: draws the screen (app.draw, or the controls setup).
-void drawPanelPart(SDL_Renderer* r, const Fonts& fonts, const App& app, const CanvasFrame& frame, const SidePanel& panel);
+void drawPanelPart(SDL_Renderer* r, const Fonts& fonts, const App& app, const CanvasFrame& frame, const SidePanel& panel, bool printed = false);
 void clearCanvas(SDL_Renderer* r, const CanvasFrame& frame);
 
 template <class DrawScreen>
@@ -126,10 +135,12 @@ void drawFrame(SDL_Renderer* r, const Fonts& fonts, const App& app, const Canvas
         screen();
         return;
     }
-    clearCanvas(r, frame);
+    // The phone's faceplate (faceplate.hpp: only with a panel, above scale 1), or the theme's background.
+    const bool plate = gFaceplate && gFaceplate->draw(frame, fonts, app);
+    if (!plate) clearCanvas(r, frame);
     scaled::gPlace = frame.screenPlace();
     screen();
-    drawPanelPart(r, fonts, app, frame, panel);
+    drawPanelPart(r, fonts, app, frame, panel, plate);
     scaled::gPlace = scaled::Place();
 }
 

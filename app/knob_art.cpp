@@ -49,6 +49,30 @@ const char* knobKindName(KnobKind kind) { return kind == KnobKind::Attenuverter 
 
 unsigned long knobArtDrawn() { return gDrawn; }
 
+bool readArtPng(const char* folder, const std::string& file, int channels, std::vector<unsigned char>& pixels, int* w, int* h) {
+    pixels.clear();
+    // Beside the program in the phone's bundle (folder/); under assets/ when run from the program's or the build folder.
+    char* base = SDL_GetBasePath();
+    const std::string root = base ? base : "";
+    if (base) SDL_free(base);
+    const std::string sub = std::string(folder) + "/";
+    std::vector<unsigned char> data;
+    for (const std::string& place : {sub, "assets/" + sub, "../assets/" + sub}) {
+        data = readFile(root + place + file);
+        if (!data.empty()) break;
+    }
+    if (data.empty()) return false;
+    // (Should Xcode's squeeze ever reach them, Apple's CgBI form: back to plain RGBA.)
+    stbi_convert_iphone_png_to_rgb(1);
+    stbi_set_unpremultiply_on_load(1);
+    int got = 0;
+    unsigned char* read = stbi_load_from_memory(data.data(), static_cast<int>(data.size()), w, h, &got, channels);
+    if (!read) return false;
+    pixels.assign(read, read + static_cast<std::size_t>(*w) * static_cast<std::size_t>(*h) * static_cast<std::size_t>(channels));
+    stbi_image_free(read);
+    return true;
+}
+
 KnobArt::~KnobArt() {
     for (auto& kind : textures_)
         for (auto& layer : kind)
@@ -64,28 +88,15 @@ SDL_Texture* KnobArt::layer(KnobKind kind, int layer, int size) {
     const int k = static_cast<int>(kind);
     if (tried_[k][layer][which]) return textures_[k][layer][which];
     tried_[k][layer][which] = true;
-    // Beside the program in the phone's bundle (knobs/); under assets/ when run from the build folder.
-    char* base = SDL_GetBasePath();
-    const std::string root = base ? base : "";
-    if (base) SDL_free(base);
     const std::string file = std::string(knobKindName(kind)) + "_" + knobLayerName(layer) + "_" + std::to_string(size) + ".png";
-    std::vector<unsigned char> data;
-    for (const char* place : {"knobs/", "assets/knobs/", "../assets/knobs/"}) {
-        data = readFile(root + place + file);
-        if (!data.empty()) break;
-    }
-    if (data.empty()) return nullptr;
+    std::vector<unsigned char> rgba;
+    int w = 0, h = 0;
+    if (!readArtPng("knobs", file, 4, rgba, &w, &h)) return nullptr;
     ++read_;
-    // (Should Xcode's squeeze ever reach them, Apple's CgBI form: back to plain RGBA.)
-    stbi_convert_iphone_png_to_rgb(1);
-    stbi_set_unpremultiply_on_load(1);
-    int w = 0, h = 0, channels = 0;
-    unsigned char* pixels = stbi_load_from_memory(data.data(), static_cast<int>(data.size()), &w, &h, &channels, 4);
-    if (!pixels) return nullptr;
+    unsigned char* pixels = rgba.data();
     SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormatFrom(pixels, w, h, 32, w * 4, SDL_PIXELFORMAT_RGBA32);
     SDL_Texture* t = surface ? SDL_CreateTextureFromSurface(r_, surface) : nullptr;
     if (surface) SDL_FreeSurface(surface);
-    stbi_image_free(pixels);
     if (!t) return nullptr;
     SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
     SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);

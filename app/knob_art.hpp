@@ -10,6 +10,9 @@
 
 #include <SDL.h>
 
+#include <string>
+#include <vector>
+
 namespace apotheca {
 
 enum class KnobKind {
@@ -63,5 +66,10 @@ inline KnobArt* gKnobArt = nullptr;
 
 // How many knobs have been drawn with the art this run (the tests: none at scale 1).
 unsigned long knobArtDrawn();
+
+// A PNG of the phone's art read into pixels (stb_image, `channels` a pixel: 1 grey, 4 RGBA), from the bundle's
+// `folder`/ (the phone) or assets/`folder`/ (the desk, from the program's folder or the build folder). False where it
+// cannot be found or read. The knobs and the faceplate (faceplate.hpp) read through it.
+bool readArtPng(const char* folder, const std::string& file, int channels, std::vector<unsigned char>& pixels, int* w, int* h);
 
 } // namespace apotheca

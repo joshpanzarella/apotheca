@@ -104,6 +104,11 @@ set_source_files_properties(${APOTHECA_LICENCES} PROPERTIES MACOSX_PACKAGE_LOCAT
 file(GLOB APOTHECA_KNOB_ART CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/knobs/*.png)
 target_sources(Apotheca PRIVATE ${APOTHECA_KNOB_ART})
 set_source_files_properties(${APOTHECA_KNOB_ART} PROPERTIES MACOSX_PACKAGE_LOCATION knobs)
+# The faceplate's grain (assets/faceplate/, made by scripts/make-faceplate-art.py on the desk), in the bundle's
+# faceplate/ folder, where faceplate.cpp looks first (through knob_art.cpp's reader).
+file(GLOB APOTHECA_FACEPLATE_ART CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/faceplate/*.png)
+target_sources(Apotheca PRIVATE ${APOTHECA_FACEPLATE_ART})
+set_source_files_properties(${APOTHECA_FACEPLATE_ART} PROPERTIES MACOSX_PACKAGE_LOCATION faceplate)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/app/knob_art.cpp PROPERTIES COMPILE_OPTIONS
   "-Wno-unused-function;-Wno-sign-compare;-Wno-unused-but-set-variable;-Wno-implicit-fallthrough")
 # Kept as they are: Xcode's own PNG squeeze writes Apple's CgBI form (stb_image reads it too, but not as made).

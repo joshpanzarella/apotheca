@@ -145,29 +145,61 @@ void SidePanel::motionReadouts(const App& app, int w, int h, std::vector<float>&
         out.push_back(static_cast<float>(std::lround(levelShown(session, t) * static_cast<float>(cellParts(l.fader[t]).barW))));
 }
 
-void SidePanel::draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w, int h) const {
+namespace {
+// A heading's word: where it sits in its row.
+float wordY(const SDL_Rect& at, const Font& f) { return at.y + (at.h - f.capHeight()) / 2.f - 2.f; }
+} // namespace
+
+SDL_Color SidePanel::legendColour() {
+    return {static_cast<Uint8>(kText.r + (kBrass.r - kText.r) / 4), static_cast<Uint8>(kText.g + (kBrass.g - kText.g) / 4),
+            static_cast<Uint8>(kText.b + (kBrass.b - kText.b) / 4), 255};
+}
+
+int SidePanel::legendKey(const App& app, int w, int h) {
+    if (app.openLane()) return -1;
+    return layout(w, h, app.session().project.trackCount()).faderRows;
+}
+
+void SidePanel::drawLegends(SDL_Renderer* r, const Fonts& fonts, const App& app, int w, int h) {
+    const Font& f = fonts.small;
+    const SDL_Color printed = legendColour();
+    const auto legend = [&](const SDL_Rect& at, const char* word) {
+        f.draw(r, at.x, wordY(at, f), word, printed);
+        fill(r, at.x, at.y + at.h - 3, at.w, 1, kLine);
+    };
+    if (app.openLane()) {
+        legend(laneLayout(w, h).head, "LANE");
+        return;
+    }
+    const Layout l = layout(w, h, app.session().project.trackCount());
+    legend(l.levelsHead, "LEVELS");
+    legend(l.scopeHead, "SCOPE");
+    legend(l.songHead, "SONG");
+}
+
+void SidePanel::draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w, int h, bool printed) const {
     if (const AutoEditor* lane = app.openLane()) {
-        drawLane(r, fonts, app, *lane, w, h);
+        drawLane(r, fonts, app, *lane, w, h, printed);
         return;
     }
     const Session& session = app.session();
     const Project& project = session.project;
     const int tracks = project.trackCount();
     const Layout l = layout(w, h, tracks);
-    fill(r, 0, 0, w, h, kBg);
+    if (!printed) fill(r, 0, 0, w, h, kBg); // (on the faceplate: the leather shows)
     const int up = project.track >= 0 && project.track < tracks ? project.track : 0;
     char name[48];
     const auto heading = [&](const SDL_Rect& at, const char* word, const char* right, SDL_Color rightColour) {
         const Font& f = fonts.small;
-        const float ty = at.y + (at.h - f.capHeight()) / 2.f - 2.f;
-        f.draw(r, at.x, ty, word, kDim);
+        const float ty = wordY(at, f);
+        if (!printed) f.draw(r, at.x, ty, word, kDim); // (on the faceplate the word and its rule are printed)
         if (right && *right) {
             const float room = at.w - f.width(word) - 12.f;
             const Font& rf = fonts.within(&Fonts::small, right, room);
             const std::string shown = cutToRoom(right, rf, room);
             rf.drawRight(r, at.x + at.w, ty, shown.c_str(), rightColour);
         }
-        fill(r, at.x, at.y + at.h - 3, at.w, 1, kLine);
+        if (!printed) fill(r, at.x, at.y + at.h - 3, at.w, 1, kLine);
     };
 
     // LEVELS: each track's mixer level (its bar) and what it sounds now (the brass meter under it).
@@ -261,10 +293,10 @@ void clearCanvas(SDL_Renderer* r, const CanvasFrame& frame) {
     SDL_RenderFillRect(r, &all);
 }
 
-void drawPanelPart(SDL_Renderer* r, const Fonts& fonts, const App& app, const CanvasFrame& frame, const SidePanel& panel) {
+void drawPanelPart(SDL_Renderer* r, const Fonts& fonts, const App& app, const CanvasFrame& frame, const SidePanel& panel, bool printed) {
     if (!frame.panel) return;
     scaled::gPlace = frame.panelPlace();
-    panel.draw(r, fonts, app, frame.panelW, frame.panelH);
+    panel.draw(r, fonts, app, frame.panelW, frame.panelH, printed);
 }
 
 } // namespace apotheca
