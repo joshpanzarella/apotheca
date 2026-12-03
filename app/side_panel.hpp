@@ -14,7 +14,9 @@
 
 #include "faceplate.hpp"
 #include "motion.hpp"
+#include "input.hpp"
 #include "phone_layout.hpp"
+#include "scope_ring.hpp"
 #include "touch_gesture.hpp"
 #include "ui.hpp"
 
@@ -30,18 +32,41 @@ public:
     // `tracks` tracks. Pure arithmetic: the tests read it.
     static constexpr int kInset = 8;         // from its edges
     static constexpr int kHeadH = 20;        // a part's heading
-    static constexpr int kFaderRowH = 56;    // a row of level cells: each cell 53 tall, 132 real pixels: Apple's 44 points for a finger
+    static constexpr int kFaderRowH = 64;    // a row of level cells: each cell 61 tall: the fader's 37 (31 points) and its mute switch's 24 under it
+    static constexpr int kMuteH = 24;        // a cell's foot: its mute switch (batch H5), the room a finger holds it in
     static constexpr int kFadersPerRow = 4;  // ...four to a row (68 wide: 57 points, room for a name); three rows hold twelve
     static constexpr int kScopeH = 64;
     static constexpr int kSceneNumberW = 18; // the scenes' numbers, left of the map
     static constexpr int kGap = 8;           // between the parts
+    static constexpr int kStripH = 56;       // the controls' strip at the panel's foot: PLAY, WRITE and the SCOPE's source (batch H5)
+    // The SCOPE's sources, the selector's stops in order (up is the next): the track up (the engine's scope, as SIGNAL),
+    // the master (what goes to the speaker), the input (what it hears while a recording is open).
+    enum Source { kSourceTrack, kSourceMaster, kSourceInput, kSources };
     struct Layout {
         SDL_Rect levelsHead, levels, scopeHead, scope, songHead, song;
         int faderRows = 1, faderCols = 1;
         SDL_Rect fader[kNumTracks]; // each track's cell (the first `tracks`; the rest empty)
         int sceneRows = 1;          // how many scenes the map has room for
         int cellW = 1, cellH = 1;   // a cell of the map, its gap of 1 included
+        SDL_Rect mute[kNumTracks];  // each cell's foot, under its fader: its mute switch's room (the fader's is the rest)
+        SDL_Rect strip;             // the controls' strip
+        SDL_Rect play, write, source; // each control's room in it: a third of the strip each, its whole height
     };
+    // Where a control's parts are drawn, in the panel's logical pixels (a strip control's from its room).
+    struct Knobs {
+        float playX, playY, playSize;          // PLAY's cap: its middle and its side
+        float writeX, writeY, writeLampX;      // WRITE's switch (its nut's middle) and its red lamp
+        float sourceX, sourceY, sourceR;       // the selector's cap and its radius
+        float legendY;                         // the printed words under the three
+    };
+    static Knobs knobs(const Layout& l);
+    static constexpr float kSwitchNutR = 5.5f, kSwitchLever = 10.f; // WRITE's toggle: its nut and its lever's reach
+    static constexpr float kMuteNutR = 4.f, kMuteLever = 7.f;      // a mute's toggle
+    // The selector's bar, in degrees clockwise from straight up: the middle stop points right at its word, the next
+    // stop up (a push up is the next stop) kSourceSwing higher. Its words are in a column to its right, at its stops.
+    static constexpr float kSourceSwing = 40.f;
+    static constexpr float kSourceWordGap = 14.f; // the words' rows, middle to middle
+    static float sourceAngle(float stop) { return 90.f - (stop - 1.f) * kSourceSwing; }
     static Layout layout(int w, int h, int tracks);
     // The scenes the map shows: from `first`, `rows` of them, so the scene up (and while playing, the one
     // playing) is in sight. `count` is the song's scenes.
@@ -64,6 +89,7 @@ public:
         float slotX, slotW, slotY;        // the fader's slot: its left end, its length, its middle
         float capW, capH;                 // the cap
         float lensY, lensR, lensGap;      // the lenses: their middle's row, their radius, middle to middle
+        float muteX, muteY, muteLampX;    // the mute's toggle (its nut's middle) and its lamp, in the cell's foot
     };
     static CellParts cellParts(const SDL_Rect& cell);
     // How much of a meter is lit, in lenses (0..kLenses, in kLensSteps steps a lens), for a part 0..1 of its scale.
@@ -73,6 +99,8 @@ public:
 
     SidePanel() {
         for (float& db : shownDb_) db = kMeterFloorDb;
+        for (motion::Travel& lever : muteLever_) lever.put(1.f); // (up: a track sounds)
+        for (motion::Ease& lamp : muteLamp_) lamp = motion::lamp(); // (an incandescent's: 35 ms up, 180 down)
     }
     // Once a pass, before the redraw asks: reads the meters (the engine's peaks: no lock).
     void update(const Session& session, Uint32 nowMs);
@@ -105,6 +133,18 @@ public:
     //    touch_gesture.hpp's FaderGesture; what it cues is felt (platform::feel).
     //  - An automation lane open on the screen (a tap of A on a knob): the panel shows it large and a finger draws
     //    the bar shown, every step it crosses (AutoEditor::strokeTo); one step of undo a stroke.
+    //  THE CONTROLS (batch H5; the owner's four, 2026-12-03). Each does what the keys do, through the keys' own path:
+    //  - PLAY / STOP, a BUTTON: it acts on the way down, as the controller's keys do, and is held while the finger is.
+    //    It IS START: the press and the let-go go through the Input and App::onButton as START's (pressPanelKeys), so
+    //    every screen does with it what it does with START (SONG plays from its cursor, PADS' hold arms RECORD...).
+    //  - WRITE, a SWITCH with a red lamp: held kSwitchHoldMs, then pushed up (on) or down (off); App::toggleWrite, SEL
+    //    + X's own path (its line WRITE ON / WRITE OFF said, nothing in undo, as SEL + X).
+    //  - A MUTE switch under each LEVEL: up the track sounds, down it is muted; Session::setMuted, SONG's Y's own path
+    //    (QUEUED MUTES and all; nothing in undo, as Y). Muted, its red lamp is lit.
+    //  - The SCOPE's SOURCE, a SELECTOR: TRACK, MASTER, INPUT, a stop every gesture::kSelectorStopPoints up or down.
+    //    It is the panel's own (no key had it): only what the panel's scope shows changes; the screen's SIGNAL stays the
+    //    track up's.
+    //  A tap never throws a switch or turns the selector (touch_gesture.hpp). What each cues is felt.
     enum class Touch { Down, Move, Up };
     bool touch(Touch what, float realX, float realY, App& app, const CanvasFrame& frame, Uint32 nowMs);
     // SDL's events: a finger (its 0..1 place on the canvas) or the mouse's left button (canvas pixels: SDL's logical
@@ -122,8 +162,35 @@ public:
     // when `hold` (a stroke that wanders out keeps drawing at the edge).
     static bool laneAt(const LaneLayout& l, float x, float y, bool hold, int* step, float* value);
 
+    // START, pressed or let go by PLAY, waiting to be handed to the Input and the App (pressPanelKeys). False: none.
+    bool takeKey(bool* down);
+    // The SCOPE's source (Source), and where MASTER is read from (main.cpp's tap of the output; none: silence).
+    int source() const { return source_; }
+    void listenTo(const ScopeRing* master) { master_ = master; }
+    // A switch a finger has (kSwitchWrite, a track for its mute, -1 none), and whether it is in hand yet.
+    static constexpr int kSwitchWrite = 100;
+    int switchFor() const { return switchFor_; }
+    bool switchHeld() const { return switchFor_ >= 0 && switch_.held(); }
+    bool playDown() const { return play_.down(); }
+
 private:
     gesture::FaderGesture fader_; // a finger on a LEVEL
+    gesture::SwitchGesture switch_;   // ...on WRITE or a mute
+    int switchFor_ = -1;
+    gesture::ButtonGesture play_;     // ...on PLAY
+    gesture::SelectorGesture selector_; // ...on the SCOPE's source
+    bool selecting_ = false;
+    int source_ = kSourceTrack;
+    const ScopeRing* master_ = nullptr;
+    bool keys_[4] = {};
+    int keyCount_ = 0;
+    void key(bool down) {
+        if (keyCount_ < 4) keys_[keyCount_++] = down;
+    }
+    void switchThrown(App& app, bool on);
+    static constexpr int kScopePoints = 256; // the scope's samples drawn: one a pixel or so at 2.5x
+    float sourceSamples(const Session& session, float* out) const; // the newest kScopePoints from the source (0: none there)
+    void motionTail(const Session& session, std::vector<float>& out) const;
     gesture::FeelPacer pacer_;
     void feelAll(const gesture::Cues& cues, Uint32 nowMs);
     bool stroke_ = false;
@@ -136,12 +203,36 @@ private:
     float shownDb_[kNumTracks] = {}; // each meter as it stands, dB (kMeterFloorDb: silent)
     motion::Motor level_[kNumTracks]; // each LEVEL's cap
     motion::Ease lift_[kNumTracks];   // ...lifted while a finger holds it (its shadow grows)
+    motion::Travel muteLever_[kNumTracks]; // each mute's lever (1 up: heard)
+    motion::Ease muteLamp_[kNumTracks];
+    motion::Travel writeLever_, playTravel_, sourceTurn_; // WRITE's lever, PLAY's cap (1 down), the selector's bar (in stops)
+    motion::Ease writeLamp_ = motion::lamp(), playLamp_ = motion::lamp();
+    void stepLever(motion::Travel& lever, bool on, bool held, float ms);
     bool started_ = false;
     Uint32 lastMs_ = 0;
     float meterLit(int track) const; // lensesLit for the meter as it stands
     void drawCell(SDL_Renderer* r, const Fonts& fonts, const App& app, int t, const SDL_Rect& c) const;
     void drawScope(SDL_Renderer* r, const SDL_Rect& s, const float* samples, int count) const;
+    void drawStrip(SDL_Renderer* r, const Fonts& fonts, const App& app, const Layout& l) const;
+    void drawToggle(SDL_Renderer* r, float cx, float cy, float nutR, float reach, float lever, bool held) const;
+    static void drawStripLegends(SDL_Renderer* r, const Fonts& fonts, int w, int h);
 };
+
+// The keys the panel pressed (PLAY is START), handed on as the controller's are: through the Input, so a screen that
+// asks what is held sees START held while the finger is, then to `press` (main.cpp's own hand-on of a key: App::onButton,
+// and SEL + START's quit where there is one). How many were handed on.
+template <class Press>
+int pressPanelKeys(SidePanel& panel, Input& input, Press press) {
+    int n = 0;
+    bool down = false;
+    while (panel.takeKey(&down)) {
+        ButtonEvent event;
+        if (!input.touchKey(Button::Start, down, event)) continue; // (START held by the controller already: nothing)
+        ++n;
+        press(event);
+    }
+    return n;
+}
 
 // A whole frame on the canvas: the app's screen at the frame's place and, where the frame has one,
 // the side panel beside it (the canvas cleared to the theme's background first). On the handheld's

@@ -225,6 +225,39 @@ void glow(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour, f
     put(r, v, idx);
 }
 
+void polygon(SDL_Renderer* r, const float* xy, int count, SDL_Color colour) {
+    if (count < 3) return;
+    // Its middle, and each corner moved half a feather in and half out along the corner's own bisector.
+    float mx = 0.f, my = 0.f;
+    for (int i = 0; i < count; ++i) mx += realX(xy[2 * i]), my += realY(xy[2 * i + 1]);
+    mx /= static_cast<float>(count), my /= static_cast<float>(count);
+    std::vector<SDL_Vertex> v;
+    std::vector<int> idx;
+    v.push_back(vertex(mx, my, colour, 1.f));
+    for (int ring = 0; ring < 2; ++ring)
+        for (int i = 0; i < count; ++i) {
+            const int a = (i + count - 1) % count, b = (i + 1) % count;
+            const float px = realX(xy[2 * i]), py = realY(xy[2 * i + 1]);
+            // The outward normals of the two sides at this corner (outward: away from the middle).
+            float n[2][2];
+            const float ends[2][2] = {{realX(xy[2 * a]), realY(xy[2 * a + 1])}, {realX(xy[2 * b]), realY(xy[2 * b + 1])}};
+            for (int k = 0; k < 2; ++k) {
+                const float dx = px - ends[k][0], dy = py - ends[k][1], len = std::sqrt(dx * dx + dy * dy);
+                float nx = len > 0.f ? -dy / len : 0.f, ny = len > 0.f ? dx / len : 0.f;
+                if (nx * ((px + ends[k][0]) / 2.f - mx) + ny * ((py + ends[k][1]) / 2.f - my) < 0.f) nx = -nx, ny = -ny;
+                n[k][0] = nx, n[k][1] = ny;
+            }
+            float bx = n[0][0] + n[1][0], by = n[0][1] + n[1][1];
+            const float dot = bx * n[0][0] + by * n[0][1]; // the bisector made long enough to move each side by the feather
+            if (dot > 1e-4f) bx /= dot, by /= dot;
+            const float d = ring == 0 ? -kFeather : kFeather;
+            v.push_back(vertex(px + bx * d, py + by * d, colour, ring == 0 ? 1.f : 0.f));
+        }
+    for (int i = 0; i < count; ++i) idx.push_back(0), idx.push_back(1 + i), idx.push_back(1 + (i + 1) % count);
+    bands(idx, 1, 2, count);
+    put(r, v, idx);
+}
+
 void polyline(SDL_Renderer* r, const float* xy, int count, float width, SDL_Color colour) {
     if (count < 2) return;
     const float s = scaled::gPlace.scale;

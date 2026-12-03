@@ -31,6 +31,9 @@ namespace apotheca {
 namespace gesture {
 
 using Ms = std::uint32_t;
+// The time from `then` to `now`; a clock that reads behind it (a still's clock is behind SDL's, which stamps the touch)
+// is no time at all, never a wrap to 49 days.
+inline Ms since(Ms now, Ms then) { return now >= then ? now - then : 0; }
 
 // What a finger feels. In the order of platform::Feel (platform.hpp).
 enum class Cue : unsigned char { Grab, Detent, Throw, EndStop, Press, Release };
@@ -213,7 +216,7 @@ public:
     Result move(float x, float y, Ms now) {
         Result r;
         if (state_ == State::Waiting) {
-            if (distance(x - downX_, y - downY_) > kTapSlop && now - downAt_ < kSwitchHoldMs) state_ = State::Swiped; // a swipe: nothing
+            if (distance(x - downX_, y - downY_) > kTapSlop && since(now, downAt_) < kSwitchHoldMs) state_ = State::Swiped; // a swipe: nothing
             else grabIfDue(now, r);
         }
         if (state_ == State::Held) {
@@ -245,7 +248,7 @@ private:
     float downX_ = 0.f, downY_ = 0.f, anchorY_ = 0.f, lastY_ = 0.f;
     Ms downAt_ = 0;
     void grabIfDue(Ms now, Result& r) {
-        if (state_ == State::Waiting && now - downAt_ >= kSwitchHoldMs) {
+        if (state_ == State::Waiting && since(now, downAt_) >= kSwitchHoldMs) {
             state_ = State::Held;
             r.cues.add(Cue::Grab);
         }

@@ -190,6 +190,11 @@ phone`, mutants on the new headers (the house standard) and the CI Simulator's s
    SONG map's lenses, the readout windows; on the knob layers' PNG loader. Stills, the light-theme check.
 5. **H5, the first switches and buttons** (the owner picks which: open question 2), each through the same
    `Session` call as its button route, with its undo.
+   **As built (2026-12-03)**: PLAY is START itself, WRITE is `App::toggleWrite` (SEL + X's), each mute is
+   `Session::setMuted` (Y's); the SCOPE's MASTER and INPUT are new (no key had them). A strip at the panel's foot,
+   a mute in each LEVEL cell's foot. New questions for the owner: the map shows 4 scenes at nine to twelve tracks
+   (was 9), and a mute's room is 20 points tall, under Apple's 44 (it is a hold, so a near miss does nothing).
+   Details: `docs/dev/ios.md`, "The panel's controls".
 6. **H6, the glass and the screen's own texture.** The screen redrawn only when its redraw wants it, so the panel
    moves at 120 Hz on its own. Timed on the phone (the help card's figures, until SPEED TEST runs there).
 7. **H7, on the phone, in the owner's hands.** The hold time, the throw, the haptics' strength through the

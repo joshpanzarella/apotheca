@@ -3,13 +3,18 @@
 //   - the motor: adopts the first value; lands exactly and never overshoots, from any distance, at any pass length;
 //     the whole throw in about 280 ms and a tenth in about 50; one speed in the middle; a finger's jump;
 //   - an ease: its two paces, never past its target, turned round mid-way it carries on from where it is (a lamp
-//     under fast changes holds its light).
+//     under fast changes holds its light);
+//   - a travel (batch H5: a lever, a button's cap, a selector's bar): put at once, or sent at a pace; lands exactly,
+//     never past, turned round mid-way from where it is;
+//   - the scope's ring (scope_ring.hpp, the SCOPE's MASTER and INPUT): the newest samples, oldest first, the mean of a
+//     frame's channels, round the end of the ring.
 
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
 
 #include "motion.hpp"
+#include "scope_ring.hpp"
 
 using namespace apotheca::motion;
 
@@ -143,11 +148,80 @@ void testEase() {
     CHECK(near(lift.at(), 0.5f)); // the lift's 60 ms
 }
 
+void testTravel() {
+    Travel t;
+    CHECK(t.at() == 0.f && t.target() == 0.f && !t.moving());
+    t.toward(1.f, kSnapMs);
+    CHECK(t.moving() && t.at() == 0.f && t.target() == 1.f);
+    t.advance(10.f);
+    CHECK(near(t.at(), 0.25f)); // a quarter of the snap's 40 ms
+    t.advance(0.f), t.advance(-3.f), t.advance(std::nanf(""));
+    CHECK(near(t.at(), 0.25f)); // no time, or no sense: no move
+    t.advance(100.f);
+    CHECK(t.at() == 1.f && !t.moving()); // lands exactly, never past
+    t.toward(0.f, kSpringBackMs);
+    t.advance(20.f);
+    CHECK(near(t.at(), 0.75f)); // the spring back's 80 ms, downward
+    t.toward(1.f, kSnapMs); // turned round: from where it is
+    t.advance(5.f);
+    CHECK(near(t.at(), 0.875f));
+    t.advance(1000.f);
+    CHECK(t.at() == 1.f);
+    t.put(0.4f);
+    CHECK(t.at() == 0.4f && !t.moving());
+    t.toward(2.f, kSelectorTurnMs); // a selector's bar: more than one unit (a stop each)
+    t.advance(90.f);
+    CHECK(near(t.at(), 1.9f));
+    t.advance(60.f);
+    CHECK(t.at() == 2.f);
+    t.toward(0.f, 0.f); // no pace: there at the next advance
+    CHECK(t.at() == 2.f);
+    t.advance(1.f);
+    CHECK(t.at() == 0.f);
+    Travel up(1.f);
+    CHECK(up.at() == 1.f && !up.moving());
+}
+
+void testScopeRing() {
+    apotheca::ScopeRing ring;
+    float out[8];
+    ring.read(out, 8);
+    for (float v : out) CHECK(v == 0.f); // nothing written: silence
+    CHECK(ring.written() == 0u);
+    const float stereo[] = {1.f, 3.f, -2.f, 0.f, 0.5f, 0.5f};
+    ring.write(stereo, 3, 2);
+    CHECK(ring.written() == 3u);
+    ring.read(out, 3);
+    CHECK(out[0] == 2.f && out[1] == -1.f && out[2] == 0.5f); // a frame's mean, oldest first
+    ring.read(out, 4);
+    CHECK(out[0] == 0.f && out[1] == 2.f && out[3] == 0.5f); // (before the first: silence)
+    const float mono[] = {7.f, 8.f};
+    ring.write(mono, 2, 1);
+    ring.read(out, 2);
+    CHECK(out[0] == 7.f && out[1] == 8.f);
+    ring.write(nullptr, 4, 1), ring.write(mono, 0, 1), ring.write(mono, 2, 0);
+    CHECK(ring.written() == 5u); // (nothing to write: nothing written)
+    // Round the ring's end: the newest kSize, the oldest gone.
+    static float many[apotheca::ScopeRing::kSize + 100];
+    for (int i = 0; i < apotheca::ScopeRing::kSize + 100; ++i) many[i] = static_cast<float>(i);
+    ring.write(many, apotheca::ScopeRing::kSize + 100, 1);
+    static float back[apotheca::ScopeRing::kSize + 50];
+    ring.read(back, apotheca::ScopeRing::kSize + 50); // (asked for more than it keeps: it gives what it keeps)
+    CHECK(back[0] == 100.f && back[apotheca::ScopeRing::kSize - 1] == static_cast<float>(apotheca::ScopeRing::kSize + 99));
+    ring.read(out, 2);
+    CHECK(out[0] == static_cast<float>(apotheca::ScopeRing::kSize + 98) && out[1] == static_cast<float>(apotheca::ScopeRing::kSize + 99));
+    ring.clear();
+    ring.read(out, 2);
+    CHECK(out[0] == 0.f && out[1] == 0.f);
+}
+
 } // namespace
 
 int main() {
     testMotor();
     testEase();
+    testTravel();
+    testScopeRing();
     std::printf(failures ? "motion_test: %d FAILED\n" : "motion_test: all passed\n", failures);
     return failures ? 1 : 0;
 }

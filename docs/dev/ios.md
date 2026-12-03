@@ -544,6 +544,39 @@ one real pixel; nothing built from 1x pixels made bigger. The places of the part
   on a few rows of a shape's right side, its fill rule between triangles; the check allows one row in four.)
 - The open lane (a tap of A on a knob) is still drawn in plain boxes: square, so not stepped, but not dressed yet.
 
+### The panel's controls (batch H5, 2026-12-03)
+
+The owner's four (plan section 6, 2026-12-03). **Each does what the keys do, through the keys' own path**; nothing in
+undo that the keys leave out of it, and the screen behaves as it does with the keys. Built on `touch_gesture.hpp`'s
+rules; every cue is felt (`platform::feel`, the app thread). Drawn with the smooth shapes, at the phone's pixels.
+
+| Control | Gesture | What it calls (the keys' path) |
+| --- | --- | --- |
+| **PLAY / STOP**, a button with travel and a `purple` lamp (the song playing) | acts on the way down; held while the finger is | **START itself**: `SidePanel::takeKey` → `pressPanelKeys` → `Input::touchKey(Start)` → `App::onButton`, the controller's own path in `main.cpp`. So SONG plays from its cursor, PADS' hold of START arms RECORD, a name being typed is kept, SEL + PLAY is SEL + START. START already held on the controller: PLAY presses nothing more. |
+| **WRITE**, a toggle with a red lamp (`stop`) | held `kSwitchHoldMs` (150), then pushed up (on) or down (off) past `kSwitchThrowPoints`; a tap or a swipe: nothing; let go short of the middle it springs back | `App::toggleWrite()`, which SEL + X now calls too: its line (WRITE ON: MOVES ARE RECORDED / WRITE OFF), not in undo, refused in a panic |
+| **MUTE**, a toggle under each LEVEL, its red lamp lit when muted | the same as WRITE; up the track sounds | `Session::setMuted`, SONG's Y's own: QUEUED MUTES wait for the bar line as Y's do; not in undo |
+| **The SCOPE's source**, a bar selector (brass bar, the owner's black dot behind its tip) | up or down, a stop every `kSelectorStopPoints`; a click a stop, a bump past an end; a tap: nothing | the panel's own: **no key had a master or input scope**, so this is the one new thing. TRACK is the engine's scope (SIGNAL's samples, as before); MASTER is `ScopeRing` written by `main.cpp`'s audio callback after `Engine::render` (no lock, no allocation; only when the panel is on); INPUT is `Session`'s ring, fed where the input is handed to the recorder, so it shows only while a recording is open (WAITING or RECORDING) and otherwise says INPUT  NOT OPEN over a flat line. Not saved, not in undo. |
+
+- **Where**: a strip at the panel's foot (`kStripH` 56), PLAY, WRITE and the selector in thirds; each LEVEL cell grew
+  from 53 to 61 (`kFaderRowH` 64) and its foot (`kMuteH` 24, 20 points) is the mute. The fader keeps 37 (31 points).
+  Twelve tracks fit, a mute under every fader. **What it cost**: the SONG map shows 4 scenes at nine to twelve tracks
+  (it showed 9), 8 or more up to eight; it follows the scene up (`firstScene`). An open lane ends above the strip.
+- **A mute's room is under Apple's 44 points** (20 tall): it is a hold, not a tap, so a near miss does nothing, but it
+  is an open question for the owner.
+- A key that throws a switch while a finger holds it (SEL + X, Y): the switch adopts it and carries on.
+- **Motion** (`motion::Travel`, new): a lever snaps over in 40 ms, springs back in 80, PLAY's cap rises in 50, the
+  selector's bar turns a stop in 60; the lamps warm and fade as an incandescent's (35 / 180). All in the motion
+  readouts (`SidePanel::motionTail`, drawn whether a lane is open or not), and a switch in hand wears a brass ring
+  from the moment it is grabbed, with no event: the redraw is told. `phone_test` holds three sessions to the picture:
+  WRITE thrown by its key, WRITE held and thrown by a finger, the selector turned; each goes wrong without
+  `kStirMotion`. A source other than TRACK puts its samples in the panel's readouts.
+- **A clock behind the touch** (a still's clock is behind SDL's, which stamps the touch): `gesture::since` counts it as
+  no time. Before, a switch was "held" at once there (a wrap to 49 days).
+- **The printed words**: PLAY, WRITE (ON at its lever's top), SCOPE and the selector's stops (TRACK, MASTER, INPUT in a
+  column right of it, a tick at each) are on the faceplate; MUTE is drawn beside a mute where the cell has room (at
+  four to a row it has not: the lamp says it).
+- Not seen on a phone, not felt: the haptics, the hold time and the throw distance are the desk's numbers.
+
 ### The stills
 
 `--phone` (or `--phone-right`) with any `--view`: a 2622 x 1206 still. Kept in `docs/plans/iphone/`:

@@ -16,7 +16,6 @@ using namespace ui;
 namespace {
 constexpr int kMapRowH = 16; // a scene's row on the map, its gap of 1 included
 constexpr int kMapMostCellW = 40;
-constexpr int kScopePoints = 256; // of the scope's newest kScopeSamples: one a pixel or so at 2.5x
 } // namespace
 
 SidePanel::Layout SidePanel::layout(int w, int h, int tracks) {
@@ -32,13 +31,14 @@ SidePanel::Layout SidePanel::layout(int w, int h, int tracks) {
     l.levels = {kInset, y, innerW, l.faderRows * kFaderRowH};
     for (int t = 0; t < kNumTracks; ++t) {
         if (t >= tracks) {
-            l.fader[t] = {0, 0, 0, 0};
+            l.fader[t] = l.mute[t] = {0, 0, 0, 0};
             continue;
         }
         const int row = t / kFadersPerRow, col = t % kFadersPerRow;
         // Four to a row whatever the count, so a track's cell stays where it was as tracks are added.
         const int x0 = kInset + innerW * col / kFadersPerRow, x1 = kInset + innerW * (col + 1) / kFadersPerRow;
         l.fader[t] = {x0, y + row * kFaderRowH, x1 - x0 - 3, kFaderRowH - 3};
+        l.mute[t] = {x0, l.fader[t].y + l.fader[t].h - kMuteH, l.fader[t].w, kMuteH}; // its foot, under the fader
     }
     y += l.levels.h + kGap;
     l.scopeHead = {kInset, y, innerW, kHeadH};
@@ -47,13 +47,28 @@ SidePanel::Layout SidePanel::layout(int w, int h, int tracks) {
     y += kScopeH + kGap;
     l.songHead = {kInset, y, innerW, kHeadH};
     y += kHeadH;
-    const int mapH = h - kInset - y;
+    // The controls' strip at the foot, three to it; the map has what is left between.
+    l.strip = {kInset, h - kInset - kStripH, innerW, kStripH};
+    for (int k = 0; k < 3; ++k) {
+        const int x0 = kInset + innerW * k / 3, x1 = kInset + innerW * (k + 1) / 3;
+        (k == 0 ? l.play : k == 1 ? l.write : l.source) = {x0, l.strip.y, x1 - x0, kStripH};
+    }
+    const int mapH = l.strip.y - kGap - y;
     l.sceneRows = mapH / kMapRowH < 1 ? 1 : mapH / kMapRowH;
     const int mapW = innerW - kSceneNumberW;
     l.cellW = mapW / tracks > kMapMostCellW ? kMapMostCellW : mapW / tracks;
     l.cellH = kMapRowH;
     l.song = {kInset + kSceneNumberW, y, l.cellW * tracks, l.sceneRows * kMapRowH};
     return l;
+}
+
+SidePanel::Knobs SidePanel::knobs(const Layout& l) {
+    Knobs k;
+    k.playX = l.play.x + l.play.w / 2.f, k.playY = l.strip.y + 19.f, k.playSize = 26.f;
+    k.writeX = l.write.x + l.write.w / 2.f, k.writeY = l.strip.y + 19.f, k.writeLampX = k.writeX + 17.f;
+    k.sourceX = l.source.x + 17.f, k.sourceY = l.strip.y + 18.f, k.sourceR = 8.5f; // (its words to its right)
+    k.legendY = l.strip.y + 40.f;
+    return k;
 }
 
 int SidePanel::firstScene(int sceneUp, int playing, int count, int rows) {
@@ -84,8 +99,49 @@ float SidePanel::nextDb(float shownDb, float peak, float seconds) {
     return db > fallen ? db : fallen;
 }
 
+// A switch's lever: in a finger's hand it follows the finger to the middle, and snaps over (kSnapMs) when the push
+// throws it; let go short of the middle it springs back (kSpringBackMs, set as the finger lets go); thrown by a key, it
+// snaps over by itself. The first state seen is taken where it stands.
+void SidePanel::stepLever(motion::Travel& lever, bool on, bool held, float ms) {
+    const float side = on ? 1.f : 0.f;
+    if (!started_) {
+        lever.put(side);
+        return;
+    }
+    if (held) {
+        const float finger = (switch_.lever() + 1.f) / 2.f;
+        if (lever.moving() || std::fabs(finger - lever.at()) > 0.25f) lever.toward(finger, motion::kSnapMs); // thrown: the snap
+        else lever.put(finger);
+    } else if (lever.target() != side) {
+        // Let go short of the middle: it springs back; thrown by a key: it snaps.
+        lever.toward(side, !lever.moving() && lever.at() > 0.f && lever.at() < 1.f ? motion::kSpringBackMs : motion::kSnapMs);
+    }
+    lever.advance(ms);
+}
+
 void SidePanel::update(const Session& session, Uint32 nowMs) {
     const float gone = started_ && nowMs > lastMs_ ? static_cast<float>(nowMs - lastMs_) / 1000.f : 0.f;
+    const float ms = gone * 1000.f;
+    // A finger down on a switch and still: in hand once it has been long enough (felt: a light tick).
+    if (switchFor_ >= 0 && switch_.state() == gesture::SwitchGesture::State::Waiting) feelAll(switch_.tick(nowMs).cues, nowMs);
+    const Project& project = session.project;
+    // A key changed what a switch in a finger's hand stands for (SEL + X, SONG's Y): it carries on from there.
+    if (switchFor_ == kSwitchWrite) switch_.adopt(session.writing());
+    else if (switchFor_ >= 0 && switchFor_ < kNumTracks) switch_.adopt(!project.tracks[switchFor_].muted);
+    stepLever(writeLever_, session.writing(), switchFor_ == kSwitchWrite && switch_.held(), ms);
+    for (int t = 0; t < kNumTracks; ++t) {
+        stepLever(muteLever_[t], !project.tracks[t].muted, switchFor_ == t && switch_.held(), ms);
+        if (!started_) muteLamp_[t].put(project.tracks[t].muted ? 1.f : 0.f);
+        muteLamp_[t].advance(project.tracks[t].muted ? 1.f : 0.f, ms);
+    }
+    if (!started_) writeLamp_.put(session.writing() ? 1.f : 0.f), playLamp_.put(project.playing ? 1.f : 0.f), sourceTurn_.put(static_cast<float>(source_));
+    writeLamp_.advance(session.writing() ? 1.f : 0.f, ms);
+    playLamp_.advance(project.playing ? 1.f : 0.f, ms);
+    if (play_.down()) playTravel_.put(1.f);
+    else if (playTravel_.target() != 0.f) playTravel_.toward(0.f, motion::kButtonUpMs);
+    playTravel_.advance(ms);
+    if (sourceTurn_.target() != static_cast<float>(source_)) sourceTurn_.toward(static_cast<float>(source_), motion::kSelectorTurnMs);
+    sourceTurn_.advance(ms);
     started_ = true;
     lastMs_ = nowMs;
     for (int t = 0; t < kNumTracks; ++t) shownDb_[t] = nextDb(shownDb_[t], session.engine.trackPeak(t), gone);
@@ -118,10 +174,12 @@ float SidePanel::meterLit(int track) const { return lensesLit((shownDb_[track] -
 
 SidePanel::CellParts SidePanel::cellParts(const SDL_Rect& c) {
     CellParts p;
-    p.tapeX = c.x + 3.f, p.tapeY = c.y + 4.f, p.tapeW = c.w - 6.f, p.tapeH = 12.f;
-    p.slotX = c.x + 8.f, p.slotW = c.w - 16.f, p.slotY = c.y + 27.f;
+    p.tapeX = c.x + 3.f, p.tapeY = c.y + 3.f, p.tapeW = c.w - 6.f, p.tapeH = 12.f;
+    p.slotX = c.x + 8.f, p.slotW = c.w - 16.f, p.slotY = c.y + 22.f;
     p.capW = 7.f, p.capH = 13.f;
-    p.lensR = 1.6f, p.lensGap = (c.w - 12.f) / static_cast<float>(kLenses), p.lensY = c.y + 41.f;
+    p.lensR = 1.6f, p.lensGap = (c.w - 12.f) / static_cast<float>(kLenses), p.lensY = c.y + 33.f;
+    // Under them, the mute: its toggle in the middle of the cell's foot, its red lamp left of it.
+    p.muteX = c.x + c.w / 2.f, p.muteY = c.y + c.h - kMuteH / 2.f, p.muteLampX = c.x + 10.f;
     return p;
 }
 
@@ -130,7 +188,33 @@ void SidePanel::readouts(const Session& session, int w, int h, std::vector<float
     out.clear();
     (void)w, (void)h;
     for (int t = 0; t < project.trackCount(); ++t) out.push_back(meterLit(t)); // the lenses as drawn
-    // (The scope's line is the screen's own SIGNAL samples, already compared: Readouts::scope.)
+    // The scope at TRACK is the screen's own SIGNAL samples, already compared (Readouts::scope); at MASTER or INPUT it is
+    // the panel's own, so its samples are here.
+    if (source_ != kSourceTrack) {
+        float samples[kScopePoints];
+        const float open = sourceSamples(session, samples);
+        out.push_back(open);
+        out.insert(out.end(), samples, samples + kScopePoints);
+    }
+}
+
+float SidePanel::sourceSamples(const Session& session, float* out) const {
+    if (source_ == kSourceMaster && master_) {
+        master_->read(out, kScopePoints);
+        return 1.f;
+    }
+    if (source_ == kSourceInput && (session.recording() == Session::Rec::Waiting || session.recording() == Session::Rec::Recording)) {
+        session.inputScope().read(out, kScopePoints);
+        return 1.f;
+    }
+    if (source_ == kSourceTrack) {
+        float all[kScopeSamples];
+        session.engine.readScope(all, kScopeSamples);
+        for (int i = 0; i < kScopePoints; ++i) out[i] = all[kScopeSamples - kScopePoints + i];
+        return 1.f;
+    }
+    for (int i = 0; i < kScopePoints; ++i) out[i] = 0.f; // (no tap, or the input not open: a flat line)
+    return 0.f;
 }
 
 float SidePanel::levelShown(const Session& session, int track) const {
@@ -140,13 +224,26 @@ float SidePanel::levelShown(const Session& session, int track) const {
 
 void SidePanel::motionReadouts(const App& app, int w, int h, std::vector<float>& out) const {
     out.clear();
-    if (app.openLane()) return;
     const Session& session = app.session();
+    if (app.openLane()) { // (the levels are not drawn; the strip is)
+        motionTail(session, out);
+        return;
+    }
     (void)w, (void)h;
     for (int t = 0; t < session.project.trackCount(); ++t) {
         out.push_back(levelShown(session, t)); // the cap's place along its slot, as drawn
         out.push_back(lift_[t].at());          // ...and its lift
     }
+    motionTail(session, out);
+}
+
+// The controls' moving parts, as drawn: drawn whether a lane is open or not (the strip stays).
+void SidePanel::motionTail(const Session& session, std::vector<float>& out) const {
+    for (int t = 0; t < session.project.trackCount(); ++t) out.push_back(muteLever_[t].at()), out.push_back(muteLamp_[t].at());
+    out.push_back(writeLever_.at()), out.push_back(writeLamp_.at());
+    out.push_back(playTravel_.at()), out.push_back(playLamp_.at());
+    out.push_back(sourceTurn_.at());
+    out.push_back(switchHeld() ? static_cast<float>(switchFor_) : -1.f); // a switch in hand wears a brass ring
 }
 
 namespace {
@@ -205,6 +302,7 @@ void SidePanel::drawLegends(SDL_Renderer* r, const Fonts& fonts, const App& app,
         f.draw(r, at.x, wordY(at, f), word, printed);
         fill(r, at.x, at.y + at.h - 3, at.w, 1, kLine);
     };
+    drawStripLegends(r, fonts, w, h);
     if (app.openLane()) {
         legend(laneLayout(w, h).head, "LANE");
         return;
@@ -268,6 +366,88 @@ void SidePanel::drawCell(SDL_Renderer* r, const Fonts& fonts, const App& app, in
         const float cx = x + 6.f + p.lensGap * (static_cast<float>(i) + 0.5f);
         lens(r, cx, p.lensY, p.lensR, i == kLenses - 1 ? kStop : (muted ? kDim : kBrass), lensLight(litLenses, i));
     }
+    // The mute under the fader: a hairline between, the red lamp, the toggle (up: it sounds), MUTE beside its foot.
+    const float footY = y + h - kMuteH;
+    smooth::stroke(r, x + 5.f, footY, x + w - 5.f, footY, 0.6f, withAlpha(kLine, 0.8f));
+    lens(r, p.muteLampX, p.muteY, 2.f, kStop, muteLamp_[t].at());
+    drawToggle(r, p.muteX, p.muteY, kMuteNutR, kMuteLever, muteLever_[t].at(), switchFor_ == t && switch_.held());
+    const Font& mf = fonts.fixed().small;
+    const float muteRoom = x + w - 3.f - (p.muteX + kMuteNutR + 3.f);
+    if (mf.width("MUTE") <= muteRoom) mf.draw(r, p.muteX + kMuteNutR + 3.f, p.muteY + 1.f, "MUTE", muted ? kStop : legendColour());
+}
+
+// A toggle switch seen from the front: its nut and bushing (nickel: dim toward text), the lever from the middle up (1)
+// or down (0), shorter as it points at the eye, and its ball. In a finger's hand a brass ring round the nut.
+void SidePanel::drawToggle(SDL_Renderer* r, float cx, float cy, float nutR, float reach, float lever, bool held) const {
+    const SDL_Color nickel = mixed(kDim, kText, 0.45f), dark = mixed(nickel, darkest(), 0.45f);
+    smooth::disc(r, cx + 0.7f, cy + 0.9f, nutR + 0.3f, withAlpha(darkest(), 0.45f)); // its shadow
+    if (held) smooth::glow(r, cx, cy, nutR * 2.4f, kBrass, 0.35f);
+    smooth::disc(r, cx, cy, nutR, nickel);
+    smooth::arc(r, cx, cy, nutR - 1.f, nutR, 200.f, 290.f, withAlpha(lightest(), 0.45f)); // the light on its upper left
+    smooth::disc(r, cx, cy, nutR * 0.6f, dark);
+    if (held) smooth::arc(r, cx, cy, nutR + 0.6f, nutR + 1.8f, 0.f, 360.f, kBrass);
+    const float l = lever < 0.f ? 0.f : (lever > 1.f ? 1.f : lever);
+    const float tipY = cy - (2.f * l - 1.f) * reach;
+    const float ball = nutR * 0.42f * (1.f + 0.35f * (1.f - std::fabs(2.f * l - 1.f))); // nearer the eye in the middle
+    smooth::stroke(r, cx + 0.6f, cy + 0.8f, cx + 0.6f, tipY + 0.8f, nutR * 0.5f, withAlpha(darkest(), 0.4f)); // the lever's shadow
+    smooth::stroke(r, cx, cy, cx, tipY, nutR * 0.5f, mixed(nickel, lightest(), 0.25f));
+    smooth::disc(r, cx, tipY, ball, mixed(lightest(), kBrass, 0.15f));
+    smooth::disc(r, cx - ball * 0.3f, tipY - ball * 0.3f, ball * 0.4f, withAlpha(lightest(), 0.7f)); // its catch-light
+}
+
+// The controls' strip: PLAY (a cap with travel, its lamp purple while the song plays), WRITE (a toggle and its red lamp)
+// and the SCOPE's source (a bar selector, the owner's black dot behind the bar's tip). Their words are printed
+// (drawStripLegends); their moving parts are the motion readouts.
+void SidePanel::drawStrip(SDL_Renderer* r, const Fonts& fonts, const App& app, const Layout& l) const {
+    (void)fonts, (void)app;
+    const Knobs k = knobs(l);
+    // PLAY: a square cap on a dark well; pressed, it sinks and its shadow goes.
+    const float down = playTravel_.at(), half = k.playSize / 2.f;
+    smooth::roundRect(r, k.playX - half - 1.5f, k.playY - half - 1.5f, k.playSize + 3.f, k.playSize + 3.f, 4.f, mixed(darkest(), kPanel, 0.2f)); // the well
+    smooth::roundRect(r, k.playX - half + 1.2f * (1.f - down), k.playY - half + 1.6f * (1.f - down), k.playSize, k.playSize, 3.5f, withAlpha(darkest(), 0.5f)); // its shadow
+    const float px = k.playX - half + 0.8f * down, py = k.playY - half + 1.f * down;
+    smooth::roundRect(r, px, py, k.playSize, k.playSize, 3.5f, mixed(darkest(), kPanel2, 0.4f));
+    smooth::roundRect(r, px + 1.f, py + 1.f, k.playSize - 2.f, 2.f, 1.f, withAlpha(lightest(), 0.18f * (1.f - 0.5f * down))); // its top edge
+    const float cx = px + half, cy = py + half + 2.f;
+    const float tri[] = {cx - 4.f, cy - 5.f, cx + 5.f, cy, cx - 4.f, cy + 5.f};
+    smooth::polygon(r, tri, 3, legendColour());                                      // the play mark
+    lens(r, px + k.playSize - 5.f, py + 5.f, 2.f, kPurple, playLamp_.at());           // its lamp: the song playing
+    // WRITE: the toggle, and its red lamp.
+    lens(r, k.writeLampX, k.writeY, 2.6f, kStop, writeLamp_.at());
+    drawToggle(r, k.writeX, k.writeY, kSwitchNutR, kSwitchLever, writeLever_.at(), switchFor_ == kSwitchWrite && switch_.held());
+    // The source: a round cap and its bar, the black dot behind the bar's tip.
+    const float a = sourceAngle(sourceTurn_.at()) * 3.14159265f / 180.f, ux = std::sin(a), uy = -std::cos(a);
+    smooth::disc(r, k.sourceX + 0.8f, k.sourceY + 1.1f, k.sourceR + 0.3f, withAlpha(darkest(), 0.45f));
+    if (selecting_) smooth::glow(r, k.sourceX, k.sourceY, k.sourceR * 2.f, kBrass, 0.3f);
+    smooth::disc(r, k.sourceX, k.sourceY, k.sourceR, mixed(darkest(), kPanel2, 0.35f));
+    smooth::arc(r, k.sourceX, k.sourceY, k.sourceR - 0.9f, k.sourceR, 0.f, 360.f, withAlpha(kBrass, 0.55f)); // its skirt
+    smooth::arc(r, k.sourceX, k.sourceY, k.sourceR - 1.8f, k.sourceR - 0.9f, 200.f, 290.f, withAlpha(lightest(), 0.3f));
+    smooth::disc(r, k.sourceX + ux * (k.sourceR - 2.6f), k.sourceY + uy * (k.sourceR - 2.6f), 1.5f, darkest()); // the black dot
+    smooth::stroke(r, k.sourceX - ux * (k.sourceR - 1.5f), k.sourceY - uy * (k.sourceR - 1.5f), k.sourceX + ux * (k.sourceR + 2.5f),
+                   k.sourceY + uy * (k.sourceR + 2.5f), 3.2f, selecting_ ? mixed(kBrass, lightest(), 0.3f) : kBrass);
+}
+
+// The strip's printed words: PLAY, WRITE (ON over its lever's top) and SCOPE under their controls, the selector's
+// stops (TRACK, MASTER, INPUT) round it with a tick at each, and a rule over the strip.
+void SidePanel::drawStripLegends(SDL_Renderer* r, const Fonts& fonts, int w, int h) {
+    const Layout l = layout(w, h, 1);
+    const Knobs k = knobs(l);
+    const SDL_Color printed = legendColour();
+    fill(r, l.strip.x, l.strip.y - 4, l.strip.w, 1, kLine);
+    const Font& f = fonts.within(&Fonts::small, "WRITE", l.write.w - 4.f);
+    const auto under = [&](float cx, const char* word) { f.draw(r, cx - f.width(word) / 2.f, k.legendY, word, printed); };
+    under(k.playX, "PLAY");
+    under(k.writeX, "WRITE");
+    under(k.sourceX + 10.f, "SCOPE");
+    const Font& t = fonts.fixed().small; // (tight: beside the controls, at every TEXT SIZE)
+    t.draw(r, k.writeX - kSwitchNutR - 4.f - t.width("ON"), k.writeY - kSwitchLever - 1.f, "ON", printed);
+    const char* words[kSources] = {"TRACK", "MASTER", "INPUT"};
+    for (int s = 0; s < kSources; ++s) {
+        const float a = sourceAngle(static_cast<float>(s)) * 3.14159265f / 180.f;
+        smooth::disc(r, k.sourceX + std::sin(a) * (k.sourceR + 4.5f), k.sourceY - std::cos(a) * (k.sourceR + 4.5f), 0.9f, printed);
+        const float wy = k.sourceY + (1.f - static_cast<float>(s)) * kSourceWordGap; // TRACK at the foot, INPUT at the top
+        t.draw(r, k.sourceX + k.sourceR + 9.f, wy - t.capHeight() / 2.f - 1.f, words[s], printed);
+    }
 }
 
 // The scope's window: a brass rim, dark glass with a faint graticule, the trace with a phosphor's glow.
@@ -326,11 +506,14 @@ void SidePanel::draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w,
     for (int t = 0; t < tracks; ++t) drawCell(r, fonts, app, t, l.fader[t]);
 
     // SCOPE: the track up's newest sound, as SIGNAL's line (the same samples, bent the same way).
+    // SCOPE: from its source (the selector in the strip): the track up's newest sound as SIGNAL's line (the same
+    // samples, bent the same way), the master's, or the input's while a recording is open.
     trackName(project, up, name, sizeof name);
-    heading(l.scopeHead, "SCOPE", name, kText);
-    float samples[kScopeSamples];
-    session.engine.readScope(samples, kScopeSamples);
-    drawScope(r, l.scope, samples + (kScopeSamples - kScopePoints), kScopePoints);
+    float samples[kScopePoints];
+    const bool open = sourceSamples(session, samples) > 0.f;
+    const char* sourceWords = source_ == kSourceMaster ? "MASTER" : source_ == kSourceInput ? (open ? "INPUT" : "INPUT  NOT OPEN") : name;
+    heading(l.scopeHead, "SCOPE", sourceWords, source_ == kSourceTrack || open ? kText : kDim);
+    drawScope(r, l.scope, samples, kScopePoints);
 
     // SONG: scenes down, tracks across, as SONG draws them, each cell a lens: one with something in it lit warm, the
     // cell playing purple (and glowing), the scene playing ringed in purple, the scene and track up ringed in the
@@ -364,6 +547,8 @@ void SidePanel::draw(SDL_Renderer* r, const Fonts& fonts, const App& app, int w,
     }
     if (project.scene >= first && project.scene < first + l.sceneRows)
         smooth::roundFrame(r, l.song.x + up * l.cellW - 1.5f, l.song.y + (project.scene - first) * l.cellH - 1.5f, l.cellW + 2.f, l.cellH + 2.f, 3.f, 1.6f, kTeal);
+    if (!printed) drawStripLegends(r, fonts, w, h);
+    drawStrip(r, fonts, app, l);
 }
 
 void clearCanvas(SDL_Renderer* r, const CanvasFrame& frame) {

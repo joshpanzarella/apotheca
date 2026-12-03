@@ -119,6 +119,7 @@ struct AudioState {
     int rate = 48000;               // the card's, as opened (set before the sound starts)
     LateBlocks late;                // blocks that came late (late_blocks.hpp): written down on the handheld
     AudioTap* tap = nullptr;        // a clip being recorded (--record): what was rendered, for its WAV
+    ScopeRing* master = nullptr;    // the phone's SCOPE at MASTER (side_panel.hpp): the newest of what was rendered
 };
 std::atomic<int> gHelpersRealtime{0}; // the helpers that were given realtime priority
 int gAudioCore = -1;                    // the core the audio thread runs on alone (realtime.hpp); -1: not pinned
@@ -154,6 +155,7 @@ void audioCallback(void* userdata, Uint8* stream, int bytes) {
     const int frames = bytes / static_cast<int>(2 * sizeof(float));
     state->engine->render(reinterpret_cast<float*>(stream), frames);
     if (state->tap) state->tap->write(reinterpret_cast<const float*>(stream), frames * 2);
+    if (state->master) state->master->write(reinterpret_cast<const float*>(stream), frames, 2); // (no lock, no allocation)
     state->late.block(began, steadyUs() - began, static_cast<std::int64_t>(frames) * 1000000 / (state->rate > 0 ? state->rate : 48000));
 }
 
@@ -506,6 +508,8 @@ int main(int argc, char** argv) {
     // The engine is large; it lives for the whole run.
     static Engine engine;
     AudioState audio;
+    static ScopeRing masterScope; // (static: 4 KB, kept off the stack)
+    if (frame.panel) audio.master = &masterScope; // (only the phone's panel shows it: the handheld renders as it did)
     audio.engine = &engine;
 
     // What the sound card itself runs at, before the program opens it for its sound: said here and
@@ -689,6 +693,7 @@ int main(int argc, char** argv) {
     // the app still moves on every pass, at the same pace.
     Redraw redraw;
     SidePanel panel; // the phone's (layout B): drawn beside the screen, and its meters stir the redraw
+    panel.listenTo(audio.master);
     if (frame.panel) redraw.watchPanel(&panel, frame.panelW, frame.panelH);
     const auto drawApp = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { app.draw(renderer, fonts); }); };
     const auto drawLearner = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { learner.draw(renderer, fonts); }); };
@@ -733,6 +738,12 @@ int main(int argc, char** argv) {
         }
         SDL_Event event;
         bool stirred = false; // a button, or anything of the window, this pass (a stick's motion counts by where it is)
+        // A button pressed or let go, handed to the app (the controller's, or the panel's PLAY as START).
+        const auto handOn = [&](const ButtonEvent& press) {
+            crash::note("button %d %s, view %d", static_cast<int>(press.button), press.down ? "down" : "up", static_cast<int>(app.session().view));
+            if (input.held(Button::Select) && input.held(Button::Start) && app.quitHere()) running = false, offWhy = "quit";
+            else app.onButton(press, input);
+        };
         while (wait.next(event)) { // (what came during the rest first, then SDL's own)
             if (event.type != SDL_JOYAXISMOTION && event.type != SDL_CONTROLLERAXISMOTION) stirred = true;
             if (life.handle(event)) continue; // (the phone's audio session: a call, the headphones out)
@@ -743,7 +754,8 @@ int main(int argc, char** argv) {
                 const bool left = islandLeftFor(event.display.data1);
                 if (left != (frame.screenX < frame.panelX)) frame = phoneFrame(left), redraw.forget();
             }
-            if (frame.panel) panel.handle(event, app, frame, SDL_GetTicks()); // a finger (or the mouse) on the side panel
+            if (frame.panel && panel.handle(event, app, frame, SDL_GetTicks())) // a finger (or the mouse) on the side panel
+                pressPanelKeys(panel, input, handOn); // (its PLAY is START, pressed and let go as the controller's)
             // Desk testing only: the handheld has no Escape key.
             if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) running = false;
             // The handheld's volume buttons, if the firmware passes them on as the usual keys.
@@ -797,9 +809,7 @@ int main(int argc, char** argv) {
             if (!input.handle(event, press)) continue;
             stirred = true;
             do { // (and whatever else the one event moved: a hat's diagonal)
-                crash::note("button %d %s, view %d", static_cast<int>(press.button), press.down ? "down" : "up", static_cast<int>(app.session().view));
-                if (input.held(Button::Select) && input.held(Button::Start) && app.quitHere()) running = false, offWhy = "quit";
-                else app.onButton(press, input);
+                handOn(press);
             } while (running && input.pending(press));
         }
         if (!device && SDL_GetTicks() - audioTriedAt >= 1000) {
@@ -872,6 +882,7 @@ int main(int argc, char** argv) {
             if (down || appNow - fingerAt >= static_cast<Uint32>(finger[4] > 0.f ? finger[4] : 0.f)) {
                 ++fingerPasses;
                 panel.touch(down ? SidePanel::Touch::Down : SidePanel::Touch::Move, finger[down ? 0 : 2], finger[down ? 1 : 3], app, frame, appNow);
+                pressPanelKeys(panel, input, handOn);
             }
         }
         if (frame.panel) panel.update(app.session(), appNow);

@@ -227,9 +227,7 @@ bool App::selectEditButton(const ButtonEvent& event, const Input& input) {
     // SELECT held with X: automation WRITE, on and off.
     if (b == Button::X && input.held(Button::Select) && !panicking_) {
         if (event.down) {
-            session_.setWriting(!session_.writing());
-            std::snprintf(undoSaid_, sizeof undoSaid_, "%s", session_.writing() ? "WRITE ON: MOVES ARE RECORDED" : "WRITE OFF");
-            undoSaidUntil_ = now_ + 1500;
+            toggleWrite();
             selectAlone_ = false;
             song_.selectWasUsed();
         }
@@ -276,6 +274,14 @@ bool App::selectEditButton(const ButtonEvent& event, const Input& input) {
         return true;
     }
     return false;
+}
+
+bool App::toggleWrite() {
+    if (panicking_) return false; // (all four shoulders down: nothing is to change)
+    session_.setWriting(!session_.writing());
+    std::snprintf(undoSaid_, sizeof undoSaid_, "%s", session_.writing() ? "WRITE ON: MOVES ARE RECORDED" : "WRITE OFF");
+    undoSaidUntil_ = now_ + 1500;
+    return true;
 }
 
 // SELECT held with L1 / R1 (the volume), the D-pad (the tempo) or L2 / R2 (the scene's steps). True when the

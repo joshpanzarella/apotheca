@@ -77,5 +77,30 @@ private:
 
 inline Ease lamp() { return Ease(kLampUpMs, kLampDownMs); }
 
+// A part that is put somewhere at once (a finger has it) or sent travelling at a pace chosen for the move: a switch's
+// lever (0 down, 1 up) snapping over (kSnapMs) or springing back (kSpringBackMs), a button's travel (1 down) rising
+// (kButtonUpMs), a selector's bar turning a stop (kSelectorTurnMs a stop: its place is in stops). It never passes
+// where it is going and lands there exactly; sent elsewhere mid-way it carries on from where it is.
+class Travel {
+public:
+    explicit Travel(float at = 0.f) : at_(at), target_(at) {}
+    float at() const { return at_; }
+    float target() const { return target_; }
+    bool moving() const { return at_ != target_; }
+    void put(float at) { at_ = target_ = at; }
+    // Toward `target`, a whole unit of travel in `paceMs` (0 or less: there at the next advance).
+    void toward(float target, float paceMs) { target_ = target, paceMs_ = paceMs; }
+    void advance(float ms) {
+        if (!(ms > 0.f) || at_ == target_) return;
+        const float step = paceMs_ > 0.f ? ms / paceMs_ : 1e9f;
+        if (target_ > at_) at_ = at_ + step >= target_ ? target_ : at_ + step;
+        else at_ = at_ - step <= target_ ? target_ : at_ - step;
+    }
+
+private:
+    float at_, target_;
+    float paceMs_ = 0.f;
+};
+
 } // namespace motion
 } // namespace apotheca

@@ -33,6 +33,9 @@ void glow(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour, f
 // 256 points is one call, not 256.
 void polyline(SDL_Renderer* r, const float* xy, int count, float width, SDL_Color colour);
 
+// A filled convex polygon through `count` points (x, y pairs, logical; round either way), its edge feathered.
+void polygon(SDL_Renderer* r, const float* xy, int count, SDL_Color colour);
+
 // How many shapes have been drawn this run (the tests count on it: none at scale 1).
 unsigned long shapesDrawn();
 

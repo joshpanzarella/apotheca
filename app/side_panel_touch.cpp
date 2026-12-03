@@ -24,7 +24,8 @@ SidePanel::LaneLayout SidePanel::laneLayout(int w, int h) {
     const int stepsW = l.colW * kSteps;
     const int top = kInset + kHeadH + 22; // under the heading: the bars' map line
     const int footH = 30;
-    l.steps = {kInset + (innerW - stepsW) / 2, top, stepsW, h - kInset - footH - top};
+    const int bottom = h - kInset - kStripH - kGap; // (the controls' strip stays under it)
+    l.steps = {kInset + (innerW - stepsW) / 2, top, stepsW, bottom - footH - top};
     l.foot = {kInset, l.steps.y + l.steps.h + 6, innerW, footH - 6};
     return l;
 }
@@ -95,6 +96,28 @@ void SidePanel::drawLane(SDL_Renderer* r, const Fonts& fonts, const App& app, co
     vf.draw(r, l.foot.x, l.foot.y + (l.foot.h - vf.capHeight()) / 2.f, cutToRoom(words, vf, static_cast<float>(l.foot.w)).c_str(), kText);
 }
 
+bool SidePanel::takeKey(bool* down) {
+    if (keyCount_ == 0) return false;
+    *down = keys_[0];
+    for (int i = 1; i < keyCount_; ++i) keys_[i - 1] = keys_[i];
+    --keyCount_;
+    return true;
+}
+
+// A switch thrown by the finger: what its keys do, by their own path. Refused (WRITE in a panic, a mute on a track
+// with nothing on it), or already so (a key threw it since the last pass): nothing; the next pass's update puts the
+// switch back to how things are (it adopts them before the lever is drawn).
+void SidePanel::switchThrown(App& app, bool on) {
+    Session& session = app.session();
+    if (switchFor_ == kSwitchWrite) {
+        if (on != session.writing()) app.toggleWrite();
+        return;
+    }
+    const int t = switchFor_;
+    if (t < 0 || t >= session.project.trackCount()) return;
+    session.setMuted(t, !on); // (up: it sounds)
+}
+
 void SidePanel::feelAll(const gesture::Cues& cues, Uint32 nowMs) {
     for (int i = 0; i < cues.count; ++i)
         if (pacer_.allow(cues.list[i], nowMs)) platform::feel(static_cast<platform::Feel>(cues.list[i]));
@@ -109,6 +132,30 @@ bool SidePanel::touch(Touch what, float realX, float realY, App& app, const Canv
     if (what == Touch::Down) {
         if (x < 0.f || y < 0.f || x >= static_cast<float>(frame.panelW) || y >= static_cast<float>(frame.panelH)) return false; // the screen: buttons only
         platform::feelSoon(); // (the phone: the first click not late)
+        const int tracks = session.project.trackCount();
+        const Layout l = layout(frame.panelW, frame.panelH, tracks);
+        const auto in = [&](const SDL_Rect& c) { return x >= c.x && x < c.x + c.w && y >= c.y && y < c.y + c.h; };
+        // The controls' strip, whether a lane is open or not.
+        if (in(l.play)) {
+            const gesture::ButtonGesture::Result r = play_.press();
+            if (r.pressed) key(true);
+            feelAll(r.cues, nowMs);
+            return true;
+        }
+        if (in(l.write)) {
+            switchFor_ = kSwitchWrite;
+            feelAll(switch_.down(x, y, nowMs, session.writing()).cues, nowMs);
+            return true;
+        }
+        if (in(l.source)) {
+            selector_.stops = kSources;
+            selecting_ = true;
+            gesture::Cues grab;
+            grab.add(gesture::Cue::Grab);
+            feelAll(grab, nowMs);
+            selector_.down(y, source_);
+            return true;
+        }
         if (lane) {
             int step;
             float value;
@@ -122,17 +169,41 @@ bool SidePanel::touch(Touch what, float realX, float realY, App& app, const Canv
             feelAll(tick, nowMs);
             return true;
         }
-        const int tracks = session.project.trackCount();
-        const Layout l = layout(frame.panelW, frame.panelH, tracks);
         for (int t = 0; t < tracks; ++t) {
-            const SDL_Rect& c = l.fader[t];
-            if (x < c.x || x >= c.x + c.w || y < c.y || y >= c.y + c.h) continue;
+            if (in(l.mute[t])) { // the foot: its mute switch
+                switchFor_ = t;
+                feelAll(switch_.down(x, y, nowMs, !session.project.tracks[t].muted).cues, nowMs);
+                return true;
+            }
+            if (!in(l.fader[t])) continue;
             fader_.perStep = kLogicalPerDb, fader_.least = kMixLeastDb, fader_.most = kMixMostDb, fader_.usual = 0;
             feelAll(fader_.down(t, x, y, nowMs, session.mixDb(t)).cues, nowMs);
             session.beginHeldUndoStep(); // the drag, however long, is one step of undo
             return true;
         }
         return true; // the panel's, with nothing under it
+    }
+    if (play_.down()) { // held while the finger is; let go, START is let go
+        if (what == Touch::Up) {
+            const gesture::ButtonGesture::Result r = play_.release();
+            if (r.released) key(false);
+            feelAll(r.cues, nowMs);
+        }
+        return true;
+    }
+    if (switchFor_ >= 0) {
+        const gesture::SwitchGesture::Result r = what == Touch::Up ? switch_.up(x, y, nowMs) : switch_.move(x, y, nowMs);
+        if (r.changed) switchThrown(app, r.on);
+        feelAll(r.cues, nowMs);
+        if (what == Touch::Up) switchFor_ = -1;
+        return true;
+    }
+    if (selecting_) {
+        const gesture::SelectorGesture::Result r = what == Touch::Up ? selector_.up(y, source_) : selector_.move(y, source_);
+        if (r.changed) source_ = r.at;
+        feelAll(r.cues, nowMs);
+        if (what == Touch::Up) selecting_ = false;
+        return true;
     }
     if (stroke_) {
         int step;

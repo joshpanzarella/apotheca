@@ -118,6 +118,9 @@ public:
     ModScreen& mods() { return mods_; }
     SamplerScreen& sampler() { return sampler_; }
     SettingsScreen& settings() { return settings_; }
+    // Automation WRITE on or off, and the line that says so for a moment: SEL + X, and the phone's WRITE switch
+    // (side_panel.hpp), the one path. False (nothing changed) during a panic, as SEL + X.
+    bool toggleWrite();
     // Quieter or louder, and show the volume for a moment.
     void changeVolume(float by);
     // A volume key (the handheld's own, which SDL hands over as a keyboard's): the volume, or, with MENU

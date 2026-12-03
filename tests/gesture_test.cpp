@@ -76,6 +76,17 @@ void testSwitch() {
         CHECK(s.move(50.f + kTapSlop, 100.f, 1050).cues.count == 0);
         CHECK(s.state() == SwitchGesture::State::Waiting);
     }
+    { // a clock that reads behind the touch's (a still's): no time gone, never a wrap to 49 days
+        SwitchGesture s;
+        s.down(50.f, 100.f, 1000, false);
+        CHECK(!s.tick(990).cues.has(Cue::Grab) && !s.held());
+        CHECK(s.tick(1000 + kSwitchHoldMs).cues.has(Cue::Grab));
+        SwitchGesture w;
+        w.down(50.f, 100.f, 1000, false);
+        w.move(50.f, 100.f - kTapSlop - 1.f, 980);
+        CHECK(w.state() == SwitchGesture::State::Swiped); // a quick move is a swipe, however the clocks read
+        CHECK(since(990, 1000) == 0 && since(1000, 990) == 10 && since(5, 5) == 0);
+    }
     { // held: the grab comes at kSwitchHoldMs, by the clock alone, once
         SwitchGesture s;
         s.down(50.f, 100.f, 1000, false);

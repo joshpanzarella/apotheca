@@ -367,11 +367,29 @@ void testPanelLayout() {
                 continue;
             }
             CHECK(inside(c, l.levels));
-            // A finger's size: Apple's 44 points, 132 real pixels on the 16 Pro, both ways.
+            // A finger's size: Apple's 44 points, 132 real pixels on the 16 Pro, both ways, for the cell.
             CHECK(c.w * f.scale >= 132.f && c.h * f.scale >= 132.f);
             for (int u = t + 1; u < tracks; ++u) CHECK(!overlap(c, l.fader[u]));
+            // Its mute switch (batch H5) under its fader, at every count: the cell's foot, the whole width. The fader
+            // keeps 31 points over it and the switch has 20 (under Apple's 44 both ways: a hold, not a tap, throws it).
+            const SDL_Rect& m = l.mute[t];
+            CHECK(inside(m, c) && m.w == c.w && m.y + m.h == c.y + c.h && m.h == SidePanel::kMuteH);
+            CHECK((c.h - m.h) * f.scale >= 90.f && m.h * f.scale >= 60.f);
         }
-        CHECK(l.sceneRows >= 8); // the map shows eight scenes or more, even at twelve tracks
+        // The map: eight scenes or more up to eight tracks; at nine to twelve the strip of controls takes its room and
+        // it shows four (it follows the scene up, firstScene).
+        CHECK(l.sceneRows >= (tracks <= 8 ? 8 : 4));
+        // The controls' strip at the foot, under the map: PLAY, WRITE and the source side by side, each a finger's size.
+        CHECK(inside(l.strip, whole) && l.strip.y >= l.song.y + l.song.h && l.strip.y + l.strip.h == f.panelH - SidePanel::kInset);
+        const SDL_Rect controls[3] = {l.play, l.write, l.source};
+        for (int i = 0; i < 3; ++i) {
+            CHECK(inside(controls[i], l.strip));
+            CHECK(controls[i].w * f.scale >= 132.f && controls[i].h * f.scale >= 132.f);
+            for (int j = i + 1; j < 3; ++j) CHECK(!overlap(controls[i], controls[j]));
+        }
+        CHECK(l.play.x < l.write.x && l.write.x < l.source.x);
+        const SidePanel::LaneLayout lane = SidePanel::laneLayout(f.panelW, f.panelH); // an open lane: over the strip, never on it
+        CHECK(lane.foot.y + lane.foot.h <= l.strip.y && lane.steps.y + lane.steps.h <= lane.foot.y);
         CHECK(l.song.y + l.song.h <= f.panelH - SidePanel::kInset); // clear of the panel's foot, as of its other edges
         CHECK(l.cellW >= 4 && l.song.w <= l.songHead.w);
     }
@@ -882,6 +900,13 @@ void testFaders(const std::string& folder) {
 //   what 0: track 1's LEVEL moved as a button would move it (the mixer card, undo): its cap travels over several passes;
 //   what 1: a finger down on track 1's cap and held still: the cap lifts over several passes (its shadow grows), and
 //           settles when let go.
+//   what 2: WRITE thrown by its key (SEL + X: App::toggleWrite) and back: the switch's lever snaps over and its red
+//           lamp warms up and fades, over passes with no button.
+//   what 3: a finger down on WRITE and held still: in hand after kSwitchHoldMs with no event (its brass ring), pushed
+//           up (thrown: the snap), let go.
+//   what 4: the SCOPE's source turned a stop by a finger: the bar turns over passes after the event.
+//   what 5: track 1 muted by its key (SONG's Y) and back: its mute's lever snaps and its lamp warms and fades.
+//   what 6: PLAY tapped by a finger: its cap rises after the let-go (50 ms). (Its START is not handed on here.)
 // Every pass the program would leave out shows the last picture; and without kStirMotion a pass goes wrong. (A touch is
 // an event, as main.cpp counts one: its own pass is stirred.)
 bool motionSession(const std::string& folder, unsigned ignored, int* travelling, int what = 0) {
@@ -908,6 +933,20 @@ bool motionSession(const std::string& folder, unsigned ignored, int* travelling,
         if (what == 0 && i == 70) session.setMix(0, 0, session.mixPan(0));           // ...and back up
         if (what == 1 && i == 20) finger.clock = rig.clock + 16, event = finger.down(c.x + c.w / 2.f, c.y + c.h / 2.f);
         if (what == 1 && i == 70) finger.clock = rig.clock + 16, event = finger.up(c.x + c.w / 2.f, c.y + c.h / 2.f);
+        const SidePanel::Layout pl = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount());
+        const float wx = pl.write.x + pl.write.w / 2.f, wy = pl.write.y + pl.write.h / 2.f;
+        if (what == 2 && (i == 20 || i == 70)) session.setWriting(!session.writing()), event = true; // (its line said is the screen's: left out)
+        if (what == 3 && i == 20) finger.clock = rig.clock + 16, event = finger.down(wx, wy);
+        if (what == 3 && i == 50) finger.clock = rig.clock + 16, event = finger.move(wx, wy - 20.f);
+        if (what == 3 && i == 70) finger.clock = rig.clock + 16, event = finger.up(wx, wy - 20.f);
+        const float sx = pl.source.x + pl.source.w / 2.f, sy = pl.source.y + pl.source.h / 2.f;
+        if (what == 4 && i == 20) finger.clock = rig.clock + 16, event = finger.down(sx, sy);
+        if (what == 4 && i == 21) finger.clock = rig.clock + 16, event = finger.move(sx, sy - 30.f);
+        if (what == 4 && i == 22) finger.clock = rig.clock + 16, event = finger.up(sx, sy - 30.f);
+        if (what == 5 && (i == 20 || i == 70)) session.setMuted(0, !rig.app->project().tracks[0].muted), event = true;
+        const float px = pl.play.x + pl.play.w / 2.f, py = pl.play.y + pl.play.h / 2.f;
+        if (what == 6 && i == 20) finger.clock = rig.clock + 16, event = finger.down(px, py);
+        if (what == 6 && i == 22) finger.clock = rig.clock + 16, event = finger.up(px, py);
         rig.pass();
         panel.update(session, rig.clock);
         const bool wanted = redraw.wanted(*rig.app, rig.input, event, rig.clock);
@@ -915,6 +954,19 @@ bool motionSession(const std::string& folder, unsigned ignored, int* travelling,
         panel.motionReadouts(*rig.app, f.panelW, f.panelH, motion);
         if (what == 0 && !motion.empty() && motion[0] != mixLaneOfDb(static_cast<float>(session.mixDb(0)))) ++*travelling; // drawn short of where the level is
         if (what == 1 && motion.size() > 1 && motion[1] > 0.f && motion[1] < 1.f) ++*travelling; // the cap on its way up or down
+        const std::size_t tail = 4 * static_cast<std::size_t>(rig.app->project().trackCount()); // the strip's parts in the motion
+        if ((what == 2 || what == 3) && motion.size() > tail + 1) {
+            const float lever = motion[tail], lamp = motion[tail + 1];
+            if ((lever > 0.f && lever < 1.f) || (lamp > 0.f && lamp < 1.f)) ++*travelling; // the lever or the lamp on its way
+        }
+        if (what == 3 && i == 40) CHECK(panel.switchHeld() && motion.back() == static_cast<float>(SidePanel::kSwitchWrite));
+        const std::size_t mutes = 2 * static_cast<std::size_t>(rig.app->project().trackCount()); // track 1's mute lever, then its lamp
+        if (what == 5 && motion.size() > mutes + 1 && motion[mutes + 1] > 0.f && motion[mutes + 1] < 1.f) ++*travelling; // (the lamp: the lever's snap is in what 2's)
+        if (what == 6 && motion.size() > tail + 2 && motion[tail + 2] > 0.f && motion[tail + 2] < 1.f) ++*travelling;
+        if (what == 4 && motion.size() > tail + 4) {
+            const float turn = motion[tail + 4];
+            if (turn > 0.f && turn < 1.f) ++*travelling;
+        }
         if (what == 0 && i == 21) CHECK(motion[0] < lastShown && motion[0] > mixLaneOfDb(static_cast<float>(kMixLeastDb))); // only just set off
         if (!motion.empty()) lastShown = motion[0];
         drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
@@ -940,6 +992,15 @@ void testMotion(const std::string& folder) {
     std::printf("  the lift's session: %d passes with the cap on its way up or down\n", lifting);
     CHECK(lifting >= 4 && lifting <= 10);
     CHECK(!motionSession(folder + "/lift-without", kStirMotion, &ignoredTravel, 1));
+    // The controls (batch H5): WRITE thrown by its key (the lever's 40 ms snap, the lamp's 35 up and 180 down), held by
+    // a finger, and the source turned; every pass drawn that moved, and each wrong without kStirMotion.
+    for (int what : {2, 3, 4, 5, 6}) {
+        int moving = 0;
+        CHECK(motionSession(folder + "/controls-motion" + std::to_string(what), 0, &moving, what));
+        std::printf("  the controls' session %d: %d passes with a part on its way\n", what, moving);
+        CHECK(moving >= (what == 2 ? 4 : what == 5 ? 11 : 2) && moving <= 20); // (5: the lamp's 35 ms up and 180 down, an incandescent's) // (3: the snap and the lamp, 40 and 35 ms, overlap)
+        CHECK(!motionSession(folder + "/controls-motion-without" + std::to_string(what), kStirMotion, &ignoredTravel, what));
+    }
     { // a lane open: the levels are not drawn, so nothing of them moves on the picture
         Rig lane(folder + "/motion-lane", "auto-lane");
         for (int i = 0; i < 6; ++i) lane.pass();
@@ -948,7 +1009,7 @@ void testMotion(const std::string& folder) {
         p.update(lane.app->session(), lane.clock);
         std::vector<float> out(3, 1.f);
         p.motionReadouts(*lane.app, 300, 480, out);
-        CHECK(out.empty());
+        CHECK(out.size() == static_cast<std::size_t>(2 * lane.app->project().trackCount() + 6)); // the strip's parts alone: it stays
     }
     // A finger's cap goes where the finger takes it, at once (no travel under the finger).
     Rig rig(folder + "/motion-finger", "song");
@@ -1122,6 +1183,280 @@ int rowsWith(const Surface& s, int x0, int x1, int y0, int y1, Uint32 fg) {
     return n;
 }
 
+
+// ---- the controls (batch H5): PLAY, WRITE, a mute under each LEVEL, the SCOPE's source --------------------------
+// The panel's keys handed on as main.cpp hands them: through the Input, to App::onButton.
+int handPanelKeys(SidePanel& panel, Rig& rig) {
+    return pressPanelKeys(panel, rig.input, [&](const ButtonEvent& e) { rig.app->onButton(e, rig.input); });
+}
+float midX(const SDL_Rect& c) { return c.x + c.w / 2.f; }
+float midY(const SDL_Rect& c) { return c.y + c.h / 2.f; }
+
+// Held long enough to be in hand (a pass with the finger still), then pushed `by` logical up (less) or down (more).
+void holdAndPush(Finger& finger, SidePanel& panel, Session& session, float x, float y, float by, bool letGo = true) {
+    finger.down(x, y);
+    finger.clock += gesture::kSwitchHoldMs + 10;
+    panel.update(session, finger.clock);
+    finger.move(x, y + by / 2.f);
+    finger.move(x, y + by);
+    if (letGo) finger.up(x, y + by);
+}
+
+void testControls(const std::string& folder) {
+    Rig rig(folder + "/controls", "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    Session& session = rig.app->session();
+    Project& project = rig.app->project();
+    SidePanel panel;
+    Finger finger{panel, *rig.app};
+    finger.clock = rig.clock;
+    panel.update(session, finger.clock);
+    const SidePanel::Layout l = SidePanel::layout(finger.frame.panelW, finger.frame.panelH, project.trackCount());
+
+    // PLAY is START: down, the song plays (SONG: from its cursor) and START is held as the controller's would be;
+    // let go, START is let go. A press and a let-go are felt.
+    CHECK(!project.playing);
+    unsigned long presses = platform::felt(platform::Feel::Press), releases = platform::felt(platform::Feel::Release);
+    CHECK(finger.down(midX(l.play), midY(l.play)));
+    CHECK(panel.playDown());
+    CHECK(handPanelKeys(panel, rig) == 1);
+    CHECK(rig.input.held(Button::Start) && project.playing);
+    CHECK(platform::felt(platform::Feel::Press) == presses + 1);
+    finger.move(midX(l.play) + 30.f, midY(l.play) - 30.f); // (a finger that wanders: still held)
+    CHECK(handPanelKeys(panel, rig) == 0 && rig.input.held(Button::Start));
+    CHECK(finger.up(midX(l.play) + 30.f, midY(l.play) - 30.f));
+    CHECK(handPanelKeys(panel, rig) == 1);
+    CHECK(!rig.input.held(Button::Start) && project.playing && !panel.playDown());
+    CHECK(platform::felt(platform::Feel::Release) == releases + 1);
+    finger.down(midX(l.play), midY(l.play)), finger.up(midX(l.play), midY(l.play));
+    CHECK(handPanelKeys(panel, rig) == 2 && !project.playing); // again: it stops, as START does
+    // ...the same as the controller's START on that screen: a twin pressed by its Input plays alike.
+    {
+        Rig twin(folder + "/controls-twin", "song");
+        for (int i = 0; i < 10; ++i) twin.pass();
+        ButtonEvent e;
+        CHECK(twin.input.touchKey(Button::Start, true, e));
+        twin.app->onButton(e, twin.input);
+        finger.down(midX(l.play), midY(l.play));
+        handPanelKeys(panel, rig);
+        CHECK(twin.app->project().playing == project.playing && twin.app->project().playScene == project.playScene);
+        CHECK(twin.input.touchKey(Button::Start, false, e));
+        twin.app->onButton(e, twin.input);
+        finger.up(midX(l.play), midY(l.play));
+        handPanelKeys(panel, rig);
+        finger.down(midX(l.play), midY(l.play)), finger.up(midX(l.play), midY(l.play));
+        handPanelKeys(panel, rig);
+        CHECK(!project.playing);
+    }
+    // START already held on the controller: PLAY presses nothing more.
+    ButtonEvent held;
+    CHECK(rig.input.touchKey(Button::Start, true, held));
+    finger.down(midX(l.play), midY(l.play));
+    CHECK(handPanelKeys(panel, rig) == 0);
+    finger.up(midX(l.play), midY(l.play));
+    CHECK(handPanelKeys(panel, rig) == 1 && !rig.input.held(Button::Start)); // (its let-go is START's let-go)
+
+    // WRITE: a tap does nothing, a swipe does nothing; held, then pushed up: on, with SEL + X's line; down: off.
+    const float wx = midX(l.write), wy = midY(l.write), throwL = gesture::points(gesture::kSwitchThrowPoints);
+    CHECK(!session.writing());
+    finger.down(wx, wy), finger.up(wx, wy);
+    CHECK(!session.writing() && panel.switchFor() == -1);
+    finger.down(wx, wy), finger.move(wx, wy - 20.f), finger.move(wx, wy - 40.f), finger.up(wx, wy - 40.f); // a swipe
+    CHECK(!session.writing());
+    const unsigned long grabs = platform::felt(platform::Feel::Grab), throws = platform::felt(platform::Feel::Throw);
+    finger.down(wx, wy);
+    CHECK(panel.switchFor() == SidePanel::kSwitchWrite && !panel.switchHeld());
+    finger.clock += gesture::kSwitchHoldMs + 10;
+    panel.update(session, finger.clock); // in hand with the finger still: a tick
+    CHECK(panel.switchHeld() && platform::felt(platform::Feel::Grab) == grabs + 1);
+    finger.move(wx, wy - throwL * 0.5f);
+    CHECK(!session.writing()); // short of the middle
+    finger.move(wx, wy - throwL - 1.f);
+    CHECK(session.writing() && platform::felt(platform::Feel::Throw) == throws + 1);
+    CHECK(std::strcmp(rig.app->undoSaid(), "WRITE ON: MOVES ARE RECORDED") == 0);
+    finger.up(wx, wy - throwL - 1.f);
+    CHECK(session.writing() && panel.switchFor() == -1);
+    holdAndPush(finger, panel, session, wx, wy, throwL * 0.6f); // let go short of the middle: it springs back
+    CHECK(session.writing());
+    holdAndPush(finger, panel, session, wx, wy, -throwL - 4.f); // pushed up when on: nothing (it is up)
+    CHECK(session.writing());
+    holdAndPush(finger, panel, session, wx, wy, throwL + 1.f);
+    CHECK(!session.writing() && std::strcmp(rig.app->undoSaid(), "WRITE OFF") == 0);
+    // A key throws it mid-hold (SEL + X): the switch carries on from there; one push back puts it back.
+    holdAndPush(finger, panel, session, wx, wy, 0.f, false);
+    CHECK(rig.app->toggleWrite() && session.writing());
+    panel.update(session, finger.clock);
+    finger.move(wx, wy + throwL + 1.f), finger.up(wx, wy + throwL + 1.f);
+    CHECK(!session.writing());
+    // ...and a key that threw it since the last pass (the same pass's SEL + X), then a push the same way: nothing more.
+    holdAndPush(finger, panel, session, wx, wy, 0.f, false);
+    CHECK(rig.app->toggleWrite() && session.writing());
+    finger.move(wx, wy - throwL - 1.f), finger.up(wx, wy - throwL - 1.f);
+    CHECK(session.writing());
+    CHECK(rig.app->toggleWrite() && !session.writing());
+    // Let go short of the middle, the lever springs back at its own pace (80 ms), not the snap's (40).
+    {
+        std::vector<float> m;
+        const std::size_t tail = 4 * static_cast<std::size_t>(project.trackCount());
+        holdAndPush(finger, panel, session, wx, wy, -throwL * 0.6f, false);
+        panel.update(session, finger.clock);
+        panel.motionReadouts(*rig.app, finger.frame.panelW, finger.frame.panelH, m);
+        const float held = m[tail];
+        CHECK(held > 0.2f && held < 0.5f); // up toward the middle with the finger
+        finger.up(wx, wy - throwL * 0.6f); // (its event 16 ms on)
+        panel.update(session, finger.clock);
+        panel.motionReadouts(*rig.app, finger.frame.panelW, finger.frame.panelH, m);
+        CHECK(std::fabs(m[tail] - (held - 16.f / motion::kSpringBackMs)) < 1e-3f);
+        panel.update(session, finger.clock + 400);
+        panel.motionReadouts(*rig.app, finger.frame.panelW, finger.frame.panelH, m);
+        CHECK(m[tail] == 0.f && !session.writing());
+        finger.clock += 400;
+    }
+    // The four shoulders down (a panic): WRITE is not thrown, as SEL + X is not.
+    ButtonEvent e;
+    for (Button b : {Button::L1, Button::R1, Button::L2, Button::R2}) rig.input.touchKey(b, true, e), rig.app->onButton(e, rig.input);
+    holdAndPush(finger, panel, session, wx, wy, -throwL - 1.f);
+    CHECK(!session.writing());
+    for (Button b : {Button::L1, Button::R1, Button::L2, Button::R2}) rig.input.touchKey(b, false, e), rig.app->onButton(e, rig.input);
+    for (int i = 0; i < 300; ++i) rig.pass(); // (the panic's note goes)
+    finger.clock = rig.clock;
+    holdAndPush(finger, panel, session, wx, wy, -throwL - 1.f);
+    CHECK(session.writing());
+    holdAndPush(finger, panel, session, wx, wy, throwL + 1.f);
+    CHECK(!session.writing());
+
+    // A MUTE under each LEVEL: held and pushed down, the track is muted, as SONG's Y mutes it; up, it sounds. A tap:
+    // nothing. The cell's upper part is still its fader.
+    for (int t : {1, project.trackCount() - 1}) {
+        const SDL_Rect& m = l.mute[t];
+        const bool was = project.tracks[t].muted;
+        finger.down(midX(m), midY(m)), finger.up(midX(m), midY(m));
+        CHECK(project.tracks[t].muted == was && panel.dragging() == -1);
+        holdAndPush(finger, panel, session, midX(m), midY(m), was ? -throwL - 1.f : throwL + 1.f);
+        CHECK(project.tracks[t].muted == !was);
+        holdAndPush(finger, panel, session, midX(m), midY(m), was ? throwL + 1.f : -throwL - 1.f);
+        CHECK(project.tracks[t].muted == was);
+    }
+    finger.down(midX(l.fader[2]), l.fader[2].y + 10.f);
+    CHECK(panel.dragging() == 2 && panel.switchFor() == -1);
+    finger.up(midX(l.fader[2]), l.fader[2].y + 10.f);
+    // QUEUED MUTES: at NEXT BAR with the song playing the mute waits for the bar line, as Y's does.
+    {
+        Rig queued(folder + "/controls-queued", "song");
+        for (int i = 0; i < 10; ++i) queued.pass();
+        Rig keyed(folder + "/controls-keyed", "song");
+        for (int i = 0; i < 10; ++i) keyed.pass();
+        for (Rig* r : {&queued, &keyed}) r->app->session().setMutes(Session::kMutesNextBar), r->app->session().togglePlay(true), r->pass();
+        SidePanel qp;
+        Finger qf{qp, *queued.app};
+        qf.clock = queued.clock;
+        qp.update(queued.app->session(), qf.clock);
+        const bool was = queued.app->project().tracks[1].muted;
+        holdAndPush(qf, qp, queued.app->session(), midX(l.mute[1]), midY(l.mute[1]), was ? -throwL - 1.f : throwL + 1.f);
+        keyed.app->session().setMuted(1, !was); // SONG's Y
+        CHECK(queued.app->project().tracks[1].muted == keyed.app->project().tracks[1].muted);
+        CHECK(queued.app->session().mutesWaiting() && keyed.app->session().mutesWaiting());
+    }
+
+    // The SCOPE's source: a selector, a stop every kSelectorStopPoints up; a bump past the end; a tap: nothing.
+    const float sx = midX(l.source), sy = midY(l.source), stop = gesture::points(gesture::kSelectorStopPoints);
+    CHECK(panel.source() == SidePanel::kSourceTrack);
+    finger.down(sx, sy), finger.up(sx, sy);
+    CHECK(panel.source() == SidePanel::kSourceTrack);
+    const unsigned long detents = platform::felt(platform::Feel::Detent), bumps = platform::felt(platform::Feel::EndStop);
+    finger.down(sx, sy);
+    finger.move(sx, sy - stop - 1.f);
+    CHECK(panel.source() == SidePanel::kSourceMaster);
+    finger.clock += 100;
+    finger.move(sx, sy - 2.f * stop - 1.f);
+    CHECK(panel.source() == SidePanel::kSourceInput);
+    finger.clock += 100;
+    finger.move(sx, sy - 4.f * stop);
+    CHECK(panel.source() == SidePanel::kSourceInput && platform::felt(platform::Feel::EndStop) == bumps + 1);
+    finger.up(sx, sy - 4.f * stop);
+    CHECK(platform::felt(platform::Feel::Detent) == detents + 2);
+    // MASTER shows the master's ring; INPUT, with no recording open, a flat line (and says so).
+    ScopeRing ring;
+    float stereo[512];
+    for (int i = 0; i < 256; ++i) stereo[2 * i] = std::sin(i * 0.1f), stereo[2 * i + 1] = std::sin(i * 0.1f) * 0.5f;
+    ring.write(stereo, 256, 2);
+    panel.listenTo(&ring);
+    std::vector<float> out;
+    panel.update(session, finger.clock + 16);
+    panel.readouts(session, finger.frame.panelW, finger.frame.panelH, out);
+    CHECK(out.size() >= 257u && out[out.size() - 257] == 0.f); // INPUT: not open
+    for (std::size_t i = out.size() - 256; i < out.size(); ++i) CHECK(out[i] == 0.f);
+    finger.down(sx, sy), finger.move(sx, sy + stop + 1.f), finger.up(sx, sy + stop + 1.f);
+    CHECK(panel.source() == SidePanel::kSourceMaster);
+    panel.readouts(session, finger.frame.panelW, finger.frame.panelH, out);
+    CHECK(out[out.size() - 257] == 1.f);
+    CHECK(std::fabs(out.back() - std::sin(255 * 0.1f) * 0.75f) < 1e-6f); // (the mean of the two sides)
+    finger.down(sx, sy), finger.move(sx, sy + stop + 1.f), finger.up(sx, sy + stop + 1.f);
+    CHECK(panel.source() == SidePanel::kSourceTrack);
+    std::vector<float> trackOut;
+    panel.readouts(session, finger.frame.panelW, finger.frame.panelH, trackOut);
+    CHECK(trackOut.size() + 257 == out.size()); // TRACK: the screen's own SIGNAL samples, compared there
+    panel.listenTo(nullptr);
+    // INPUT while a recording is open: what the input hears, as handed to the recorder.
+    {
+        struct Mic : AudioInput {
+            bool start() override { return true; }
+            void stop() override {}
+            int read(float* out, int most) override {
+                if (gave) return gave = false, 0; // (a block a pass: the Session reads until nothing comes)
+                const int n = most < 512 ? most : 512;
+                for (int i = 0; i < n; ++i) out[i] = 0.25f;
+                gave = true;
+                return n;
+            }
+            bool gave = false;
+        } mic;
+        const std::string samples = folder + "/controls-samples";
+        mkdir(samples.c_str(), 0755);
+        session.useSampleFolder(samples);
+        session.useAudioInput(&mic);
+        finger.down(sx, sy), finger.move(sx, sy - 2.f * stop - 1.f), finger.up(sx, sy - 2.f * stop - 1.f);
+        CHECK(panel.source() == SidePanel::kSourceInput);
+        session.toggleRecording(0, 0);
+        CHECK(session.recording() == Session::Rec::Waiting || session.recording() == Session::Rec::Recording);
+        for (int i = 0; i < 4; ++i) rig.pass();
+        panel.readouts(session, finger.frame.panelW, finger.frame.panelH, out);
+        CHECK(out[out.size() - 257] == 1.f && out.back() == 0.25f);
+        session.dropRecording();
+        session.useAudioInput(nullptr);
+        for (int i = 0; i < 2; ++i) rig.pass();
+        finger.down(sx, sy), finger.move(sx, sy + 2.f * stop + 1.f), finger.up(sx, sy + 2.f * stop + 1.f);
+        CHECK(panel.source() == SidePanel::kSourceTrack);
+    }
+
+    // Drawn: the toggles' nuts smooth at 2.5x (no staircase on the round edge), and each lamp lit when on.
+    session.setMuted(1, false);
+    holdAndPush(finger, panel, session, wx, wy, -throwL - 1.f);
+    for (int i = 0; i < 20; ++i) panel.update(session, finger.clock += 16);
+    const CanvasFrame f = phoneFrame();
+    Surface canvas(f.canvasW, f.canvasH, f.scale);
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    const SidePanel::Knobs k = SidePanel::knobs(l);
+    const float s = f.scale;
+    const int nx = scaled::edgeX(f.panelPlace(), k.writeX), ny = scaled::edgeY(f.panelPlace(), k.writeY);
+    const Uint32 nickel = canvas.at(nx - static_cast<int>(SidePanel::kSwitchNutR * 0.8f * s), ny);
+    const int r0 = static_cast<int>((SidePanel::kSwitchNutR + 2.f) * s);
+    const int rows = rowsWith(canvas, nx - r0, nx, ny - r0, ny + r0, nickel);
+    CHECK(rows >= 10);
+    CHECK(hardRows(canvas, nx - r0, nx, ny - r0, ny + r0, nickel) * 4 <= rows);
+    // In hand, a brass ring round the nut.
+    const int ringX = nx - static_cast<int>(std::lround((SidePanel::kSwitchNutR + 1.2f) * s));
+    CHECK(canvas.at(ringX, ny) != argb(ui::kBrass));
+    finger.down(midX(l.write), midY(l.write));
+    finger.clock += gesture::kSwitchHoldMs + 10;
+    panel.update(session, finger.clock);
+    CHECK(panel.switchHeld());
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    CHECK(canvas.at(ringX, ny) == argb(ui::kBrass));
+    finger.up(midX(l.write), midY(l.write));
+    session.setWriting(false);
+}
+
 // ---- the panel's parts dressed (batch H4) ------------------------------------------------------------------------
 void testDressed(const std::string& folder) {
     // The lenses: a meter lights them in kLensSteps steps a lens, each lens from dark to full in turn.
@@ -1147,7 +1482,8 @@ void testDressed(const std::string& folder) {
         CHECK(p.tapeX >= c.x && p.tapeX + p.tapeW <= c.x + c.w && p.tapeY >= c.y);
         CHECK(p.slotY - p.capH / 2.f > p.tapeY + p.tapeH); // the cap clear of the tape
         CHECK(p.lensY - p.lensR > p.slotY + p.capH / 2.f); // the lenses clear of the cap
-        CHECK(p.lensY + p.lensR < c.y + c.h);
+        CHECK(p.lensY + p.lensR < c.y + c.h - SidePanel::kMuteH); // ...and of the mute under them
+        CHECK(p.muteY - SidePanel::kMuteNutR - 1.f >= c.y + c.h - SidePanel::kMuteH && p.muteY + SidePanel::kMuteNutR < c.y + c.h);
         CHECK(c.x + 6.f + p.lensGap * SidePanel::kLenses <= c.x + c.w - 5.f);
     }
     // The smooth shapes the parts are made of: at 2.5 every curved edge is feathered (no hard row).
@@ -1158,7 +1494,11 @@ void testDressed(const std::string& folder) {
         const SDL_Color white = {255, 255, 255, 255};
         smooth::disc(s.r, 20.f, 20.f, 8.f, white);
         smooth::roundRect(s.r, 40.f, 4.f, 30.f, 30.f, 6.f, white);
+        const float tri[] = {10.f, 40.f, 34.f, 52.f, 10.f, 64.f}; // PLAY's mark: slanted edges, feathered as well
+        smooth::polygon(s.r, tri, 3, white);
         scaled::gPlace = scaled::Place();
+        CHECK(rowsWith(s, 20, 90, 96, 164, 0xffffffffu) > 40);
+        CHECK(hardRows(s, 20, 90, 96, 164, 0xffffffffu) * 4 <= rowsWith(s, 20, 90, 96, 164, 0xffffffffu));
         CHECK(rowsWith(s, 20, 80, 20, 80, 0xffffffffu) > 30);
         // (A row in four at most: the desk's software renderer drops the faintest pixel of a feather here and there on a
         // shape's right side, its fill rule between two triangles; Metal does not. A 1x shape made bigger: every row, both sides.)
@@ -1228,6 +1568,7 @@ int main(int argc, char** argv) {
     testMotion(folder);
     testLaneDrawing(folder);
     testDressed(folder);
+    testControls(folder);
     std::printf(failures ? "phone_test: %d FAILED\n" : "phone_test: all passed\n", failures);
     return failures ? 1 : 0;
 }
