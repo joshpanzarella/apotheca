@@ -15,7 +15,15 @@ Claude keeps this list; tick things off by telling Claude, or edit the file.
 - [ ] **Try the Backbone** when it arrives: every button, the half-press of L2/R2, the four-shoulder panic,
       headphones in the Backbone's jack (and pulled out: does the song stop?).
 
+- [ ] **Delete the stray `preview-check` branch** on github.com/joshpanzarella/shapetaker-site (a copy of the live
+      site Claude pushed to test Cloudflare; this session could not delete it).
+- [ ] **Turn on branch builds in Cloudflare** for shapetaker-site (Workers, the project's Builds settings), so a branch
+      gets a preview link before it goes live. Today every branch build fails, so only `main` can be seen.
+
 ## Photos and videos for the website
+
+Drop them into the site repo's `public/apotheca/photos/` named `hero`, `hands`, `card`, `iphone` (.jpg, .webp or
+.png) and push: the pages use them on the next build (`src/lib/apotheca-photos.ts` says where each one shows).
 
 Good light, the screen bright (BRIGHTNESS up), no glare. Landscape, and a few square crops' worth of room round
 the device. Real songs on screen, not empty ones. Phone or camera both fine; the higher the resolution the better.
