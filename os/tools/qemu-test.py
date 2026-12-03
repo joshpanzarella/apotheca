@@ -1158,6 +1158,9 @@ def main():
                 break
             time.sleep(0.5)
         check(m.end(60), "poweroff ends the machine")
+        # (The boot's log, read again: the picture's checks above came between, and this line went with them on
+        # 2026-11-28, so the check below read a grep's count and failed whatever the card did.)
+        out = open(os.path.join(work, "boot5.log"), "rb").read().decode("utf-8", "replace")
         check(shown > 0 and turned > 0,
               "the turn-off shows the picture with its band turning while the machine goes down (%d grabs, %d changed)"
               % (shown, turned))
