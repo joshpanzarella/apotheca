@@ -1,0 +1,29 @@
+#pragma once
+// Smooth shapes at the real pixels, for the phone (docs/dev/ios.md, "The knobs' art"): a ring's arc, a stroke and a
+// round dot, each with a feathered edge one real pixel wide (anti-aliased), drawn as triangles (SDL_RenderGeometry).
+//
+// The numbers are LOGICAL (the screen's 640 x 480), floats, and go to the real pixels through scaled::gPlace as an
+// edge does (times the scale, moved). A point (cx, cy) is an EDGE point: the dials' middle (cx, cy) is the corner
+// where their four middle pixels meet, as fx_picture.cpp works the 1x ring out.
+//
+// Only for drawing at a scale above 1: at the handheld's scale every dial keeps its own pixel-built picture, and
+// nothing here is called (the tests hold it).
+
+#include <SDL.h>
+
+namespace apotheca {
+namespace smooth {
+
+// An arc of a ring from `inner` to `outer` (radii), from angle `from` to `to` (degrees on the screen, y down,
+// clockwise; `to` past `from`). The ends are cut along the radius, feathered too.
+void arc(SDL_Renderer* r, float cx, float cy, float inner, float outer, float from, float to, SDL_Color colour);
+// A straight stroke `width` wide from (x0, y0) to (x1, y1), its ends square at the points.
+void stroke(SDL_Renderer* r, float x0, float y0, float x1, float y1, float width, SDL_Color colour);
+// A round dot.
+void disc(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour);
+
+// How many shapes have been drawn this run (the tests count on it: none at scale 1).
+unsigned long shapesDrawn();
+
+} // namespace smooth
+} // namespace apotheca

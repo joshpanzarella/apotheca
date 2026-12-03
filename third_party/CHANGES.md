@@ -110,3 +110,6 @@ cartridge's 32 that have neither (a scratch harness built both side by side,
   (resamplers, exp2_taylor5, clamp) rebuilt to give Rack's numbers, so derived from VCV's GPL code. It was deleted and
   each replaced by the house's own (`engine/src/shapetaker/house.hpp`). Recorded here so that a fresh copy of a
   Shapetaker module's code, which calls `rack::dsp::`, is not brought in with Rack's helpers again.
+- `stb_image.h` (2026-12-03): added, v2.30 (public domain / MIT), unchanged, from
+  github.com/nothings/stb at f1c79c0. Why: the phone's dials draw the owner's knob art (PNGs in `assets/knobs/`);
+  the app had no image reader. Compiled only in `app/knob_art.cpp`, PNG only.
