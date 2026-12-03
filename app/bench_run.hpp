@@ -34,6 +34,8 @@ struct WholeSongTimes {
     int over = 0;            // blocks that took longer than a block lasts: heard as a gap
     float peak = 0.f;        // the loudest sample: it was playing
     double chunksPerSecond = 0.0; // chunks the engine cut the sound into (a MOD's tick cuts more)
+    double wakesPerBlock = 0.0;   // times the helpers were woken, a block (Engine::helperWakes: about 1 with helpers since
+                                  // 2026-12-03, when it was one a chunk; 0 with none)
     int pinned = 0;          // threads pinned to a core of their own (realtime.hpp): the timing thread and its helpers
     int helpersStartedOnAudioCore = 0; // pinned runs: helpers that started where the audio core was open to them (must be 0)
 };

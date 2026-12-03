@@ -572,7 +572,7 @@ void Session::update(Uint32 nowMs) {
     // What has come in from the input goes to the recorder.
     if (rec_ == Rec::Waiting || rec_ == Rec::Recording) {
         float block[2048];
-        for (int got = input_->read(block, 2048); got > 0; got = input_->read(block, 2048)) recorder_.feed(block, got);
+        for (int got = input_->read(block, 2048); got > 0; got = input_->read(block, 2048)) recorder_.feed(block, got), inputScope_.write(block, got, 1); // (and the phone's SCOPE at INPUT)
         if (recorder_.state() == Recorder::Recording) rec_ = Rec::Recording;
         if (recorder_.full()) finishRecording(); // twenty seconds
     }

@@ -59,6 +59,7 @@
 
 #include "apotheca/denormals.hpp"
 #include "apotheca/engine.hpp"
+#include "apotheca/phone_only.hpp"
 
 #include "../engine/src/fx/glide.hpp"    // Glide, by itself
 #include "../engine/src/fx/halfband.hpp" // the 2x stage, measured by itself
@@ -453,7 +454,11 @@ static void testTheTable() {
     CHECK(effectFromWord("") == EffectKind::None && effectFromWord(nullptr) == EffectKind::None && effectFromWord("FILTER") == EffectKind::None);
     CHECK(effectFromWord("nosuch") == EffectKind::None && effectFromWord("filte") == EffectKind::None && effectFromWord("filters") == EffectKind::None);
     // Every effect: a word of its own, one word, lower case; in a group; in the list once.
-    CHECK(effectListSize() == kEffectKinds && effectAt(0) == EffectKind::None && effectPlace(EffectKind::None) == 0);
+    // (A PHONE-ONLY kind, phone_only.hpp, is in the list only while offered: shapetaker_test holds INVOLUTION's place.)
+    int phoneOnly = 0;
+    for (int k = 1; k < kEffectKinds; ++k) phoneOnly += effectInfo(static_cast<EffectKind>(k)).phoneOnly ? 1 : 0;
+    CHECK(!offerPhoneOnly() && phoneOnly == 1);
+    CHECK(effectListSize() == kEffectKinds - phoneOnly && effectAt(0) == EffectKind::None && effectPlace(EffectKind::None) == 0);
     CHECK(effectAt(-1) == EffectKind::None && effectAt(effectListSize()) == EffectKind::None && effectPlace(EffectKind::Count) == 0 && effectPlace(static_cast<EffectKind>(-3)) == 0);
     for (int k = 1; k < kEffectKinds; ++k) {
         const EffectKind kind = static_cast<EffectKind>(k);
@@ -465,10 +470,17 @@ static void testTheTable() {
         CHECK(info.family != EffectFamily::None && effectFamilyName(info.family)[0] != 0);
         CHECK(info.create != nullptr && info.params >= 1 && info.params <= kEffectParams);
         const int place = effectPlace(kind);
-        CHECK(place >= 1 && place < effectListSize() && effectAt(place) == kind);
         int times = 0;
         for (int i = 0; i < effectListSize(); ++i) times += effectAt(i) == kind ? 1 : 0;
-        CHECK(times == 1);
+        if (info.phoneOnly) {
+            CHECK(place == 0 && times == 0);
+            setOfferPhoneOnly(true);
+            CHECK(effectPlace(kind) >= 1 && effectAt(effectPlace(kind)) == kind);
+            setOfferPhoneOnly(false);
+        } else {
+            CHECK(place >= 1 && place < effectListSize() && effectAt(place) == kind);
+            CHECK(times == 1);
+        }
         for (int i = 0; i < kEffectParams; ++i) {
             CHECK(info.defaults[i] >= 0.f && info.defaults[i] <= 1.f && info.choices[i] >= 0);
             CHECK(effectChoices(kind, i) == (i < info.params ? info.choices[i] : 0));
@@ -867,6 +879,7 @@ static void testEveryEffect() {
             {1.47, 1.53, 1.50, 1.97, 1.50},   // PITCH (an octave up beside the sine: steeper held still too)
             {1.00, 1.00, 1.00, 1.00, 1.00},   // BAND (as it comes, 0 dB: nothing to the sine)
             {1.41, 1.41, 1.77, 1.41, 1.41},   // MASTER (LOUD +3 dB into -1 dB as it comes: the sine held down, and +12 dB squares it, as LIMITER's GAIN)
+            {1.17, 3.57, 1.06, 1.07, 1.07},   // INVOLUTION (phone only; RESONANCE's sweep ends where the module sings by itself)
         };
         for (int p = 0; p < info.params; ++p) {
             double steady = 0.0;
@@ -887,6 +900,7 @@ static void testEveryEffect() {
                                          (kind == EffectKind::Bloom && p == 0) || kind == EffectKind::Pitch || // (PITCH: an octave up is twice as steep)
                                          (kind == EffectKind::Shimmer && p == 3) || // (SHIMMER's MIX up to full: its octaves of the sine held still there are 3.47, steeper than the sweep's 3.25)
                                          (kind == EffectKind::Reverb && p == 0) || // (ROOM's SIZE: the room bends in pitch as it changes size)
+                                         (kind == EffectKind::Involution && p == 1) || // (RESONANCE's top: the module's self-oscillation, by design)
                                          (kind == EffectKind::Drive && (p == 0 || p == 3)) || (kind == EffectKind::Delay && p == 3); // (DRIVE squares the sine, OUTPUT doubles it; DELAY's MIX adds its echo)
             if (kind != EffectKind::Crush && !steeperByDesign) CHECK(jump < std::fmax(1.5, 1.05 * steady + 0.05)); // (no rougher than held still: DRIVE and DELAY are steeper than the sine held still) // (ROOM glides since 2026-12-01, FILTER, DRIVE and DELAY since later that day; CRUSH is steps by design)
         }
@@ -4737,9 +4751,9 @@ static void testSendsOnAnyHelperCount() {
 static void testFamiliesAndTypes() {
     const EffectKind N = EffectKind::None, D = EffectKind::Delay, T = EffectKind::Tape, R = EffectKind::Reverb, H = EffectKind::Hall;
     // Nothing moved underneath: the numbers and the song-file words of every effect, as they shipped.
-    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band", "mastercomp"};
-    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND", "MASTER"};
-    CHECK(kEffectKinds == 37);
+    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band", "mastercomp", "involution"};
+    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND", "MASTER", "LIQUID"};
+    CHECK(kEffectKinds == 38);
     for (int k = 0; k < kEffectKinds; ++k) {
         const EffectKind kind = static_cast<EffectKind>(k);
         CHECK(std::string(effectInfo(kind).word) == words[k] && std::string(effectInfo(kind).name) == names[k]);
@@ -4785,8 +4799,9 @@ static void testFamiliesAndTypes() {
         {EffectKind::Snap, "LEVEL", "SNAP", "SNAP", 5, 3, EffectFamily::Level},
         {EffectKind::Master, "LEVEL", "MASTER", "MASTER", 5, 4, EffectFamily::Level},
     };
-    CHECK(static_cast<int>(sizeof rows / sizeof rows[0]) == kEffectKinds - 1);
-    for (int i = 0; i < kEffectKinds - 1; ++i) {
+    // (Less NONE and INVOLUTION, phone only and not in the list unless offered: its place is held below.)
+    CHECK(static_cast<int>(sizeof rows / sizeof rows[0]) == kEffectKinds - 2);
+    for (int i = 0; i < kEffectKinds - 2; ++i) {
         const Row& row = rows[i];
         CHECK(effectInfo(row.kind).family == row.id && std::string(effectFamily(row.kind)) == row.family && std::string(effectFamilyName(row.id)) == row.family);
         CHECK(std::string(effectTypeName(row.kind)) == row.type && std::string(effectTypeShown(row.kind)) == row.shown);
@@ -4807,6 +4822,7 @@ static void testFamiliesAndTypes() {
     for (int k = 1; k < kEffectKinds; ++k) {
         const EffectKind kind = static_cast<EffectKind>(k);
         const EffectInfo& info = effectInfo(kind);
+        if (info.phoneOnly) continue; // (held below, offered)
         CHECK(info.family != EffectFamily::None && effectTypeName(kind)[0] != 0);
         const int types = effectTypes(kind), at = effectTypeIndex(kind);
         CHECK(types >= 1 && at >= 0 && at < types && effectTypeAt(kind, at) == kind);
@@ -4860,6 +4876,16 @@ static void testFamiliesAndTypes() {
     CHECK(std::string(tiny) == "ech");
     effectFamilySays(D, nullptr, 8);
     effectFamilySays(D, tiny, 0);
+    // A PHONE-ONLY kind, offered (phone_only.hpp): INVOLUTION is FILTER's seventh type, after WAH; not offered,
+    // FILTER has its six and nothing else moves.
+    CHECK(effectTypes(EffectKind::Filter) == 6 && effectPlace(EffectKind::Involution) == 0);
+    setOfferPhoneOnly(true);
+    CHECK(effectTypes(EffectKind::Filter) == 7 && effectTypeIndex(EffectKind::Involution) == 6 && effectTypeAt(EffectKind::Wah, 6) == EffectKind::Involution);
+    CHECK(effectPlace(EffectKind::Involution) == effectPlace(EffectKind::Wah) + 1 && effectPlace(EffectKind::Drive) == effectPlace(EffectKind::Involution) + 1);
+    CHECK(std::string(effectFamily(EffectKind::Involution)) == "FILTER" && std::string(effectTypeShown(EffectKind::Involution)) == "LIQUID" && familyPlace(EffectKind::Involution) == 1);
+    CHECK(familyListSize() == 8 && effectBus(EffectKind::Involution) == -1);
+    setOfferPhoneOnly(false);
+    CHECK(effectTypes(EffectKind::Filter) == 6);
 }
 
 // CHANGING TYPE keeps what the two types share by name, as values that READ the same.
@@ -4973,8 +4999,15 @@ static void testTypeChangeCarriesSettings() {
                         // It cannot be read there: the nearest that can. For an amount, by the number read.
                         ++nearest;
                         if (!is.choices[i]) {
-                            const float want = std::strtof(before.c_str(), nullptr), gave = std::strtof(after.c_str(), nullptr);
-                            for (const std::string& other : can) CHECK(std::fabs(std::strtof(other.c_str(), nullptr) - want) >= std::fabs(gave - want) - 1e-4f);
+                            // (A reading in KHZ is a thousand of its number, as effects.cpp's numberIn reads it.)
+                            const auto number = [](const std::string& text) {
+                                char* end = nullptr;
+                                const float n = std::strtof(text.c_str(), &end);
+                                while (end && *end == ' ') ++end;
+                                return end && *end == 'K' ? n * 1000.f : n;
+                            };
+                            const float want = number(before), gave = number(after);
+                            for (const std::string& other : can) CHECK(std::fabs(number(other) - want) >= std::fabs(gave - want) - 1e-4f);
                         } else {
                             CHECK(was.amount && is.amount);
                             const float want = was.amount(had, v), gave = is.amount(i, got);
@@ -5019,7 +5052,9 @@ static void testTypeChangeCarriesSettings() {
     // six, ten pairs new; it shares no setting's name (FREQ, GAIN, Q, SHAPE), so it starts as it comes. MASTER
     // (2026-12-02): LEVEL's five, eight pairs new, none carried: its CEILING is a choice, LIMITER's an amount.
     SAY("carry    %d pairs, %d settings carried, %d the same, %d to the nearest\n", pairs, carried, same, nearest);
-    CHECK(pairs == 158 && carried == 258 && same > 250 && nearest >= 2);
+    // INVOLUTION (2026-12-02, phone only): FILTER's seventh, twelve pairs new; CUTOFF and RESONANCE with FILTER,
+    // RESONANCE with VOWEL and WAH (8).
+    CHECK(pairs == 170 && carried == 266 && same > 250 && nearest >= 2);
     // FILTER and VOWEL read RESONANCE alike (a percentage): it goes over untouched, both ways, as MIX does; EQ shares nothing.
     for (float v : {0.f, 0.2f, 0.37f, 1.f}) {
         CHECK(effectCarryFrom(EffectKind::Filter, EffectKind::Vowel, 2) == 1 && effectCarryValue(EffectKind::Filter, 1, EffectKind::Vowel, 2, v) == v);

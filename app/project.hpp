@@ -13,6 +13,8 @@
 #include "apotheca/acid.hpp"
 #include "apotheca/cloud.hpp"
 #include "apotheca/morph.hpp"
+#include "apotheca/clairaudient.hpp"
+#include "apotheca/legion.hpp"
 #include "apotheca/drum_synth.hpp"
 #include "apotheca/slice_rule.hpp"
 #include "lane_edit.hpp"
@@ -222,7 +224,7 @@ inline float panAmount(int pan) { return static_cast<float>(pan) / static_cast<f
 // and stands where Twin Analog stood, whose tracks it takes: docs/plans/jx3p-plan.md, section 5. Fm6 is
 // FM-6 and stands where QMOD stood, whose tracks it takes too: docs/plans/fm6-plan.md. Physic is PHYSIC,
 // appended: docs/plans/physic-plan.md. Acid is ACID, appended after it: docs/plans/acid-plan.md.)
-enum class TrackKind { None, Drums, Phazed, Jx3p, Sampler, Fm6, Physic, Acid, Cloud, Morph }; // (Cloud: CLOUD, appended: docs/plans/granular-plan.md; Morph: MORPH, after it: docs/plans/wavetable-plan.md)
+enum class TrackKind { None, Drums, Phazed, Jx3p, Sampler, Fm6, Physic, Acid, Cloud, Morph, Clairaudient, Legion }; // (Cloud: CLOUD, appended: docs/plans/granular-plan.md; Morph: MORPH, after it: docs/plans/wavetable-plan.md; Clairaudient: CLAIRAUDIENT, phone only, after it: docs/plans/shapetaker-ports-plan.md; Legion: LEGION, phone only, after that)
 // Played from the piano roll: everything but the drums. (What else there is
 // to know about each instrument is in instruments.hpp.)
 inline bool isSynth(TrackKind kind) { return kind != TrackKind::None && kind != TrackKind::Drums; }
@@ -383,6 +385,8 @@ struct TrackFields {
     AcidPatch acid;              // when it is ACID (the same: its first preset, Classic Saw). Room for 20, 14 used
     CloudPatch cloud;            // when it is CLOUD (the same: its first preset, Soft Cloud). Room for 24, 17 used
     MorphPatch morph;            // when it is MORPH (the same: its first preset, Analog Sweep). Room for 40, 31 used
+    ClairaudientPatch clairaudient; // when it is CLAIRAUDIENT (the same: its first preset, As It Comes). Room for 32, 23 used
+    LegionPatch legion;          // when it is LEGION (the same: its first preset, As It Comes). Room for 24, 17 used
     float macro[kSynthMacros];
     char name[11] = {};  // what the player calls the track ("BASS"); empty: its instrument's name
     bool muted = false;  // silent until unmuted; kept with the song

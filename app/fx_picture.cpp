@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include "knob_art.hpp"
+#include "smooth_draw.hpp"
 #include "ui.hpp"
 
 namespace apotheca {
@@ -253,6 +255,30 @@ void filterPicture(SDL_Renderer* r, const Plot& p, const Settings& s) {
             return dbToV(low * lowPart + mid * bell(f, centre, 1.2f) + high * highPart);
         };
         markT = std::log(centre / 20.f) / std::log(1000.f);
+        break;
+    }
+    case EffectKind::Involution: {
+        // The module's three responses as textbook curves at its cutoff (fx/involution.cpp): FORM from a 6-pole low
+        // pass through the band to a 2-pole high pass, blended on the module's own S; RESONANCE the peak. CHAOS: the
+        // reach the attractor moves the cutoff, faint behind (the module's 0.15 of the knob each way).
+        const float res = s("RESONANCE", 0.5f), form = s("FORM", 0.f), chaos = s("CHAOS", 0.f);
+        const float q = 0.707f + 4.f * res * res;
+        const auto smooth = [](float t) { return t * t * (3.f - 2.f * t); };
+        const auto at = [=](float knob) {
+            const float k = knob < 0.f ? 0.f : (knob > 1.f ? 1.f : knob);
+            const float fc = 20.f * std::pow(2.f, 10.f * k * std::sqrt(k));
+            return [=](float t) {
+                const float x = freqAt(t) / fc;
+                const float one = 1.f / std::sqrt((1.f - x * x) * (1.f - x * x) + (x / q) * (x / q));
+                const float low = one * one * one / (q * q), band = (x / q) * one, high = x * x * one;
+                const float g = form < 0.5f ? low + (band - low) * smooth(form * 2.f) : band + (high - band) * smooth(form * 2.f - 1.f);
+                return wet(g);
+            };
+        };
+        const float cut = s("CUTOFF", 0.7f);
+        fn = at(cut);
+        if (chaos > 0.f) shut = at(cut - 0.15f * chaos);
+        markT = std::log(20.f * std::pow(2.f, 10.f * cut * std::sqrt(cut)) / 20.f) / std::log(1000.f);
         break;
     }
     default: { // FILTER: low 12, low 24, band, DJ, high (`int(v * 5)`)
@@ -793,6 +819,56 @@ std::vector<Ink> workOutDial(int cx, int cy, int radius, int ring, float part, i
     return {face, knurl, engraved, off, on, pointer, brass};
 }
 
+// A dial above scale 1 (the phone): the same parts, drawn at the real pixels. The value's ring, the glow, the scale,
+// the detent, the choices' dots and a MOD's brass tick are smooth shapes in the theme's colours; the knob inside the
+// ring is the owner's art (knob_art.hpp: the house knob, or the attenuverter for a dial turned from the middle),
+// turned to the value. Ring, dots and tick go round the art's own sweep, so the pointer and the lit end agree.
+// Without the art (none loaded) the knob is a smooth face and pointer instead.
+void drawDialAtScale(SDL_Renderer* r, int cx, int cy, int radius, int ring, float part, int choices, int which, SDL_Color lit, float mark,
+                     bool fromMiddle, FxStyle style) {
+    const KnobKind kind = fromMiddle ? KnobKind::Attenuverter : KnobKind::Vintage;
+    const auto angle = [&](float t) { return knobScreenAngle(kind, t); };
+    const auto along = [&](float t, float d, float* x, float* y) {
+        const float a = angle(t) * kPi / 180.f;
+        *x = static_cast<float>(cx) + d * std::cos(a), *y = static_cast<float>(cy) + d * std::sin(a);
+    };
+    const auto tick = [&](float t, float from, float to, float width, SDL_Color c) {
+        float x0, y0, x1, y1;
+        along(t, from, &x0, &y0), along(t, to, &x1, &y1);
+        smooth::stroke(r, x0, y0, x1, y1, width, c);
+    };
+    const float x = static_cast<float>(cx), y = static_cast<float>(cy), outer = static_cast<float>(radius), inner = static_cast<float>(radius - ring);
+    const float low = fromMiddle ? (part < 0.5f ? part : 0.5f) : 0.f, high = fromMiddle ? (part < 0.5f ? 0.5f : part) : part;
+    const bool anyLit = !(fromMiddle && high - low < 0.004f) && high > low;
+    if (choices <= 0) {
+        smooth::arc(r, x, y, inner, outer, angle(0.f), angle(1.f), kLine);
+        if (anyLit) smooth::arc(r, x, y, inner, outer, angle(low), angle(high), lit);
+        if (anyLit && style == FxStyle::Neon) smooth::arc(r, x, y, outer + 1.5f, outer + 2.5f, angle(low), angle(high), lit); // the glow
+    }
+    if (fromMiddle) tick(0.5f, outer + 2.5f, outer + 5.f, 2.f, kLine); // the detent over the top
+    if (style == FxStyle::Vintage)                                       // the engraved scale, the ends and the middle longer
+        for (int k = 0; k <= 10; ++k) tick(static_cast<float>(k) / 10.f, outer + 2.f, outer + (k % 5 == 0 ? 5.f : 3.5f), 1.f, kLine);
+    float shownPart = part;
+    if (choices > 0) {
+        const float mid = outer - static_cast<float>(ring) / 2.f;
+        for (int c = 0; c < choices; ++c) {
+            const float t = choices > 1 ? static_cast<float>(c) / static_cast<float>(choices - 1) : 0.5f;
+            float dx, dy;
+            along(t, mid, &dx, &dy);
+            smooth::disc(r, dx, dy, c == which ? 3.f : 1.5f, c == which ? lit : kLine);
+        }
+        shownPart = choices > 1 ? static_cast<float>(which) / static_cast<float>(choices - 1) : 0.5f;
+    }
+    // The knob: inside the ring with a little room.
+    const float knob = 2.f * (inner - 1.5f);
+    if (!(gKnobArt && gKnobArt->draw(kind, x, y, knob, shownPart))) {
+        const float faceR = inner - 3.f;
+        smooth::disc(r, x, y, faceR, kPanel2);
+        tick(shownPart, faceR * 0.35f, faceR - 1.f, 2.f, style == FxStyle::Neon ? lit : kText);
+    }
+    if (mark == mark && choices <= 0) tick(held(mark), inner - 3.f, outer + 3.f, 2.f, kBrass); // a MOD's brass tick
+}
+
 } // namespace
 
 unsigned long dialsWorkedOut() { return gDialsWorkedOut; }
@@ -803,6 +879,10 @@ void drawDial(SDL_Renderer* r, int cx, int cy, int radius, int ring, float part,
     part = held(part);
     const FxStyle style = fxStyle();
     if (style == FxStyle::Clean) ring = ring > 4 ? 4 : ring; // a thin ring
+    if (scaled::gPlace.scale > 1.f) { // the phone: smooth, with the owner's knob art (nothing of it at the handheld's scale)
+        drawDialAtScale(r, cx, cy, radius, ring, part, choices, which, lit, mark, fromMiddle, style);
+        return;
+    }
     const bool marked = mark == mark;
     const DialKey key{cx, cy, radius, ring, choices, which, part, marked ? mark : 0.f, marked, fromMiddle, style, lit, kLine, kPanel, kPanel2, kText, kBrass};
     const KeptDial* kept = nullptr;

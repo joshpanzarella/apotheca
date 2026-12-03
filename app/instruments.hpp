@@ -22,10 +22,18 @@ struct InstrumentInfo {
     const char* word;      // in a song file and a preset file: "phazed"
     SynthKind synth;       // what the engine calls it (means nothing for drums)
     const char* presetEnding; // the player's own presets are kept as NAME.phazed; nullptr: it has none
+    // A PHONE-ONLY kind (phone_only.hpp: CLAIRAUDIENT, a Shapetaker port): in every build, so a song names it and it
+    // plays, but in the list a player picks from only where offerPhoneOnly() says (never on the handheld).
+    bool phoneOnly = false;
 };
 
 extern const InstrumentInfo kInstruments[];
 extern const int kInstrumentCount;
+
+// THE LIST A PLAYER PICKS FROM (SONG's + TRACK and its change of instrument): kInstruments in order, less the
+// phone-only rows unless offerPhoneOnly(). Read it, not kInstruments, wherever a player chooses.
+int offeredInstrumentCount();
+const InstrumentInfo& offeredInstrument(int index);
 
 // The row for a kind, or nullptr for TrackKind::None.
 const InstrumentInfo* instrument(TrackKind kind);

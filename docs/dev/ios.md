@@ -203,6 +203,17 @@ session's comes as an SDL event from `app/ios/ios_platform.mm` and is read in th
 - **The window** is SDL's full-screen one at 640 x 480 logical, stretched, until the crisp drawing at 2.5x (the look
   half of batch 0) lands.
 
+## Built on GitHub (CI)
+
+`.github/workflows/ios.yml` builds the app on GitHub's own Macs on every push to main that touches the code: the same
+CMake command as step 5 above, then `xcodebuild` unsigned for the phone (`iphoneos`) and the Simulator, then it checks
+the bundle holds the program, `Info.plist`, the lettering, the chord packs (19) and the licences. **Green since
+2026-12-03**, so the first build on the owner's Mac should configure and compile as it does there. Its first run found
+one real fault (fixed): the packs and licences were copied by a POST_BUILD step to a literal
+`Release${EFFECTIVE_PLATFORM_NAME}` folder beside the app; they are now the target's resources. Still not checked by
+it: signing, running, the controller, the sound, the screen. Results: the repo's Actions tab, or
+`gh api repos/joshpanzarella/apotheca/actions/runs`.
+
 ## Not yet checked on a Mac (the first-run list)
 
 1. That CMake's Xcode generator configures SDL2 2.32.10 for iOS. SDL's own CI builds its CMake for iOS with Ninja, not
@@ -228,6 +239,23 @@ session's comes as an SDL event from `app/ios/ios_platform.mm` and is read in th
 
 The plan: `docs/plans/iphone-plan.md`. The owner's calls (2026-12-02): layout **B** (the handheld's screen at 2.5x
 and a side panel in the extra width; C, two screens, later as a setting), 12 tracks, TestFlight first.
+
+## The look (phone only)
+
+**The phone is the refined older sibling; the handheld is limited on purpose** (owner, 2026-12-03: "make
+everything look and feel like hardware ... more textured, make the gestures feel more real"). So:
+
+- **The handheld's look is settled and does not change.** The phone's richer look draws only when the frame has a
+  panel (`CanvasFrame::panel`); the handheld's frame draws `screen()` and nothing else, and every still stays the
+  same to the pixel.
+- **On the phone, the canvas round the screen is hardware**: a material faceplate, a bezel, screws, lamps that
+  glow, parts that move. The 640 x 480 screen inside it is drawn as everywhere (at 2.5x).
+- **Touch on the panel moves like parts**: a switch is held, then pushed (a tap never throws it); a fader's cap
+  never jumps to the finger; only a button acts on a tap.
+- It still keeps the house's rules: the theme's ten names (a material is grain times a name), text checked at
+  XL, the layout, the Backbone's buttons as they are, and no VCV Rack code (the Shapetaker art is licensed).
+
+The plan, the gestures' standards and the mockups: `docs/plans/iphone-hardware-look.md`.
 
 ## The look
 
@@ -267,9 +295,47 @@ between the parts of a frame (the screen, then the panel).
   pixels; how far the pen moves is logical, so every width a screen measures is the same at any scale (within a
   quarter of a pixel over a line: `phone_test`). The 1's flag (this face's 1 is a bare stroke) is drawn as the
   handheld's: n logical pixels down to the left from the top of the stem, as thick as the stem.
-- What does not get sharper: the art drawn pixel by pixel at 640 x 480 (a dial's ring is a ring of 1 x 1 fills, the
-  drum grid's dots) is the handheld's picture made bigger, crisp at its edges but in steps. Each such piece could
-  draw itself at the real pixels later; none is done.
+- What does not get sharper: the art drawn pixel by pixel at 640 x 480 (the drum grid's dots, the meters) is the
+  handheld's picture made bigger, crisp at its edges but in steps. The dials are the first piece drawn at the real
+  pixels (next section); the rest are not done.
+
+### The knobs' art (`app/knob_art.hpp`, `app/smooth_draw.hpp`)
+
+The owner's ask (2026-12-03): "make the controls look sharper and closer to the VCV rack ones on the iPhone app".
+**Above scale 1 every dial (`drawDial`: FX's dials and the synths' macros) is drawn at the real pixels with the
+owner's Shapetaker knob art in it. At scale 1 nothing of it runs**: the handheld's dial is the pixel-built one it was
+(`drawDial` takes the old path unless `scaled::gPlace.scale > 1`; `knobart_test` holds that no art is read or drawn
+and no smooth shape is drawn at scale 1, plain or moved).
+
+- **The art** (`assets/knobs/`, its README): the house knob (`ShapetakerKnobVintage*`) on an ordinary dial, the
+  vintage attenuverter on a dial turned from the middle (a macro). Three layers stacked as Shapetaker's SvgKnob
+  stacks them: the body still, the turning layer turned about its middle with `SDL_RenderCopyExF`, the cap still on
+  top. Its angles are Shapetaker's: the house knob +-0.83 pi (+-149.4 degrees from the top), the attenuverter +-0.75 pi.
+  **No screen has a single large control**, so the Davies 1900H (the big one) was not brought over.
+- **The PNGs are made on the desk and committed** (`scripts/make-knob-art.py`, cairosvg; the iOS build cannot run
+  it), 64, 128 and 256 square; the app takes the smallest at least as big as it draws (`knobArtSize`), so the GPU never
+  shrinks one by more than two. At 2.5x an FX dial's knob is 110 real pixels (the 128s), a macro's 82 or 62.
+- **As Rack draws them, not as a browser does**: Rack 2.6 fills a gradient with one flat colour, its last stop
+  (Shapetaker's `docs/dev/panels.md`, measured); the script does the same, leaves out the house cap's four rings
+  whose arcs are written off centre (two grey lobes in a browser, not on screen in Rack) and clips each layer to the
+  knob's circle.
+- **Read once**, the first time a dial is drawn above scale 1, with `stb_image` (`third_party/`, PNG only) into
+  textures with linear scaling. The `KnobArt` belongs to whoever owns the renderer (main.cpp makes it beside the
+  letters and lets it go before the renderer); `gKnobArt` points at it. With none (a test's renderer), a dial at a
+  scale draws a smooth face and pointer in the theme's colours instead.
+- **Apotheca's own marks stay, in the theme's colours, smooth**: the value's ring (lit to the value, the rest in the
+  line colour; a macro lit from the top), NEON's glow, VINTAGE's engraved scale, the macro's detent, a choice's dots
+  and a MOD's brass tick. They go round the **art's** sweep (`knobScreenAngle`), so the lit end and the knob's
+  pointer agree; on the handheld they keep the 270-degree sweep (`kDialFrom`, `kDialSweep`). The value's words, the
+  automation's purple and the cursor's box are drawn by the screens as before.
+- **Smooth shapes** (`smooth::arc`, `stroke`, `disc`): triangles through `SDL_RenderGeometry`, each edge feathered
+  over one real pixel (alpha 0 to full), the renderer's blend mode put back after. The arc has a slice every 2 real
+  pixels round its outside.
+- **The light themes**: the knobs stay dark, as a black knob on a cream panel; they read (seen on LATTE and
+  SOLARIZED). No light variant was made.
+- **The iOS bundle**: the PNGs go to the bundle's `knobs/` (cmake/ios.cmake), with Xcode's PNG squeeze off (it
+  would write Apple's CgBI form; stb reads that too, as a second guard). The CI checks 18 are there.
+- **Seen only on the desk** (`--phone` stills on the software and OpenGL renderers); not on a phone's Metal yet.
 
 ### The canvas (`app/phone_layout.hpp`)
 
@@ -360,6 +426,156 @@ line.
 a time, a double tap and two slow taps, the mouse, the mouse SDL makes from a finger, a finger on the screen, WRITE;
 a quick stroke's every step, its line, undo, a stroke off the edge, one from outside, the lane closed mid-stroke).
 No finger has touched it on a phone.
+
+### The gestures' rules and haptics (batch H1, 2026-12-03)
+
+The plan's section 2 (`docs/plans/iphone-hardware-look.md`): one standard a kind. **A plain tap never changes a
+switch, a fader, a knob or a selector; only a button acts on a tap, on its way down.**
+
+- **The rules are `app/touch_gesture.hpp`, with no SDL** (`gesture_test`, built without SDL; mutation-tested, 85 mutants
+  killed, none survived): `SwitchGesture`, `FaderGesture`, `KnobGesture`, `SelectorGesture`, `ButtonGesture`. Each is fed
+  Down, Move (a switch also `tick`, the time passing with the finger still) and Up, in the panel's LOGICAL pixels and
+  ms, and gives back what changed and its **cues** (`Grab`, `Detent`, `Throw`, `EndStop`, `Press`, `Release`). Each Move
+  is told the value as it stands, so a button that changes it mid-hold is taken and the drag carries on from there.
+- **The fader's drag moved into `FaderGesture`**, as built but for one thing: the cap **holds at 0 DB for
+  `kFaderDetentHold` (3 logical) more travel**, the plan's detent. So a drag across 0 DB is 3 logical longer
+  (`phone_test`'s second drag: 9 dB, not 10). Felt: the grab, 0 DB landed on or crossed, a bump at -40 and +6.
+- **Only the fader is on the panel so far.** The switch, knob, selector and button rules wait for their parts
+  (batch H5: which switches is the owner's open question 2).
+- **The numbers still open** (question 5) are the plan's defaults, each one constant in the header: a switch held
+  `kSwitchHoldMs` 150 ms, thrown at `kSwitchThrowPoints` 12 points (the lever's middle); a selector's stop
+  `kSelectorStopPoints` 24 points; a knob's sweep 200 points, a quarter as fast past 40 points sideways. A point is
+  1.2 logical (`gesture::points`: 3 real a point on the 16 Pro, 2.5 real a logical pixel).
+- **Haptics: `platform::feel(Feel)`** (and `feelSoon()` on every finger down: UIKit's `prepare`). On the phone UIKit's
+  feedback generators (`ios_platform.mm`): a selection tick for a detent, light impact for a grab and a press, soft for
+  a release, rigid for a throw, medium for an end stop. **Nothing on the handheld or a desk**; there it only counts them
+  (`platform::felt`, for the tests). Called from the panel's touch on the main thread, never the audio thread. At most
+  one detent each 25 ms (`gesture::FeelPacer`). On always for now (open question 8); iOS's System Haptics switch turns
+  them off. **Not felt: nothing here has been on a phone.**
+- `--finger X,Y,X2,Y2,MS`: the finger held still MS ms before it moves (to show a held switch, once there is one).
+
+### Motion (batch H2, 2026-12-03)
+
+The plan's section 4. **`app/motion.hpp`, with no SDL** (`motion_test`; 22 mutants killed, 2 survive and are
+equivalent: `>=` for `>` where the step equals the distance left, and `target >= at` where they are already equal):
+
+- **`Motor`**: a fader's cap moved by anything but the finger (a button, the mixer card, undo, automation playing).
+  One speed (`kMotorTopSpeed`, 4 throws a second), braking by the distance left (`kMotorBrakeSeconds` 20 ms) but
+  never under `kMotorLeastSpeed`, so it **lands exactly and never overshoots**, at any pass length; **the first value
+  seen is adopted, not travelled to**. The whole throw 278 ms, a tenth 53 (the plan's 280 and 50). Written fresh from
+  the owner's motorised fader rules (shapetaker `docs/dev/widgets.md`), not copied (open question 10).
+- **`Ease`**: from where it is toward a target at a pace each way, never jumping, so turned round mid-way it carries on
+  (a lamp under fast changes holds its light). The paces are named: a lamp 35 ms up and 180 down, a switch's snap 40
+  and spring back 80, a cap's lift 60, a button's rise 50, a selector's turn 60.
+- **On the panel now: each LEVEL's cap** (`SidePanel::level_`, stepped in `update`). Under a finger it goes where the
+  finger takes it (`jump`); a double tap's 0 DB, the mixer card or undo send it travelling. The rest (lamps, the
+  lift, switches, buttons, selectors) wait for their parts (H4, H5).
+- **It says so to the redraw**: `SidePanel::motionReadouts` gives each cap's lit pixels (none while a lane is open:
+  the levels are not drawn), and the redraw compares them (**`kStirMotion`**, the next free bit). `phone_test` holds
+  it to the picture as it does the meters: a level moved as a button would, no event, another track up; every pass the
+  program would leave out shows the last picture, and without `kStirMotion` a pass goes wrong. It is in `phone_test`,
+  not `idle_test`, because idle_test draws the 640 x 480 screen alone (the meters' rule is held the same way).
+
+### The faceplate (batch H3, 2026-12-03)
+
+**Material A, the owner's call (2026-12-03): the Shapetaker leather and brass.** `app/faceplate.hpp`. On a frame with
+a panel above scale 1 the canvas round the screen is no longer cleared to `bg`: it is a faceplate.
+
+- **The leather**: `assets/faceplate/leather_grain.png`, a grey crop of the owner's leather (its README; made by
+  `scripts/make-faceplate-art.py`), 1311 x 603, scaled up with bilinear filtering. **A material is grain times a
+  name**: a dark theme's leather is `bg` toward `panel` (30%) times the grain; a light theme's is `bg` toward `line`
+  (25%), its grain softened to 18% (`kLightGrainSoftened`), so LATTE gets pale leather. Light from the upper left,
+  +-12% across the canvas (`kLeatherLight`), the same whichever way the phone is turned.
+- **The bezel**: 18 real pixels each side of the screen (`kBezelSide`), in bands from the outside in: the rim in its own
+  shadow (`brass` x 0.55), `brass`, a bright bevel (`brass` toward the theme's lightest name), darker `brass`, then a
+  3-pixel lip of the theme's darkest name the screen sits in. Over and under it is the lip alone: the screen is 1200 of
+  the 1206 rows (a whole bezel needs a smaller scale: open question 7, kept at 2.5x). On the panel's side it covers the
+  10-pixel gap and 8 of the panel's 20-pixel inset, where the panel draws nothing. Its shadow falls down and right.
+- **Screws**: four brass slotted screws (`kScrewRadius` 17), each slot at its own angle, a highlight toward the light,
+  a soft shadow down and right. Two 70 from the island's edge, two in the middle of the far margin, at y 230 and 976:
+  clear of the rounded corners and the island (`phone_test` holds both ways round). **Drawn in code, not from art**: the
+  Shapetaker art the owner licensed has no screw (Rack's own screws are Rack's).
+- **The printed words**: LEVELS, SCOPE, SONG (LANE while a lane is open) and their rules are printed on the faceplate
+  in `SidePanel::legendColour()` (`text` a quarter toward `brass`: printed cream), and the panel leaves them out and
+  fills no background (`draw(..., printed)`), so the leather shows round its parts. **Words that change** (the track
+  and its level, SCENE 1 OF 3) are drawn by the panel as before: their windows are batch H4.
+- **Baked once.** The material (leather, bezel, screws, shadows) is made on the CPU into a texture: **about 70 ms on this
+  desk**, again only when the theme or the way round changes (to be timed on the phone). The printed words go onto a
+  copy of it (a render target: SDL's software renderer and Metal both have them) when the text size or their places
+  change (a lane opened, a row of level cells added): one copy and three words. Each frame: one copy of the texture.
+  Where a renderer has no render targets, the words are drawn over the material each frame. `SDL_RENDER_TARGETS_RESET`
+  bakes it again (main.cpp). It is 12.6 MB a texture on the GPU, two of them.
+- **The handheld is untouched**: `drawFrame` takes the faceplate only on a frame with a panel; `Faceplate::draw` says no
+  at scale 1 or without a panel, before anything is read (`phone_test`: nothing baked or drawn, the 640 x 480 picture
+  the same as without it). The stills at scale 1 were compared before and after: the same to the pixel (the report of
+  batch H3).
+- **Checked**: `phone_test` (the parts' places both ways round, every theme's leather from its names, the bands, the
+  screws, the shadows, the screen's pixels untouched, the words printed, when it bakes again); light theme (LATTE) and
+  XL seen in the stills. **Seen only on the desk** (the software renderer), not on a phone's Metal.
+
+### The panel's parts dressed (batch H4, 2026-12-03)
+
+The plan's section 1.1, on the faceplate. **Every part is drawn at the phone's own pixels** (owner, 2026-12-03:
+"I don't think any graphic should be pixelated on the iPhone version"): smooth shapes through `SDL_RenderGeometry`
+(`smooth::roundRect`, `roundFrame`, `glow`, `polyline`, beside H0's `disc`, `stroke`, `arc`), each edge feathered over
+one real pixel; nothing built from 1x pixels made bigger. The places of the parts did not move.
+
+- **A level cell**: a plate with round corners; on the track up its edge is a **light pipe** (`teal`, its light spilling
+  a little past it), brass while a finger holds it. The name is on **label tape** (`text`-or-`bg`, whichever is lighter,
+  a little toward `brass`; the words in the darkest name), in the fixed set's letters: a tight row, the same at XL. The
+  **fader** is a dark slot with the 0 DB mark printed over it, the level lit along it, and a **bakelite cap with a brass
+  line**; held, the cap **lifts** (60 ms, `kLiftMs`): it moves toward the light and its shadow grows. Under it, **twelve
+  lenses** (`SidePanel::kLenses`) are the meter: dark glass in `brass` unlit, the last one `stop`; lit, the lens and a
+  glow, each lens lighting in eight steps (`lensesLit`, `lensLight`).
+- **The scope's window**: a brass rim with a bevel, dark glass (`bg` toward the darkest name), a faint graticule in
+  `line`, the trace with a phosphor's glow (a wide faint line under the thin one, plain alpha: it screens, never adds).
+- **The SONG map**: a lens a cell: dark glass empty, warm (`line` toward `brass`) with something in it, `purple` with a
+  glow on the one playing; the scene playing and the cursor's cell ringed (`purple`, `teal`).
+- **Readout windows**: the words that change (the track and its level, the scope's track, SCENE 1 OF 3) sit in small
+  windows of recessed glass with a brass rim, right of the printed word.
+- **Light themes**: the glass of a window or the scope is `bg` a tenth toward the darkest name (on a dark theme a third),
+  so `text` reads in it on both (seen on LATTE).
+- **It says so to the redraw**: the meters' readouts are the lenses as lit; the motion readouts are each cap's place and
+  its lift. `phone_test` holds the lift as it holds the motor: a finger down and held, every pass left out the last
+  picture, and without `kStirMotion` a pass goes wrong.
+- **No hard staircase** (`phone_test`, `testDressed`): a disc and a round corner drawn at 2.5x, and a meter's lens on
+  the panel as drawn, have a pixel between the part and what is under it on their rows' ends; the same disc built of
+  1x boxes made bigger has a hard step on every row. (The desk's software renderer drops the faintest pixel of a feather
+  on a few rows of a shape's right side, its fill rule between triangles; the check allows one row in four.)
+- The open lane (a tap of A on a knob) is still drawn in plain boxes: square, so not stepped, but not dressed yet.
+
+### The panel's controls (batch H5, 2026-12-03)
+
+The owner's four (plan section 6, 2026-12-03). **Each does what the keys do, through the keys' own path**; nothing in
+undo that the keys leave out of it, and the screen behaves as it does with the keys. Built on `touch_gesture.hpp`'s
+rules; every cue is felt (`platform::feel`, the app thread). Drawn with the smooth shapes, at the phone's pixels.
+
+| Control | Gesture | What it calls (the keys' path) |
+| --- | --- | --- |
+| **PLAY / STOP**, a button with travel and a `purple` lamp (the song playing) | acts on the way down; held while the finger is | **START itself**: `SidePanel::takeKey` → `pressPanelKeys` → `Input::touchKey(Start)` → `App::onButton`, the controller's own path in `main.cpp`. So SONG plays from its cursor, PADS' hold of START arms RECORD, a name being typed is kept, SEL + PLAY is SEL + START. START already held on the controller: PLAY presses nothing more. |
+| **WRITE**, a toggle with a red lamp (`stop`) | held `kSwitchHoldMs` (150), then pushed up (on) or down (off) past `kSwitchThrowPoints`; a tap or a swipe: nothing; let go short of the middle it springs back | `App::toggleWrite()`, which SEL + X now calls too: its line (WRITE ON: MOVES ARE RECORDED / WRITE OFF), not in undo, refused in a panic |
+| **MUTE**, a toggle under each LEVEL, its red lamp lit when muted | the same as WRITE; up the track sounds | `Session::setMuted`, SONG's Y's own: QUEUED MUTES wait for the bar line as Y's do; not in undo |
+| **The SCOPE's source**, a bar selector (brass bar, the owner's black dot behind its tip) | up or down, a stop every `kSelectorStopPoints`; a click a stop, a bump past an end; a tap: nothing | the panel's own: **no key had a master or input scope**, so this is the one new thing. TRACK is the engine's scope (SIGNAL's samples, as before); MASTER is `ScopeRing` written by `main.cpp`'s audio callback after `Engine::render` (no lock, no allocation; only when the panel is on); INPUT is `Session`'s ring, fed where the input is handed to the recorder, so it shows only while a recording is open (WAITING or RECORDING) and otherwise says INPUT  NOT OPEN over a flat line. Not saved, not in undo. |
+
+- **Where**: a strip at the panel's foot (`kStripH` 56), PLAY, WRITE and the selector in thirds; each LEVEL cell grew
+  from 53 to 61 (`kFaderRowH` 64) and its foot (`kMuteH` 24, 20 points) is the mute. The fader keeps 37 (31 points).
+  Twelve tracks fit, a mute under every fader. **What it cost**: the SONG map shows 4 scenes at nine to twelve tracks
+  (it showed 9), 8 or more up to eight; it follows the scene up (`firstScene`). An open lane ends above the strip.
+- **A mute's room is under Apple's 44 points** (20 tall): it is a hold, not a tap, so a near miss does nothing, but it
+  is an open question for the owner.
+- A key that throws a switch while a finger holds it (SEL + X, Y): the switch adopts it and carries on.
+- **Motion** (`motion::Travel`, new): a lever snaps over in 40 ms, springs back in 80, PLAY's cap rises in 50, the
+  selector's bar turns a stop in 60; the lamps warm and fade as an incandescent's (35 / 180). All in the motion
+  readouts (`SidePanel::motionTail`, drawn whether a lane is open or not), and a switch in hand wears a brass ring
+  from the moment it is grabbed, with no event: the redraw is told. `phone_test` holds three sessions to the picture:
+  WRITE thrown by its key, WRITE held and thrown by a finger, the selector turned; each goes wrong without
+  `kStirMotion`. A source other than TRACK puts its samples in the panel's readouts.
+- **A clock behind the touch** (a still's clock is behind SDL's, which stamps the touch): `gesture::since` counts it as
+  no time. Before, a switch was "held" at once there (a wrap to 49 days).
+- **The printed words**: PLAY, WRITE (ON at its lever's top), SCOPE and the selector's stops (TRACK, MASTER, INPUT in a
+  column right of it, a tick at each) are on the faceplate; MUTE is drawn beside a mute where the cell has room (at
+  four to a row it has not: the lamp says it).
+- Not seen on a phone, not felt: the haptics, the hold time and the throw distance are the desk's numbers.
 
 ### The stills
 

@@ -112,11 +112,16 @@ public:
     SynthScreen& acid() { return acid_; }
     SynthScreen& cloud() { return cloud_; }
     SynthScreen& morph() { return morph_; }
+    SynthScreen& clairaudient() { return clairaudient_; }
+    SynthScreen& legion() { return legion_; }
     KitScreen& kit() { return kit_; }
     FxScreen& fx() { return fx_; }
     ModScreen& mods() { return mods_; }
     SamplerScreen& sampler() { return sampler_; }
     SettingsScreen& settings() { return settings_; }
+    // Automation WRITE on or off, and the line that says so for a moment: SEL + X, and the phone's WRITE switch
+    // (side_panel.hpp), the one path. False (nothing changed) during a panic, as SEL + X.
+    bool toggleWrite();
     // Quieter or louder, and show the volume for a moment.
     void changeVolume(float by);
     // A volume key (the handheld's own, which SDL hands over as a keyboard's): the volume, or, with MENU
@@ -161,7 +166,7 @@ private:
         const Screen* now = &screenNow();
         if (now == &kit_) return kit_.picker().typing();
         if (now == &sampler_) return sampler_.typing() || sampler_.picker().typing();
-        for (const SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_})
+        for (const SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_, &clairaudient_, &legion_})
             if (now == synth) return synth->typing() || synth->picker().typing();
         return false;
     }
@@ -251,6 +256,8 @@ private:
     SynthScreen acid_;
     SynthScreen cloud_;
     SynthScreen morph_;
+    SynthScreen clairaudient_; // phone only (instruments.cpp)
+    SynthScreen legion_;       // phone only
 };
 
 } // namespace apotheca

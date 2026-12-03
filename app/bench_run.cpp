@@ -756,7 +756,7 @@ static WholeSongTimes playWholeSong(int helpers, double seconds, bool realtime, 
         const double blockMs = 256.0 / 48.0;
         const int blocks = static_cast<int>(seconds * 48000.0 / 256.0);
         std::vector<double> took(static_cast<std::size_t>(blocks > 0 ? blocks : 0));
-        const std::uint64_t chunksBefore = engine->chunksRendered();
+        const std::uint64_t chunksBefore = engine->chunksRendered(), wakesBefore = engine->helperWakes();
         const std::chrono::microseconds each(5333);
         auto due = std::chrono::steady_clock::now();
         for (int b = 0; b < blocks; ++b) {
@@ -775,6 +775,7 @@ static WholeSongTimes playWholeSong(int helpers, double seconds, bool realtime, 
         times.helpersStartedOnAudioCore = gBenchHelpersOnAudioCore.load();
         if (blocks == 0) return;
         times.chunksPerSecond = static_cast<double>(engine->chunksRendered() - chunksBefore) / (blocks * 256.0 / 48000.0);
+        times.wakesPerBlock = static_cast<double>(engine->helperWakes() - wakesBefore) / blocks;
         double sum = 0.0;
         for (double t : took) {
             sum += t;
@@ -1195,8 +1196,8 @@ static void wholeSongRows() {
         const WholeSongTimes t = playWholeSong(h, 10.0, true);
         char name[40];
         std::snprintf(name, sizeof name, h == 0 ? "on the audio thread alone" : "with %d helper%s", t.helpers, t.helpers == 1 ? "" : "s");
-        std::printf("  %-28s %5.1f%% of a block, 1 in 100 over %.2f ms, worst %.2f ms, %d of %d too late, %.0f chunks a second%s\n", name, 100.0 * t.meanMs / (256.0 / 48.0), t.p99Ms, t.worstMs, t.over,
-                    t.blocks, t.chunksPerSecond, t.realtime ? "" : " (no realtime priority)");
+        std::printf("  %-28s %5.1f%% of a block, 1 in 100 over %.2f ms, worst %.2f ms, %d of %d too late, %.0f chunks a second, %.1f wakes a block%s\n", name,
+                    100.0 * t.meanMs / (256.0 / 48.0), t.p99Ms, t.worstMs, t.over, t.blocks, t.chunksPerSecond, t.wakesPerBlock, t.realtime ? "" : " (no realtime priority)");
         if (audioCoreFor(std::thread::hardware_concurrency()) >= 0 && t.pinned != t.helpers + 1)
             std::printf("  ...only %d of %d threads pinned\n", t.pinned, t.helpers + 1);
         sayClocks(watch);
@@ -1258,8 +1259,10 @@ static void wholeSongRows() {
 }
 
 // MOD on the busiest song: one MOD, then 24, alone and with the helpers; and how many chunks a
-// second the engine cut the sound into (a tick cuts more, and each chunk wakes the helpers; the
-// rows above say how many with no MOD).
+// second the engine cut the sound into (a tick cuts more; the rows above say how many with no MOD), and how many
+// times a block the helpers were woken. Until 2026-12-03 every chunk woke them (a system call, and a wait for each
+// helper's core to wake): the MODs' extra chunks were the owner's last late blocks (BUILD 1256: 3 in these rows, 0 in
+// the plain ones). Now about one wake a block, MODs or not (docs/dev/engine.md, "The hand-off").
 static void wholeSongModRows() {
     const int helpers = helpersFor(std::thread::hardware_concurrency());
     std::printf("the busiest song with MODs running (a tick every %d samples, macros every %d; 24: two a track on\n", kModTick, kModTick * kModMacroTicks);
@@ -1269,7 +1272,8 @@ static void wholeSongModRows() {
             const WholeSongTimes t = playWholeSong(h, mods == 24 ? 10.0 : 5.0, true, mods); // the SPEED TEST runs these too: 24 for as long as the song without
             char name[48];
             std::snprintf(name, sizeof name, "%d MOD%s, %d helper%s", mods, mods == 1 ? "" : "s", t.helpers, t.helpers == 1 ? "" : "s");
-            std::printf("  %-28s %5.1f%% of a block, worst %.2f ms, %d of %d too late, %.0f chunks a second\n", name, 100.0 * t.meanMs / (256.0 / 48.0), t.worstMs, t.over, t.blocks, t.chunksPerSecond);
+            std::printf("  %-28s %5.1f%% of a block, 1 in 100 over %.2f ms, worst %.2f ms, %d of %d too late, %.0f chunks a second, %.1f wakes a block\n", name,
+                        100.0 * t.meanMs / (256.0 / 48.0), t.p99Ms, t.worstMs, t.over, t.blocks, t.chunksPerSecond, t.wakesPerBlock);
             if (h == helpers) break;
         }
     std::printf("working MODs out, twelve silent drum tracks, MODs on the sends:\n");

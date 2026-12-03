@@ -77,7 +77,7 @@ public:
     virtual void render(float* left, float* right, int frames) = 0;
 };
 
-enum class SynthKind { Phazed, Sampler, Jx3p, Fm6, Physic, Acid, Cloud, Morph }; // (memory only: QMOD went, FM-6 took its place, 2026-11-15; PHYSIC appended, ACID after it, CLOUD after that, MORPH after CLOUD)
+enum class SynthKind { Phazed, Sampler, Jx3p, Fm6, Physic, Acid, Cloud, Morph, Clairaudient, Legion }; // (memory only: QMOD went, FM-6 took its place, 2026-11-15; PHYSIC appended, ACID after it, CLOUD after that, MORPH after CLOUD; CLAIRAUDIENT after MORPH, phone only; LEGION after it, phone only)
 
 // Every synth has this many macros (the eight knobs on its DEVICE screen).
 // Songs, presets and automation lanes 0..7 all count on it; each synth's

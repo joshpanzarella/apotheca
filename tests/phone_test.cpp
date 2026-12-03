@@ -30,9 +30,14 @@
 #include "auto_editor.hpp"
 #include "auto_lane.hpp"
 #include "draw_scale.hpp"
+#include "faceplate.hpp"
+#include "knob_art.hpp"
+#include "motion.hpp"
 #include "phone_layout.hpp"
+#include "platform.hpp"
 #include "redraw.hpp"
 #include "side_panel.hpp"
+#include "smooth_draw.hpp"
 #include "../app/stills.hpp" // (tests/ has a stills.hpp of its own: the list of views)
 #include "temp_folder.hpp"
 #include "text.hpp"
@@ -315,6 +320,10 @@ void testLetters() {
 bool meets(int ax, int aw, int bx, int bw) { return ax < bx + bw && bx < ax + aw; }
 
 void testFrame() {
+    // Which way round the phone is held: LANDSCAPE, the island left; LANDSCAPE_FLIPPED, right; not known or
+    // portrait, left. (SDL's own names: islandLeftFor takes its numbers without SDL.)
+    CHECK(islandLeftFor(SDL_ORIENTATION_LANDSCAPE) && !islandLeftFor(SDL_ORIENTATION_LANDSCAPE_FLIPPED));
+    CHECK(islandLeftFor(SDL_ORIENTATION_UNKNOWN) && islandLeftFor(SDL_ORIENTATION_PORTRAIT) && islandLeftFor(SDL_ORIENTATION_PORTRAIT_FLIPPED));
     const CanvasFrame hand = handheldFrame();
     CHECK(hand.canvasW == 640 && hand.canvasH == 480 && hand.scale == 1.f && !hand.panel);
     CHECK(hand.screenPlace().plain());
@@ -358,11 +367,29 @@ void testPanelLayout() {
                 continue;
             }
             CHECK(inside(c, l.levels));
-            // A finger's size: Apple's 44 points, 132 real pixels on the 16 Pro, both ways.
+            // A finger's size: Apple's 44 points, 132 real pixels on the 16 Pro, both ways, for the cell.
             CHECK(c.w * f.scale >= 132.f && c.h * f.scale >= 132.f);
             for (int u = t + 1; u < tracks; ++u) CHECK(!overlap(c, l.fader[u]));
+            // Its mute switch (batch H5) under its fader, at every count: the cell's foot, the whole width. The fader
+            // keeps 31 points over it and the switch has 20 (under Apple's 44 both ways: a hold, not a tap, throws it).
+            const SDL_Rect& m = l.mute[t];
+            CHECK(inside(m, c) && m.w == c.w && m.y + m.h == c.y + c.h && m.h == SidePanel::kMuteH);
+            CHECK((c.h - m.h) * f.scale >= 90.f && m.h * f.scale >= 60.f);
         }
-        CHECK(l.sceneRows >= 8); // the map shows eight scenes or more, even at twelve tracks
+        // The map: eight scenes or more up to eight tracks; at nine to twelve the strip of controls takes its room and
+        // it shows four (it follows the scene up, firstScene).
+        CHECK(l.sceneRows >= (tracks <= 8 ? 8 : 4));
+        // The controls' strip at the foot, under the map: PLAY, WRITE and the source side by side, each a finger's size.
+        CHECK(inside(l.strip, whole) && l.strip.y >= l.song.y + l.song.h && l.strip.y + l.strip.h == f.panelH - SidePanel::kInset);
+        const SDL_Rect controls[3] = {l.play, l.write, l.source};
+        for (int i = 0; i < 3; ++i) {
+            CHECK(inside(controls[i], l.strip));
+            CHECK(controls[i].w * f.scale >= 132.f && controls[i].h * f.scale >= 132.f);
+            for (int j = i + 1; j < 3; ++j) CHECK(!overlap(controls[i], controls[j]));
+        }
+        CHECK(l.play.x < l.write.x && l.write.x < l.source.x);
+        const SidePanel::LaneLayout lane = SidePanel::laneLayout(f.panelW, f.panelH); // an open lane: over the strip, never on it
+        CHECK(lane.foot.y + lane.foot.h <= l.strip.y && lane.steps.y + lane.steps.h <= lane.foot.y);
         CHECK(l.song.y + l.song.h <= f.panelH - SidePanel::kInset); // clear of the panel's foot, as of its other edges
         CHECK(l.cellW >= 4 && l.song.w <= l.songHead.w);
     }
@@ -424,6 +451,270 @@ void testPanelBesideScreen(const std::string& folder) {
         const SDL_Rect cell = scaled::rectFor(f.panelPlace(), l.fader[0].x, l.fader[0].y, l.fader[0].w, l.fader[0].h);
         CHECK(whole.at(cell.x + 1, cell.y + cell.h / 2) == argb(ui::kTeal));
     }
+}
+
+// ---- the faceplate (faceplate.hpp: batch H3) --------------------------------------------------------------------
+// Its parts' places; its colours from the theme's names; baked once and again only when its key changes; the printed
+// words baked in; the screen's pixels untouched; and on the handheld's frame nothing of it read, baked or drawn.
+SDL_Color pixel(const Surface& s, int x, int y) {
+    const Uint32 p = s.at(x, y);
+    return {static_cast<Uint8>(p >> 16), static_cast<Uint8>(p >> 8), static_cast<Uint8>(p), 255};
+}
+bool brassish(SDL_Color c) { // a shade of the theme's brass: its three in the same proportion, near enough
+    const SDL_Color b = ui::kBrass;
+    const float k = (c.r + c.g + c.b + 1.f) / (b.r + b.g + b.b + 1.f);
+    return std::fabs(c.r - b.r * k) < 14.f && std::fabs(c.g - b.g * k) < 14.f && std::fabs(c.b - b.b * k) < 14.f && k > 0.3f && k < 1.6f;
+}
+
+void testFaceplateParts() {
+    for (bool left : {true, false}) {
+        const CanvasFrame f = phoneFrame(left);
+        const faceplate::Parts p = faceplate::partsFor(f);
+        const SDL_Rect canvas = {0, 0, f.canvasW, f.canvasH};
+        CHECK(p.screen.x == f.screenX && p.screen.y == f.screenY && p.screen.w == 1600 && p.screen.h == 1200);
+        CHECK(inside(p.bezel, canvas) && inside(p.screen, p.bezel));
+        CHECK(p.bezel.x == p.screen.x - faceplate::kBezelSide && p.bezel.w == p.screen.w + 2 * faceplate::kBezelSide);
+        CHECK(p.bezel.y == 0 && p.bezel.h == f.canvasH); // over and under: all the room there is
+        // The bezel goes into the panel's inset, never as far as its parts.
+        const SDL_Rect panel = scaled::rectFor(f.panelPlace(), SidePanel::kInset, 0, f.panelW - 2 * SidePanel::kInset, f.panelH);
+        CHECK(!overlap(p.bezel, panel));
+        const SDL_Rect panelAll = scaled::rectFor(f.panelPlace(), 0, 0, f.panelW, f.panelH);
+        for (int i = 0; i < 4; ++i) {
+            const faceplate::Screw& s = p.screws[i];
+            const int r = faceplate::kScrewRadius;
+            const SDL_Rect box = {static_cast<int>(s.x) - r, static_cast<int>(s.y) - r, 2 * r, 2 * r};
+            CHECK(inside(box, canvas));
+            CHECK(!overlap(box, p.bezel) && !overlap(box, panelAll)); // in the margins
+            // Clear of the rounded corners (about 165 round): in a corner's square, inside its circle.
+            for (float cx : {165.f, f.canvasW - 165.f})
+                for (float cy : {165.f, f.canvasH - 165.f}) {
+                    const bool inSquare = (cx < 1000.f ? s.x - r < cx : s.x + r > cx) && (cy < 600.f ? s.y - r < cy : s.y + r > cy);
+                    if (inSquare) CHECK(std::hypot(s.x - cx, s.y - cy) + r <= 165.f);
+                }
+            // Clear of the island (about 126 x 380 real, at the island's edge, in the middle).
+            const SDL_Rect island = {left ? 0 : f.canvasW - 130, f.canvasH / 2 - 200, 130, 400};
+            CHECK(!overlap(box, island));
+        }
+        // Turned round, the same parts mirrored.
+        const faceplate::Parts q = faceplate::partsFor(phoneFrame(!left));
+        for (int i = 0; i < 4; ++i) CHECK(std::fabs(q.screws[i].x - (f.canvasW - p.screws[i].x)) < 1.f && q.screws[i].y == p.screws[i].y);
+        CHECK(q.bezel.x == f.canvasW - (p.bezel.x + p.bezel.w));
+    }
+}
+
+void testFaceplateColours() {
+    faceplate::Grain g;
+    CHECK(!g.from({}, 0, 0) && g.empty() && g.at(0.5f, 0.5f) == 1.f);
+    CHECK(!g.from(std::vector<unsigned char>(4, 0), 2, 2)); // no grain in black
+    CHECK(!g.from(std::vector<unsigned char>(3, 9), 2, 2)); // too few
+    CHECK(g.from({10, 30, 30, 10}, 2, 2));
+    CHECK(std::fabs(g.at(0.f, 0.f) - 0.5f) < 1e-5f && std::fabs(g.at(1.f, 0.f) - 1.5f) < 1e-5f);
+    CHECK(std::fabs(g.at(0.f, 1.f) - 1.5f) < 1e-5f && std::fabs(g.at(1.f, 1.f) - 0.5f) < 1e-5f);
+    CHECK(std::fabs(g.at(0.5f, 0.5f) - 1.f) < 1e-5f); // bilinear, the middle
+    CHECK(std::fabs(g.at(0.25f, 0.f) - 0.75f) < 1e-5f && std::fabs(g.at(0.f, 0.25f) - 0.75f) < 1e-5f);
+    CHECK(std::fabs(g.at(-3.f, 7.f) - 1.5f) < 1e-5f); // held to its edges
+    // The real grain: read, its mean 1.
+    std::vector<unsigned char> grey;
+    int w = 0, h = 0;
+    CHECK(readArtPng("faceplate", "leather_grain.png", 1, grey, &w, &h));
+    CHECK(w == 1311 && h == 603);
+    faceplate::Grain leatherGrain;
+    CHECK(leatherGrain.from(grey, w, h));
+    double sum = 0.0;
+    for (float v : leatherGrain.m) sum += v;
+    CHECK(std::fabs(sum / leatherGrain.m.size() - 1.0) < 1e-3);
+    // A material is grain times a name: a dark theme's leather is bg toward panel; a light theme's bg toward line, its
+    // grain softened. The light from the upper left.
+    for (int theme = 0; theme < kThemes; ++theme) {
+        ui::useTheme(theme);
+        const SDL_Color mid = faceplate::leather(1.f, 1311, 603, 2622, 1206); // the middle: no light, no grain
+        const SDL_Color& bg = ui::kBg;
+        const SDL_Color toward = ui::lightTheme() ? ui::kLine : ui::kPanel;
+        const float t = ui::lightTheme() ? 0.25f : 0.3f;
+        CHECK(std::abs(mid.r - static_cast<int>(std::lround(bg.r + (toward.r - bg.r) * t))) <= 1);
+        CHECK(std::abs(mid.g - static_cast<int>(std::lround(bg.g + (toward.g - bg.g) * t))) <= 1);
+        CHECK(std::abs(mid.b - static_cast<int>(std::lround(bg.b + (toward.b - bg.b) * t))) <= 1);
+        const SDL_Color upLeft = faceplate::leather(1.f, 0, 0, 2622, 1206), downRight = faceplate::leather(1.f, 2621, 1205, 2622, 1206);
+        const float lit = (upLeft.r + upLeft.g + upLeft.b) / static_cast<float>(mid.r + mid.g + mid.b + 1);
+        CHECK(lit > 1.06f && lit < 1.16f);
+        CHECK(downRight.r + downRight.g + downRight.b < mid.r + mid.g + mid.b);
+        const SDL_Color grained = faceplate::leather(1.5f, 1311, 603, 2622, 1206);
+        const float rise = (grained.r + grained.g + grained.b) / static_cast<float>(mid.r + mid.g + mid.b + 1);
+        if (ui::lightTheme()) CHECK(rise > 1.03f && rise < 1.15f); // softened
+        else CHECK(rise > 1.3f);
+    }
+    ui::useTheme(kThemeBrown);
+    // Baked: the bezel's bands are brass, the lip dark, the screws brass with a dark slot, the leather the leather.
+    const CanvasFrame f = phoneFrame();
+    std::vector<Uint32> px(static_cast<std::size_t>(f.canvasW) * f.canvasH, 0xff123456u);
+    const auto began = std::chrono::steady_clock::now();
+    faceplate::bake(px.data(), f.canvasW, f, leatherGrain);
+    std::printf("  the faceplate baked on this desk in %.1f ms (2622 x 1206, the CPU)\n",
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count());
+    const auto colourAt = [&](int x, int y) {
+        const Uint32 p = px[y * f.canvasW + x];
+        return SDL_Color{static_cast<Uint8>(p >> 16), static_cast<Uint8>(p >> 8), static_cast<Uint8>(p), 255};
+    };
+    const faceplate::Parts parts = faceplate::partsFor(f);
+    for (int d : {5, 15, 17}) { // (the bevel, 12 to 14 out, is brass toward the lightest: checked below)
+        CHECK(brassish(colourAt(parts.screen.x - d, 600)));
+        CHECK(brassish(colourAt(parts.screen.x + parts.screen.w - 1 + d, 600)));
+    }
+    const SDL_Color lip = colourAt(parts.screen.x - 2, 600), lipTop = colourAt(800, parts.screen.y - 1);
+    CHECK(lip.r + lip.g + lip.b < (ui::kBg.r + ui::kBg.g + ui::kBg.b)); // darker than the theme's darkest
+    CHECK(lip.r == lipTop.r && lip.g == lipTop.g && lip.b == lipTop.b);
+    CHECK(px[600 * f.canvasW + parts.screen.x + 800] != 0xff123456u); // (under the screen: leather; the screen covers it)
+    const SDL_Color outer = colourAt(parts.screen.x - 17, 600), bevel = colourAt(parts.screen.x - 13, 600), inner = colourAt(parts.screen.x - 8, 600);
+    CHECK(bevel.r > outer.r && bevel.r > inner.r); // the bevel catches the light; the rim is in its own shadow
+    const SDL_Color band = colourAt(parts.screen.x - 15, 600);
+    CHECK(inner.r < band.r);
+    CHECK(bevel.b > band.b + 10); // the bevel is brass toward the lightest name, not plain brass
+    CHECK(outer.r * 10 < band.r * 7); // the rim darker than the brass band by more than a shade
+    // Under the screen: the leather, not the bezel's lip (the screen covers it, but the bezel stops at its edge).
+    const SDL_Color under = colourAt(parts.screen.x + 1, 600);
+    const SDL_Color underWant = faceplate::leather(leatherGrain.at((parts.screen.x + 1.5f) / f.canvasW, 600.5f / f.canvasH), parts.screen.x + 1, 600, f.canvasW, f.canvasH);
+    CHECK(std::abs(under.r - underWant.r) <= 1 && std::abs(under.g - underWant.g) <= 1 && std::abs(under.b - underWant.b) <= 1);
+    for (const faceplate::Screw& s : parts.screws) {
+        const float a = (s.angle + 90.f) * 3.14159f / 180.f; // across the slot
+        CHECK(brassish(colourAt(static_cast<int>(s.x + 9.f * std::cos(a)), static_cast<int>(s.y + 9.f * std::sin(a)))));
+        const SDL_Color slot = colourAt(static_cast<int>(s.x), static_cast<int>(s.y));
+        CHECK(slot.r + slot.g + slot.b < 60);
+        const SDL_Color rim = colourAt(static_cast<int>(s.x + faceplate::kScrewRadius - 1), static_cast<int>(s.y));
+        CHECK(brassish(rim) && rim.r < colourAt(static_cast<int>(s.x + 9.f * std::cos(a)), static_cast<int>(s.y + 9.f * std::sin(a))).r);
+        // Its shadow: down and right of it, darker than the same spot's leather; up and left, not.
+        const int sx = static_cast<int>(s.x) + 10, sy = static_cast<int>(s.y) + 10; // (+3 each: just past its rim, down and right)
+        const SDL_Color sh = colourAt(sx + 3, sy + 3);
+        const SDL_Color shWant = faceplate::leather(leatherGrain.at((sx + 3 + 0.5f) / f.canvasW, (sy + 3 + 0.5f) / f.canvasH), sx + 3, sy + 3, f.canvasW, f.canvasH);
+        CHECK(sh.r + 2 < shWant.r);
+    }
+    // Far from every part: the leather, as leather() says.
+    const SDL_Color away = colourAt(2560, 600);
+    const SDL_Color want = faceplate::leather(leatherGrain.at((2560 + 0.5f) / f.canvasW, (600 + 0.5f) / f.canvasH), 2560, 600, f.canvasW, f.canvasH);
+    CHECK(std::abs(away.r - want.r) <= 1 && std::abs(away.g - want.g) <= 1 && std::abs(away.b - want.b) <= 1);
+    // The bezel's shadow falls right of its right edge (on the panel's inset), not left of its left one.
+    const int rightOut = parts.bezel.x + parts.bezel.w + 1, leftOut = parts.bezel.x - 3;
+    const SDL_Color shaded = colourAt(rightOut, 600), plain = colourAt(leftOut, 600);
+    const SDL_Color shadedWant = faceplate::leather(leatherGrain.at((rightOut + 0.5f) / f.canvasW, (600 + 0.5f) / f.canvasH), rightOut, 600, f.canvasW, f.canvasH);
+    const SDL_Color plainWant = faceplate::leather(leatherGrain.at((leftOut + 0.5f) / f.canvasW, (600 + 0.5f) / f.canvasH), leftOut, 600, f.canvasW, f.canvasH);
+    CHECK(shaded.r + 3 < shadedWant.r);
+    CHECK(std::abs(plain.r - plainWant.r) <= 1);
+}
+
+void testFaceplateDrawn(const std::string& folder) {
+    Rig rig(folder + "/plate", "song");
+    for (int i = 0; i < 20; ++i) rig.pass();
+    const CanvasFrame f = phoneFrame();
+    SidePanel panel;
+    panel.update(rig.app->session(), rig.clock);
+    { // the handheld's frame (and any frame with no panel, or at scale 1): nothing of it baked or drawn, the picture as before
+        Surface with(640, 480), without(640, 480);
+        faceplate::Faceplate plate(with.r);
+        const unsigned long baked = faceplate::baked(), drawn = faceplate::drawn();
+        gFaceplate = &plate;
+        drawFrame(with.r, *with.fonts, *rig.app, handheldFrame(), panel, [&] { rig.app->draw(with.r, *with.fonts); });
+        CHECK(!plate.draw(handheldFrame(), *with.fonts, *rig.app));
+        CanvasFrame moved = handheldFrame();
+        moved.canvasW = 660, moved.screenX = 10; // scale 1, moved, no panel
+        CHECK(!plate.draw(moved, *with.fonts, *rig.app));
+        CanvasFrame noPanel = phoneFrame();
+        noPanel.panel = false;
+        CHECK(!plate.draw(noPanel, *with.fonts, *rig.app));
+        CanvasFrame flat = phoneFrame();
+        flat.scale = 1.f;
+        CHECK(!plate.draw(flat, *with.fonts, *rig.app));
+        gFaceplate = nullptr;
+        rig.app->draw(without.r, *without.fonts);
+        CHECK(with.part(0, 0, 640, 480) == without.part(0, 0, 640, 480));
+        CHECK(faceplate::baked() == baked && faceplate::drawn() == drawn);
+    }
+    Surface canvas(f.canvasW, f.canvasH, f.scale), alone(f.canvasW, f.canvasH, f.scale);
+    faceplate::Faceplate plate(canvas.r);
+    gFaceplate = &plate;
+    const unsigned long baked = faceplate::baked(), drawn = faceplate::drawn(), printed = faceplate::printed();
+    canvas.clear(0xff123456u);
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    CHECK(faceplate::baked() == baked + 1 && faceplate::drawn() == drawn + 1 && faceplate::printed() == printed + 1);
+    CHECK(plate.legendsBaked()); // (the software renderer draws into a texture)
+    // The screen's pixels are the screen's: the same as it drawn alone.
+    scaled::gPlace = f.screenPlace();
+    rig.app->draw(alone.r, *alone.fonts);
+    scaled::gPlace = scaled::Place();
+    CHECK(canvas.part(f.screenX, f.screenY, 1600, 1200) == alone.part(f.screenX, f.screenY, 1600, 1200));
+    // Nothing of the cleared colour is left: the faceplate covers the canvas.
+    bool covered = true;
+    for (int y = 0; y < f.canvasH; y += 7)
+        for (int x = 0; x < f.canvasW; x += 7)
+            if (canvas.at(x, y) == 0xff123456u) covered = false;
+    CHECK(covered);
+    // LEVELS is printed: some of its pixels are the printed colour, none the old dim one.
+    const SidePanel::Layout l = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount());
+    const auto countIn = [&](const SDL_Rect& logical, SDL_Color c) {
+        const SDL_Rect at = scaled::rectFor(f.panelPlace(), logical.x, logical.y, logical.w, logical.h);
+        int n = 0;
+        for (int y = at.y; y < at.y + at.h; ++y)
+            for (int x = at.x; x < at.x + at.w; ++x) n += canvas.at(x, y) == argb(c) ? 1 : 0;
+        return n;
+    };
+    const SDL_Rect levelsWord = {l.levelsHead.x, l.levelsHead.y, 60, l.levelsHead.h - 4};
+    CHECK(countIn(levelsWord, SidePanel::legendColour()) > 40 && countIn(levelsWord, ui::kDim) == 0);
+    CHECK(countIn({l.scopeHead.x, l.scopeHead.y, 60, l.scopeHead.h - 4}, SidePanel::legendColour()) > 40);
+    CHECK(countIn({l.songHead.x, l.songHead.y, 50, l.songHead.h - 4}, SidePanel::legendColour()) > 40);
+    CHECK(countIn({l.levelsHead.x, l.levelsHead.y + l.levelsHead.h - 3, l.levelsHead.w, 1}, ui::kLine) > 1000); // its rule
+    // The leather shows through the panel: no background filled over it (under the map: bare leather, never bg).
+    CHECK(countIn({150, 440, 40, 20}, ui::kBg) < 500); // (of 5000: a grain may meet bg's own colour here and there)
+    // Drawn again: not baked again. A new theme, the way round, a lane open or forgotten: baked again.
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    CHECK(faceplate::baked() == baked + 1 && faceplate::drawn() == drawn + 2 && faceplate::printed() == printed + 1);
+    ui::useTheme(kThemeLatte);
+    CHECK(plate.draw(f, *canvas.fonts, *rig.app));
+    CHECK(faceplate::baked() == baked + 2);
+    const SDL_Color pale = pixel(canvas, 2560, 600);
+    CHECK(pale.r + pale.g + pale.b > 400); // pale leather on a light theme
+    ui::useTheme(kThemeBrown);
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app));
+    CHECK(faceplate::baked() == baked + 3);
+    plate.forget();
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app));
+    CHECK(faceplate::baked() == baked + 4);
+    CHECK(SidePanel::legendKey(*rig.app, f.panelW, f.panelH) == 1);
+    { // a canvas of another size (none yet, but a phone could have one): baked at its size, drawn at its size
+        CanvasFrame narrow = phoneFrame();
+        narrow.canvasW = 2560;
+        CHECK(plate.draw(narrow, *canvas.fonts, *rig.app));
+        const faceplate::Screw far = faceplate::partsFor(narrow).screws[2];
+        CHECK(std::fabs(far.x - (narrow.panelX + 750 + 2560) / 2.f) < 1.f);
+        const SDL_Color slot = pixel(canvas, static_cast<int>(far.x), static_cast<int>(far.y));
+        CHECK(slot.r + slot.g + slot.b < 60);
+        // To the pixel, as baked at its size: the far margin, every pixel.
+        std::vector<unsigned char> grey;
+        int gw = 0, gh = 0;
+        faceplate::Grain grain;
+        CHECK(readArtPng("faceplate", "leather_grain.png", 1, grey, &gw, &gh) && grain.from(grey, gw, gh));
+        std::vector<Uint32> want(static_cast<std::size_t>(narrow.canvasW) * narrow.canvasH);
+        faceplate::bake(want.data(), narrow.canvasW, narrow, grain);
+        int differ = 0;
+        for (int y = 0; y < narrow.canvasH; y += 3)
+            for (int x = 2512; x < narrow.canvasW; ++x) differ += canvas.at(x, y) != want[y * narrow.canvasW + x] ? 1 : 0;
+        CHECK(differ == 0);
+        CHECK(faceplate::baked() == baked + 5);
+        CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app)); // (back as it was)
+    }
+    Rig twelve(folder + "/plate12", "song-mixer-12");
+    for (int i = 0; i < 4; ++i) twelve.pass();
+    CHECK(SidePanel::legendKey(*twelve.app, f.panelW, f.panelH) == 3);
+    Rig lane(folder + "/plate-lane", "auto-lane");
+    for (int i = 0; i < 6; ++i) lane.pass();
+    CHECK(SidePanel::legendKey(*lane.app, f.panelW, f.panelH) == -1);
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *lane.app));
+    CHECK(faceplate::baked() == baked + 6); // a lane open: the words printed again, the material kept
+    CHECK(faceplate::printed() == printed + 7);
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app));
+    CHECK(faceplate::printed() == printed + 8);
+    rig.app->session().setTextSize(kTextXl); // the text size alone: the words printed again
+    CHECK(plate.draw(phoneFrame(false), *canvas.fonts, *rig.app));
+    CHECK(faceplate::baked() == baked + 6 && faceplate::printed() == printed + 9);
+    rig.app->session().setTextSize(kTextLarge);
+    gFaceplate = nullptr;
 }
 
 // ---- the redraw's rule, held to the picture (as idle_test holds it for the screen) -------------------
@@ -529,6 +820,8 @@ void testFaders(const std::string& folder) {
     const float cx = c.x + c.w / 2.f, cy = c.y + c.h / 2.f;
     const int before = session.mixDb(1);
     CHECK(before == -6);
+    const unsigned long grabs = platform::felt(platform::Feel::Grab), stops = platform::felt(platform::Feel::EndStop),
+                        detents = platform::felt(platform::Feel::Detent);
     // A drag: a dB every kLogicalPerDb sideways, wherever the finger goes once down; the cell shows it held.
     CHECK(finger.down(cx, cy));
     CHECK(panel.dragging() == 1);
@@ -542,11 +835,29 @@ void testFaders(const std::string& folder) {
     CHECK(session.mixDb(1) == kMixMostDb);
     CHECK(finger.up(cx + 2000.f, cy));
     CHECK(panel.dragging() == -1);
+    // What it was felt by (platform::feel: the phone's clicks; counted here): the cap lifted, 0 DB crossed, the top.
+    // (and at most one detent each 25 ms: below, 0 DB crossed twice on two events 16 ms apart is felt once)
+    CHECK(platform::felt(platform::Feel::Grab) == grabs + 1);
+    CHECK(platform::felt(platform::Feel::EndStop) == stops + 1);
+    CHECK(platform::felt(platform::Feel::Detent) == detents + 1);
     CHECK(session.project.tracks[1].mixDb == kMixMostDb); // the mixer's own value: the FX MIX line and the card read it
-    // A second drag; each is ONE step of undo.
+    { // the pacer: 0 DB crossed up and straight back down, 16 ms apart: one detent felt
+        CHECK(finger.down(cx, cy)); // at +6: 33 logical above 0 DB (30, and the 3 it holds there)
+        finger.move(cx - 38.f, cy);  // -1 DB
+        const unsigned long was = platform::felt(platform::Feel::Detent);
+        finger.move(cx - 25.f, cy); // +1 DB: 0 crossed, felt
+        finger.move(cx - 38.f, cy); // -1 DB again 16 ms later: crossed, not felt
+        CHECK(session.mixDb(1) == -1);
+        CHECK(platform::felt(platform::Feel::Detent) == was + 1);
+        finger.up(cx - 38.f, cy);
+        CHECK(session.undo());
+        CHECK(session.mixDb(1) == kMixMostDb);
+    }
+    // A second drag; each is ONE step of undo. (Across 0 DB the cap holds for gesture::kFaderDetentHold: 50 logical
+    // down from +6 is 9 dB, not 10.)
     CHECK(finger.down(cx, cy));
     finger.move(cx - 25.f, cy), finger.move(cx - 50.f, cy), finger.up(cx - 50.f, cy);
-    CHECK(session.mixDb(1) == kMixMostDb - 10);
+    CHECK(session.mixDb(1) == kMixMostDb - 9);
     CHECK(session.undo());
     CHECK(session.mixDb(1) == kMixMostDb);
     CHECK(session.undo());
@@ -584,6 +895,146 @@ void testFaders(const std::string& folder) {
     CHECK(laneWrittenIn(session.project, level, session.project.playScene >= 0 ? session.project.playScene : 0));
     session.togglePlay(true);
 }
+// The panel's parts that move by themselves (motion.hpp), held to the picture the same way, track 3 up and no button
+// on the passes between:
+//   what 0: track 1's LEVEL moved as a button would move it (the mixer card, undo): its cap travels over several passes;
+//   what 1: a finger down on track 1's cap and held still: the cap lifts over several passes (its shadow grows), and
+//           settles when let go.
+//   what 2: WRITE thrown by its key (SEL + X: App::toggleWrite) and back: the switch's lever snaps over and its red
+//           lamp warms up and fades, over passes with no button.
+//   what 3: a finger down on WRITE and held still: in hand after kSwitchHoldMs with no event (its brass ring), pushed
+//           up (thrown: the snap), let go.
+//   what 4: the SCOPE's source turned a stop by a finger: the bar turns over passes after the event.
+//   what 5: track 1 muted by its key (SONG's Y) and back: its mute's lever snaps and its lamp warms and fades.
+//   what 6: PLAY tapped by a finger: its cap rises after the let-go (50 ms). (Its START is not handed on here.)
+// Every pass the program would leave out shows the last picture; and without kStirMotion a pass goes wrong. (A touch is
+// an event, as main.cpp counts one: its own pass is stirred.)
+bool motionSession(const std::string& folder, unsigned ignored, int* travelling, int what = 0) {
+    Rig rig(folder, "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    rig.app->project().track = 2;
+    const CanvasFrame f = phoneFrame();
+    SidePanel panel;
+    Redraw redraw(0);
+    redraw.ignore(ignored);
+    redraw.watchPanel(&panel, f.panelW, f.panelH);
+    Surface canvas(f.canvasW, f.canvasH, f.scale);
+    std::vector<Uint32> shown;
+    std::vector<float> motion;
+    bool fine = true, alone = false;
+    *travelling = 0;
+    Session& session = rig.app->session();
+    const SDL_Rect c = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount()).fader[0];
+    Finger finger{panel, *rig.app};
+    float lastShown = -1.f;
+    for (int i = 0; i < 120; ++i) {
+        bool event = false;
+        if (what == 0 && i == 20) session.setMix(0, kMixLeastDb, session.mixPan(0)); // a button: the cap travels down the whole way
+        if (what == 0 && i == 70) session.setMix(0, 0, session.mixPan(0));           // ...and back up
+        if (what == 1 && i == 20) finger.clock = rig.clock + 16, event = finger.down(c.x + c.w / 2.f, c.y + c.h / 2.f);
+        if (what == 1 && i == 70) finger.clock = rig.clock + 16, event = finger.up(c.x + c.w / 2.f, c.y + c.h / 2.f);
+        const SidePanel::Layout pl = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount());
+        const float wx = pl.write.x + pl.write.w / 2.f, wy = pl.write.y + pl.write.h / 2.f;
+        if (what == 2 && (i == 20 || i == 70)) session.setWriting(!session.writing()), event = true; // (its line said is the screen's: left out)
+        if (what == 3 && i == 20) finger.clock = rig.clock + 16, event = finger.down(wx, wy);
+        if (what == 3 && i == 50) finger.clock = rig.clock + 16, event = finger.move(wx, wy - 20.f);
+        if (what == 3 && i == 70) finger.clock = rig.clock + 16, event = finger.up(wx, wy - 20.f);
+        const float sx = pl.source.x + pl.source.w / 2.f, sy = pl.source.y + pl.source.h / 2.f;
+        if (what == 4 && i == 20) finger.clock = rig.clock + 16, event = finger.down(sx, sy);
+        if (what == 4 && i == 21) finger.clock = rig.clock + 16, event = finger.move(sx, sy - 30.f);
+        if (what == 4 && i == 22) finger.clock = rig.clock + 16, event = finger.up(sx, sy - 30.f);
+        if (what == 5 && (i == 20 || i == 70)) session.setMuted(0, !rig.app->project().tracks[0].muted), event = true;
+        const float px = pl.play.x + pl.play.w / 2.f, py = pl.play.y + pl.play.h / 2.f;
+        if (what == 6 && i == 20) finger.clock = rig.clock + 16, event = finger.down(px, py);
+        if (what == 6 && i == 22) finger.clock = rig.clock + 16, event = finger.up(px, py);
+        rig.pass();
+        panel.update(session, rig.clock);
+        const bool wanted = redraw.wanted(*rig.app, rig.input, event, rig.clock);
+        if (redraw.stirs() == kStirMotion) alone = true;
+        panel.motionReadouts(*rig.app, f.panelW, f.panelH, motion);
+        if (what == 0 && !motion.empty() && motion[0] != mixLaneOfDb(static_cast<float>(session.mixDb(0)))) ++*travelling; // drawn short of where the level is
+        if (what == 1 && motion.size() > 1 && motion[1] > 0.f && motion[1] < 1.f) ++*travelling; // the cap on its way up or down
+        const std::size_t tail = 4 * static_cast<std::size_t>(rig.app->project().trackCount()); // the strip's parts in the motion
+        if ((what == 2 || what == 3) && motion.size() > tail + 1) {
+            const float lever = motion[tail], lamp = motion[tail + 1];
+            if ((lever > 0.f && lever < 1.f) || (lamp > 0.f && lamp < 1.f)) ++*travelling; // the lever or the lamp on its way
+        }
+        if (what == 3 && i == 40) CHECK(panel.switchHeld() && motion.back() == static_cast<float>(SidePanel::kSwitchWrite));
+        const std::size_t mutes = 2 * static_cast<std::size_t>(rig.app->project().trackCount()); // track 1's mute lever, then its lamp
+        if (what == 5 && motion.size() > mutes + 1 && motion[mutes + 1] > 0.f && motion[mutes + 1] < 1.f) ++*travelling; // (the lamp: the lever's snap is in what 2's)
+        if (what == 6 && motion.size() > tail + 2 && motion[tail + 2] > 0.f && motion[tail + 2] < 1.f) ++*travelling;
+        if (what == 4 && motion.size() > tail + 4) {
+            const float turn = motion[tail + 4];
+            if (turn > 0.f && turn < 1.f) ++*travelling;
+        }
+        if (what == 0 && i == 21) CHECK(motion[0] < lastShown && motion[0] > mixLaneOfDb(static_cast<float>(kMixLeastDb))); // only just set off
+        if (!motion.empty()) lastShown = motion[0];
+        drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+        std::vector<Uint32> now = canvas.part(f.panelX, f.panelY, static_cast<int>(f.panelW * f.scale), static_cast<int>(f.panelH * f.scale));
+        if (wanted) shown.swap(now);
+        else if (now != shown) fine = false;
+    }
+    if (!ignored) CHECK(alone); // the part, and nothing else, moved on some pass
+    return fine;
+}
+
+void testMotion(const std::string& folder) {
+    int travelling = 0;
+    CHECK(motionSession(folder + "/motion", 0, &travelling));
+    // The whole throw takes about 280 ms (17 passes of 16 ms); -2 DB to -40 and back to 0 DB are most of it each way.
+    std::printf("  the motor's session: %d passes with the cap on its way\n", travelling);
+    CHECK(travelling >= 20 && travelling <= 40);
+    int ignoredTravel = 0;
+    CHECK(!motionSession(folder + "/motion-without", kStirMotion, &ignoredTravel)); // without its reason: a wrong picture
+    // The cap's lift (60 ms up, and down again when let go): a few passes each way, every one drawn.
+    int lifting = 0;
+    CHECK(motionSession(folder + "/lift", 0, &lifting, 1));
+    std::printf("  the lift's session: %d passes with the cap on its way up or down\n", lifting);
+    CHECK(lifting >= 4 && lifting <= 10);
+    CHECK(!motionSession(folder + "/lift-without", kStirMotion, &ignoredTravel, 1));
+    // The controls (batch H5): WRITE thrown by its key (the lever's 40 ms snap, the lamp's 35 up and 180 down), held by
+    // a finger, and the source turned; every pass drawn that moved, and each wrong without kStirMotion.
+    for (int what : {2, 3, 4, 5, 6}) {
+        int moving = 0;
+        CHECK(motionSession(folder + "/controls-motion" + std::to_string(what), 0, &moving, what));
+        std::printf("  the controls' session %d: %d passes with a part on its way\n", what, moving);
+        CHECK(moving >= (what == 2 ? 4 : what == 5 ? 11 : 2) && moving <= 20); // (5: the lamp's 35 ms up and 180 down, an incandescent's) // (3: the snap and the lamp, 40 and 35 ms, overlap)
+        CHECK(!motionSession(folder + "/controls-motion-without" + std::to_string(what), kStirMotion, &ignoredTravel, what));
+    }
+    { // a lane open: the levels are not drawn, so nothing of them moves on the picture
+        Rig lane(folder + "/motion-lane", "auto-lane");
+        for (int i = 0; i < 6; ++i) lane.pass();
+        CHECK(lane.app->openLane() != nullptr);
+        SidePanel p;
+        p.update(lane.app->session(), lane.clock);
+        std::vector<float> out(3, 1.f);
+        p.motionReadouts(*lane.app, 300, 480, out);
+        CHECK(out.size() == static_cast<std::size_t>(2 * lane.app->project().trackCount() + 6)); // the strip's parts alone: it stays
+    }
+    // A finger's cap goes where the finger takes it, at once (no travel under the finger).
+    Rig rig(folder + "/motion-finger", "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    SidePanel panel;
+    panel.update(rig.app->session(), rig.clock);
+    Finger finger{panel, *rig.app};
+    const SidePanel::Layout l = SidePanel::layout(finger.frame.panelW, finger.frame.panelH, rig.app->project().trackCount());
+    const SDL_Rect& c = l.fader[1];
+    finger.down(c.x + 10.f, c.y + 10.f);
+    finger.move(c.x + 60.f, c.y + 10.f);
+    panel.update(rig.app->session(), rig.clock + 16);
+    CHECK(panel.levelShown(rig.app->session(), 1) == mixLaneOfDb(static_cast<float>(rig.app->session().mixDb(1))));
+    // ...and a double tap's 0 DB travels (it is let go by then).
+    finger.up(c.x + 60.f, c.y + 10.f);
+    finger.clock += 600;
+    finger.down(c.x + 10.f, c.y + 10.f), finger.up(c.x + 10.f, c.y + 10.f);
+    finger.down(c.x + 10.f, c.y + 10.f), finger.up(c.x + 10.f, c.y + 10.f);
+    CHECK(rig.app->session().mixDb(1) == 0);
+    panel.update(rig.app->session(), rig.clock + 32);
+    CHECK(panel.levelShown(rig.app->session(), 1) != mixLaneOfDb(0.f));
+    panel.update(rig.app->session(), rig.clock + 1032);
+    CHECK(panel.levelShown(rig.app->session(), 1) == mixLaneOfDb(0.f));
+}
+
 
 void testLaneDrawing(const std::string& folder) {
     { // FX's step editor counts as well as a synth's (a tap of A on an effect's setting)
@@ -704,6 +1155,392 @@ void measure(const std::string& folder) {
 
 } // namespace
 
+// ---- nothing pixelated (owner, 2026-12-03): a curved part's edge has no hard staircase ------------------------------
+// In the box (x0..x1, y0..y1) of real pixels: the rows where a run of `fg` starts or ends straight against the
+// background (the colour at the box's own edge on that row), with no pixel between them. A shape drawn at 1x and made
+// bigger, or drawn at the real pixels with no feathered edge, has such rows on every curve; a feathered one none.
+int hardRows(const Surface& s, int x0, int x1, int y0, int y1, Uint32 fg) {
+    int hard = 0;
+    for (int y = y0; y < y1; ++y) {
+        int first = -1, last = -1;
+        for (int x = x0; x < x1; ++x)
+            if (s.at(x, y) == fg) last = x, first = first < 0 ? x : first;
+        if (first < 0) continue;
+        if (first > x0 && s.at(first - 1, y) == s.at(x0, y)) ++hard;
+        if (last + 1 < x1 && s.at(last + 1, y) == s.at(x1 - 1, y)) ++hard;
+    }
+    return hard;
+}
+// The rows of the box that have `fg` in them at all.
+int rowsWith(const Surface& s, int x0, int x1, int y0, int y1, Uint32 fg) {
+    int n = 0;
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x)
+            if (s.at(x, y) == fg) {
+                ++n;
+                break;
+            }
+    return n;
+}
+
+
+// ---- the controls (batch H5): PLAY, WRITE, a mute under each LEVEL, the SCOPE's source --------------------------
+// The panel's keys handed on as main.cpp hands them: through the Input, to App::onButton.
+int handPanelKeys(SidePanel& panel, Rig& rig) {
+    return pressPanelKeys(panel, rig.input, [&](const ButtonEvent& e) { rig.app->onButton(e, rig.input); });
+}
+float midX(const SDL_Rect& c) { return c.x + c.w / 2.f; }
+float midY(const SDL_Rect& c) { return c.y + c.h / 2.f; }
+
+// Held long enough to be in hand (a pass with the finger still), then pushed `by` logical up (less) or down (more).
+void holdAndPush(Finger& finger, SidePanel& panel, Session& session, float x, float y, float by, bool letGo = true) {
+    finger.down(x, y);
+    finger.clock += gesture::kSwitchHoldMs + 10;
+    panel.update(session, finger.clock);
+    finger.move(x, y + by / 2.f);
+    finger.move(x, y + by);
+    if (letGo) finger.up(x, y + by);
+}
+
+void testControls(const std::string& folder) {
+    Rig rig(folder + "/controls", "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    Session& session = rig.app->session();
+    Project& project = rig.app->project();
+    SidePanel panel;
+    Finger finger{panel, *rig.app};
+    finger.clock = rig.clock;
+    panel.update(session, finger.clock);
+    const SidePanel::Layout l = SidePanel::layout(finger.frame.panelW, finger.frame.panelH, project.trackCount());
+
+    // PLAY is START: down, the song plays (SONG: from its cursor) and START is held as the controller's would be;
+    // let go, START is let go. A press and a let-go are felt.
+    CHECK(!project.playing);
+    unsigned long presses = platform::felt(platform::Feel::Press), releases = platform::felt(platform::Feel::Release);
+    CHECK(finger.down(midX(l.play), midY(l.play)));
+    CHECK(panel.playDown());
+    CHECK(handPanelKeys(panel, rig) == 1);
+    CHECK(rig.input.held(Button::Start) && project.playing);
+    CHECK(platform::felt(platform::Feel::Press) == presses + 1);
+    finger.move(midX(l.play) + 30.f, midY(l.play) - 30.f); // (a finger that wanders: still held)
+    CHECK(handPanelKeys(panel, rig) == 0 && rig.input.held(Button::Start));
+    CHECK(finger.up(midX(l.play) + 30.f, midY(l.play) - 30.f));
+    CHECK(handPanelKeys(panel, rig) == 1);
+    CHECK(!rig.input.held(Button::Start) && project.playing && !panel.playDown());
+    CHECK(platform::felt(platform::Feel::Release) == releases + 1);
+    finger.down(midX(l.play), midY(l.play)), finger.up(midX(l.play), midY(l.play));
+    CHECK(handPanelKeys(panel, rig) == 2 && !project.playing); // again: it stops, as START does
+    // ...the same as the controller's START on that screen: a twin pressed by its Input plays alike.
+    {
+        Rig twin(folder + "/controls-twin", "song");
+        for (int i = 0; i < 10; ++i) twin.pass();
+        ButtonEvent e;
+        CHECK(twin.input.touchKey(Button::Start, true, e));
+        twin.app->onButton(e, twin.input);
+        finger.down(midX(l.play), midY(l.play));
+        handPanelKeys(panel, rig);
+        CHECK(twin.app->project().playing == project.playing && twin.app->project().playScene == project.playScene);
+        CHECK(twin.input.touchKey(Button::Start, false, e));
+        twin.app->onButton(e, twin.input);
+        finger.up(midX(l.play), midY(l.play));
+        handPanelKeys(panel, rig);
+        finger.down(midX(l.play), midY(l.play)), finger.up(midX(l.play), midY(l.play));
+        handPanelKeys(panel, rig);
+        CHECK(!project.playing);
+    }
+    // START already held on the controller: PLAY presses nothing more.
+    ButtonEvent held;
+    CHECK(rig.input.touchKey(Button::Start, true, held));
+    finger.down(midX(l.play), midY(l.play));
+    CHECK(handPanelKeys(panel, rig) == 0);
+    finger.up(midX(l.play), midY(l.play));
+    CHECK(handPanelKeys(panel, rig) == 1 && !rig.input.held(Button::Start)); // (its let-go is START's let-go)
+
+    // WRITE: a tap does nothing, a swipe does nothing; held, then pushed up: on, with SEL + X's line; down: off.
+    const float wx = midX(l.write), wy = midY(l.write), throwL = gesture::points(gesture::kSwitchThrowPoints);
+    CHECK(!session.writing());
+    finger.down(wx, wy), finger.up(wx, wy);
+    CHECK(!session.writing() && panel.switchFor() == -1);
+    finger.down(wx, wy), finger.move(wx, wy - 20.f), finger.move(wx, wy - 40.f), finger.up(wx, wy - 40.f); // a swipe
+    CHECK(!session.writing());
+    const unsigned long grabs = platform::felt(platform::Feel::Grab), throws = platform::felt(platform::Feel::Throw);
+    finger.down(wx, wy);
+    CHECK(panel.switchFor() == SidePanel::kSwitchWrite && !panel.switchHeld());
+    finger.clock += gesture::kSwitchHoldMs + 10;
+    panel.update(session, finger.clock); // in hand with the finger still: a tick
+    CHECK(panel.switchHeld() && platform::felt(platform::Feel::Grab) == grabs + 1);
+    finger.move(wx, wy - throwL * 0.5f);
+    CHECK(!session.writing()); // short of the middle
+    finger.move(wx, wy - throwL - 1.f);
+    CHECK(session.writing() && platform::felt(platform::Feel::Throw) == throws + 1);
+    CHECK(std::strcmp(rig.app->undoSaid(), "WRITE ON: MOVES ARE RECORDED") == 0);
+    finger.up(wx, wy - throwL - 1.f);
+    CHECK(session.writing() && panel.switchFor() == -1);
+    holdAndPush(finger, panel, session, wx, wy, throwL * 0.6f); // let go short of the middle: it springs back
+    CHECK(session.writing());
+    holdAndPush(finger, panel, session, wx, wy, -throwL - 4.f); // pushed up when on: nothing (it is up)
+    CHECK(session.writing());
+    holdAndPush(finger, panel, session, wx, wy, throwL + 1.f);
+    CHECK(!session.writing() && std::strcmp(rig.app->undoSaid(), "WRITE OFF") == 0);
+    // A key throws it mid-hold (SEL + X): the switch carries on from there; one push back puts it back.
+    holdAndPush(finger, panel, session, wx, wy, 0.f, false);
+    CHECK(rig.app->toggleWrite() && session.writing());
+    panel.update(session, finger.clock);
+    finger.move(wx, wy + throwL + 1.f), finger.up(wx, wy + throwL + 1.f);
+    CHECK(!session.writing());
+    // ...and a key that threw it since the last pass (the same pass's SEL + X), then a push the same way: nothing more.
+    holdAndPush(finger, panel, session, wx, wy, 0.f, false);
+    CHECK(rig.app->toggleWrite() && session.writing());
+    finger.move(wx, wy - throwL - 1.f), finger.up(wx, wy - throwL - 1.f);
+    CHECK(session.writing());
+    CHECK(rig.app->toggleWrite() && !session.writing());
+    // Let go short of the middle, the lever springs back at its own pace (80 ms), not the snap's (40).
+    {
+        std::vector<float> m;
+        const std::size_t tail = 4 * static_cast<std::size_t>(project.trackCount());
+        holdAndPush(finger, panel, session, wx, wy, -throwL * 0.6f, false);
+        panel.update(session, finger.clock);
+        panel.motionReadouts(*rig.app, finger.frame.panelW, finger.frame.panelH, m);
+        const float held = m[tail];
+        CHECK(held > 0.2f && held < 0.5f); // up toward the middle with the finger
+        finger.up(wx, wy - throwL * 0.6f); // (its event 16 ms on)
+        panel.update(session, finger.clock);
+        panel.motionReadouts(*rig.app, finger.frame.panelW, finger.frame.panelH, m);
+        CHECK(std::fabs(m[tail] - (held - 16.f / motion::kSpringBackMs)) < 1e-3f);
+        panel.update(session, finger.clock + 400);
+        panel.motionReadouts(*rig.app, finger.frame.panelW, finger.frame.panelH, m);
+        CHECK(m[tail] == 0.f && !session.writing());
+        finger.clock += 400;
+    }
+    // The four shoulders down (a panic): WRITE is not thrown, as SEL + X is not.
+    ButtonEvent e;
+    for (Button b : {Button::L1, Button::R1, Button::L2, Button::R2}) rig.input.touchKey(b, true, e), rig.app->onButton(e, rig.input);
+    holdAndPush(finger, panel, session, wx, wy, -throwL - 1.f);
+    CHECK(!session.writing());
+    for (Button b : {Button::L1, Button::R1, Button::L2, Button::R2}) rig.input.touchKey(b, false, e), rig.app->onButton(e, rig.input);
+    for (int i = 0; i < 300; ++i) rig.pass(); // (the panic's note goes)
+    finger.clock = rig.clock;
+    holdAndPush(finger, panel, session, wx, wy, -throwL - 1.f);
+    CHECK(session.writing());
+    holdAndPush(finger, panel, session, wx, wy, throwL + 1.f);
+    CHECK(!session.writing());
+
+    // A MUTE under each LEVEL: held and pushed down, the track is muted, as SONG's Y mutes it; up, it sounds. A tap:
+    // nothing. The cell's upper part is still its fader.
+    for (int t : {1, project.trackCount() - 1}) {
+        const SDL_Rect& m = l.mute[t];
+        const bool was = project.tracks[t].muted;
+        finger.down(midX(m), midY(m)), finger.up(midX(m), midY(m));
+        CHECK(project.tracks[t].muted == was && panel.dragging() == -1);
+        holdAndPush(finger, panel, session, midX(m), midY(m), was ? -throwL - 1.f : throwL + 1.f);
+        CHECK(project.tracks[t].muted == !was);
+        holdAndPush(finger, panel, session, midX(m), midY(m), was ? throwL + 1.f : -throwL - 1.f);
+        CHECK(project.tracks[t].muted == was);
+    }
+    finger.down(midX(l.fader[2]), l.fader[2].y + 10.f);
+    CHECK(panel.dragging() == 2 && panel.switchFor() == -1);
+    finger.up(midX(l.fader[2]), l.fader[2].y + 10.f);
+    // QUEUED MUTES: at NEXT BAR with the song playing the mute waits for the bar line, as Y's does.
+    {
+        Rig queued(folder + "/controls-queued", "song");
+        for (int i = 0; i < 10; ++i) queued.pass();
+        Rig keyed(folder + "/controls-keyed", "song");
+        for (int i = 0; i < 10; ++i) keyed.pass();
+        for (Rig* r : {&queued, &keyed}) r->app->session().setMutes(Session::kMutesNextBar), r->app->session().togglePlay(true), r->pass();
+        SidePanel qp;
+        Finger qf{qp, *queued.app};
+        qf.clock = queued.clock;
+        qp.update(queued.app->session(), qf.clock);
+        const bool was = queued.app->project().tracks[1].muted;
+        holdAndPush(qf, qp, queued.app->session(), midX(l.mute[1]), midY(l.mute[1]), was ? -throwL - 1.f : throwL + 1.f);
+        keyed.app->session().setMuted(1, !was); // SONG's Y
+        CHECK(queued.app->project().tracks[1].muted == keyed.app->project().tracks[1].muted);
+        CHECK(queued.app->session().mutesWaiting() && keyed.app->session().mutesWaiting());
+    }
+
+    // The SCOPE's source: a selector, a stop every kSelectorStopPoints up; a bump past the end; a tap: nothing.
+    const float sx = midX(l.source), sy = midY(l.source), stop = gesture::points(gesture::kSelectorStopPoints);
+    CHECK(panel.source() == SidePanel::kSourceTrack);
+    finger.down(sx, sy), finger.up(sx, sy);
+    CHECK(panel.source() == SidePanel::kSourceTrack);
+    const unsigned long detents = platform::felt(platform::Feel::Detent), bumps = platform::felt(platform::Feel::EndStop);
+    finger.down(sx, sy);
+    finger.move(sx, sy - stop - 1.f);
+    CHECK(panel.source() == SidePanel::kSourceMaster);
+    finger.clock += 100;
+    finger.move(sx, sy - 2.f * stop - 1.f);
+    CHECK(panel.source() == SidePanel::kSourceInput);
+    finger.clock += 100;
+    finger.move(sx, sy - 4.f * stop);
+    CHECK(panel.source() == SidePanel::kSourceInput && platform::felt(platform::Feel::EndStop) == bumps + 1);
+    finger.up(sx, sy - 4.f * stop);
+    CHECK(platform::felt(platform::Feel::Detent) == detents + 2);
+    // MASTER shows the master's ring; INPUT, with no recording open, a flat line (and says so).
+    ScopeRing ring;
+    float stereo[512];
+    for (int i = 0; i < 256; ++i) stereo[2 * i] = std::sin(i * 0.1f), stereo[2 * i + 1] = std::sin(i * 0.1f) * 0.5f;
+    ring.write(stereo, 256, 2);
+    panel.listenTo(&ring);
+    std::vector<float> out;
+    panel.update(session, finger.clock + 16);
+    panel.readouts(session, finger.frame.panelW, finger.frame.panelH, out);
+    CHECK(out.size() >= 257u && out[out.size() - 257] == 0.f); // INPUT: not open
+    for (std::size_t i = out.size() - 256; i < out.size(); ++i) CHECK(out[i] == 0.f);
+    finger.down(sx, sy), finger.move(sx, sy + stop + 1.f), finger.up(sx, sy + stop + 1.f);
+    CHECK(panel.source() == SidePanel::kSourceMaster);
+    panel.readouts(session, finger.frame.panelW, finger.frame.panelH, out);
+    CHECK(out[out.size() - 257] == 1.f);
+    CHECK(std::fabs(out.back() - std::sin(255 * 0.1f) * 0.75f) < 1e-6f); // (the mean of the two sides)
+    finger.down(sx, sy), finger.move(sx, sy + stop + 1.f), finger.up(sx, sy + stop + 1.f);
+    CHECK(panel.source() == SidePanel::kSourceTrack);
+    std::vector<float> trackOut;
+    panel.readouts(session, finger.frame.panelW, finger.frame.panelH, trackOut);
+    CHECK(trackOut.size() + 257 == out.size()); // TRACK: the screen's own SIGNAL samples, compared there
+    panel.listenTo(nullptr);
+    // INPUT while a recording is open: what the input hears, as handed to the recorder.
+    {
+        struct Mic : AudioInput {
+            bool start() override { return true; }
+            void stop() override {}
+            int read(float* out, int most) override {
+                if (gave) return gave = false, 0; // (a block a pass: the Session reads until nothing comes)
+                const int n = most < 512 ? most : 512;
+                for (int i = 0; i < n; ++i) out[i] = 0.25f;
+                gave = true;
+                return n;
+            }
+            bool gave = false;
+        } mic;
+        const std::string samples = folder + "/controls-samples";
+        mkdir(samples.c_str(), 0755);
+        session.useSampleFolder(samples);
+        session.useAudioInput(&mic);
+        finger.down(sx, sy), finger.move(sx, sy - 2.f * stop - 1.f), finger.up(sx, sy - 2.f * stop - 1.f);
+        CHECK(panel.source() == SidePanel::kSourceInput);
+        session.toggleRecording(0, 0);
+        CHECK(session.recording() == Session::Rec::Waiting || session.recording() == Session::Rec::Recording);
+        for (int i = 0; i < 4; ++i) rig.pass();
+        panel.readouts(session, finger.frame.panelW, finger.frame.panelH, out);
+        CHECK(out[out.size() - 257] == 1.f && out.back() == 0.25f);
+        session.dropRecording();
+        session.useAudioInput(nullptr);
+        for (int i = 0; i < 2; ++i) rig.pass();
+        finger.down(sx, sy), finger.move(sx, sy + 2.f * stop + 1.f), finger.up(sx, sy + 2.f * stop + 1.f);
+        CHECK(panel.source() == SidePanel::kSourceTrack);
+    }
+
+    // Drawn: the toggles' nuts smooth at 2.5x (no staircase on the round edge), and each lamp lit when on.
+    session.setMuted(1, false);
+    holdAndPush(finger, panel, session, wx, wy, -throwL - 1.f);
+    for (int i = 0; i < 20; ++i) panel.update(session, finger.clock += 16);
+    const CanvasFrame f = phoneFrame();
+    Surface canvas(f.canvasW, f.canvasH, f.scale);
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    const SidePanel::Knobs k = SidePanel::knobs(l);
+    const float s = f.scale;
+    const int nx = scaled::edgeX(f.panelPlace(), k.writeX), ny = scaled::edgeY(f.panelPlace(), k.writeY);
+    const Uint32 nickel = canvas.at(nx - static_cast<int>(SidePanel::kSwitchNutR * 0.8f * s), ny);
+    const int r0 = static_cast<int>((SidePanel::kSwitchNutR + 2.f) * s);
+    const int rows = rowsWith(canvas, nx - r0, nx, ny - r0, ny + r0, nickel);
+    CHECK(rows >= 10);
+    CHECK(hardRows(canvas, nx - r0, nx, ny - r0, ny + r0, nickel) * 4 <= rows);
+    // In hand, a brass ring round the nut.
+    const int ringX = nx - static_cast<int>(std::lround((SidePanel::kSwitchNutR + 1.2f) * s));
+    CHECK(canvas.at(ringX, ny) != argb(ui::kBrass));
+    finger.down(midX(l.write), midY(l.write));
+    finger.clock += gesture::kSwitchHoldMs + 10;
+    panel.update(session, finger.clock);
+    CHECK(panel.switchHeld());
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    CHECK(canvas.at(ringX, ny) == argb(ui::kBrass));
+    finger.up(midX(l.write), midY(l.write));
+    session.setWriting(false);
+}
+
+// ---- the panel's parts dressed (batch H4) ------------------------------------------------------------------------
+void testDressed(const std::string& folder) {
+    // The lenses: a meter lights them in kLensSteps steps a lens, each lens from dark to full in turn.
+    CHECK(SidePanel::lensesLit(0.f) == 0.f);
+    CHECK(SidePanel::lensesLit(1.f) == static_cast<float>(SidePanel::kLenses));
+    CHECK(SidePanel::lensesLit(2.f) == static_cast<float>(SidePanel::kLenses));
+    CHECK(SidePanel::lensesLit(-1.f) == 0.f);
+    CHECK(SidePanel::lensesLit(std::nanf("")) == 0.f);
+    CHECK(SidePanel::lensesLit(0.5f) == SidePanel::kLenses / 2.f);
+    CHECK(SidePanel::lensesLit(1.f / 96.f) == 1.f / SidePanel::kLensSteps); // the smallest step
+    CHECK(SidePanel::lensesLit(0.4f / 96.f) == 0.f);                        // ...rounded, not cut
+    CHECK(SidePanel::lensesLit(0.6f / 96.f) == 1.f / SidePanel::kLensSteps);
+    CHECK(SidePanel::lensLight(0.f, 0) == 0.f);
+    CHECK(SidePanel::lensLight(2.5f, 0) == 1.f && SidePanel::lensLight(2.5f, 1) == 1.f);
+    CHECK(SidePanel::lensLight(2.5f, 2) == 0.5f && SidePanel::lensLight(2.5f, 3) == 0.f);
+    CHECK(SidePanel::lensLight(12.f, 11) == 1.f);
+    // The cell's parts inside it, the lenses across the slot's width.
+    const CanvasFrame f = phoneFrame();
+    const SidePanel::Layout l = SidePanel::layout(f.panelW, f.panelH, 12);
+    for (int t = 0; t < 12; ++t) {
+        const SDL_Rect& c = l.fader[t];
+        const SidePanel::CellParts p = SidePanel::cellParts(c);
+        CHECK(p.tapeX >= c.x && p.tapeX + p.tapeW <= c.x + c.w && p.tapeY >= c.y);
+        CHECK(p.slotY - p.capH / 2.f > p.tapeY + p.tapeH); // the cap clear of the tape
+        CHECK(p.lensY - p.lensR > p.slotY + p.capH / 2.f); // the lenses clear of the cap
+        CHECK(p.lensY + p.lensR < c.y + c.h - SidePanel::kMuteH); // ...and of the mute under them
+        CHECK(p.muteY - SidePanel::kMuteNutR - 1.f >= c.y + c.h - SidePanel::kMuteH && p.muteY + SidePanel::kMuteNutR < c.y + c.h);
+        CHECK(c.x + 6.f + p.lensGap * SidePanel::kLenses <= c.x + c.w - 5.f);
+    }
+    // The smooth shapes the parts are made of: at 2.5 every curved edge is feathered (no hard row).
+    {
+        Surface s(200, 200, 2.5f);
+        s.clear(0xff000000u);
+        scaled::gPlace = scaled::Place{2.5f, 0, 0};
+        const SDL_Color white = {255, 255, 255, 255};
+        smooth::disc(s.r, 20.f, 20.f, 8.f, white);
+        smooth::roundRect(s.r, 40.f, 4.f, 30.f, 30.f, 6.f, white);
+        const float tri[] = {10.f, 40.f, 34.f, 52.f, 10.f, 64.f}; // PLAY's mark: slanted edges, feathered as well
+        smooth::polygon(s.r, tri, 3, white);
+        scaled::gPlace = scaled::Place();
+        CHECK(rowsWith(s, 20, 90, 96, 164, 0xffffffffu) > 40);
+        CHECK(hardRows(s, 20, 90, 96, 164, 0xffffffffu) * 4 <= rowsWith(s, 20, 90, 96, 164, 0xffffffffu));
+        CHECK(rowsWith(s, 20, 80, 20, 80, 0xffffffffu) > 30);
+        // (A row in four at most: the desk's software renderer drops the faintest pixel of a feather here and there on a
+        // shape's right side, its fill rule between two triangles; Metal does not. A 1x shape made bigger: every row, both sides.)
+        const int discRows = rowsWith(s, 20, 80, 20, 80, 0xffffffffu);
+        CHECK(hardRows(s, 20, 80, 20, 80, 0xffffffffu) * 4 <= discRows);   // the disc
+        CHECK(hardRows(s, 95, 120, 5, 30, 0xffffffffu) * 4 <= rowsWith(s, 95, 120, 5, 30, 0xffffffffu)); // the box's round top left corner
+        // ...and the same disc filled by plain boxes at 1x made bigger (what the owner does not want) has hard rows.
+        Surface b(200, 200, 2.5f);
+        b.clear(0xff000000u);
+        scaled::gPlace = scaled::Place{2.5f, 0, 0};
+        for (int y = -8; y < 8; ++y)
+            for (int x = -8; x < 8; ++x)
+                if ((x + 0.5f) * (x + 0.5f) + (y + 0.5f) * (y + 0.5f) <= 64.f) ui::fill(b.r, 20 + x, 20 + y, 1, 1, white);
+        scaled::gPlace = scaled::Place();
+        CHECK(hardRows(b, 20, 80, 20, 80, 0xffffffffu) >= 2 * rowsWith(b, 20, 80, 20, 80, 0xffffffffu) - 2);
+    }
+    // On the panel as drawn: a meter's lens (unlit: the song stopped, nothing heard) has no hard row, nor the map's lens.
+    Rig rig(folder + "/dressed", "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    SidePanel panel;
+    panel.update(rig.app->session(), rig.clock);
+    Surface canvas(f.canvasW, f.canvasH, f.scale);
+    const unsigned long shapes = smooth::shapesDrawn();
+    drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); });
+    CHECK(smooth::shapesDrawn() > shapes + 100); // drawn of smooth shapes, at the real pixels
+    const SDL_Rect& c = SidePanel::layout(f.panelW, f.panelH, rig.app->project().trackCount()).fader[1];
+    const SidePanel::CellParts p = SidePanel::cellParts(c);
+    const scaled::Place at = f.panelPlace();
+    const int lx = scaled::edgeX(at, c.x + 6.f + p.lensGap * 6.5f), ly = scaled::edgeY(at, p.lensY);
+    const Uint32 glass = canvas.at(lx, ly);
+    CHECK(glass != canvas.at(lx + 5, ly) && glass != canvas.at(lx - 5, ly)); // a lens there, on its plate (the next 11 pixels on)
+    CHECK(rowsWith(canvas, lx - 7, lx + 6, ly - 6, ly + 7, glass) >= 4);
+    CHECK(hardRows(canvas, lx - 7, lx + 6, ly - 6, ly + 7, glass) * 4 <= rowsWith(canvas, lx - 7, lx + 6, ly - 6, ly + 7, glass));
+    // The handheld's frame draws none of it: no smooth shape, the screen's picture as app.draw's alone.
+    Surface hand(640, 480), alone(640, 480);
+    const unsigned long before = smooth::shapesDrawn();
+    drawFrame(hand.r, *hand.fonts, *rig.app, handheldFrame(), panel, [&] { rig.app->draw(hand.r, *hand.fonts); });
+    rig.app->draw(alone.r, *alone.fonts);
+    CHECK(smooth::shapesDrawn() == before);
+    CHECK(hand.part(0, 0, 640, 480) == alone.part(0, 0, 640, 480));
+}
+
 int main(int argc, char** argv) {
     SDL_Init(0);
     if (ttf().empty()) {
@@ -723,9 +1560,15 @@ int main(int argc, char** argv) {
     testPanelLayout();
     testMovedAtOneIsTheHandheld(folder);
     testPanelBesideScreen(folder);
+    testFaceplateParts();
+    testFaceplateColours();
+    testFaceplateDrawn(folder);
     testPanelRedraw(folder);
     testFaders(folder);
+    testMotion(folder);
     testLaneDrawing(folder);
+    testDressed(folder);
+    testControls(folder);
     std::printf(failures ? "phone_test: %d FAILED\n" : "phone_test: all passed\n", failures);
     return failures ? 1 : 0;
 }

@@ -45,7 +45,7 @@ set(APOTHECA_ASSETS ${CMAKE_SOURCE_DIR}/ios/Assets.xcassets)
 add_executable(Apotheca MACOSX_BUNDLE ${APOTHECA_PHONE_SOURCES} ${APOTHECA_FONT} ${APOTHECA_ASSETS})
 target_include_directories(Apotheca PRIVATE ${CMAKE_SOURCE_DIR}/app ${CMAKE_SOURCE_DIR}/third_party)
 target_link_libraries(Apotheca PRIVATE apotheca_engine SDL2::SDL2main SDL2::SDL2-static
-  "$<LINK_LIBRARY:FRAMEWORK,AVFoundation>" "$<LINK_LIBRARY:FRAMEWORK,Foundation>")
+  "$<LINK_LIBRARY:FRAMEWORK,AVFoundation>" "$<LINK_LIBRARY:FRAMEWORK,Foundation>" "$<LINK_LIBRARY:FRAMEWORK,UIKit>")
 target_compile_options(Apotheca PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_source_files_properties(${CMAKE_SOURCE_DIR}/app/text.cpp PROPERTIES COMPILE_OPTIONS "-Wno-unused-function")
 set_source_files_properties(${CMAKE_SOURCE_DIR}/app/version.cpp PROPERTIES
@@ -73,15 +73,43 @@ set_target_properties(Apotheca PROPERTIES
   XCODE_ATTRIBUTE_GCC_OPTIMIZATION_LEVEL[variant=RelWithDebInfo] "3")
 
 # What the port ships beside the program, put in the bundle beside it: the chord packs (copied into Documents on the
-# first start, places.cpp) and the licences of the code and lettering built in. Run before Xcode signs the bundle.
-add_custom_command(TARGET Apotheca POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets/chords "$<TARGET_BUNDLE_DIR:Apotheca>/chords"
-  COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_BUNDLE_DIR:Apotheca>/licences"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/easycz/LICENSE "$<TARGET_BUNDLE_DIR:Apotheca>/licences/phazed-engine-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/easycz/THIRD_PARTY_LICENSES.md "$<TARGET_BUNDLE_DIR:Apotheca>/licences/phazed-engine-third-party.md"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/assets/fonts/routed-gothic-LICENSE.txt "$<TARGET_BUNDLE_DIR:Apotheca>/licences/routed-gothic-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/msfa/LICENSE "$<TARGET_BUNDLE_DIR:Apotheca>/licences/fm6-core-msfa-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/signalsmith/LICENSE-stretch.txt "$<TARGET_BUNDLE_DIR:Apotheca>/licences/signalsmith-stretch-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/third_party/signalsmith/LICENSE-linear.txt "$<TARGET_BUNDLE_DIR:Apotheca>/licences/signalsmith-linear-LICENSE.txt"
-  COMMAND ${CMAKE_COMMAND} -E copy ${sdl2_SOURCE_DIR}/LICENSE.txt "$<TARGET_BUNDLE_DIR:Apotheca>/licences/sdl2-LICENSE.txt"
-  VERBATIM)
+# first start, places.cpp) and the licences of the code and lettering built in. They are the target's own resources
+# (MACOSX_PACKAGE_LOCATION: Xcode's Copy Files phase, so they are in the bundle before it is signed). A POST_BUILD copy
+# to $<TARGET_BUNDLE_DIR> did not work with the Xcode generator: the path kept a literal ${EFFECTIVE_PLATFORM_NAME},
+# and the packs landed in a folder of that name beside the app, not in it (seen on GitHub's Mac, 2026-12-03).
+file(GLOB APOTHECA_CHORD_PACKS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/chords/*.json)
+set(APOTHECA_LICENCE_DIR ${CMAKE_BINARY_DIR}/ios/licences)
+set(APOTHECA_LICENCES)
+foreach(pair
+    "third_party/easycz/LICENSE|phazed-engine-LICENSE.txt"
+    "third_party/easycz/THIRD_PARTY_LICENSES.md|phazed-engine-third-party.md"
+    "assets/fonts/routed-gothic-LICENSE.txt|routed-gothic-LICENSE.txt"
+    "third_party/msfa/LICENSE|fm6-core-msfa-LICENSE.txt"
+    "third_party/signalsmith/LICENSE-stretch.txt|signalsmith-stretch-LICENSE.txt"
+    "third_party/signalsmith/LICENSE-linear.txt|signalsmith-linear-LICENSE.txt")
+  string(REPLACE "|" ";" parts "${pair}")
+  list(GET parts 0 from)
+  list(GET parts 1 to)
+  configure_file(${CMAKE_SOURCE_DIR}/${from} ${APOTHECA_LICENCE_DIR}/${to} COPYONLY)
+  list(APPEND APOTHECA_LICENCES ${APOTHECA_LICENCE_DIR}/${to})
+endforeach()
+configure_file(${sdl2_SOURCE_DIR}/LICENSE.txt ${APOTHECA_LICENCE_DIR}/sdl2-LICENSE.txt COPYONLY)
+list(APPEND APOTHECA_LICENCES ${APOTHECA_LICENCE_DIR}/sdl2-LICENSE.txt)
+target_sources(Apotheca PRIVATE ${APOTHECA_CHORD_PACKS} ${APOTHECA_LICENCES})
+set_source_files_properties(${APOTHECA_CHORD_PACKS} PROPERTIES MACOSX_PACKAGE_LOCATION chords)
+set_source_files_properties(${APOTHECA_LICENCES} PROPERTIES MACOSX_PACKAGE_LOCATION licences)
+
+# The owner's knob art for the dials (assets/knobs/, made by scripts/make-knob-art.py on the desk: the build cannot run
+# it), in the bundle's knobs/ folder, where knob_art.cpp looks first.
+file(GLOB APOTHECA_KNOB_ART CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/knobs/*.png)
+target_sources(Apotheca PRIVATE ${APOTHECA_KNOB_ART})
+set_source_files_properties(${APOTHECA_KNOB_ART} PROPERTIES MACOSX_PACKAGE_LOCATION knobs)
+# The faceplate's grain (assets/faceplate/, made by scripts/make-faceplate-art.py on the desk), in the bundle's
+# faceplate/ folder, where faceplate.cpp looks first (through knob_art.cpp's reader).
+file(GLOB APOTHECA_FACEPLATE_ART CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/assets/faceplate/*.png)
+target_sources(Apotheca PRIVATE ${APOTHECA_FACEPLATE_ART})
+set_source_files_properties(${APOTHECA_FACEPLATE_ART} PROPERTIES MACOSX_PACKAGE_LOCATION faceplate)
+set_source_files_properties(${CMAKE_SOURCE_DIR}/app/knob_art.cpp PROPERTIES COMPILE_OPTIONS
+  "-Wno-unused-function;-Wno-sign-compare;-Wno-unused-but-set-variable;-Wno-implicit-fallthrough")
+# Kept as they are: Xcode's own PNG squeeze writes Apple's CgBI form (stb_image reads it too, but not as made).
+set_target_properties(Apotheca PROPERTIES XCODE_ATTRIBUTE_COMPRESS_PNG_FILES "NO" XCODE_ATTRIBUTE_STRIP_PNG_TEXT "NO")

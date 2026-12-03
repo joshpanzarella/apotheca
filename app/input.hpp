@@ -52,6 +52,14 @@ public:
     // may name SDL's gamepad buttons itself, by position: the phone's.)
     void useMap(const struct ControlMap* map) { map_ = map; }
 
+    // A key pressed or let go from the phone's panel (its PLAY button is START: side_panel.hpp): held as the controller's
+    // would be, so a screen that asks what is held sees it. True and `out` filled when it changed (already held by the
+    // controller: nothing).
+    bool touchKey(Button button, bool down, ButtonEvent& out) {
+        eventMs_ = 0; // (made up: the pass's clock times it)
+        return set(button, down, out);
+    }
+
     bool held(Button button) const { return held_[static_cast<int>(button)]; }
     bool anyHeld() const {
         for (bool down : held_)

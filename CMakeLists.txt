@@ -51,7 +51,7 @@ string(TIMESTAMP APOTHECA_BUILT "%Y-%m-%d")
 
 # The effects: one file each, and every .cpp in the folder is built (a new effect needs no line here).
 file(GLOB APOTHECA_FX CONFIGURE_DEPENDS engine/src/fx/*.cpp)
-add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp
+add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp engine/src/legion.cpp
     ${APOTHECA_FX})
 target_link_libraries(apotheca_engine PRIVATE easycz msfa)
 target_include_directories(apotheca_engine PUBLIC engine/include)
@@ -61,6 +61,8 @@ target_compile_options(apotheca_engine PRIVATE -Wall -Wextra)
 # The iPhone (docs/dev/ios.md): `cmake -G Xcode -DCMAKE_SYSTEM_NAME=iOS ...` makes an Xcode project of the app alone,
 # SDL2 built from its source (cmake/ios.cmake). No tests and no tools: nothing runs them on the phone.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  # The phone offers the phone-only kinds (phone_only.hpp: CLAIRAUDIENT, LEGION, INVOLUTION). Not yet built on a Mac with it.
+  target_compile_definitions(apotheca_engine PRIVATE APOTHECA_PHONE)
   include(cmake/ios.cmake)
   return()
 endif()
@@ -178,6 +180,11 @@ if(APOTHECA_BUILD_TESTS)
   target_link_libraries(acid_test PRIVATE apotheca_engine)
   target_include_directories(acid_test PRIVATE engine/src tests)
   add_test(NAME acid COMMAND acid_test)
+  # The Shapetaker ports (docs/plans/shapetaker-ports-plan.md): CLAIRAUDIENT and INVOLUTION, phone only.
+  add_executable(shapetaker_test tests/shapetaker_test.cpp)
+  target_link_libraries(shapetaker_test PRIVATE apotheca_engine)
+  target_include_directories(shapetaker_test PRIVATE engine/src tests)
+  add_test(NAME shapetaker COMMAND shapetaker_test)
   # CLOUD (docs/plans/granular-plan.md): the rule header, the synth, the house rules.
   add_executable(cloud_test tests/cloud_test.cpp)
   target_link_libraries(cloud_test PRIVATE apotheca_engine)
@@ -200,7 +207,7 @@ if(APOTHECA_BUILD_TESTS)
   # never followed; and no test source makes one another way (33,000 left behind filled the disk).
   add_executable(temp_test tests/temp_test.cpp)
   add_test(NAME temp COMMAND temp_test ${CMAKE_SOURCE_DIR})
-  set_tests_properties(engine phazed song effects1 effects2 effects3 throw feel fill swing choke glide chordfx jx3p jx3p_dco jx3p_vcf jx3p_lfo jx3p_chorus jx3p_presets fm6 mod physic acid cloud drumsynth morph load temp PROPERTIES TIMEOUT 120)
+  set_tests_properties(engine phazed song effects1 effects2 effects3 throw feel fill swing choke glide chordfx jx3p jx3p_dco jx3p_vcf jx3p_lfo jx3p_chorus jx3p_presets fm6 mod physic acid shapetaker cloud drumsynth morph load temp PROPERTIES TIMEOUT 120)
 endif()
 
 # Renders a short piece to a WAV file, to hear the engine without the app.
@@ -214,12 +221,14 @@ if(APOTHECA_BUILD_APP)
   # of it. (It used to be compiled again for each of the nine tests: ten times in all.)
   add_library(apotheca_app STATIC app/app.cpp app/auto_lane.cpp app/auto_editor.cpp app/crash_report.cpp app/lane_edit.cpp app/edit_view.cpp app/bench_run.cpp app/chords.cpp app/controls.cpp app/sampler_screen.cpp app/settings_screen.cpp app/samples.cpp app/stretch.cpp app/stretch_smooth.cpp app/fx_screen.cpp app/fx_picture.cpp app/fm6_wiring.cpp app/icons.cpp app/stills.cpp app/clip_record.cpp app/input.cpp app/kit_screen.cpp app/catch_key.cpp app/note_screen.cpp app/pattern_screen.cpp app/pattern_slices.cpp
       app/instruments.cpp app/synth_screen.cpp app/mod_knob.cpp app/mod_screen.cpp app/recorder.cpp app/session.cpp app/session_songs.cpp app/session_synth.cpp app/session_samples.cpp app/kits.cpp app/sampler_presets.cpp app/song_file.cpp app/song_screen.cpp app/synth_spec.cpp app/presets.cpp app/drum_voices.cpp app/transfer.cpp app/wifi.cpp app/midi.cpp app/bounce.cpp app/freeze.cpp app/pad_screen.cpp app/pad_play.cpp app/sample_picker.cpp app/name_keys.cpp app/designer.cpp app/design_page.cpp app/web_look.cpp app/backup.cpp
-      app/text.cpp app/ui.cpp app/draw_scale.cpp app/side_panel.cpp app/side_panel_touch.cpp app/realtime.cpp app/memory.cpp app/redraw.cpp app/lights.cpp app/places.cpp app/platform.cpp app/app_life.cpp
+      app/text.cpp app/ui.cpp app/draw_scale.cpp app/smooth_draw.cpp app/knob_art.cpp app/faceplate.cpp app/side_panel.cpp app/side_panel_touch.cpp app/realtime.cpp app/memory.cpp app/redraw.cpp app/lights.cpp app/places.cpp app/platform.cpp app/app_life.cpp
       app/version.cpp)
   target_include_directories(apotheca_app PUBLIC app third_party)
   target_compile_options(apotheca_app PRIVATE -Wall -Wextra -Wno-missing-field-initializers) # (as the handheld build: a note or a kit's line is written in part on purpose)
   # stb_truetype is someone else's code; do not hold it to our warnings.
   set_source_files_properties(app/text.cpp PROPERTIES COMPILE_OPTIONS "-Wno-unused-function")
+  # Nor stb_image (knob_art.cpp holds it: the phone's knob art).
+  set_source_files_properties(app/knob_art.cpp PROPERTIES COMPILE_OPTIONS "-Wno-unused-function;-Wno-sign-compare;-Wno-unused-but-set-variable;-Wno-implicit-fallthrough")
   set_source_files_properties(app/version.cpp PROPERTIES COMPILE_DEFINITIONS "APOTHECA_VERSION=\"${APOTHECA_CHANGES}\";APOTHECA_BUILT=\"${APOTHECA_BUILT}\"")
   if(TARGET SDL2::SDL2)
     target_link_libraries(apotheca_app PUBLIC apotheca_engine SDL2::SDL2 Threads::Threads)
@@ -238,13 +247,26 @@ if(APOTHECA_BUILD_APP)
 
   if(APOTHECA_BUILD_TESTS)
     # The app driven without a window or a sound card: one test program for each part of it.
-    foreach(name ui app phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory carry stress heartbeat pad lock backup autoreachapp)
+    foreach(name ui app phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory carry stress heartbeat pad lock backup autoreachapp knobart)
       add_executable(${name}_test tests/${name}_test.cpp)
       target_link_libraries(${name}_test PRIVATE apotheca_app)
       add_test(NAME ${name} COMMAND ${name}_test)
     endforeach()
     # A test that hangs is a failed test in two minutes, not a run that never ends.
-    set_tests_properties(ui app phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock backup autoreachapp PROPERTIES TIMEOUT 120)
+    set_tests_properties(ui phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock backup autoreachapp knobart PROPERTIES TIMEOUT 120)
+    # The phone's touch rules (app/touch_gesture.hpp): no SDL, so built without it.
+    add_executable(gesture_test tests/gesture_test.cpp)
+    target_include_directories(gesture_test PRIVATE app)
+    add_test(NAME gesture COMMAND gesture_test)
+    set_tests_properties(gesture PROPERTIES TIMEOUT 60)
+    # How the phone's parts move by themselves (app/motion.hpp): no SDL either.
+    add_executable(motion_test tests/motion_test.cpp)
+    target_include_directories(motion_test PRIVATE app)
+    add_test(NAME motion COMMAND motion_test)
+    set_tests_properties(motion PROPERTIES TIMEOUT 60)
+    # app_test is the biggest (every part of the app, CLAIRAUDIENT's pages among them since 2026-12-03): 112 s alone on
+    # a busy desk, so four minutes before a hang is called.
+    set_tests_properties(app PROPERTIES TIMEOUT 240)
     # The WiFi page's folder planner (planFolders in app/transfer.cpp), run where node exists.
     find_program(NODE_EXECUTABLE node)
     if(NODE_EXECUTABLE)

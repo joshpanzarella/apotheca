@@ -57,7 +57,8 @@
 //   --learn        set up the controls again (as on a first start with a joystick)
 //   --phone        draw as on the iPhone 16 Pro held sideways: a 2622 x 1206 canvas, the screen at 2.5x
 //                  beside the side panel (layout B; docs/dev/ios.md). --phone-right: the island on the right
-//   --finger X,Y,X2,Y2  with --phone: a finger down on the panel at X,Y (real pixels), moved to X2,Y2 and held
+//   --finger X,Y,X2,Y2[,MS]  with --phone: a finger down on the panel at X,Y (real pixels), moved to X2,Y2 and held;
+//                  with MS, held still MS ms before it moves (a switch is held before it is pushed: touch_gesture.hpp)
 //   --handheld     what the launcher passes: set up the controls on a first start
 //                  even if the buttons do not show up as a joystick (some
 //                  firmwares send them as keys)
@@ -73,6 +74,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <strings.h>
 #include <sys/stat.h>
 #include <ctime>
@@ -90,12 +92,14 @@
 #include "drum_voices.hpp"
 #include "power_off.hpp"
 #include "redraw.hpp"
+#include "faceplate.hpp"
 #include "side_panel.hpp"
 #include "pass_wait.hpp"
 #include "bench_run.hpp"
 #include "controls.hpp"
 #include "input.hpp"
 #include "joysticks.hpp"
+#include "knob_art.hpp"
 #include "crash_report.hpp"
 #include "late_blocks.hpp"
 #include "memory.hpp"
@@ -115,6 +119,7 @@ struct AudioState {
     int rate = 48000;               // the card's, as opened (set before the sound starts)
     LateBlocks late;                // blocks that came late (late_blocks.hpp): written down on the handheld
     AudioTap* tap = nullptr;        // a clip being recorded (--record): what was rendered, for its WAV
+    ScopeRing* master = nullptr;    // the phone's SCOPE at MASTER (side_panel.hpp): the newest of what was rendered
 };
 std::atomic<int> gHelpersRealtime{0}; // the helpers that were given realtime priority
 int gAudioCore = -1;                    // the core the audio thread runs on alone (realtime.hpp); -1: not pinned
@@ -150,6 +155,7 @@ void audioCallback(void* userdata, Uint8* stream, int bytes) {
     const int frames = bytes / static_cast<int>(2 * sizeof(float));
     state->engine->render(reinterpret_cast<float*>(stream), frames);
     if (state->tap) state->tap->write(reinterpret_cast<const float*>(stream), frames * 2);
+    if (state->master) state->master->write(reinterpret_cast<const float*>(stream), frames, 2); // (no lock, no allocation)
     state->late.block(began, steadyUs() - began, static_cast<std::int64_t>(frames) * 1000000 / (state->rate > 0 ? state->rate : 48000));
 }
 
@@ -306,8 +312,10 @@ int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     bool learn = false; // ask for each button again, whatever has been learned
     bool everyFrame = false; // --draw-every-frame: as before redraw.hpp, every pass drawn (for measuring what it saves)
-    CanvasFrame frame = handheldFrame(); // --phone: the iPhone's canvas (phone_layout.hpp)
-    float finger[4] = {-1.f, -1.f, -1.f, -1.f}; // --finger X,Y,X2,Y2: real canvas pixels
+    // The handheld's 640 x 480, or on the iPhone (and with --phone on the desk) the phone's canvas: the screen at
+    // 2.5x and the side panel (phone_layout.hpp). On the phone it follows which way round the phone is held.
+    CanvasFrame frame = platform::kPhone ? phoneFrame(true) : handheldFrame();
+    float finger[5] = {-1.f, -1.f, -1.f, -1.f, 0.f}; // --finger X,Y,X2,Y2[,MS]: real canvas pixels, and the hold before the move
     bool handheld = false; // started by the handheld's launcher: with no controls learned yet, ask, joystick or not
     bool noMenu = false;
     bool smoke = false, demo = false, holdA = false, holdY = false, onName = false, onTempo = false, dice = false;
@@ -335,7 +343,7 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--handheld") == 0) handheld = true;
         else if (std::strcmp(argv[i], "--phone") == 0) frame = phoneFrame(true);
         else if (std::strcmp(argv[i], "--phone-right") == 0) frame = phoneFrame(false);
-        else if (std::strcmp(argv[i], "--finger") == 0 && i + 1 < argc) std::sscanf(argv[++i], "%f,%f,%f,%f", &finger[0], &finger[1], &finger[2], &finger[3]);
+        else if (std::strcmp(argv[i], "--finger") == 0 && i + 1 < argc) std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &finger[0], &finger[1], &finger[2], &finger[3], &finger[4]);
         else if (std::strcmp(argv[i], "--demo") == 0) demo = true;
         else if (std::strcmp(argv[i], "--hold-a") == 0) holdA = true;
         else if (std::strcmp(argv[i], "--no-menu") == 0) noMenu = true;
@@ -411,6 +419,7 @@ int main(int argc, char** argv) {
     }
     // Draw in 640x480 whatever size the display reports (or the phone's canvas, at its own pixels).
     SDL_RenderSetLogicalSize(renderer, frame.canvasW, frame.canvasH);
+    if (platform::kPhone) frame = phoneFrame(islandLeftFor(SDL_GetDisplayOrientation(0))); // (held which way round, at the start)
 
     // Two sets of lettering: the fixed one is always LARGE, for the rows laid out to the pixel
     // (the bars, the strips); the other is the size chosen on the SET page (TEXT SIZE), LARGE
@@ -425,6 +434,14 @@ int main(int argc, char** argv) {
         SDL_Quit();
         return 1;
     }
+    // The owner's knob art for the dials (knob_art.hpp): read the first time a dial is drawn above scale 1 (the
+    // phone), never on the handheld. It goes with the renderer, as the letters.
+    std::unique_ptr<KnobArt> knobArt(new KnobArt(renderer));
+    gKnobArt = knobArt.get();
+    // The phone's faceplate (faceplate.hpp): the leather, the bezel, the screws and the printed words, baked once into a
+    // texture the first time a frame with a panel is drawn above scale 1. Never on the handheld. It goes with the renderer.
+    std::unique_ptr<faceplate::Faceplate> plate(new faceplate::Faceplate(renderer));
+    gFaceplate = plate.get();
 
     // ---- the controls ----------------------------------------------------------------
     // What the device has, for the log: a start that hears no buttons leaves
@@ -491,6 +508,8 @@ int main(int argc, char** argv) {
     // The engine is large; it lives for the whole run.
     static Engine engine;
     AudioState audio;
+    static ScopeRing masterScope; // (static: 4 KB, kept off the stack)
+    if (frame.panel) audio.master = &masterScope; // (only the phone's panel shows it: the handheld renders as it did)
     audio.engine = &engine;
 
     // What the sound card itself runs at, before the program opens it for its sound: said here and
@@ -674,10 +693,12 @@ int main(int argc, char** argv) {
     // the app still moves on every pass, at the same pace.
     Redraw redraw;
     SidePanel panel; // the phone's (layout B): drawn beside the screen, and its meters stir the redraw
+    panel.listenTo(audio.master);
     if (frame.panel) redraw.watchPanel(&panel, frame.panelW, frame.panelH);
     const auto drawApp = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { app.draw(renderer, fonts); }); };
     const auto drawLearner = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { learner.draw(renderer, fonts); }); };
     int fingerPasses = 0; // --finger: the passes since it went down
+    Uint32 fingerAt = 0;  // ...and when
     int drawnTheme = -1;
     const char* offWhy = nullptr; // set: the program ends to turn the handheld off ("quit", "idle")
     powerOff.busy(SDL_GetTicks());
@@ -717,11 +738,24 @@ int main(int argc, char** argv) {
         }
         SDL_Event event;
         bool stirred = false; // a button, or anything of the window, this pass (a stick's motion counts by where it is)
+        // A button pressed or let go, handed to the app (the controller's, or the panel's PLAY as START).
+        const auto handOn = [&](const ButtonEvent& press) {
+            crash::note("button %d %s, view %d", static_cast<int>(press.button), press.down ? "down" : "up", static_cast<int>(app.session().view));
+            if (input.held(Button::Select) && input.held(Button::Start) && app.quitHere()) running = false, offWhy = "quit";
+            else app.onButton(press, input);
+        };
         while (wait.next(event)) { // (what came during the rest first, then SDL's own)
             if (event.type != SDL_JOYAXISMOTION && event.type != SDL_CONTROLLERAXISMOTION) stirred = true;
             if (life.handle(event)) continue; // (the phone's audio session: a call, the headphones out)
+            if (event.type == SDL_RENDER_TARGETS_RESET || event.type == SDL_RENDER_DEVICE_RESET) gFaceplate->forget(), redraw.forget(); // (baked again)
             if (event.type == SDL_QUIT) running = false;
-            if (frame.panel) panel.handle(event, app, frame, SDL_GetTicks()); // a finger (or the mouse) on the side panel
+            // The phone turned round: the island changes side, so the screen and the panel swap (phone_layout.hpp).
+            if (platform::kPhone && event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) {
+                const bool left = islandLeftFor(event.display.data1);
+                if (left != (frame.screenX < frame.panelX)) frame = phoneFrame(left), redraw.forget();
+            }
+            if (frame.panel && panel.handle(event, app, frame, SDL_GetTicks())) // a finger (or the mouse) on the side panel
+                pressPanelKeys(panel, input, handOn); // (its PLAY is START, pressed and let go as the controller's)
             // Desk testing only: the handheld has no Escape key.
             if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) running = false;
             // The handheld's volume buttons, if the firmware passes them on as the usual keys.
@@ -775,9 +809,7 @@ int main(int argc, char** argv) {
             if (!input.handle(event, press)) continue;
             stirred = true;
             do { // (and whatever else the one event moved: a hat's diagonal)
-                crash::note("button %d %s, view %d", static_cast<int>(press.button), press.down ? "down" : "up", static_cast<int>(app.session().view));
-                if (input.held(Button::Select) && input.held(Button::Start) && app.quitHere()) running = false, offWhy = "quit";
-                else app.onButton(press, input);
+                handOn(press);
             } while (running && input.pending(press));
         }
         if (!device && SDL_GetTicks() - audioTriedAt >= 1000) {
@@ -844,9 +876,14 @@ int main(int argc, char** argv) {
         if (app.session().theme() != drawnTheme) drawnTheme = app.session().theme(), redraw.forget();
         if (life.takeRedraw()) redraw.forget(); // (back from the background: everything drawn again)
         // Drawn this pass? Asked every pass, so it keeps count; a still is drawn on every pass.
-        if (frame.panel && finger[0] >= 0.f && fingerPasses < 2) { // --finger: down on the first pass, moved on the next, held
-            const bool down = fingerPasses++ == 0;
-            panel.touch(down ? SidePanel::Touch::Down : SidePanel::Touch::Move, finger[down ? 0 : 2], finger[down ? 1 : 3], app, frame, appNow);
+        if (frame.panel && finger[0] >= 0.f && fingerPasses < 2) { // --finger: down on the first pass, moved on the next (or once held MS), held
+            const bool down = fingerPasses == 0;
+            if (down) fingerAt = appNow;
+            if (down || appNow - fingerAt >= static_cast<Uint32>(finger[4] > 0.f ? finger[4] : 0.f)) {
+                ++fingerPasses;
+                panel.touch(down ? SidePanel::Touch::Down : SidePanel::Touch::Move, finger[down ? 0 : 2], finger[down ? 1 : 3], app, frame, appNow);
+                pressPanelKeys(panel, input, handOn);
+            }
         }
         if (frame.panel) panel.update(app.session(), appNow);
         const bool wanted = redraw.wanted(app, input, stirred, SDL_GetTicks());
@@ -951,6 +988,8 @@ int main(int argc, char** argv) {
     // font that then let its own go would be letting it go twice (stills ended in a fault that way).
     fonts.unload();
     fixedFonts.unload();
+    gKnobArt = nullptr, knobArt.reset();
+    gFaceplate = nullptr, plate.reset();
     SDL_DestroyRenderer(renderer);
     if (memory) SDL_FreeSurface(memory);
     SDL_DestroyWindow(window);

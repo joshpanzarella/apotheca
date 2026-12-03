@@ -3,6 +3,7 @@
 // place in the list a player picks from.
 
 #include "apotheca/effects.hpp"
+#include "apotheca/phone_only.hpp"
 
 #include <cmath>
 #include <cstdio>
@@ -57,13 +58,14 @@ const EffectInfo* const kTable[kEffectKinds] = {
     &fx::kPitchInfo,   // 34
     &fx::kBandInfo,    // 35
     &fx::kMasterInfo,  // 36
+    &fx::kInvolutionInfo, // 37 (phone only)
 };
 
 // The order a player meets them in: the families in EffectFamily's order, and
 // the types of each side by side (the first is the one a family goes in as).
 // This order can change freely; nothing stores it. (effects_test fails a list
 // whose families are out of that order or in two pieces.)
-const EffectKind kList[] = {
+const EffectKind kAll[] = {
     EffectKind::None,
     EffectKind::Filter,   // FILTER: FILTER
     EffectKind::Comb,     //         COMB
@@ -71,6 +73,7 @@ const EffectKind kList[] = {
     EffectKind::Eq,       //         EQ
     EffectKind::Band,     //         BAND
     EffectKind::Wah,      //         WAH
+    EffectKind::Involution, //       INVOLUTION (phone only: in the list only while offerPhoneOnly())
     EffectKind::Drive,    // DRIVE:  DRIVE
     EffectKind::Saturate, //         SATURATE
     EffectKind::Fold,     //         FOLD
@@ -102,9 +105,34 @@ const EffectKind kList[] = {
     EffectKind::Snap,     //         SNAP
     EffectKind::Master,   //         MASTER
 };
-constexpr int kListSize = static_cast<int>(sizeof kList / sizeof kList[0]);
+constexpr int kAllSize = static_cast<int>(sizeof kAll / sizeof kAll[0]);
+
+// THE LIST AS OFFERED: kAll, less the phone-only kinds unless offerPhoneOnly() (phone_only.hpp). Every
+// list below reads this one, so a kind not offered is in none of them (its family's types, its bus's).
+#ifdef APOTHECA_PHONE
+bool gOfferPhoneOnly = true;
+#else
+bool gOfferPhoneOnly = [] { // the desk can ask: APOTHECA_PHONE_KINDS=1 (stills of the phone's lists)
+    const char* v = std::getenv("APOTHECA_PHONE_KINDS");
+    return v && v[0] == '1';
+}();
+#endif
+EffectKind kList[kAllSize];
+int kListSize = 0;
+void makeList() {
+    kListSize = 0;
+    for (int i = 0; i < kAllSize; ++i)
+        if (gOfferPhoneOnly || !kTable[static_cast<int>(kAll[i])]->phoneOnly) kList[kListSize++] = kAll[i];
+}
+[[maybe_unused]] const bool kListMade = (makeList(), true); // (the rows are constants: safe at start-up)
 
 } // namespace
+
+bool offerPhoneOnly() { return gOfferPhoneOnly; }
+void setOfferPhoneOnly(bool offer) {
+    gOfferPhoneOnly = offer;
+    makeList();
+}
 
 const EffectInfo& effectInfo(EffectKind kind) {
     const int index = static_cast<int>(kind);
@@ -159,7 +187,14 @@ std::string readAs(EffectKind kind, int index, float value) {
     effectParamText(kind, index, value, text, sizeof text);
     return text;
 }
-float numberIn(const std::string& text) { return std::strtof(text.c_str(), nullptr); }
+// The first number a reading holds; "1.2 KHZ" and "1.2K" are 1200, so a reading in hertz rises as one number from
+// "999 HZ" on (INVOLUTION's CUTOFF carried from FILTER's, 2026-12-02: the search below lost its way at the K).
+float numberIn(const std::string& text) {
+    char* end = nullptr;
+    const float n = std::strtof(text.c_str(), &end);
+    while (end && *end == ' ') ++end;
+    return end && *end == 'K' ? n * 1000.f : n;
+}
 
 } // namespace
 
@@ -278,9 +313,11 @@ float effectCarryValue(EffectKind from, int fromIndex, EffectKind to, int toInde
     const float found = 0.5f * (low + high);
     // ...then the nearest value to that which reads the very same; if none does, that is the nearest there is.
     float at = -1.f;
-    for (int k = 0; k <= 80 && at < 0.f; ++k)
+    // (In steps of 1/16000, over the same 0.02 either side: a reading in whole hertz on a steep scale is narrower
+    // than the 1/4000 this stepped by until 2026-12-02, and INVOLUTION's 657 HZ was stepped over.)
+    for (int k = 0; k <= 320 && at < 0.f; ++k)
         for (int sign = -1; sign <= 1 && at < 0.f; sign += 2) {
-            float v = found + static_cast<float>(sign * k) / 4000.f;
+            float v = found + static_cast<float>(sign * k) / 16000.f;
             v = v < 0.f ? 0.f : (v > 1.f ? 1.f : v);
             if (readAs(to, toIndex, v) == reads) at = v;
         }

@@ -125,8 +125,9 @@ void SongScreen::moveCursor(Button direction, bool pressed) {
     }
     if (choosing_) {
         // Round the ends on every move, a press, a held run (G08) or the stick (G35 left this list going round).
-        if (direction == Button::Up) choice_ = (choice_ + kInstrumentCount - 1) % kInstrumentCount;
-        if (direction == Button::Down) choice_ = (choice_ + 1) % kInstrumentCount;
+        const int count = offeredInstrumentCount(); // (a phone-only kind only where it is offered: instruments.hpp)
+        if (direction == Button::Up) choice_ = (choice_ + count - 1) % count;
+        if (direction == Button::Down) choice_ = (choice_ + 1) % count;
         return;
     }
     movedThisVisit_ = true; // (G46: a tab off SONG takes the cell it is on now)
@@ -634,8 +635,8 @@ void SongScreen::choosingButton(const ButtonEvent& event, const Input& input) {
     if (b == Button::A) {
         choosing_ = false;
         if (changing_ >= 0) {
-            session_.setTrackKind(changing_, kInstruments[choice_].kind); // another instrument for a track that is there
-        } else if (session_.addTrack(kInstruments[choice_].kind)) {
+            session_.setTrackKind(changing_, offeredInstrument(choice_).kind); // another instrument for a track that is there
+        } else if (session_.addTrack(offeredInstrument(choice_).kind)) {
             moveCursorTo(scene_, project_.trackCount() - 1); // onto the new track
         }
     }
@@ -657,8 +658,8 @@ bool SongScreen::mixerButton(const ButtonEvent& event, const Input& input, bool 
             if (mixing_ && !mixTurned_ && !mixShown_ && onHead_ && !input.held(Button::R1)) { // a tap: let go before the card came up (R1 held: naming or duplicating is on its way, not this)
                 choosing_ = true;
                 changing_ = column_;
-                for (int i = 0; i < kInstrumentCount; ++i)
-                    if (kInstruments[i].kind == project_.tracks[column_].kind) choice_ = i;
+                for (int i = 0; i < offeredInstrumentCount(); ++i)
+                    if (offeredInstrument(i).kind == project_.tracks[column_].kind) choice_ = i;
             }
             mixing_ = false;
         }
@@ -1556,15 +1557,16 @@ void SongScreen::drawInstrumentList(SDL_Renderer* r, const Fonts& fonts) const {
     char text[96];
     const int tracks = project_.trackCount();
     // Another instrument for a track that is there: what goes is said under the list (it cannot be undone).
-    const int w = 340, h = listH(kInstrumentCount, changing_ >= 0), x = (kScreenW - w) / 2, y = listTop(kInstrumentCount, changing_ >= 0);
+    const int count = offeredInstrumentCount();
+    const int w = 340, h = listH(count, changing_ >= 0), x = (kScreenW - w) / 2, y = listTop(count, changing_ >= 0);
     fill(r, 0, kTopBarH + 1, kScreenW, kScreenH - kTopBarH - kHintsH - 1, faded(kBg, 200));
     box(r, x, y, w, h, kPanel, kLine);
     if (changing_ >= 0) std::snprintf(text, sizeof text, "TRACK %d: CHANGE ITS INSTRUMENT", changing_ + 1);
     else std::snprintf(text, sizeof text, "TRACK %d: PICK AN INSTRUMENT", tracks + 1);
     fonts.small.draw(r, x + 12.f, y + 12.f, text, kDim);
-    for (int i = 0; i < kInstrumentCount; ++i) {
-        const InstrumentInfo& info = kInstruments[i];
-        const int by = y + 36 + i * listPitch(kInstrumentCount, changing_ >= 0), bh = rowH(kInstrumentCount, changing_ >= 0);
+    for (int i = 0; i < count; ++i) {
+        const InstrumentInfo& info = offeredInstrument(i);
+        const int by = y + 36 + i * listPitch(count, changing_ >= 0), bh = rowH(count, changing_ >= 0);
         char about[64];
         if (info.countPresets) std::snprintf(about, sizeof about, "%s, %d presets", info.about, builtInPresets(info.kind));
         else std::snprintf(about, sizeof about, "%s", info.about);
@@ -1579,16 +1581,24 @@ void SongScreen::drawInstrumentList(SDL_Renderer* r, const Fonts& fonts) const {
             const Font& about2 = fonts.within(&Fonts::small, about, w - 48.f);
             const Font* name = &fonts.medium;
             if (name->capHeight() + about2.capHeight() + kListLineGap > bh - kListTailRoom) name = &fonts.fixed().medium;
+            // Ten (the phone's, CLAIRAUDIENT's) close them to 32 with the words under them: the name in the small
+            // lettering, as LARGE's, where the medium would not fit.
+            if (name->capHeight() + fonts.fixed().small.capHeight() + kListLineGap > bh - kListTailRoom) name = &fonts.fixed().small;
             const Font& aboutFont = name == &fonts.medium ? about2 : fonts.fixed().small;
-            const float used = name->capHeight() + kListLineGap + aboutFont.capHeight();
+            // (Ten: a pixel closer, so both fit. Eleven, the phone's since LEGION, changing a track: closer by as much
+            // again as the box needs, never under a pixel.)
+            float gap = name == &fonts.fixed().small ? kListLineGap - 1.f : kListLineGap;
+            const float spare = bh - kListTailRoom - name->capHeight() - aboutFont.capHeight();
+            if (name == &fonts.fixed().small && spare < gap) gap = spare < 1.f ? 1.f : spare;
+            const float used = name->capHeight() + gap + aboutFont.capHeight();
             const float top = by + (bh - kListTailRoom - used) / 2.f + 1.f; // (the second line's tails, "g" and "p", stay inside)
             name->draw(r, x + 24.f, top, info.listName, i == choice_ ? kTeal : kText);
-            aboutFont.draw(r, x + 24.f, top + name->capHeight() + kListLineGap, about, kDim);
+            aboutFont.draw(r, x + 24.f, top + name->capHeight() + gap, about, kDim);
         }
         if (i == choice_) outline(r, x + 11, by - 1, w - 22, bh + 2, kTeal, 2);
     }
-    if (changing_ >= 0 && kInstruments[choice_].kind != project_.tracks[changing_].kind) { // (A on the one it has changes nothing)
-        const float ly = y + 36.f + kInstrumentCount * static_cast<float>(listPitch(kInstrumentCount, true)) + 4.f;
+    if (changing_ >= 0 && offeredInstrument(choice_).kind != project_.tracks[changing_].kind) { // (A on the one it has changes nothing)
+        const float ly = y + 36.f + count * static_cast<float>(listPitch(count, true)) + 4.f;
         for (int line = 0; line < 2; ++line)
             fonts.within(&Fonts::small, kChangeLostWords[line], w - 24.f).draw(r, x + 12.f, ly + line * 20.f, kChangeLostWords[line], kBrass);
     }

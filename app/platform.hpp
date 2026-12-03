@@ -48,5 +48,17 @@ Uint32 soundEventType();
 // on the phone, iOS's own figure (it hides the status bar, so the program's is the one in view).
 int battery(bool* charging);
 
+// What a finger feels on the phone's panel (touch_gesture.hpp's cues, in the same order; docs/dev/ios.md, "Haptics").
+enum class Feel { Grab, Detent, Throw, EndStop, Press, Release };
+constexpr int kFeels = 6;
+// The Taptic Engine (UIKit's feedback generators): a light tick, a detent, a firm click, a bump. Nothing on the handheld
+// or a desk (it only counts them, for the tests). THE APP THREAD ONLY: never from the audio thread. iOS's own
+// Settings (Sounds & Haptics, System Haptics) turns them off, and UIKit obeys it by itself.
+void feel(Feel what);
+// A finger went down: the generators woken (prepare), so the first click is not late. Nothing elsewhere.
+void feelSoon();
+// How many of a kind have been asked for this run (on every machine: the tests read it).
+unsigned long felt(Feel what);
+
 } // namespace platform
 } // namespace apotheca

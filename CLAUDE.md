@@ -58,7 +58,7 @@ New screens and gestures keep these; do not invent a variant.
 | Job | Command |
 | --- | --- |
 | Build | `cmake -S . -B build && cmake --build build -j8` |
-| All tests (113) | `cd build && ctest -j8` (about 10 min at -j3 on a busy desk; use the FULL path to `build`: a bare `cd build` once landed in another checkout; `nextscene` is the longest; `effects_test` runs as `effects1` to `effects3`, `idle_test` as `idle1` to `idle6`, `hotspots_test views` as `hotspotviews1` and `hotspotviews2`; `textsize`, `textviews` and `themeviews` each run by themselves) |
+| All tests (117) | `cd build && ctest -j8` (about 10 min at -j3 on a busy desk; use the FULL path to `build`: a bare `cd build` once landed in another checkout; `nextscene` is the longest; `effects_test` runs as `effects1` to `effects3`, `idle_test` as `idle1` to `idle6`, `hotspots_test views` as `hotspotviews1` and `hotspotviews2`; `textsize`, `textviews` and `themeviews` each run by themselves) |
 | Timings | `./build/bench`, or `apotheca --bench`. On the handheld: SPEED TEST on the WiFi page (the timings are in the program, `app/bench_run.cpp`, so an update over WiFi brings them). `./build/bench --profile NAME [SECONDS]` renders one setup with no clock for callgrind (`--toggle-collect='*profiledRender*'`; NAME empty lists them; `docs/plans/speed-plan.md`) |
 | A still of a screen | `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy ./build/apotheca --demo --view NAME --shot out.bmp` (every NAME: `docs/dev/stills.md`; `--text-size xl`, `--theme solarized`, `--hold-a`, `--frames DIR` to keep every frame) |
 | Handheld build | `scripts/build-handheld.sh` (clang cross-build against an Ubuntu 20.04 arm64 sysroot) |
@@ -129,6 +129,9 @@ file gets only a new hard rule.**
 - **Anything below zero is not a track** (-1 master, -2 and -3 the buses): test `track >= 0`. (`screens.md`)
 - **Which bar of a cell plays goes through `fill_rule.hpp`** (`Engine::slotOf`, `Project::cellBarPlaying`),
   never `bar % bars`: a cell's FILL plays in place of its own bar. (`songs-and-undo.md`)
+- **Nothing is pixelated on the phone** (owner, 2026-12-03): above scale 1 every graphic is drawn at the phone's own
+  resolution (smooth edges, art at its drawn size), never a 1x picture made bigger; scale 1 stays the same to the pixel.
+  (`docs/plans/iphone-sharp-drawing.md`, `ios.md`)
 - **A colour goes through the theme's ten names**; a new mark is checked on a light theme; **text is checked at XL**;
   tight rows use `fonts.fixed()`. (`screens.md`)
 - **Saved WiFi networks (`wifi/networks.conf`, with passwords) are never in a backup, and a restore never writes
@@ -140,6 +143,10 @@ file gets only a new hard rule.**
 - **Check a command's real exit code** and read the WHOLE ctest failure list; **mutation testing is the standard**; a
   test's temporary folder comes from `tempFolder()`; an `Engine` is 1.4 MB, so at most three on a test's stack.
   (`tests.md`)
+- **A phone-only kind** (the Shapetaker ports) is in every build, offered only where `offerPhoneOnly()` (a list a player picks
+  an instrument from reads `offeredInstrument()`); its sums
+  are the owner's module's, measured against it by `tools/shapetaker_compare/` (`files.md`, `layout.md`). **No VCV
+  Rack code in Apotheca** (GPL, not the owner's): the ports use the house's helpers (`engine/src/shapetaker/house.hpp`).
 - **Say what was not heard or not run on the handheld.** The handheld is 13 to 20 times slower than the desk
   (`measured.md`).
 

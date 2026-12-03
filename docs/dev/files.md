@@ -348,3 +348,13 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   settings and its lanes together** (mended 2026-11-14: effects are in undo
   now, next rule; it was wrong from 2026-11-13). Another FAMILY
   put in a slot (`Session::setEffect`) still clears all four.
+- **A PHONE-ONLY kind** (2026-12-02, shapetaker-ports-plan.md section 5; iphone-plan.md section 4) has its own appended
+  id and word like any other and is in every build, so a song names it and every test can run it. Only the lists a
+  player picks from leave it out, unless `offerPhoneOnly()` (`phone_only.hpp`: the phone's build, or
+  `APOTHECA_PHONE_KINDS=1` on the desk). An effect says so in its row (`EffectInfo::phoneOnly`; INVOLUTION, 37).
+  An instrument says so in its row too (`InstrumentInfo::phoneOnly`; CLAIRAUDIENT, `TrackKind::Clairaudient`, word
+  `clairaudient`, presets `NAME.clairaudient`; LEGION, `TrackKind::Legion`, word `legion`, presets `NAME.legion`): SONG's
+  list reads `offeredInstrument()`, never `kInstruments`, so the handheld shows nine and the phone eleven (2026-12-03).
+- **Carrying a setting reads KHZ as a thousand** (`numberIn`, 2026-12-02) and looks for the very same reading in steps
+  of 1/16000 (it was 1/4000): INVOLUTION's CUTOFF from FILTER's. Every older pair carries as it did (the counts in
+  `testTypeChangeCarriesSettings` did not move).

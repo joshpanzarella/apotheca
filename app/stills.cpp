@@ -14,6 +14,8 @@
 #include <string>
 #include "version.hpp"
 #include "apotheca/engine.hpp"
+#include "apotheca/phone_only.hpp"
+#include "instruments.hpp"
 #include "app.hpp"
 #include "scales.hpp"
 #include "pad_play.hpp"
@@ -652,6 +654,15 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         tapKey(SDLK_a, 2);      // Y twice: two revs
         tapKey(SDLK_DOWN);
         tapKey(SDLK_x);         // A on the open song: its revs
+    } else if (std::strcmp(view, "change-instrument-phone") == 0) {
+        // A tapped on track 2's head: the list of instruments as the phone offers it (ten: its rows the closest), on
+        // the next one, saying what goes with the old.
+        setOfferPhoneOnly(true);
+        app.session().view = View::Song;
+        app.song().moveCursorTo(0, 1);
+        tapKey(SDLK_UP);
+        tapKey(SDLK_x);
+        tapKey(SDLK_DOWN);
     } else if (std::strcmp(view, "change-instrument") == 0) {
         // R1 on track 2's head: the list of instruments, on the next one, saying what goes with the old.
         app.session().view = View::Song;
@@ -732,10 +743,13 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         tapKey(SDLK_a);         // Y: a rev, so the song is on the card
         tapKey(SDLK_DOWN);
         pushKey(SDLK_z, true);
-    } else if (std::strcmp(view, "add-track") == 0) {
+    } else if (std::strcmp(view, "add-track") == 0 || std::strcmp(view, "add-track-phone") == 0) {
+        // + TRACK's list; "add-track-phone": as the phone offers it, its phone-only kinds in (CLAIRAUDIENT), on the last.
+        if (std::strcmp(view, "add-track-phone") == 0) setOfferPhoneOnly(true);
         app.session().view = View::Song;
         app.song().moveCursorTo(0, app.project().trackCount());
         tapKey(SDLK_x);
+        if (std::strcmp(view, "add-track-phone") == 0) tapKey(SDLK_DOWN, offeredInstrumentCount() - 2); // (from PHAZED, where it opens, to the last)
     } else if (std::strncmp(view, "chords", 6) == 0) {
         // The pads, with Y held: "chords" to place one, "chords-swap" on one, "chords-smoke" deep in
         // a big pack (SMOKE, 23 chords: the tiles scrolled to its middle, a chord with a flat root).
@@ -1367,6 +1381,43 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         } else {
             app.acid().goTo(0, SynthScreen::kFirstMacro + 1);
         }
+    } else if (std::strncmp(view, "clairaudient", 12) == 0) {
+        // A CLAIRAUDIENT track (phone only: the list offers it there; a still adds it as a song from the phone
+        // would): MAIN, a macro lit ("clairaudient"); a page ("clairaudient-1" to "-4": OSC, VOICE, FORMANT,
+        // AMP); MAIN on the widest of its names ("clairaudient-long").
+        app.session().addTrack(TrackKind::Clairaudient);
+        const int track = app.project().trackCount() - 1;
+        app.project().track = track;
+        app.session().view = View::Device;
+        if (std::strcmp(view, "clairaudient-long") == 0) {
+            int widest = 0;
+            for (int i = 1; i < clairaudientSpec().presetCount(); ++i)
+                if (std::strlen(clairaudientSpec().presetName(i)) > std::strlen(clairaudientSpec().presetName(widest))) widest = i;
+            app.session().chooseSynthPreset(track, widest);
+            app.clairaudient().goTo(0, SynthScreen::kPreset);
+        } else if (view[12] == '-') {
+            app.clairaudient().goTo(std::atoi(view + 13), 0);
+        } else {
+            app.clairaudient().goTo(0, SynthScreen::kFirstMacro + 1);
+        }
+    } else if (std::strncmp(view, "legion", 6) == 0) {
+        // A LEGION track (phone only, as CLAIRAUDIENT): MAIN, a macro lit ("legion"); a page ("legion-1" to "-3":
+        // SAWS, SWARM, AMP); MAIN on the widest of its names ("legion-long").
+        app.session().addTrack(TrackKind::Legion);
+        const int track = app.project().trackCount() - 1;
+        app.project().track = track;
+        app.session().view = View::Device;
+        if (std::strcmp(view, "legion-long") == 0) {
+            int widest = 0;
+            for (int i = 1; i < legionSpec().presetCount(); ++i)
+                if (std::strlen(legionSpec().presetName(i)) > std::strlen(legionSpec().presetName(widest))) widest = i;
+            app.session().chooseSynthPreset(track, widest);
+            app.legion().goTo(0, SynthScreen::kPreset);
+        } else if (view[6] == '-') {
+            app.legion().goTo(std::atoi(view + 7), 0);
+        } else {
+            app.legion().goTo(0, SynthScreen::kFirstMacro + 1);
+        }
     } else if (std::strcmp(view, "help") == 0 || std::strcmp(view, "help-load") == 0) {
         pushKey(SDLK_TAB, true); // MENU, held
         // How hard the program works, above the battery: the owner's example, or (help-load) the longest it can say.
@@ -1514,7 +1565,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         // nothing more: START with SELECT held is "quit"
     } else if (demo && std::strncmp(view, "fill", 4) == 0 && std::strcmp(view, "fill-playing") != 0) {
         // nothing more: stopped, the top bar has the room to read DRUMS / FILL / SCENE 1 (playing, it is cut to the name)
-    } else if (demo && std::strcmp(view, "add-track") != 0 && std::strstr(view, "-deleting") == nullptr && std::strstr(view, "-forgetting") == nullptr && std::strcmp(view, "setup-network-keys") != 0 && std::strcmp(view, "picker-typing") != 0 && std::strcmp(view, "typing") != 0) { // (another press calls a held B off; START keeps a name being typed, and makes the folder: the "typing" still showed the SET page, not the keys, until 2026-11-15)
+    } else if (demo && std::strcmp(view, "add-track") != 0 && std::strcmp(view, "add-track-phone") != 0 && std::strcmp(view, "change-instrument-phone") != 0 && std::strstr(view, "-deleting") == nullptr && std::strstr(view, "-forgetting") == nullptr && std::strcmp(view, "setup-network-keys") != 0 && std::strcmp(view, "picker-typing") != 0 && std::strcmp(view, "typing") != 0) { // (another press calls a held B off; START keeps a name being typed, and makes the folder: the "typing" still showed the SET page, not the keys, until 2026-11-15)
         tapKey(SDLK_RETURN); // playing, so the stills show the play position and the scope
     }
     // A gesture held on the drum grid.

@@ -15,6 +15,7 @@
 #include "apotheca/engine.hpp"
 #include "chords.hpp"
 #include "recorder.hpp"
+#include "scope_ring.hpp"
 #include "samples.hpp"
 #include "song_file.hpp"
 #include "synth_spec.hpp"
@@ -573,6 +574,9 @@ public:
     void dropRecording(); // a recording under way called off, its take thrown away (the panic: one R1 began on the way)
     float recordSeconds() const { return recorder_.seconds(); }
     float recordLevel() const { return recorder_.level(); }
+    // What the input has heard, newest last (the phone's SCOPE at INPUT): only while a recording is open (waiting or
+    // recording), the one time the input is open at all.
+    const ScopeRing& inputScope() const { return inputScope_; }
     const std::string& lastRecorded() const { return lastRecorded_; } // "" if the last one came to nothing
     // A take waits for sound or runs. While it does, R1 stops it from any stop of a screen that records
     // (the kit's lanes and its KIT stop, the sampler, CLOUD's every page: gesture audit G34), before
@@ -909,7 +913,7 @@ public:
     // The engine is told the whole patch. False on the others, and nothing changes.
     bool rollSynth(int track, unsigned seed);
     void sendSynthPatch(int track);
-    // The player's own presets: files in this folder, "NAME.phazed", "NAME.jaxep" (JAX-EP's), "NAME.fm6", "NAME.physic" and "NAME.acid".
+    // The player's own presets: files in this folder, "NAME.phazed", "NAME.jaxep" (JAX-EP's), "NAME.fm6", "NAME.physic", "NAME.acid", "NAME.cloud", "NAME.morph", "NAME.clairaudient" and "NAME.legion" (instruments.cpp: each row's presetEnding).
     // (An old "NAME.twin" or "NAME.qmod", of the synths that went, is left on the card and not listed.)
     void usePresetFolder(const std::string& folder);
     // Keep the track's sound, as it is now with its macros, under a name.
@@ -1530,6 +1534,7 @@ private:
     std::string chordFolder_;
     AudioInput* input_ = nullptr;
     Recorder recorder_;
+    ScopeRing inputScope_;
     Rec rec_ = Rec::Idle;
     int recTrack_ = 0, recLane_ = 0;
     std::string lastRecorded_;

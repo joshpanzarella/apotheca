@@ -6,6 +6,7 @@
 //   speed_test NAME...      just those tests (by the names in main)
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -13,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "apotheca/chord_rule.hpp"
@@ -90,6 +92,65 @@ void testHeaviestFirst() {
     }
 }
 
+// THE HAND-OFF (2026-12-03, docs/dev/engine.md): the helpers are woken once a block and stay awake between its chunks,
+// where they were woken once a chunk (a system call each, and a wait for each helper's core: the MOD rows' extra chunks
+// were the owner's last late blocks). Held here: the sound is the same to the bit with the MODs' chunks shared out; a
+// block of the busiest song with 24 MODs (about seven chunks) wakes the helpers about once; a song of one track
+// never wakes them (nothing is shared out); a second track brought in by a block's own commands is shared out in that
+// very block (renderChunk's wake: the block began with one track, so render() woke no one).
+std::vector<float> busiestModded(int helpers, double seconds, std::uint64_t* wakes, std::uint64_t* chunks) {
+    std::unique_ptr<Engine> engine(new Engine);
+    sendBusiestSong(*engine);
+    sendBusiestMods(*engine, 24);
+    if (helpers > 0) engine->useWorkers(helpers);
+    const int blocks = static_cast<int>(seconds * 48000.0 / 256.0);
+    std::vector<float> out(static_cast<std::size_t>(blocks) * 512), block(512);
+    const std::uint64_t wakesBefore = engine->helperWakes(), chunksBefore = engine->chunksRendered();
+    for (int b = 0; b < blocks; ++b) {
+        engine->render(block.data(), 256);
+        engine->collectGarbage();
+        std::memcpy(&out[static_cast<std::size_t>(b) * 512], block.data(), 512 * sizeof(float));
+    }
+    *wakes = engine->helperWakes() - wakesBefore;
+    // The helpers did take tracks (a wake that reached no one would leave it all to the audio thread: the same sound).
+    CHECK((helpers > 0) == (engine->helperTracks() > 0));
+    *chunks = engine->chunksRendered() - chunksBefore;
+    CHECK(engine->dropped() == 0);
+    return out;
+}
+
+void testHandOff() {
+    std::uint64_t wakes = 0, chunks = 0, aloneWakes = 1;
+    const std::vector<float> alone = busiestModded(0, 2.0, &aloneWakes, &chunks);
+    CHECK(anySound(alone));
+    CHECK(aloneWakes == 0);
+    const int blocks = static_cast<int>(2.0 * 48000.0 / 256.0);
+    for (int helpers : {1, 3}) {
+        const std::vector<float> shared = busiestModded(helpers, 2.0, &wakes, &chunks);
+        CHECK(sameBits(alone, shared));
+        if (!sameBits(alone, shared)) std::printf("  %d helpers, 24 MODs: apart from sample %ld\n", helpers, firstApart(alone, shared));
+        // Every chunk shares out (twelve tracks): once a chunk would be `chunks` wakes. A helper that waits past
+        // kSpinMost (a busy machine) is woken again, so the bound is loose: under one in three chunks.
+        CHECK(chunks > 5u * static_cast<std::uint64_t>(blocks));
+        CHECK(wakes >= 1 && wakes * 3 < chunks && wakes <= static_cast<std::uint64_t>(2 * blocks));
+        std::printf("  %d helpers, 24 MODs: %.2f chunks and %.2f wakes a block\n", helpers, double(chunks) / blocks, double(wakes) / blocks);
+    }
+    // One track: nothing is shared out, and no helper is woken.
+    std::unique_ptr<Engine> one(new Engine);
+    one->useWorkers(3);
+    Command play;
+    play.type = Command::Play;
+    CHECK(one->send(play));
+    std::vector<float> block(512);
+    for (int b = 0; b < 40; ++b) one->render(block.data(), 256);
+    CHECK(one->helperWakes() == 0);
+    // A second track, brought by this block's own commands: shared out in this block. (The helpers are given time to
+    // reach their sleep first: one not yet asleep is not woken, and comes by itself.)
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    CHECK(one->addSynthTrack(1, SynthKind::Phazed));
+    one->render(block.data(), 256);
+    CHECK(one->helperWakes() >= 1);
+}
 
 // ---- batch 1: the step clock walks only what waits ------------------------------------------
 
@@ -947,6 +1008,7 @@ void testSongsSkipAlike() {
 int main(int argc, char** argv) {
     const struct { const char* name; void (*run)(); } tests[] = {
         {"testHeaviestFirst", testHeaviestFirst},
+        {"testHandOff", testHandOff},
         {"testStepClockPlaces", testStepClockPlaces},
         {"testBusiestWalksAlike", testBusiestWalksAlike},
         {"testPhazedRests", testPhazedRests},
