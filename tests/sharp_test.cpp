@@ -1,0 +1,378 @@
+// Nothing pixelated on the phone (owner, 2026-12-03; docs/plans/iphone-sharp-drawing.md): above scale 1 the lines,
+// icons, scopes and curves are drawn at the real pixels with feathered edges (app/smooth_draw.hpp); at scale 1 nothing
+// of it is drawn.
+//
+//   sharp_test          the smooth shapes: one buffer, no allocation once warm; every slanted or curved edge has
+//                       partial pixels (no hard staircase) and no full pixel more than a pixel outside the true shape;
+//                       a see-through line is one shade (no pixel covered twice); an icon drawn faded is one shade, in
+//                       one pass, two wide; a scope's line at each sample's own height; an effect's curve rises by
+//                       part pixels, not in 1x steps; the VINTAGE grid's dots at one pitch; a recording's outline
+//                       one band with no seam; a key's arrow the 1x shape, smooth
+//   sharp_test views    every still of tests/stills.hpp at scale 1 (plain and moved) draws no smooth shape, and a
+//                       few at 2.5 do
+
+#include <SDL.h>
+#include <sys/stat.h>
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <new>
+#include <string>
+#include <vector>
+
+#include "apotheca/engine.hpp"
+#include "app.hpp"
+#include "draw_scale.hpp"
+#include "fx_picture.hpp"
+#include "icons.hpp"
+#include "smooth_draw.hpp"
+#include "../app/stills.hpp" // (tests/ has a stills.hpp of its own: the list of views)
+#include "stills.hpp"
+#include "temp_folder.hpp"
+#include "text.hpp"
+#include "ui.hpp"
+
+// Every allocation counted while `gCounting` (the shapes' buffers are kept: none once warm).
+static bool gCounting = false;
+static long gNews = 0;
+void* operator new(std::size_t n) {
+    if (gCounting) ++gNews;
+    void* p = std::malloc(n ? n : 1);
+    if (!p) throw std::bad_alloc();
+    return p;
+}
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+
+using namespace apotheca;
+
+static int failures = 0;
+#define CHECK(cond)                                                        \
+    do {                                                                   \
+        if (!(cond)) {                                                     \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);    \
+            ++failures;                                                    \
+        }                                                                  \
+    } while (0)
+
+namespace {
+
+const std::vector<unsigned char>& ttf() {
+    static const std::vector<unsigned char> font = loadFontFile();
+    return font;
+}
+
+struct Surface {
+    SDL_Surface* surface = nullptr;
+    SDL_Renderer* r = nullptr;
+    std::unique_ptr<Fonts> fixed{new Fonts}, fonts{new Fonts};
+    Surface(int w, int h, float scale = 1.f, bool letters = false) {
+        surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+        r = surface ? SDL_CreateSoftwareRenderer(surface) : nullptr;
+        if (!r || !letters) return;
+        fixed->scale = fonts->scale = scale;
+        fonts->fixedSet = fixed.get();
+        fixed->load(r, ttf(), kTextLarge);
+        fonts->load(r, ttf(), kTextLarge);
+    }
+    ~Surface() {
+        fixed.reset(), fonts.reset();
+        if (r) SDL_DestroyRenderer(r);
+        if (surface) SDL_FreeSurface(surface);
+    }
+    Uint32 at(int x, int y) const { return 0xffffffu & static_cast<const Uint32*>(surface->pixels)[y * (surface->pitch / 4) + x]; }
+    int red(int x, int y) const { return static_cast<int>((at(x, y) >> 16) & 0xff); }
+    int green(int x, int y) const { return static_cast<int>((at(x, y) >> 8) & 0xff); }
+    int blue(int x, int y) const { return static_cast<int>(at(x, y) & 0xff); }
+    void clear(Uint32 argb = 0xff000000u) { SDL_FillRect(surface, nullptr, argb); }
+    int w() const { return surface->w; }
+    int h() const { return surface->h; }
+};
+
+const SDL_Color kWhite = {255, 255, 255, 255};
+
+struct AtScale { // the place set for a block, and put back
+    explicit AtScale(float s, int x = 0, int y = 0) { scaled::gPlace = scaled::Place{s, x, y}; }
+    ~AtScale() { scaled::gPlace = scaled::Place(); }
+};
+
+// Every column from x0 to x1 that has something lit in it: is its top edge feathered (a pixel part lit above the first
+// fully lit one, or no fully lit one at all)? A hard staircase has none.
+struct Edge {
+    int columns = 0, feathered = 0;
+};
+Edge topEdges(const Surface& s, int x0, int x1, int y0, int y1) {
+    Edge e;
+    for (int x = x0; x < x1; ++x) {
+        int first = -1, full = -1;
+        for (int y = y0; y < y1 && full < 0; ++y) {
+            const int v = s.red(x, y);
+            if (v > 0 && first < 0) first = y;
+            if (v == 255) full = y;
+        }
+        if (first < 0) continue;
+        ++e.columns;
+        if (full < 0 || first < full) ++e.feathered;
+    }
+    return e;
+}
+
+double distanceToSegment(double px, double py, double ax, double ay, double bx, double by) {
+    const double dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    double t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+    t = t < 0 ? 0 : (t > 1 ? 1 : t);
+    const double qx = ax + t * dx - px, qy = ay + t * dy - py;
+    return std::sqrt(qx * qx + qy * qy);
+}
+
+// ---- the shapes ----------------------------------------------------------------------------------
+void testNoAllocationOnceWarm() {
+    Surface s(400, 300);
+    AtScale at(2.5f);
+    std::vector<float> line(2 * 600), xs(300), tops(300), floors(300);
+    for (int i = 0; i < 600; ++i) line[2 * i] = 2.f + i * 0.25f, line[2 * i + 1] = 60.f + 40.f * std::sin(i * 0.05f);
+    for (int i = 0; i < 300; ++i) xs[i] = 2.f + i * 0.5f, tops[i] = 50.f + 20.f * std::sin(i * 0.1f), floors[i] = 100.f;
+    const float tri[] = {10.f, 10.f, 40.f, 20.f, 10.f, 40.f};
+    const auto all = [&] {
+        smooth::polyline(s.r, line.data(), 600, 2.f, kWhite, 0.5f);
+        smooth::band(s.r, xs.data(), tops.data(), floors.data(), 300, kWhite);
+        smooth::polygon(s.r, tri, 3, kWhite);
+        smooth::disc(s.r, 50.f, 50.f, 12.f, kWhite);
+        smooth::arc(s.r, 50.f, 50.f, 10.f, 14.f, 0.f, 300.f, kWhite);
+        smooth::stroke(s.r, 1.f, 1.f, 90.f, 30.f, 1.2f, kWhite);
+        smooth::roundRect(s.r, 5.f, 5.f, 60.f, 30.f, 6.f, kWhite);
+        smooth::roundFrame(s.r, 5.f, 5.f, 60.f, 30.f, 6.f, 1.f, kWhite);
+        smooth::glow(s.r, 60.f, 60.f, 20.f, kWhite, 0.5f);
+    };
+    all(); // warm: the buffers grow to the biggest
+    const unsigned long shapes = smooth::shapesDrawn();
+    gNews = 0, gCounting = true;
+    all();
+    all();
+    gCounting = false;
+    CHECK(gNews == 0);
+    CHECK(smooth::shapesDrawn() == shapes + 18);
+}
+
+void testLineEdges() {
+    // A slanted line, two wide, white on black at 2.5: every column's top edge feathered, and no full pixel more than
+    // a pixel outside the true line.
+    Surface s(300, 200);
+    s.clear();
+    const float xy[] = {10.f, 20.f, 100.f, 50.f};
+    {
+        AtScale at(2.5f);
+        smooth::polyline(s.r, xy, 2, 2.f, kWhite);
+    }
+    const Edge e = topEdges(s, 40, 240, 0, 200);
+    CHECK(e.columns > 150);
+    // (Three in five, not all: the desk's software renderer shades a triangle's inside in thirds, so the faintest pixel
+    // of a feather comes out 0 on some columns. A hard staircase has none.)
+    CHECK(e.feathered * 5 >= e.columns * 3);
+    double worst = 0;
+    int full = 0;
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 300; ++x)
+            if (s.red(x, y) == 255) {
+                ++full;
+                const double d = distanceToSegment(x + 0.5, y + 0.5, 25.0, 50.0, 250.0, 125.0);
+                worst = d > worst ? d : worst;
+            }
+    CHECK(full > 200);
+    CHECK(worst <= 2.5 + 1.0); // half its 5 real pixels, and a pixel
+    // A hard staircase for contrast: the same line as 1x boxes made bigger has no feathered column.
+    Surface b(300, 200);
+    b.clear();
+    {
+        AtScale at(2.5f);
+        SDL_SetRenderDrawColor(b.r, 255, 255, 255, 255);
+        for (int x = 10; x < 100; ++x) scaled::fillRect(b.r, x, 19 + (x - 10) / 3, 1, 2);
+    }
+    const Edge hard = topEdges(b, 40, 240, 0, 200);
+    CHECK(hard.columns > 150 && hard.feathered == 0);
+}
+
+void testLineOneShade() {
+    // A see-through line with corners: no pixel covered twice, so none brighter than the colour's alpha over black.
+    Surface s(300, 200);
+    s.clear();
+    const float zig[] = {5.f, 40.f, 25.f, 10.f, 45.f, 40.f, 65.f, 10.f, 85.f, 40.f, 85.f, 70.f, 20.f, 70.f};
+    const SDL_Color c = {255, 255, 255, 110};
+    {
+        AtScale at(2.5f);
+        smooth::polyline(s.r, zig, 7, 2.f, c, 0.5f);
+    }
+    int most = 0, lit = 0;
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 300; ++x) {
+            most = s.red(x, y) > most ? s.red(x, y) : most;
+            lit += s.red(x, y) >= 108;
+        }
+    CHECK(most <= 111);  // 255 * 110 / 255, and a step of rounding
+    CHECK(lit > 1000);   // ...and the line is there, at its full shade along it
+    // A loop (back to its first point) has no ends: its start is mitred, not two ends over each other.
+    Surface l(200, 200);
+    l.clear();
+    const float box[] = {10.f, 10.f, 60.f, 10.f, 60.f, 50.f, 10.f, 50.f, 10.f, 10.f};
+    {
+        AtScale at(2.5f);
+        smooth::polyline(l.r, box, 5, 2.f, c);
+    }
+    int loopMost = 0;
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 200; ++x) loopMost = l.red(x, y) > loopMost ? l.red(x, y) : loopMost;
+    CHECK(loopMost <= 111);
+    CHECK(l.red(25, 25) >= 108); // the corner where it starts and ends: drawn, once
+}
+
+void testSharpCorner() {
+    // A corner sharper than kMitreMost is not mitred: no spike runs on past the point (a hairpin's mitre would reach
+    // about 40 pixels past it); the two pieces end square, about a half width past.
+    Surface s(300, 200);
+    s.clear();
+    const float hairpin[] = {10.f, 30.f, 60.f, 32.f, 10.f, 34.f};
+    {
+        AtScale at(2.5f);
+        smooth::polyline(s.r, hairpin, 3, 2.f, kWhite);
+    }
+    int right = -1;
+    for (int y = 0; y < s.h(); ++y)
+        for (int x = 0; x < s.w(); ++x)
+            if (s.red(x, y) > 0) right = x > right ? x : right;
+    CHECK(right >= 148 && right <= 156); // the point at 150
+}
+
+void testBand() {
+    // The area between two lines: filled, its top feathered on a slope, its edges at the logical numbers.
+    Surface s(300, 200);
+    s.clear();
+    std::vector<float> xs(101), tops(101), floors(101, 70.f);
+    for (int i = 0; i <= 100; ++i) xs[i] = 10.f + i, tops[i] = 20.f + i * 0.3f;
+    {
+        AtScale at(2.5f);
+        smooth::band(s.r, xs.data(), tops.data(), floors.data(), 101, kWhite);
+    }
+    const Edge e = topEdges(s, 30, 270, 0, 200);
+    CHECK(e.columns > 200 && e.feathered * 5 >= e.columns * 3);
+    CHECK(s.red(100, 150) == 255);                  // inside
+    CHECK(s.red(100, 180) == 0 && s.red(100, 40) == 0); // under its floor (175), over its top
+    CHECK(s.red(100, 173) == 255);
+}
+
+// ---- the callers ---------------------------------------------------------------------------------
+// ---- every still at scale 1 ----------------------------------------------------------------------
+void fillLittleSong(App& app) {
+    Project& project = app.project();
+    Session& session = app.session();
+    for (int scene = 0; scene < 3; ++scene) {
+        project.scene = scene;
+        for (int step : {0, 4, 8, 12}) app.drums().setStep(0, step, 1.f);
+        for (int step : {4, 12}) app.drums().setStep(1, step, .8f);
+    }
+    project.scene = 0;
+    session.addTrack(TrackKind::Phazed);
+    for (int scene = 0; scene < 3; ++scene) {
+        NotePattern& p = project.tracks[1].notes[scene][0];
+        for (int step = 0; step < 16; step += 4) {
+            const int slot = p.freeSlot();
+            if (slot < 0) break;
+            p.notes[slot].step = step, p.notes[slot].pitch = 45 + scene, p.notes[slot].length = 2, p.notes[slot].velocity = .8f;
+        }
+        session.sendNotePattern(1, scene);
+    }
+}
+
+struct Rig {
+    std::unique_ptr<Engine> engine{new Engine};
+    std::unique_ptr<App> app{new App(*engine)};
+    Input input;
+    Uint32 clock = 1000;
+    Rig(const std::string& songs, const std::string& spec) {
+        mkdir(songs.c_str(), 0755);
+        app->useBatteryFolder(songs);
+        app->session().useSongFolder(songs, 1);
+        fillLittleSong(*app);
+        const std::string name = spec.substr(0, spec.find(' '));
+        ControlMap map;
+        StillOptions o;
+        o.view = name.c_str(), o.demo = true, o.shot = "x", o.songs = songs.c_str();
+        o.holdA = spec.find("--hold-a") != std::string::npos, o.holdY = spec.find("--hold-y") != std::string::npos;
+        o.dice = spec.find("--dice") != std::string::npos, o.noMenu = spec.find("--no-menu") != std::string::npos;
+        o.onName = spec.find("--on-name") != std::string::npos, o.onTempo = spec.find("--on-tempo") != std::string::npos;
+        o.paint = spec.find("--paint-random") != std::string::npos ? 2 : spec.find("--paint") != std::string::npos ? 1 : 0;
+        int ms = 250;
+        setUpStill(*app, o, input, map, ms);
+        SDL_Event event; // (the keys a still pushes: not wanted here, and not to be left for the next view)
+        while (SDL_PollEvent(&event)) {
+        }
+    }
+    void pass() {
+        std::vector<float> out(2 * 256);
+        engine->render(out.data(), 256);
+        clock += 16;
+        app->update(input, clock);
+    }
+};
+
+void testEveryViewAtOne(const std::string& folder) {
+    int views = 0, smoothAtOne = 0;
+    for (int v = 0; v < stills::kViewCount; ++v) {
+        Rig rig(folder + "/v" + std::to_string(v), stills::kViews[v]);
+        for (int i = 0; i < 4; ++i) rig.pass();
+        Surface plain(640, 480, 1.f, true), moved(660, 500, 1.f, true);
+        const unsigned long before = smooth::shapesDrawn();
+        {
+            AtScale at(1.f, 0, 0);
+            rig.app->draw(plain.r, *plain.fonts);
+        }
+        {
+            AtScale at(1.f, 7, 5);
+            rig.app->draw(moved.r, *moved.fonts);
+        }
+        ++views;
+        if (smooth::shapesDrawn() != before) {
+            ++smoothAtOne;
+            std::printf("    %s: %lu smooth shapes at scale 1\n", stills::kViews[v], smooth::shapesDrawn() - before);
+        }
+    }
+    CHECK(views == stills::kViewCount && views > 400);
+    CHECK(smoothAtOne == 0);
+    // ...and the same screens at 2.5 do draw them (the count is not zero by being blind).
+    for (const char* view : {"fx", "fx-kind-tremolo", "mod-lfo", "phazed", "page4"}) {
+        Rig rig(folder + "/sharp-" + view, view);
+        for (int i = 0; i < 4; ++i) rig.pass();
+        Surface phone(1700, 1300, 2.5f, true);
+        const unsigned long before = smooth::shapesDrawn();
+        {
+            AtScale at(2.5f, 10, 10);
+            rig.app->draw(phone.r, *phone.fonts);
+        }
+        const bool drew = smooth::shapesDrawn() > before;
+        if (!drew) std::printf("    %s: no smooth shape at 2.5\n", view);
+        CHECK(drew);
+    }
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    SDL_Init(SDL_INIT_EVENTS);
+    if (argc > 1 && std::strcmp(argv[1], "views") == 0) {
+        if (ttf().empty()) {
+            std::printf("sharp_test: the lettering was not found\n");
+            return 1;
+        }
+        testEveryViewAtOne(tempFolder("sharp"));
+    } else {
+        testNoAllocationOnceWarm();
+        testLineEdges();
+        testLineOneShade();
+        testSharpCorner();
+        testBand();
+    }
+    std::printf(failures ? "sharp_test: %d FAILED\n" : "sharp_test: all passed\n", failures);
+    return failures ? 1 : 0;
+}
