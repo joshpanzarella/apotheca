@@ -207,7 +207,7 @@ module's knobs and menu items in its own range and usual value; the two sync swi
 CROSS, REVERSE, MUTUAL: nothing lost, CROSS wins in the module). Macros: the module's six CV jacks (V SHAPE, Z SHAPE,
 XFADE, DEPTH, WIDTH, CHANCE), then ASYM and RELEASE. Ten presets (SELF), the first the module as it comes. Z follows V
 (the module with Z's V/OCT empty). A knob turned glides there over about 10 ms. **OPEN: the presets; the keys (8).**
-The level (a key at 0.14 of full scale, was 0.25) was set by fix 5 (section 7).
+The level (a key at 0.13 of full scale, was 0.25) was set by fix 5 (section 7).
 
 ### Cost (measured on this desk, 2026-12-02, under load: 12 to 17 on 4 cores, so high)
 
@@ -287,7 +287,7 @@ CLAIRAUDIENT after MORPH in the memory-only `SynthKind`); a song names them by w
    SPREAD and CHAOS RATE, and its name on screen (LIQUID now). OPEN; the owner is undecided on LIQUID (2026-12-03).
    The ports' presets are not a concern (owner, 2026-12-03).
 4. **CLAIRAUDIENT's keys, level and presets** (8, 0.25, ten SELF presets), its page layout. OPEN. The level is
-   decided: lower it (2026-12-03); 0.14 now (section 7, fix 5). (The setting is OVERSAMPLE: owner, 2026-12-03.)
+   decided: lower it (2026-12-03); 0.13 now (the owner's pick over 0.14, for 0.7 dB of room) (section 7, fix 5). (The setting is OVERSAMPLE: owner, 2026-12-03.)
 5. **Faster at the cost of the module's exact bits** (SIMD, rotation sines): OPEN; not done. (The bits already moved
    for the licence; the ear is still the judge.)
 
@@ -342,7 +342,7 @@ setting), and at 2X and up the core reads its knobs the sample they move. INVOLU
 line over the 64-sample tick (every setting). Figures in "Zipper noise" below (before -> now: CLAIRAUDIENT DEPTH,
 0.1 s sweep at 4X, -29.3 -> none; at 1X -38.7; INVOLUTION CUTOFF -31.9 -> -52.8).
 
-**Level (fix 5): 0.25 -> 0.14 of full scale.** At 0.25 eight keys peaked at up to 2.17 (+6.7 dBFS: preset 7, five
+**Level (fix 5): 0.25 -> 0.14 of full scale, then 0.13 (owner, 2026-12-03: 0.7 dB of room under the ceiling, not 0.1).** At 0.25 eight keys peaked at up to 2.17 (+6.7 dBFS: preset 7, five
 chords tried, struck together so the fresh oscillators start in step). A track at its usual LEVEL (0.65) puts
 that times 0.65 on the master, whose soft ceiling bends from 0.8: the gain must be under 0.142. At 0.14 the loudest
 through the engine is 0.790 (`testClairaudientLevel`, every preset); 0.15 reaches the ceiling. One key held, median
@@ -587,7 +587,7 @@ measurable; CLAIRAUDIENT's only while a macro or knob moves.
 | JX3P, MORPH, ACID, FM6, one key (first three presets) | -8 to -17 dBFS | -18 to -29 | |
 | PHYSIC, PHAZED, one key | -13 to -16 dBFS | -38 to -56 | |
 
-- **Fixed (fix 5): its level is 0.14 now, eight keys peak at -1.0 to +1.7 dBFS out of the synth (0.79 at most on
+- **Fixed (fix 5): its level is 0.13 now (measured below at 0.14, so about 0.6 dB lower), eight keys peak at -1.0 to +1.7 dBFS out of the synth (0.79 at most on
   the master through a track at its usual LEVEL), one key held -20.0 to -23.6 dBFS RMS. DC one key -70 to -101 dBFS.**
   The rest of this block is as measured before the fixes.
 - **CLAIRAUDIENT is the loudest synth**: about 4 dB over JX3P and MORPH, the next loudest, key for key. Eight keys
