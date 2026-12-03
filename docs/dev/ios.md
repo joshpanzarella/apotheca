@@ -203,6 +203,17 @@ session's comes as an SDL event from `app/ios/ios_platform.mm` and is read in th
 - **The window** is SDL's full-screen one at 640 x 480 logical, stretched, until the crisp drawing at 2.5x (the look
   half of batch 0) lands.
 
+## Built on GitHub (CI)
+
+`.github/workflows/ios.yml` builds the app on GitHub's own Macs on every push to main that touches the code: the same
+CMake command as step 5 above, then `xcodebuild` unsigned for the phone (`iphoneos`) and the Simulator, then it checks
+the bundle holds the program, `Info.plist`, the lettering, the chord packs (19) and the licences. **Green since
+2026-12-03**, so the first build on the owner's Mac should configure and compile as it does there. Its first run found
+one real fault (fixed): the packs and licences were copied by a POST_BUILD step to a literal
+`Release${EFFECTIVE_PLATFORM_NAME}` folder beside the app; they are now the target's resources. Still not checked by
+it: signing, running, the controller, the sound, the screen. Results: the repo's Actions tab, or
+`gh api repos/joshpanzarella/apotheca/actions/runs`.
+
 ## Not yet checked on a Mac (the first-run list)
 
 1. That CMake's Xcode generator configures SDL2 2.32.10 for iOS. SDL's own CI builds its CMake for iOS with Ninja, not
