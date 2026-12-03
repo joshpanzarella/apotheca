@@ -3757,6 +3757,8 @@ constexpr auto kSpinMost = std::chrono::milliseconds(1);
 void Engine::workerLoop(void (*atStart)()) {
     if (atStart) atStart();
     std::uint64_t seen = 0;
+    bool flushing = flush_.load(std::memory_order_relaxed);
+    flushDenormals(flushing);
     for (;;) {
         {
             std::unique_lock<std::mutex> lock(wakeMutex_);
@@ -3767,13 +3769,16 @@ void Engine::workerLoop(void (*atStart)()) {
             if (quitWorkers_.load()) return;
             seen = wakeGen_;
         }
-        flushDenormals(flush_.load(std::memory_order_relaxed)); // this thread only renders: as the engine is set, each time
         // Awake for the block: every list that opens is taken from at once, with no wake; asleep again when the block
         // ends (inBlock_), or when nothing has come for kSpinMost.
         auto since = std::chrono::steady_clock::now();
         for (unsigned spins = 1;; ++spins) {
             const std::uint32_t claim = claims_.load(std::memory_order_acquire);
             if ((claim & 0xffffu) < (claim >> 16)) { // open, with a place left
+                // Flush-to-zero as the engine is set now, each list (this thread only renders; awake across blocks, it
+                // would otherwise keep a setting from before it was changed: effects_test holds "from the next chunk").
+                const bool flush = flush_.load(std::memory_order_relaxed);
+                if (flush != flushing) flushDenormals(flushing = flush);
                 helperTracks_.fetch_add(static_cast<std::uint64_t>(shareOutTracks()), std::memory_order_relaxed);
                 since = std::chrono::steady_clock::now();
                 spins = 0;

@@ -1110,6 +1110,8 @@ The owner's SPEED TEST on BUILD 1256 (pinned, device interrupts off the sound's 
   sleeps too, and `renderChunk` wakes any sleeping helper when it opens a list (so a track the block's own commands
   bring is shared out at once). A wake missed (a helper just going to sleep as the list opens) only costs help, never
   sound: the audio thread always works the list through itself, and waits only for tracks a helper has taken.
+- **Flush-to-zero is read again before each list a helper takes** (it was set on each wake, once a chunk). Awake
+  across blocks, a helper kept the old setting after `setFlushDenormals(false)`; `effects_test` part 3 caught it.
 - **The sound is the same to the bit** (the chunks are cut exactly as before; the mix is in track order):
   `speed_test testHandOff` holds the busiest song with 24 MODs on 1 and 3 helpers against none, and counts the wakes
   (`Engine::helperWakes`: under one in three chunks; one track wakes no one; a track brought mid-block is shared out), and
