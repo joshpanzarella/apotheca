@@ -50,7 +50,7 @@ bool inPart(int preset) { return preset % gParts == gPart; }
 // Where the added built-ins end: past them come the engine's later ones (FM-6's ROM 2A, 3A and 4A).
 int addedEnd(TrackKind kind) { return builtInPresets(kind) - laterEnginePresets(kind); }
 
-const TrackKind kSynths[] = {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph};
+const TrackKind kSynths[] = {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph, TrackKind::Clairaudient};
 
 struct Rig {
     std::unique_ptr<Engine> engine{new Engine};

@@ -14,9 +14,9 @@ namespace apotheca {
 namespace {
 
 std::vector<UserPreset>& userList(TrackKind kind) {
-    static std::vector<UserPreset> phazedOnes, jx3pOnes, fm6Ones, physicOnes, acidOnes, cloudOnes, morphOnes;
+    static std::vector<UserPreset> phazedOnes, jx3pOnes, fm6Ones, physicOnes, acidOnes, cloudOnes, morphOnes, clairaudientOnes;
     return kind == TrackKind::Jx3p ? jx3pOnes : kind == TrackKind::Fm6 ? fm6Ones : kind == TrackKind::Physic ? physicOnes : kind == TrackKind::Acid ? acidOnes
-         : kind == TrackKind::Cloud ? cloudOnes : kind == TrackKind::Morph ? morphOnes : phazedOnes;
+         : kind == TrackKind::Cloud ? cloudOnes : kind == TrackKind::Morph ? morphOnes : kind == TrackKind::Clairaudient ? clairaudientOnes : phazedOnes;
 }
 
 // The preset functions every spec uses: the engine's built-in presets first, then the ones the app's
@@ -853,6 +853,76 @@ void roll(TrackData& t, unsigned seed) {
     v[EnvCutoff] = ps::between(seed, 23, -30, 60);
 }
 } // namespace mo
+
+// ---- CLAIRAUDIENT ------------------------------------------------------------------------
+// The plan: docs/plans/shapetaker-ports-plan.md, section 4. PHONE ONLY (instruments.cpp). Twenty-three
+// settings on four pages, each the module's knob or menu item in its own range (clairaudient_rule.hpp):
+// OSC (the two oscillators, V and Z, and the crossfade between them), VOICE (the sync, the stereo crossfade,
+// VINTAGE, NOISE and CLEAN, the module's oversampling: the device's word, as OVERSAMPLING is the synth that
+// went's), FORMANT and AMP (the port's own envelope and LEVEL).
+
+namespace cla {
+using namespace clairaudient;
+
+const char* const kPages[5] = {"MAIN", "OSC", "VOICE", "FORMANT", "AMP"};
+struct Item { int id; const char* name; };
+const Item kOsc[] = {{VOctave, "V OCTAVE"}, {ZSemi, "Z SEMI"}, {VFine, "V FINE"}, {ZFine, "Z FINE"},
+                     {VShape, "V SHAPE"}, {ZShape, "Z SHAPE"}, {Wave, "WAVE"}, {Xfade, "XFADE"}};
+const Item kVoice[] = {{Sync, "SYNC"}, {Chance, "CHANCE"}, {Fade, "FADE"}, {Vintage, "VINTAGE"}, {Noise, "NOISE"}, {Oversample, "CLEAN"}};
+const Item kFormant[] = {{Depth, "DEPTH"}, {Ratio, "RATIO"}, {Asym, "ASYM"}, {Width, "WIDTH"}};
+const Item kAmp[] = {{Attack, "ATTACK"}, {Decay, "DECAY"}, {Sustain, "SUSTAIN"}, {Release, "RELEASE"}, {Level, "LEVEL"}};
+struct Page { const Item* items; int count; };
+const Page kPageItems[5] = {{nullptr, 0}, {kOsc, 8}, {kVoice, 6}, {kFormant, 4}, {kAmp, 5}};
+static_assert(8 + 6 + 4 + 5 == kSettings, "every setting is on one page");
+
+// A player's own preset is written over the FIRST preset's sound (as PHYSIC's, ACID's, MORPH's).
+void loadPreset(TrackData& t, int index) {
+    if (const std::vector<int>* own = Presets<Clairaudient, TrackKind::Clairaudient>::own(index)) {
+        t.clairaudient = Clairaudient::presetPatch(0);
+        for (int id = 0; id < kSettings && id < static_cast<int>(own->size()); ++id) t.clairaudient.value[id] = settingHeld(id, (*own)[id]);
+    } else {
+        t.clairaudient = Clairaudient::presetPatch(index);
+    }
+}
+int* values(TrackData& t) { return t.clairaudient.value; }
+
+void settingText(int id, int value, char* out, int size) {
+    const std::size_t n = static_cast<std::size_t>(size);
+    switch (id) {
+    case VOctave: std::snprintf(out, n, "%+d", value); return;
+    case ZSemi: std::snprintf(out, n, "%+d ST", value); return;
+    case VFine: case ZFine: std::snprintf(out, n, "%+d CENTS", value); return;
+    case Xfade:
+        if (value <= 0) std::snprintf(out, n, "V ONLY");
+        else if (value >= 100) std::snprintf(out, n, "Z ONLY");
+        else std::snprintf(out, n, "V %d / Z %d", 100 - value, value);
+        return;
+    case Sync: std::snprintf(out, n, "%s", syncName(value)); return;
+    case Ratio: std::snprintf(out, n, "%s", ratioName(value)); return;
+    case Width: std::snprintf(out, n, "%d%%", value * 2); return; // the module's: 50 is the natural 100%
+    case Wave: std::snprintf(out, n, "%s", value ? "PWM" : "SIGMOID"); return;
+    case Fade: std::snprintf(out, n, "%s", value ? "SWAP" : "EQUAL"); return;
+    case Noise:
+        if (value <= 0) std::snprintf(out, n, "OFF");
+        else std::snprintf(out, n, "%d%%", value);
+        return;
+    case Oversample: std::snprintf(out, n, "%dX", oversampleOf(value)); return;
+    case Attack: return mo::secondsText(envelope::attackSeconds(static_cast<float>(value)), out, n);
+    case Decay: case Release: return mo::secondsText(envelope::fallSeconds(static_cast<float>(value)), out, n);
+    case Level: std::snprintf(out, n, "%+d DB", value); return;
+    default: std::snprintf(out, n, "%d%%", value); return; // the SHAPEs, CHANCE, DEPTH, ASYM, VINTAGE, SUSTAIN
+    }
+}
+// No macro is a choice: each reads -100 to +100 about the patch.
+void macroText(int, float v, char* out, int size) { plusMinus(v, out, size); }
+bool envelopePage(int) { return false; }
+int itemCount(int page) { return page >= 1 && page < 5 ? kPageItems[page].count : 0; }
+void item(int page, int index, int& id, const char*& name) {
+    const Item& it = kPageItems[page].items[index];
+    id = it.id;
+    name = it.name;
+}
+} // namespace cla
 } // namespace
 
 const char* const kJaxepBankNote = "1983 BOOKLET, SPEEDS GUESSED";
@@ -880,7 +950,7 @@ const std::vector<UserPreset>& userPresets(TrackKind kind) { return userList(kin
 int enginePresets(TrackKind kind) {
     return kind == TrackKind::Jx3p ? Jx3p::presetCount() : kind == TrackKind::Phazed ? Phazed::presetCount() : kind == TrackKind::Fm6 ? fm6::kPresetsListedFirst
          : kind == TrackKind::Physic ? Physic::presetCount() : kind == TrackKind::Acid ? Acid::presetCount() : kind == TrackKind::Cloud ? Cloud::presetCount()
-         : kind == TrackKind::Morph ? Morph::presetCount() : 0;
+         : kind == TrackKind::Morph ? Morph::presetCount() : kind == TrackKind::Clairaudient ? Clairaudient::presetCount() : 0;
 }
 
 namespace {
@@ -924,7 +994,8 @@ const UserPreset* listedPreset(TrackKind kind, int index) {
 int settingCount(TrackKind kind) {
     return kind == TrackKind::Jx3p ? static_cast<int>(jx3p::kSettings) : kind == TrackKind::Phazed ? static_cast<int>(phazed::kSettings) : kind == TrackKind::Fm6 ? static_cast<int>(fm6::kSettings)
          : kind == TrackKind::Physic ? static_cast<int>(physic::kSettings) : kind == TrackKind::Acid ? static_cast<int>(acid::kSettings)
-         : kind == TrackKind::Cloud ? static_cast<int>(cloud::kSettings) : kind == TrackKind::Morph ? static_cast<int>(morph::kSettings) : 0;
+         : kind == TrackKind::Cloud ? static_cast<int>(cloud::kSettings) : kind == TrackKind::Morph ? static_cast<int>(morph::kSettings)
+         : kind == TrackKind::Clairaudient ? static_cast<int>(clairaudient::kSettings) : 0;
 }
 int shownSettingCount(TrackKind kind) { return kind == TrackKind::Fm6 ? fm::kShownSettings : settingCount(kind); }
 
@@ -1002,6 +1073,18 @@ const SynthSpec& morphSpec() {
     return spec;
 }
 
+// CLAIRAUDIENT's macros are the engine's eight (clairaudient::Macro): the module's six CV jacks (V SHAPE, Z SHAPE, XFADE,
+// DEPTH, WIDTH, CHANCE), with ASYM before CHANCE, and RELEASE; none a choice. Its WiFi page reads every setting as the device
+// does. No roll: Y on MAIN does nothing.
+const SynthSpec& clairaudientSpec() {
+    static const SynthSpec spec = {"CLAIRAUDIENT", Presets<Clairaudient, TrackKind::Clairaudient>::count, Presets<Clairaudient, TrackKind::Clairaudient>::name,
+                                   Presets<Clairaudient, TrackKind::Clairaudient>::category, cla::loadPreset, cla::values,
+                                   clairaudient::settingMin, clairaudient::settingMax, cla::settingText,
+                                   {"V SHAPE", "Z SHAPE", "XFADE", "DEPTH", "WIDTH", "ASYM", "CHANCE", "RELEASE"}, cla::macroText,
+                                   5, cla::kPages, cla::itemCount, cla::item, cla::envelopePage, nullptr, true, nullptr, nullptr, nullptr, false, false};
+    return spec;
+}
+
 const std::vector<float>& cloudToneOutline() {
     static std::vector<float> peaks;
     if (peaks.empty()) {
@@ -1017,7 +1100,8 @@ const std::vector<float>& cloudToneOutline() {
 
 const SynthSpec* specFor(TrackKind kind) {
     return kind == TrackKind::Phazed ? &phazedSpec() : kind == TrackKind::Jx3p ? &jx3pSpec() : kind == TrackKind::Fm6 ? &fm6Spec()
-         : kind == TrackKind::Physic ? &physicSpec() : kind == TrackKind::Acid ? &acidSpec() : kind == TrackKind::Cloud ? &cloudSpec() : kind == TrackKind::Morph ? &morphSpec() : nullptr;
+         : kind == TrackKind::Physic ? &physicSpec() : kind == TrackKind::Acid ? &acidSpec() : kind == TrackKind::Cloud ? &cloudSpec() : kind == TrackKind::Morph ? &morphSpec()
+         : kind == TrackKind::Clairaudient ? &clairaudientSpec() : nullptr;
 }
 
 } // namespace apotheca

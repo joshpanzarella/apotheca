@@ -52,6 +52,8 @@
 //            TONE, MIX: a reverb that swells in after the sound
 //   SHIMMER  SHIMMER, DECAY (0.3 to 20 seconds), TONE, MIX: a reverb whose
 //            tail goes round an octave up, rising
+//   INVOLUTION CUTOFF, RESONANCE, FORM (low, band, high), CHAOS: two liquid filters, after the owner's
+//            Shapetaker module of that name. PHONE ONLY (phone_only.hpp)
 //   MASTER   GLUE (OFF, then a glue compressor's amount), PUNCH (its attack, 0.3 to 30 ms), LOUD (the limiter's
 //            drive, 0 to +12 dB), CEILING (OFF, -3, -2, -1, -0.5, -0.3 dB): a compressor into a limiter in one
 //            slot, either side off; always 3 ms late
@@ -81,7 +83,7 @@ namespace apotheca {
 
 // An effect's number: what a song in memory and a command call it. NEVER
 // reordered, never reused: new ones go at the end, before Count.
-enum class EffectKind { None, Filter, Drive, Delay, Reverb, Crush, Tape /* 6 */, Hall /* 7 */, Chorus /* 8 */, Comp /* 9 */, Saturate /* 10 */, Duck /* 11 */, Ping /* 12 */, Spring /* 13 */, Plate /* 14 */, Comb /* 15 */, Vowel /* 16 */, Eq /* 17 */, Fold /* 18 */, Fuzz /* 19 */, Ring /* 20 */, Wear /* 21 */, Limiter /* 22 */, Snap /* 23 */, Flanger /* 24 */, Ensemble /* 25 */, Phaser /* 26 */, Tremolo /* 27 */, Dub /* 28 */, Reverse /* 29 */, Stutter /* 30 */, Bloom /* 31 */, Shimmer /* 32 */, Wah /* 33 */, Pitch /* 34 */, Band /* 35 */, Master /* 36 */, Count };
+enum class EffectKind { None, Filter, Drive, Delay, Reverb, Crush, Tape /* 6 */, Hall /* 7 */, Chorus /* 8 */, Comp /* 9 */, Saturate /* 10 */, Duck /* 11 */, Ping /* 12 */, Spring /* 13 */, Plate /* 14 */, Comb /* 15 */, Vowel /* 16 */, Eq /* 17 */, Fold /* 18 */, Fuzz /* 19 */, Ring /* 20 */, Wear /* 21 */, Limiter /* 22 */, Snap /* 23 */, Flanger /* 24 */, Ensemble /* 25 */, Phaser /* 26 */, Tremolo /* 27 */, Dub /* 28 */, Reverse /* 29 */, Stutter /* 30 */, Bloom /* 31 */, Shimmer /* 32 */, Wah /* 33 */, Pitch /* 34 */, Band /* 35 */, Master /* 36 */, Involution /* 37: phone only */, Count };
 constexpr int kEffectKinds = static_cast<int>(EffectKind::Count);
 constexpr int kEffectParams = 4;
 
@@ -119,13 +121,17 @@ struct EffectInfo {
     // 50 Hz are on a push (gesture audit G19). Use effectPushes(). Every other row leaves it at 0, so the D-pad
     // lands where it always did.
     int pushes[kEffectParams] = {};
+    // A PHONE-ONLY kind (phone_only.hpp): made for the phone's speed. It is in every build and plays where
+    // it is; the list a player picks from offers it only where offerPhoneOnly() says. (INVOLUTION.)
+    bool phoneOnly = false;
 };
 // The row for a number. Anything that is not an effect gets NONE's row.
 const EffectInfo& effectInfo(EffectKind kind);
 
 // Every effect in the order a player meets them: the families in the list's
 // order and the types of each side by side. The number is not the order.
-// Place 0 is NONE.
+// Place 0 is NONE. A phone-only kind is in it only while offerPhoneOnly() (phone_only.hpp); so are
+// every list below that is made from it (families, types, a bus's).
 int effectListSize();
 EffectKind effectAt(int place);     // None for a place off either end
 int effectPlace(EffectKind kind);   // 0 (NONE's) for anything not in the list

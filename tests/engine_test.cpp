@@ -2842,6 +2842,14 @@ static void testEffectsOneByOne() {
             CHECK(through(*eq, in) != in);
             continue;
         }
+        if (kind == EffectKind::Involution) {
+            // No MIX: the module (Shapetaker's Involution) has none. As it comes it filters the sine; the rest of its
+            // house rules are shapetaker_test's.
+            std::unique_ptr<Effect> inv = makeEffect(kind, 48000.f, 120.f);
+            const std::vector<float> in = sine(330.f, 48000);
+            CHECK(through(*inv, in) != in);
+            continue;
+        }
         if (kind == EffectKind::Tremolo) {
             // No MIX: DEPTH 0 is the sound untouched, to the bit; as it comes (DEPTH 50%) it is not (effects_test, testTremolo).
             std::unique_ptr<Effect> trem = makeEffect(kind, 48000.f, 120.f);

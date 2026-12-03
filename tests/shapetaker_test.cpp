@@ -1,0 +1,782 @@
+// THE SHAPETAKER PORTS (docs/plans/shapetaker-ports-plan.md): CLAIRAUDIENT (an instrument) and INVOLUTION
+// (a FILTER type), both PHONE ONLY (phone_only.hpp).
+//
+// How faithful they are to the owner's modules is measured by tools/shapetaker_compare/ (the modules' own
+// code run beside the ports: it needs the Shapetaker checkout, so it is not a ctest). What it found is
+// pinned here as checksums of the ports (--print makes them again), so a change to a port's sound shows.
+// Then the house rules: the same however cut into blocks, silence costs nothing and sleeps, NaN in is
+// silence, nothing allocates on the audio thread, the list offers them only where it should.
+//
+// NOBODY HAS HEARD THE PORTS IN APOTHECA. Since 2026-12-03 they run on the house's resamplers and 2^x
+// (house.hpp, for the licence), not Rack's: the comparison says how far that moved them (the plan, "How
+// faithful": every third-octave band below 16 kHz within 0.5 dB of the module's, MUTUAL sync aside).
+//
+//   shapetaker_test                 all of them
+//   shapetaker_test testBlocks ...  just those
+//   shapetaker_test --print         the checksums, to paste in (only from code known to be right)
+//   shapetaker_test --measure       the costs
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <new>
+#include <string>
+#include <vector>
+
+#include "apotheca/clairaudient.hpp"
+#include "apotheca/clairaudient_rule.hpp"
+#include "apotheca/effects.hpp"
+#include "apotheca/engine.hpp"
+#include "apotheca/morph.hpp"
+#include "apotheca/phone_only.hpp"
+#include "measure.hpp"
+#include "shapetaker/clairaudient_core.hpp"
+#include "shapetaker/involution_core.hpp"
+#include "shapetaker/house.hpp"
+
+using namespace apotheca;
+
+// ---- counted new: nothing on the audio thread allocates --------------------------------------------------
+#pragma GCC diagnostic ignored "-Wfree-nonheap-object"
+static long gNews = 0;
+static void* countedNew(std::size_t size) {
+    ++gNews;
+    void* p = std::malloc(size ? size : 1);
+    if (!p) throw std::bad_alloc();
+    return p;
+}
+void* operator new(std::size_t size) { return countedNew(size); }
+void* operator new[](std::size_t size) { return countedNew(size); }
+void operator delete(void* p) noexcept { std::free(p); }
+void operator delete[](void* p) noexcept { std::free(p); }
+void operator delete(void* p, std::size_t) noexcept { std::free(p); }
+void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
+
+static int failures = 0;
+#define CHECK(cond)                                                        \
+    do {                                                                   \
+        if (!(cond)) {                                                     \
+            std::printf("FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);    \
+            ++failures;                                                    \
+        }                                                                  \
+    } while (0)
+
+static bool gPrint = false, gMeasure = false;
+
+// The maths library's own last bits (tanh, exp, sin, cos, pow): the checksums hold only where these do.
+static std::uint64_t mathsPrint() {
+    Sum sum;
+    std::vector<float> got;
+    for (int i = 0; i < 300; ++i) {
+        const float x = 0.0173f * static_cast<float>(i) - 2.6f;
+        got.push_back(std::tanh(x));
+        got.push_back(std::exp(-0.004f * static_cast<float>(i)));
+        got.push_back(std::sin(x * 3.f));
+        got.push_back(std::cos(x * 2.f));
+        got.push_back(std::pow(0.3f + 0.002f * static_cast<float>(i), 0.65f));
+        got.push_back(std::sqrt(0.01f * static_cast<float>(i)));
+    }
+    sum.add(got);
+    return sum.h;
+}
+static const std::uint64_t kMathsPrint = 0x91da20c32303196cull; // --print (this desk, 2026-12-02)
+static bool sameMaths() { return mathsPrint() == kMathsPrint; }
+
+// ---- a sound to filter ----------------------------------------------------------------------------------
+static void testSound(std::vector<float>& l, std::vector<float>& r, std::size_t frames, std::uint32_t seed = 7) {
+    Noise n(seed);
+    l.assign(frames, 0.f), r.assign(frames, 0.f);
+    double p = 0.0;
+    for (std::size_t i = 0; i < frames; ++i) {
+        p += 110.0 / 48000.0;
+        if (p >= 1.0) p -= 1.0;
+        l[i] = static_cast<float>(0.6 * (2.0 * p - 1.0) + 0.1 * n.next());
+        r[i] = static_cast<float>(0.5 * std::sin(2.0 * kPi * 3.0 * p) + 0.2 * n.next());
+    }
+}
+
+static std::unique_ptr<Effect> involution(float cutoff = 0.7f, float res = 0.5f, float form = 0.f, float chaos = 0.25f) {
+    std::unique_ptr<Effect> fx = makeEffect(EffectKind::Involution, 48000.f, 120.f);
+    fx->setParam(0, cutoff), fx->setParam(1, res), fx->setParam(2, form), fx->setParam(3, chaos);
+    fx->reset();
+    return fx;
+}
+// Runs `fx` over the sound in blocks: `cut` 0 a fixed 64, else a roll of 1..97 from it.
+static void runBlocks(Effect& fx, std::vector<float>& l, std::vector<float>& r, std::uint32_t cut) {
+    std::size_t at = 0;
+    while (at < l.size()) {
+        int frames = 64;
+        if (cut) {
+            cut = cut * 1103515245u + 12345u;
+            frames = 1 + static_cast<int>((cut >> 16) % 97);
+        }
+        if (at + static_cast<std::size_t>(frames) > l.size()) frames = static_cast<int>(l.size() - at);
+        fx.process(&l[at], &r[at], frames);
+        at += static_cast<std::size_t>(frames);
+    }
+}
+
+// ---- the house's helpers (house.hpp: in place of Rack's, for the licence) --------------------------------
+// A tone of `hz` at `rate`, 2^octaves times the plain rate, brought down: its level at the plain rate, in dB
+// (the last 4800 samples, after the filters settle).
+template <int OCTAVES>
+static double downLevelDb(double hz) {
+    using namespace apotheca::shapetaker;
+    Downsampler<OCTAVES> d;
+    const int f = 1 << OCTAVES;
+    const double rate = 48000.0 * f;
+    double sum = 0.0;
+    float buf[8];
+    long n = 0;
+    for (long i = 0; i < 9600; ++i) {
+        for (int j = 0; j < f; ++j, ++n) buf[j] = static_cast<float>(std::sin(6.283185307179586 * hz * static_cast<double>(n) / rate));
+        const float y = d.process(buf);
+        if (i >= 4800) sum += static_cast<double>(y) * y;
+    }
+    return 10.0 * std::log10(sum / 4800.0 / 0.5 + 1e-30);
+}
+// A tone of `hz` at the plain rate taken up: the level of what it puts out at `image` (2^octaves times the
+// rate, a Goertzel), in dB against the tone.
+template <int OCTAVES>
+static double upLevelDb(double hz, double image) {
+    using namespace apotheca::shapetaker;
+    Upsampler<OCTAVES> u;
+    const int f = 1 << OCTAVES;
+    const double rate = 48000.0 * f, w = 6.283185307179586 * image / rate;
+    double s1 = 0.0, s2 = 0.0;
+    float out[8];
+    long n = 0;
+    for (long i = 0; i < 9600; ++i) {
+        u.process(static_cast<float>(std::sin(6.283185307179586 * hz * static_cast<double>(i) / 48000.0)), out);
+        for (int j = 0; j < f; ++j)
+            if (i >= 4800) {
+                const double s0 = out[j] + 2.0 * std::cos(w) * s1 - s2;
+                s2 = s1, s1 = s0, ++n;
+            }
+    }
+    const double power = s1 * s1 + s2 * s2 - 2.0 * std::cos(w) * s1 * s2;
+    return 10.0 * std::log10(power / (0.25 * static_cast<double>(n) * static_cast<double>(n)) + 1e-30);
+}
+static void testHouseHelpers() {
+    using namespace apotheca::shapetaker;
+    float worst = 0.f;
+    for (int i = 0; i <= 1000; ++i) {
+        const float x = -5.f + 0.01f * static_cast<float>(i);
+        worst = std::fmax(worst, std::fabs(exp2Octaves(x) / std::exp2(x) - 1.f));
+    }
+    CHECK(worst < 1e-6f);
+    for (int k = -8; k <= 8; ++k) CHECK(exp2Octaves(static_cast<float>(k)) == std::ldexp(1.f, k));
+    CHECK(clamp(std::nanf(""), 0.f, 1.f) == 1.f && clamp(std::nanf(""), -1.f, 0.5f) == 0.5f); // a NaN to the top
+    CHECK(clamp(-3.f, 0.f, 1.f) == 0.f && clamp(0.25f, 0.f, 1.f) == 0.25f && clamp(3.f, 0.f, 1.f) == 1.f);
+    CHECK(clamp(0.f, 0.f, 1.f) == 0.f && clamp(1.f, 0.f, 1.f) == 1.f);
+    CHECK(clamp(-3, 0, 7) == 0 && clamp(9, 0, 7) == 7 && clamp(4, 0, 7) == 4);
+    CHECK(crossfade(2.f, 4.f, 0.25f) == 2.5f);
+    // ModuleTop: unity at DC; the modules' measured fall (-0.36 dB at 10 kHz, -2.0 at 16k, -4.6 at 20k) within
+    // a tenth of a dB.
+    {
+        ModuleTop top;
+        float y = 0.f;
+        for (int i = 0; i < 16; ++i) y = top.process(1.f);
+        CHECK(std::fabs(y - 1.f) < 1e-5f);
+        const double want[4][2] = {{1000.0, -0.0}, {10000.0, -0.36}, {16000.0, -2.01}, {20000.0, -4.56}};
+        for (const auto& w : want) {
+            ModuleTop t;
+            double sum = 0.0;
+            for (int i = 0; i < 4800; ++i) {
+                const float v = t.process(static_cast<float>(std::sin(6.283185307179586 * w[0] * i / 48000.0)));
+                if (i >= 2400) sum += static_cast<double>(v) * v;
+            }
+            CHECK(std::fabs(10.0 * std::log10(sum / 2400.0 / 0.5) - w[1]) < 0.1);
+        }
+    }
+    // Down: DC at unity; the modules' top (above); what would fold back into the plain band (above 28.8 kHz)
+    // 70 dB down.
+    {
+        Downsampler<2> d;
+        float ones[4] = {1.f, 1.f, 1.f, 1.f}, y = 0.f;
+        for (int i = 0; i < 64; ++i) y = d.process(ones);
+        CHECK(std::fabs(y - 1.f) < 1e-4f);
+    }
+    for (double hz : {100.0, 1000.0}) {
+        CHECK(std::fabs(downLevelDb<1>(hz)) < 0.02);
+        CHECK(std::fabs(downLevelDb<2>(hz)) < 0.02);
+        CHECK(std::fabs(downLevelDb<3>(hz)) < 0.02);
+    }
+    for (int o = 1; o <= 3; ++o) {
+        const double at16 = o == 1 ? downLevelDb<1>(16000.0) : (o == 2 ? downLevelDb<2>(16000.0) : downLevelDb<3>(16000.0));
+        CHECK(std::fabs(at16 + 2.01) < 0.1); // the half-bands flat, the top's fall alone
+    }
+    for (double hz : {28900.0, 33000.0, 40000.0, 47000.0}) {
+        CHECK(downLevelDb<1>(hz) < -68.0);
+        CHECK(downLevelDb<2>(hz) < -68.0);
+        CHECK(downLevelDb<3>(hz) < -68.0);
+    }
+    CHECK(downLevelDb<2>(60000.0) < -68.0 && downLevelDb<2>(90000.0) < -68.0); // the higher octave's own band
+    CHECK(downLevelDb<3>(100000.0) < -68.0 && downLevelDb<3>(180000.0) < -68.0);
+    // Up: DC at unity on every output; a 10 kHz tone's images (38 kHz, 58 kHz, 86 kHz) 68 dB down.
+    {
+        Upsampler<2> u;
+        float out[4] = {};
+        for (int i = 0; i < 64; ++i) u.process(1.f, out);
+        for (float v : out) CHECK(std::fabs(v - 1.f) < 1e-4f);
+    }
+    CHECK(std::fabs(upLevelDb<2>(10000.0, 10000.0) + 0.36) < 0.1); // the top's fall, as down
+    CHECK(std::fabs(upLevelDb<2>(1000.0, 1000.0)) < 0.02);
+    CHECK(upLevelDb<2>(10000.0, 38000.0) < -68.0);
+    CHECK(upLevelDb<2>(10000.0, 58000.0) < -68.0);
+    CHECK(upLevelDb<2>(10000.0, 86000.0) < -68.0);
+    // settle(): a stage rung down to the smallest numbers is let go to zero.
+    {
+        Downsampler<2> d;
+        float tiny[4] = {1e-25f, -1e-25f, 1e-25f, 1e-25f};
+        d.process(tiny);
+        d.settle();
+        for (const auto& st : d.stage) CHECK(st.loudest() == 0.f);
+        Upsampler<2> u;
+        float out[4];
+        u.process(1e-25f, out);
+        u.settle();
+        for (const auto& st : u.stage) CHECK(st.loudest() == 0.f);
+        u.process(0.5f, out);
+        u.settle();
+        CHECK(u.stage[0].loudest() > 0.f); // (and a real number kept)
+    }
+}
+
+// ---- INVOLUTION -----------------------------------------------------------------------------------------
+static void testInvolutionRow() {
+    const EffectInfo& info = effectInfo(EffectKind::Involution);
+    CHECK(static_cast<int>(EffectKind::Involution) == 37); // appended: never moves
+    CHECK(std::strcmp(info.word, "involution") == 0 && effectFromWord("involution") == EffectKind::Involution);
+    CHECK(info.family == EffectFamily::Filter && info.params == 4 && info.phoneOnly);
+    CHECK(std::strcmp(info.paramNames[0], "CUTOFF") == 0 && std::strcmp(info.paramNames[1], "RESONANCE") == 0);
+    char text[32];
+    effectParamText(EffectKind::Involution, 0, 0.f, text, sizeof text);
+    CHECK(std::strcmp(text, "20 HZ") == 0);
+    effectParamText(EffectKind::Involution, 0, 1.f, text, sizeof text);
+    CHECK(std::strcmp(text, "20.5 KHZ") == 0); // 20 Hz x 2^10
+    effectParamText(EffectKind::Involution, 2, 0.5f, text, sizeof text);
+    CHECK(std::strcmp(text, "BAND") == 0);
+    effectParamText(EffectKind::Involution, 2, 1.f, text, sizeof text);
+    CHECK(std::strcmp(text, "HIGH") == 0);
+    effectParamText(EffectKind::Involution, 2, 0.f, text, sizeof text);
+    CHECK(std::strcmp(text, "LOW") == 0);
+    effectParamText(EffectKind::Involution, 3, 0.25f, text, sizeof text);
+    CHECK(std::strcmp(text, "25%") == 0);
+    // FILTER's CUTOFF carries over by its reading.
+    CHECK(effectCarryFrom(EffectKind::Filter, EffectKind::Involution, 0) == 0);
+}
+
+// The list offers it only where offerPhoneOnly() says: not on the desk or the handheld by default.
+static void testPhoneOnlyList() {
+    CHECK(!offerPhoneOnly());
+    const int types = effectTypes(EffectKind::Filter), size = effectListSize();
+    CHECK(effectPlace(EffectKind::Involution) == 0);
+    for (int place = 0; place < effectListSize(); ++place) CHECK(effectAt(place) != EffectKind::Involution);
+    setOfferPhoneOnly(true);
+    CHECK(offerPhoneOnly());
+    CHECK(effectListSize() == size + 1 && effectTypes(EffectKind::Filter) == types + 1);
+    CHECK(effectPlace(EffectKind::Involution) > 0 && effectAt(effectPlace(EffectKind::Involution)) == EffectKind::Involution);
+    CHECK(effectTypeAt(EffectKind::Filter, effectTypeIndex(EffectKind::Involution)) == EffectKind::Involution);
+    CHECK(effectInfo(effectAt(effectPlace(EffectKind::Involution) - 1)).family == EffectFamily::Filter); // beside its family
+    setOfferPhoneOnly(false);
+    CHECK(effectListSize() == size && effectTypes(EffectKind::Filter) == types);
+    // Not offered is not gone: it is made, by number and by word, and plays.
+    CHECK(makeEffect(EffectKind::Involution, 48000.f, 120.f) != nullptr);
+}
+
+// The effect is the core x5 in, /5 out, to the bit with any cut of blocks.
+static void testInvolutionBlocks() {
+    std::vector<float> l0, r0;
+    testSound(l0, r0, 48000);
+    std::vector<float> a = l0, b = r0, c = l0, d = r0, e = l0, f = r0;
+    auto x = involution(0.6f, 0.8f, 0.3f, 0.7f), y = involution(0.6f, 0.8f, 0.3f, 0.7f), z = involution(0.6f, 0.8f, 0.3f, 0.7f);
+    runBlocks(*x, a, b, 0);
+    runBlocks(*y, c, d, 12345);
+    for (std::size_t i = 0; i < e.size(); ++i) z->process(&e[i], &f[i], 1);
+    CHECK(a == c && b == d && a == e && b == f);
+    CHECK(rmsOf(a) > 0.01 && rmsOf(b) > 0.01);
+    // The same through the core by hand.
+    shapetaker::InvolutionCore core;
+    core.setSampleRate(48000.f);
+    shapetaker::InvolutionCore::Controls ctl;
+    ctl.cutoffA = ctl.cutoffB = 0.6f;
+    ctl.resonanceA = ctl.resonanceB = shapetaker::LiquidFilter::RESONANCE_MIN + 0.8f * (shapetaker::LiquidFilter::RESONANCE_MAX - shapetaker::LiquidFilter::RESONANCE_MIN);
+    ctl.form = 0.3f, ctl.mod = 0.7f;
+    core.reset(ctl);
+    bool same = true;
+    for (std::size_t i = 0; i < l0.size(); ++i) {
+        float oa, ob;
+        core.control(ctl);
+        core.voice(ctl, l0[i] * 5.f, r0[i] * 5.f, oa, ob);
+        same = same && oa * (1.f / 5.f) == a[i] && ob * (1.f / 5.f) == b[i]; // (the effect's own sum)
+    }
+    CHECK(same);
+}
+
+// Silence in: asleep, exact zeros, no filter work; sound wakes it; it sleeps again after the tail.
+static void testInvolutionSleep() {
+    auto fx = involution();
+    CHECK(fx->asleep());
+    std::vector<float> l(4800, 0.f), r(4800, 0.f);
+    fx->process(l.data(), r.data(), 4800);
+    CHECK(fx->asleep() && peakOf(l) == 0.f && peakOf(r) == 0.f);
+    testSound(l, r, 4800);
+    fx->process(l.data(), r.data(), 4800);
+    CHECK(!fx->asleep());
+    // Silence after: it sleeps 2 s after its tail falls under -120 dB (fx/involution.cpp). Within 12 s.
+    int blocks = 0;
+    while (!fx->asleep() && blocks < 12 * 48000 / 64) {
+        std::vector<float> zl(64, 0.f), zr(64, 0.f);
+        fx->process(zl.data(), zr.data(), 64);
+        ++blocks;
+    }
+    CHECK(fx->asleep());
+    if (gMeasure) std::printf("INVOLUTION sleeps %.2f s after the sound stops\n", blocks * 64 / 48000.0);
+    // Self-oscillating (RESONANCE at the top): it rings by itself and never sleeps.
+    auto sing = involution(0.5f, 1.f, 0.f, 0.f);
+    testSound(l, r, 4800);
+    sing->process(l.data(), r.data(), 4800);
+    std::vector<float> tail(48000 * 3, 0.f), tail2(48000 * 3, 0.f);
+    runBlocks(*sing, tail, tail2, 0);
+    CHECK(!sing->asleep());
+    CHECK(rmsOf(tail, tail.size() - 4800) > 1e-3); // still singing after three seconds
+}
+
+// Sound coming in keeps it awake even when what comes out is under -120 dB (a faint fade-out is still sound).
+// With nothing coming in, the upsampler's half-band stages ring down and stick at the smallest number there is
+// (a denormal: slow arithmetic where nothing flushes them); settle() lets them go to zero, and keeps a real
+// number. The effect calls it once a tick.
+static void testInvolutionSettles() {
+    using apotheca::shapetaker::InvolutionCore;
+    InvolutionCore core;
+    core.setSampleRate(48000.f);
+    InvolutionCore::Controls c;
+    core.reset(c);
+    float a = 0.f, b = 0.f;
+    for (int i = 0; i < 4800; ++i) {
+        core.control(c);
+        core.voice(c, std::sin(0.05f * static_cast<float>(i)), 0.5f, a, b);
+    }
+    CHECK(core.upsamplerLoudest() > 0.01f);
+    core.settle();
+    CHECK(core.upsamplerLoudest() > 0.01f); // a real number kept
+    for (int i = 0; i < 9600; ++i) {
+        core.control(c);
+        core.voice(c, 0.f, 0.f, a, b);
+    }
+    const float stuck = core.upsamplerLoudest();
+    CHECK(stuck > 0.f && stuck < 1e-30f); // left to itself: the smallest numbers, never zero
+    core.settle();
+    CHECK(core.upsamplerLoudest() == 0.f);
+}
+
+static void testInvolutionFaintStaysAwake() {
+    auto fx = involution(0.3f, 0.f, 0.f, 0.f);
+    Noise n(5);
+    std::vector<float> l(64), r(64);
+    for (int b = 0; b < 4 * 48000 / 64; ++b) {
+        for (int i = 0; i < 64; ++i) l[i] = 1e-9f * n.next(), r[i] = l[i];
+        fx->process(l.data(), r.data(), 64);
+    }
+    CHECK(!fx->asleep() && peakOf(l) < 1e-6f);
+}
+
+// While asleep, restFor(n) is process() of n zeros: the chaos turns on the same, so what follows is the same.
+static void testInvolutionRest() {
+    auto a = involution(0.6f, 0.6f, 0.f, 1.f), b = involution(0.6f, 0.6f, 0.f, 1.f);
+    std::vector<float> zl(3000, 0.f), zr(3000, 0.f);
+    CHECK(a->asleep() && b->asleep());
+    a->process(zl.data(), zr.data(), 3000);
+    b->restFor(3000);
+    std::vector<float> l1, r1, l2, r2;
+    testSound(l1, r1, 9600);
+    l2 = l1, r2 = r1;
+    a->process(l1.data(), r1.data(), 9600);
+    b->process(l2.data(), r2.data(), 9600);
+    CHECK(l1 == l2 && r1 == r2);
+    // And the chaos did move meanwhile (restFor is not a pause): a fresh one differs.
+    auto c = involution(0.6f, 0.6f, 0.f, 1.f);
+    std::vector<float> l3, r3;
+    testSound(l3, r3, 9600);
+    c->process(l3.data(), r3.data(), 9600);
+    CHECK(l3 != l1);
+}
+
+// What the knobs do, in broad strokes: CUTOFF passes or holds back the top; FORM turns it into a high-pass;
+// CHAOS moves it; RESONANCE rings at the cutoff.
+static void testInvolutionKnobs() {
+    std::vector<float> nl, nr;
+    Noise n(3);
+    nl.resize(48000), nr.resize(48000);
+    for (std::size_t i = 0; i < nl.size(); ++i) nl[i] = 0.3f * n.next(), nr[i] = nl[i];
+    auto through = [&](float cutoff, float res, float form, float chaos, std::vector<float>& out) {
+        std::vector<float> l = nl, r = nr;
+        auto fx = involution(cutoff, res, form, chaos);
+        runBlocks(*fx, l, r, 0);
+        out = l;
+    };
+    std::vector<float> low, open, high, chaos, still;
+    through(0.45f, 0.f, 0.f, 0.f, low);   // about 330 Hz
+    through(1.f, 0.f, 0.f, 0.f, open);
+    through(0.45f, 0.f, 1.f, 0.f, high);
+    const double lowTop = partNear(low.data() + 24000, 8192, 6000.0), openTop = partNear(open.data() + 24000, 8192, 6000.0);
+    CHECK(lowTop < openTop * 0.01); // 40 dB down at 6 kHz with the cutoff at 330 Hz
+    const double highBottom = partNear(high.data() + 24000, 8192, 60.0), lowBottom = partNear(low.data() + 24000, 8192, 60.0);
+    CHECK(highBottom < lowBottom * 0.3); // FORM at the top keeps the bottom out
+    through(0.5f, 0.6f, 0.f, 1.f, chaos);
+    through(0.5f, 0.6f, 0.f, 0.f, still);
+    CHECK(chaos != still);
+    if (gMeasure) std::printf("INVOLUTION 6 kHz: %.1f dB at CUTOFF 45%%; 60 Hz at FORM HIGH %.1f dB\n", dB(lowTop / openTop), dB(highBottom / lowBottom));
+}
+
+static void testInvolutionNaN() {
+    auto fx = involution();
+    std::vector<float> l, r;
+    testSound(l, r, 2000);
+    l[100] = std::nanf(""), r[200] = INFINITY, l[300] = 1e30f;
+    fx->process(l.data(), r.data(), 2000);
+    bool finite = true;
+    for (std::size_t i = 0; i < l.size(); ++i) finite = finite && std::isfinite(l[i]) && std::isfinite(r[i]);
+    CHECK(finite && rmsOf(l, 1000) > 0.001);
+    fx->setParam(0, std::nanf("")); // a NaN setting goes to 0 (unit.hpp)
+    fx->process(l.data(), r.data(), 2000);
+    finite = true;
+    for (std::size_t i = 0; i < l.size(); ++i) finite = finite && std::isfinite(l[i]) && std::isfinite(r[i]);
+    CHECK(finite);
+}
+
+static void testInvolutionSum() {
+    std::vector<float> l, r;
+    testSound(l, r, 96000);
+    auto fx = involution(0.55f, 0.9f, 0.4f, 0.8f);
+    runBlocks(*fx, l, r, 99);
+    Sum sum;
+    sum.add(l), sum.add(r);
+    static const std::uint64_t kSum = 0x67a8036347b89b56ull; // --print (remade 2026-12-03: the house's resamplers, house.hpp)
+    if (gPrint) std::printf("INVOLUTION sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
+    else if (sameMaths()) CHECK(sum.h == kSum);
+    else std::printf("(another maths library: INVOLUTION's sum not compared)\n");
+}
+
+// ---- CLAIRAUDIENT ---------------------------------------------------------------------------------------
+static void testClairaudientRule() {
+    using namespace clairaudient;
+    CHECK(kSettings == 23 && kSettingRoom >= kSettings && Level == 22 && Oversample == 17);
+    for (int id = 0; id < kSettings; ++id) {
+        CHECK(settingMin(id) <= settingUsual(id) && settingUsual(id) <= settingMax(id));
+        CHECK(settingHeld(id, -1000) == settingMin(id) && settingHeld(id, 1000) == settingMax(id));
+    }
+    // The module's own usual values.
+    CHECK(settingUsual(VShape) == 50 && settingUsual(Xfade) == 50 && settingUsual(Chance) == 100);
+    CHECK(settingUsual(Depth) == 50 && settingUsual(Ratio) == 3 && settingUsual(Asym) == 35 && settingUsual(Width) == 50);
+    CHECK(settingUsual(Vintage) == 50 && settingUsual(Oversample) == 2 && oversampleOf(2) == 4 && oversampleOf(3) == 8);
+    CHECK(std::strcmp(ratioName(3), "X2") == 0 && std::strcmp(syncName(kSyncMutual), "MUTUAL") == 0);
+    CHECK(macroSetting(MacroVShape) == VShape && macroSetting(MacroRelease) == Release && macroSetting(MacroChance) == Chance);
+    CHECK(macroBent(40.f, 0.5f, 0.f, 100.f) == 40.f && macroBent(40.f, 0.f, 0.f, 100.f) == 0.f && macroBent(40.f, 1.f, 0.f, 100.f) == 100.f);
+    CHECK(voctOf(60) == 0.f && voctOf(72) == 1.f);
+    for (int i = 0; i < Clairaudient::presetCount(); ++i) {
+        const ClairaudientPatch p = Clairaudient::presetPatch(i);
+        for (int id = 0; id < kSettings; ++id) CHECK(p.value[id] == settingHeld(id, p.value[id]));
+        CHECK(Clairaudient::presetName(i)[0] != 0);
+    }
+    const ClairaudientPatch first = Clairaudient::presetPatch(0);
+    for (int id = 0; id < kSettings; ++id) CHECK(first.value[id] == settingUsual(id));
+}
+
+static std::unique_ptr<Clairaudient> clairaudientSynth(int preset = 0) {
+    std::unique_ptr<Clairaudient> s(new Clairaudient);
+    s->prepare(48000.f);
+    s->selectPreset(preset);
+    return s;
+}
+static void renderBlocks(Instrument& s, std::vector<float>& l, std::vector<float>& r, std::size_t frames, std::uint32_t cut) {
+    l.assign(frames, 0.f), r.assign(frames, 0.f);
+    std::size_t at = 0;
+    while (at < frames) {
+        int n = 64;
+        if (cut) {
+            cut = cut * 1103515245u + 12345u;
+            n = 1 + static_cast<int>((cut >> 16) % 97);
+        }
+        if (at + static_cast<std::size_t>(n) > frames) n = static_cast<int>(frames - at);
+        s.render(&l[at], &r[at], n);
+        at += static_cast<std::size_t>(n);
+    }
+}
+
+// A key on a slot that had gone quiet starts as fresh as on a new synth: the same to the bit as a synth that was
+// silent all that time (VINTAGE 0: no drift, nothing rolled).
+static void testClairaudientFreshSlot() {
+    auto a = clairaudientSynth(), b = clairaudientSynth();
+    for (Clairaudient* s : {a.get(), b.get()}) s->setSetting(clairaudient::Vintage, 0), s->setSetting(clairaudient::Release, 0);
+    std::vector<float> l(64), r(64), l2(64), r2(64);
+    a->noteOn(57, 1.f);
+    for (int i = 0; i < 100; ++i) a->render(l.data(), r.data(), 64), b->render(l2.data(), r2.data(), 64);
+    a->noteOff(57);
+    for (int i = 0; i < 100; ++i) a->render(l.data(), r.data(), 64), b->render(l2.data(), r2.data(), 64);
+    CHECK(a->keysSounding() == 0);
+    a->noteOn(64, 1.f), b->noteOn(64, 1.f);
+    bool same = true;
+    for (int i = 0; i < 50; ++i) {
+        a->render(l.data(), r.data(), 64), b->render(l2.data(), r2.data(), 64);
+        same = same && l == l2 && r == r2;
+    }
+    CHECK(same);
+}
+
+static void testClairaudientSilence() {
+    auto s = clairaudientSynth();
+    std::vector<float> l, r;
+    renderBlocks(*s, l, r, 4800, 0);
+    CHECK(peakOf(l) == 0.f && peakOf(r) == 0.f && s->samplesRendered() == 0 && s->keysSounding() == 0);
+}
+
+// A key sounds at its pitch (V and Z an octave apart at most here: both at the key with Z SEMI 0).
+static void testClairaudientPitch() {
+    auto s = clairaudientSynth();
+    s->setSetting(clairaudient::Vintage, 0); // no drift, no character: the pitch exactly
+    s->noteOn(69, 1.f);
+    std::vector<float> l, r;
+    renderBlocks(*s, l, r, 48000, 0);
+    const double hz = pitchOf(bandOf(l, 440.0), 9600, 48000);
+    CHECK(std::fabs(hz - 440.0) < 0.5);
+    CHECK(rmsOf(l, 4800) > 0.05 && rmsOf(r, 4800) > 0.05);
+    CHECK(l != r); // the two copies, a side each
+    if (gMeasure) std::printf("CLAIRAUDIENT A4 reads %.3f Hz, rms %.3f\n", hz, rmsOf(l, 4800));
+}
+
+static void testClairaudientBlocks() {
+    for (int preset = 0; preset < Clairaudient::presetCount(); ++preset) {
+        std::vector<float> l1, r1, l2, r2;
+        auto a = clairaudientSynth(preset), b = clairaudientSynth(preset);
+        for (Clairaudient* s : {a.get(), b.get()}) {
+            s->noteOn(48, 0.9f), s->noteOn(55, 0.8f), s->noteOn(64, 1.f);
+            s->setMacro(clairaudient::MacroDepth, 0.8f);
+        }
+        renderBlocks(*a, l1, r1, 24000, 0);
+        renderBlocks(*b, l2, r2, 24000, 4242);
+        CHECK(l1 == l2 && r1 == r2);
+    }
+}
+
+static void testClairaudientKeys() {
+    using namespace clairaudient;
+    auto s = clairaudientSynth();
+    s->setSetting(Release, 10);
+    std::vector<float> l(256), r(256);
+    for (int k = 0; k < kKeys; ++k) s->noteOn(48 + k, 1.f);
+    s->render(l.data(), r.data(), 256);
+    CHECK(s->keysSounding() == kKeys);
+    s->noteOff(55); // the newest let go: it is the one a ninth steals, not the oldest held
+    s->noteOn(80, 1.f); // a ninth steals, after a 5 ms fade
+    CHECK(s->sounding(80) && s->sounding(48) && !s->sounding(55));
+    s->noteOff(80); // let go while its slot was still fading: it starts let go, and ends at once (nothing rose)
+    s->render(l.data(), r.data(), 256);
+    CHECK(s->keysSounding() == kKeys - 1 && !s->sounding(80) && s->sounding(48));
+    for (int k = 0; k < kKeys; ++k) s->noteOff(48 + k);
+    for (int i = 0; i < 48000 / 256 * 2; ++i) s->render(l.data(), r.data(), 256);
+    CHECK(s->keysSounding() == 0);
+    // allNotesOff: every key gone in 5 ms.
+    s->noteOn(60, 1.f), s->noteOn(67, 1.f);
+    s->render(l.data(), r.data(), 256);
+    s->allNotesOff();
+    s->render(l.data(), r.data(), 256); // 5.3 ms
+    CHECK(s->keysSounding() == 0);
+    // stopNotes: let go, the RELEASE rings on.
+    s->setSetting(Release, 60);
+    s->noteOn(60, 1.f);
+    s->render(l.data(), r.data(), 256);
+    s->stopNotes();
+    s->render(l.data(), r.data(), 256);
+    CHECK(s->keysSounding() == 1 && rmsOf(l) > 0.01);
+}
+
+// A macro at 0.5 is the patch to the bit; turned, it slides there (no step bigger than the sound's own).
+static void testClairaudientMacros() {
+    auto a = clairaudientSynth(), b = clairaudientSynth();
+    for (int m = 0; m < clairaudient::kMacros; ++m) b->setMacro(m, 0.5f);
+    a->noteOn(57, 1.f), b->noteOn(57, 1.f);
+    std::vector<float> l1, r1, l2, r2;
+    renderBlocks(*a, l1, r1, 9600, 0);
+    renderBlocks(*b, l2, r2, 9600, 0);
+    CHECK(l1 == l2 && r1 == r2);
+    b->setMacro(clairaudient::MacroVShape, 1.f);
+    b->setMacro(clairaudient::MacroXfade, 0.f);
+    renderBlocks(*a, l1, r1, 9600, 0);
+    renderBlocks(*b, l2, r2, 9600, 0);
+    CHECK(l1 != l2);
+    b->setMacro(0, std::nanf("")); // ignored
+    renderBlocks(*b, l2, r2, 4800, 0);
+    bool finite = true;
+    for (float v : l2) finite = finite && std::isfinite(v);
+    CHECK(finite);
+}
+
+// GLIDE: the pitch slides from the key before to the key, in the time given.
+static void testClairaudientGlide() {
+    auto s = clairaudientSynth();
+    s->setSetting(clairaudient::Vintage, 0);
+    s->noteOnFrom(69, 1.f, 57, 0.1f);
+    std::vector<float> l, r;
+    renderBlocks(*s, l, r, 48000, 0);
+    const double end = pitchOf(bandOf(l, 440.0), 24000, 48000);
+    CHECK(std::fabs(end - 440.0) < 0.5);
+    std::vector<float> early(l.begin(), l.begin() + 2400);
+    const double start = pitchOf(bandOf(early, 240.0), 200, 2200);
+    CHECK(start < 300.0); // still near A3 in its first 50 ms
+}
+
+static void testClairaudientNoAllocation() {
+    auto s = clairaudientSynth(4);
+    std::vector<float> l(512), r(512);
+    auto fx = involution();
+    const long before = gNews;
+    for (int i = 0; i < 40; ++i) {
+        s->noteOn(40 + i % 30, 1.f);
+        s->render(l.data(), r.data(), 512);
+        fx->process(l.data(), r.data(), 512);
+        if (i % 3 == 0) s->noteOff(40 + i % 30);
+        s->setMacro(i % 8, 0.1f * static_cast<float>(i % 10));
+        fx->setParam(i % 4, 0.1f * static_cast<float>(i % 10));
+    }
+    s->allNotesOff();
+    s->render(l.data(), r.data(), 512);
+    CHECK(gNews == before);
+}
+
+// Through the engine: a track made by SynthKind, notes in, sound out.
+static void testClairaudientEngine() {
+    std::unique_ptr<Engine> engine(new Engine);
+    engine->prepare(48000.f);
+    CHECK(engine->addSynthTrack(1, SynthKind::Clairaudient));
+    std::vector<float> lr(512);
+    engine->render(lr.data(), 256);
+    Command c;
+    c.type = Command::NoteOn;
+    c.track = 1;
+    c.a = 60;
+    c.value = 1.f;
+    CHECK(engine->send(c));
+    double energy = 0.0;
+    for (int i = 0; i < 40; ++i) {
+        engine->render(lr.data(), 256);
+        energy += rmsOf(lr);
+    }
+    CHECK(energy > 0.1);
+}
+
+static void testClairaudientSum() {
+    auto s = clairaudientSynth(2);
+    s->noteOn(45, 0.9f), s->noteOn(52, 0.7f), s->noteOn(61, 1.f);
+    std::vector<float> l, r;
+    renderBlocks(*s, l, r, 48000, 77);
+    s->noteOff(52);
+    std::vector<float> l2, r2;
+    renderBlocks(*s, l2, r2, 24000, 0);
+    Sum sum;
+    sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
+    static const std::uint64_t kSum = 0xad19b01816e65091ull; // --print (remade 2026-12-03: the house's resamplers and 2^x)
+    if (gPrint) std::printf("CLAIRAUDIENT sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
+    else if (sameMaths()) CHECK(sum.h == kSum);
+    else std::printf("(another maths library: CLAIRAUDIENT's sum not compared)\n");
+}
+
+// ---- costs (--measure) ----------------------------------------------------------------------------------
+static void measureCost() {
+    using clock = std::chrono::steady_clock;
+    const int blocks = 750; // 1 s of 64-frame blocks
+    std::vector<float> l(64), r(64);
+    for (int os = 0; os < 4; ++os) {
+        auto s = clairaudientSynth();
+        s->setSetting(clairaudient::Oversample, os);
+        for (int k = 0; k < 8; ++k) s->noteOn(48 + 3 * k, 1.f);
+        double best = 1e9;
+        for (int round = 0; round < 5; ++round) {
+            const auto t0 = clock::now();
+            for (int b = 0; b < blocks; ++b) s->render(l.data(), r.data(), 64);
+            best = std::min(best, std::chrono::duration<double>(clock::now() - t0).count());
+        }
+        std::printf("CLAIRAUDIENT %dX: 8 keys, %.2f%% of a desk core for 1 s; %.3f%% a key\n", clairaudient::oversampleOf(os), best * 100.0,
+                    best * 100.0 / 8.0);
+    }
+    {
+        // MORPH, the handheld's own wavetable synth, 8 keys in the same way, for a scale the desk's load does not move.
+        std::unique_ptr<Morph> m(new Morph);
+        m->prepare(48000.f);
+        m->selectPreset(0);
+        for (int k = 0; k < 8; ++k) m->noteOn(48 + 3 * k, 1.f);
+        double most = 1e9;
+        for (int round = 0; round < 5; ++round) {
+            const auto t0 = clock::now();
+            for (int b = 0; b < blocks; ++b) m->render(l.data(), r.data(), 64);
+            most = std::min(most, std::chrono::duration<double>(clock::now() - t0).count());
+        }
+        std::printf("MORPH (for scale): 8 keys, %.2f%% of a desk core for 1 s; %.3f%% a key\n", most * 100.0, most * 100.0 / 8.0);
+    }
+    auto fx = involution(0.6f, 0.7f, 0.3f, 0.6f);
+    std::vector<float> nl, nr;
+    testSound(nl, nr, 64);
+    double best = 1e9;
+    for (int round = 0; round < 5; ++round) {
+        const auto t0 = clock::now();
+        for (int b = 0; b < blocks; ++b) {
+            l = nl, r = nr;
+            fx->process(l.data(), r.data(), 64);
+        }
+        best = std::min(best, std::chrono::duration<double>(clock::now() - t0).count());
+    }
+    std::printf("INVOLUTION: %.2f%% of a desk core for 1 s of stereo\n", best * 100.0);
+}
+
+struct Named {
+    const char* name;
+    void (*run)();
+};
+
+int main(int argc, char** argv) {
+    const Named tests[] = {
+        {"testHouseHelpers", testHouseHelpers},
+        {"testInvolutionRow", testInvolutionRow},
+        {"testPhoneOnlyList", testPhoneOnlyList},
+        {"testInvolutionBlocks", testInvolutionBlocks},
+        {"testInvolutionSleep", testInvolutionSleep},
+        {"testInvolutionSettles", testInvolutionSettles},
+        {"testInvolutionRest", testInvolutionRest},
+        {"testInvolutionFaintStaysAwake", testInvolutionFaintStaysAwake},
+        {"testInvolutionKnobs", testInvolutionKnobs},
+        {"testInvolutionNaN", testInvolutionNaN},
+        {"testInvolutionSum", testInvolutionSum},
+        {"testClairaudientRule", testClairaudientRule},
+        {"testClairaudientSilence", testClairaudientSilence},
+        {"testClairaudientPitch", testClairaudientPitch},
+        {"testClairaudientBlocks", testClairaudientBlocks},
+        {"testClairaudientKeys", testClairaudientKeys},
+        {"testClairaudientFreshSlot", testClairaudientFreshSlot},
+        {"testClairaudientMacros", testClairaudientMacros},
+        {"testClairaudientGlide", testClairaudientGlide},
+        {"testClairaudientNoAllocation", testClairaudientNoAllocation},
+        {"testClairaudientEngine", testClairaudientEngine},
+        {"testClairaudientSum", testClairaudientSum},
+    };
+    std::vector<std::string> only;
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        if (a == "--print") gPrint = true;
+        else if (a == "--measure") gMeasure = true;
+        else only.push_back(a);
+    }
+    if (gPrint) std::printf("maths 0x%016llxull\n", static_cast<unsigned long long>(mathsPrint()));
+    for (const Named& t : tests) {
+        if (!only.empty() && std::find(only.begin(), only.end(), t.name) == only.end()) continue;
+        t.run();
+    }
+    if (gMeasure) measureCost();
+    if (failures) std::printf("%d FAILED\n", failures);
+    else std::printf("shapetaker_test: all passed\n");
+    return failures ? 1 : 0;
+}

@@ -30,6 +30,7 @@
 #include "canvas.hpp"
 #include "controls.hpp"
 #include "instruments.hpp"
+#include "apotheca/phone_only.hpp"
 #include "dither.hpp"
 #include "freeze_file.hpp"
 #include "mod_knob.hpp"
@@ -9316,7 +9317,7 @@ void testAddingJaxep() {
     const InstrumentInfo* info = instrument(TrackKind::Jx3p);
     CHECK(info && std::string(info->listName) == "JAX-EP" && std::string(info->name) == "JAX-EP" && std::string(info->word) == "jaxep" &&
           std::string(info->presetEnding) == ".jaxep" && info->synth == SynthKind::Jx3p);
-    CHECK(kInstrumentCount == 9);
+    CHECK(kInstrumentCount == 10 && offeredInstrumentCount() == 9); // (CLAIRAUDIENT, the tenth: phone only)
     for (int i = 0; i < kInstrumentCount; ++i) CHECK(std::string(kInstruments[i].word) != "twin");
     bool old = false;
     CHECK(trackKindFromWord("twin", &old) == TrackKind::Jx3p && old);
@@ -13253,9 +13254,15 @@ void testChangingAnInstrumentSaysWhatGoes() {
     // placed by their heights: SongScreen::kListLineGap, kListTailRoom.)
     CHECK(SongScreen::listPitch(7, false) == SongScreen::kInstrumentPitch && SongScreen::listPitch(7, true) == 47 && SongScreen::listPitch(6, true) == SongScreen::kInstrumentPitch);
     CHECK(SongScreen::listPitch(8, false) == 46 && SongScreen::listPitch(8, true) == 41 && SongScreen::rowH(8, true) == 40 && SongScreen::rowH(6, false) == 46);
-    CHECK(SongScreen::listPitch(kInstrumentCount, false) == 41 && SongScreen::listPitch(kInstrumentCount, true) == 36 && SongScreen::rowH(kInstrumentCount, true) == 35);
-    // Both lines at LARGE (what XL is held at) fit the shortest box, the tails and the outline too.
-    CHECK(fonts.fixed().medium.capHeight() + SongScreen::kListLineGap + fonts.fixed().small.capHeight() <= SongScreen::rowH(kInstrumentCount, true) - SongScreen::kListTailRoom);
+    CHECK(SongScreen::listPitch(9, false) == 41 && SongScreen::listPitch(9, true) == 36 && SongScreen::rowH(9, true) == 35);
+    // Ten on the phone (CLAIRAUDIENT, phone only): closer still. Both lines at LARGE (what XL is held at) fit the
+    // shortest box, the tails and the outline too.
+    std::printf("  ten instruments: pitch %d adding, %d changing, box %d, needs %.1f\n", SongScreen::listPitch(10, false), SongScreen::listPitch(10, true), SongScreen::rowH(10, true), static_cast<double>(fonts.fixed().medium.capHeight() + SongScreen::kListLineGap + fonts.fixed().small.capHeight() + SongScreen::kListTailRoom));
+    CHECK(kInstrumentCount == 10 && SongScreen::listTop(10, true) > ui::kTopBarH);
+    // (Nine: the name in the medium lettering. Ten, changing: in the small, as the line under it.)
+    CHECK(fonts.fixed().medium.capHeight() + SongScreen::kListLineGap + fonts.fixed().small.capHeight() <= SongScreen::rowH(9, true) - SongScreen::kListTailRoom);
+    CHECK(fonts.fixed().medium.capHeight() + SongScreen::kListLineGap + fonts.fixed().small.capHeight() <= SongScreen::rowH(10, false) - SongScreen::kListTailRoom);
+    CHECK(2.f * fonts.fixed().small.capHeight() + SongScreen::kListLineGap - 1.f <= SongScreen::rowH(10, true) - SongScreen::kListTailRoom);
     rig.tap(B);
     CHECK(!says() && rig.project().tracks[1].kind == TrackKind::Phazed);
     // Adding a track loses nothing: nothing said.
@@ -13324,7 +13331,7 @@ void testPhysicOnATrack() {
     CHECK(std::string(text) == "2 PHYSIC" && isSynth(track.kind));
     const InstrumentInfo* info = instrument(TrackKind::Physic);
     CHECK(info && std::string(info->word) == "physic" && std::string(info->presetEnding) == ".physic" && info->synth == SynthKind::Physic);
-    CHECK(&kInstruments[kInstrumentCount - 4] == info && trackKindFromWord("physic") == TrackKind::Physic); // (ACID, CLOUD and MORPH after it)
+    CHECK(&kInstruments[kInstrumentCount - 5] == info && trackKindFromWord("physic") == TrackKind::Physic); // (ACID, CLOUD, MORPH and CLAIRAUDIENT after it)
     // On MARIMBA, its first preset, and it plays.
     const PhysicPatch first = Physic::presetPatch(0);
     CHECK(track.preset == 0 && std::string(physicSpec().presetName(0)) == "Marimba" && std::equal(first.value, first.value + physic::kSettings, track.physic.value));
@@ -13655,7 +13662,7 @@ void testAcidOnATrack() {
     CHECK(std::string(text) == "2 ACID" && isSynth(track.kind));
     const InstrumentInfo* info = instrument(TrackKind::Acid);
     CHECK(info && std::string(info->word) == "acid" && std::string(info->presetEnding) == ".acid" && info->synth == SynthKind::Acid);
-    CHECK(&kInstruments[kInstrumentCount - 3] == info && trackKindFromWord("acid") == TrackKind::Acid); // (CLOUD and MORPH after it)
+    CHECK(&kInstruments[kInstrumentCount - 4] == info && trackKindFromWord("acid") == TrackKind::Acid); // (CLOUD, MORPH and CLAIRAUDIENT after it)
     CHECK(std::string(info->about) == "mono bass, after a classic bass line box");
     const AcidPatch first = Acid::presetPatch(0);
     CHECK(track.preset == 0 && std::string(acidSpec().presetName(0)) == "Classic Saw" && std::equal(first.value, first.value + acid::kSettings, track.acid.value));
@@ -13818,7 +13825,7 @@ void testCloudOnATrack() {
     CHECK(std::string(text) == "2 CLOUD" && isSynth(track.kind) && holdsRecording(track.kind) && holdsRecording(TrackKind::Sampler) && !holdsRecording(TrackKind::Acid));
     const InstrumentInfo* info = instrument(TrackKind::Cloud);
     CHECK(info && std::string(info->word) == "cloud" && std::string(info->presetEnding) == ".cloud" && info->synth == SynthKind::Cloud);
-    CHECK(&kInstruments[kInstrumentCount - 2] == info && trackKindFromWord("cloud") == TrackKind::Cloud); // (MORPH after it)
+    CHECK(&kInstruments[kInstrumentCount - 3] == info && trackKindFromWord("cloud") == TrackKind::Cloud); // (MORPH and CLAIRAUDIENT after it)
     CHECK(std::string(info->about) == "clouds of grains from your recordings");
     const CloudPatch first = Cloud::presetPatch(0);
     CHECK(track.preset == 0 && std::string(cloudSpec().presetName(0)) == "Soft Cloud" && std::equal(first.value, first.value + cloud::kSettings, track.cloud.value));
@@ -14144,7 +14151,7 @@ void testMorphOnATrack() {
     CHECK(std::string(text) == "2 MORPH" && isSynth(track.kind) && holdsRecording(track.kind)); // (OWN's table is made from it: batch 6)
     const InstrumentInfo* info = instrument(TrackKind::Morph);
     CHECK(info && std::string(info->word) == "morph" && std::string(info->presetEnding) == ".morph" && info->synth == SynthKind::Morph);
-    CHECK(&kInstruments[kInstrumentCount - 1] == info && trackKindFromWord("morph") == TrackKind::Morph);
+    CHECK(&kInstruments[kInstrumentCount - 2] == info && trackKindFromWord("morph") == TrackKind::Morph); // (CLAIRAUDIENT after it: phone only)
     CHECK(std::string(info->about) == "wavetables, swept from wave to wave" && std::string(info->shortName) == "MRPH");
     const MorphPatch first = Morph::presetPatch(0);
     CHECK(track.preset == 0 && std::string(morphSpec().presetName(0)) == "Analog Sweep" && std::equal(first.value, first.value + morph::kSettings, track.morph.value));
@@ -14638,6 +14645,248 @@ void testAcidsHintsFit() {
                 }
         }
     CHECK(states == 2 * 2 * (SynthScreen::kMainStops + acid::kSettings));
+}
+
+// CLAIRAUDIENT (shapetaker-ports-plan.md, section 4): the owner's Shapetaker module, PHONE ONLY. The list a player
+// picks from leaves it out (the desk, the handheld) unless offerPhoneOnly(); offered, it is last. A track is on As
+// It Comes and sounds as a fresh CLAIRAUDIENT given its numbers; its four pages hold every setting once, read in
+// their units (CLEAN, never the banned word); its macros are amounts and take a MOD; undo; a player's own preset
+// over the first's sound; a song keeps it by its word.
+void testClairaudientOnATrack() {
+    Rig rig;
+    Session& session = rig.app.session();
+    // Not offered: + TRACK's list is the nine, and goes round from MORPH to DRUMS.
+    CHECK(!offerPhoneOnly() && offeredInstrumentCount() == kInstrumentCount - 1);
+    for (int i = 0; i < offeredInstrumentCount(); ++i) CHECK(offeredInstrument(i).kind != TrackKind::Clairaudient);
+    session.view = View::Song;
+    rig.app.song().moveCursorTo(0, rig.project().trackCount());
+    rig.tap(A);
+    rig.tap(UP, 2); // PHAZED > DRUMS > (round) MORPH
+    rig.tap(A);
+    CHECK(rig.project().trackCount() == 2 && rig.project().tracks[1].kind == TrackKind::Morph);
+    // Offered (the phone): the tenth, last.
+    setOfferPhoneOnly(true);
+    CHECK(offeredInstrumentCount() == kInstrumentCount && &offeredInstrument(kInstrumentCount - 1) == instrument(TrackKind::Clairaudient));
+    rig.app.song().moveCursorTo(0, rig.project().trackCount());
+    rig.tap(A);
+    rig.tap(UP, 2); // PHAZED > DRUMS > (round) CLAIRAUDIENT
+    rig.tap(A);
+    setOfferPhoneOnly(false);
+    CHECK(rig.project().trackCount() == 3 && rig.project().tracks[2].kind == TrackKind::Clairaudient);
+    const int t = 2;
+    TrackData& track = rig.project().tracks[t];
+    rig.project().track = t;
+    char text[48];
+    ui::trackName(rig.project(), t, text, sizeof text);
+    CHECK(std::string(text) == "3 CLAIRAUDIENT" && isSynth(track.kind));
+    const InstrumentInfo* info = instrument(TrackKind::Clairaudient);
+    CHECK(info && info->phoneOnly && std::string(info->word) == "clairaudient" && std::string(info->presetEnding) == ".clairaudient" &&
+          info->synth == SynthKind::Clairaudient && std::string(info->shortName) == "CLAIR");
+    CHECK(&kInstruments[kInstrumentCount - 1] == info && trackKindFromWord("clairaudient") == TrackKind::Clairaudient);
+    for (int i = 0; i < kInstrumentCount - 1; ++i) CHECK(!kInstruments[i].phoneOnly);
+    const ClairaudientPatch first = Clairaudient::presetPatch(0);
+    CHECK(track.preset == 0 && std::string(clairaudientSpec().presetName(0)) == "As It Comes" &&
+          std::equal(first.value, first.value + clairaudient::kSettingRoom, track.clairaudient.value));
+    CHECK(settingCount(TrackKind::Clairaudient) == 23 && presetSettingCount(TrackKind::Clairaudient) == 23 && shownSettingCount(TrackKind::Clairaudient) == 23);
+    CHECK(builtInPresets(TrackKind::Clairaudient) == Clairaudient::presetCount() && Clairaudient::presetCount() == 10);
+    session.audition(t, 60, 0.9f);
+    CHECK(rig.listen(4000) > 0.01f);
+    rig.render(48000);
+
+    // The engine has the sound as the track has it: what a fresh CLAIRAUDIENT given the same numbers plays.
+    session.setSynthSetting(t, clairaudient::Depth, 80);
+    session.setSynthSetting(t, clairaudient::ZSemi, 7);
+    session.setSynthSetting(t, clairaudient::Oversample, 1); // 2X
+    session.setSynthSetting(t, clairaudient::Attack, 0);
+    session.togglePlay(false);
+    rig.render(4800);
+    session.togglePlay(false);
+    rig.render(48000);
+    {
+        Clairaudient same;
+        same.prepare(48000.f);
+        for (int id = 0; id < clairaudient::kSettings; ++id) same.setSetting(id, track.clairaudient.value[id]);
+        for (int m = 0; m < kSynthMacros; ++m) same.setMacro(m, track.macro[m]);
+        std::vector<float> l(4000), r(4000);
+        // (the engine's synth has played since its start: its knob counters run on; a fresh one is compared by level)
+        same.noteOn(60, 1.f);
+        for (int at = 0; at < 4000; at += 64) same.render(l.data() + at, r.data() + at, 4000 - at < 64 ? 4000 - at : 64);
+        rig.frames(200);
+        Command c;
+        c.type = Command::NoteOn;
+        c.track = t;
+        c.a = 60;
+        c.value = 1.f;
+        rig.engine->send(c);
+        const std::vector<float> heard = rig.render(4000);
+        double mine = 0.0, theirs = 0.0;
+        for (int i = 2000; i < 4000; ++i) mine += static_cast<double>(heard[2 * i]) * heard[2 * i], theirs += static_cast<double>(l[i]) * l[i];
+        const double ratio = std::sqrt(mine / (theirs + 1e-30));
+        CHECK(theirs > 1e-4 && ratio > 0.2 && ratio < 1.0); // (the mixer's level and pan between)
+        c.type = Command::NoteOff;
+        rig.engine->send(c);
+        rig.render(9600);
+    }
+
+    // The device screen: MAIN, then ADVANCED: OSC (V OCTAVE first), VOICE (SYNC), FORMANT (DEPTH), AMP (ATTACK).
+    session.view = View::Device;
+    rig.frames(2);
+    SynthScreen& screen = rig.app.clairaudient();
+    screen.goTo(0, SynthScreen::kAdvanced);
+    rig.tap(A);
+    CHECK(screen.page() == 1 && screen.pageCount() == 5 && screen.settingHere() == clairaudient::VOctave);
+    rig.key(A, true);
+    rig.tap(UP); // a step: an octave up
+    rig.key(A, false);
+    CHECK(track.clairaudient.value[clairaudient::VOctave] == 1);
+    rig.tap(R1);
+    CHECK(screen.page() == 2 && screen.settingHere() == clairaudient::Sync);
+    rig.key(A, true);
+    rig.tap(UP); // OFF > CROSS: a choice, a click a press
+    rig.key(A, false);
+    CHECK(track.clairaudient.value[clairaudient::Sync] == clairaudient::kSyncCross);
+    rig.tap(R1);
+    CHECK(screen.page() == 3 && screen.settingHere() == clairaudient::Depth);
+    rig.tap(R1);
+    CHECK(screen.page() == 4 && screen.settingHere() == clairaudient::Attack);
+    rig.tap(R1);
+    CHECK(screen.page() == 1); // round
+    const SynthSpec& spec = clairaudientSpec();
+    int seen[clairaudient::kSettings] = {};
+    for (int page = 1; page < spec.pages; ++page)
+        for (int i = 0; i < spec.itemCount(page); ++i) {
+            int id = -1;
+            const char* name = "";
+            spec.item(page, i, id, name);
+            CHECK(id >= 0 && id < clairaudient::kSettings && name[0]);
+            if (id >= 0 && id < clairaudient::kSettings) ++seen[id];
+            CHECK(std::string(name).find("OVERSAMPL") == std::string::npos);
+        }
+    for (int id = 0; id < clairaudient::kSettings; ++id) CHECK(seen[id] == 1);
+    CHECK(spec.pages == 5 && spec.itemCount(1) == 8 && spec.itemCount(2) == 6 && spec.itemCount(3) == 4 && spec.itemCount(4) == 5 && spec.itemCount(5) == 0);
+    CHECK(std::string(spec.pageNames[1]) == "OSC" && std::string(spec.pageNames[2]) == "VOICE" && std::string(spec.pageNames[3]) == "FORMANT" &&
+          std::string(spec.pageNames[4]) == "AMP");
+    const char* const lanes[kSynthMacros] = {"V SHAPE", "Z SHAPE", "XFADE", "DEPTH", "WIDTH", "ASYM", "CHANCE", "RELEASE"}; // the engine's lanes (clairaudient::Macro)
+    for (int m = 0; m < kSynthMacros; ++m) {
+        CHECK(std::string(spec.macroNames[m]) == lanes[m]);
+        int id = -1;
+        const char* name = "";
+        for (int page = 1; page < spec.pages && id != clairaudient::macroSetting(m); ++page)
+            for (int i = 0; i < spec.itemCount(page) && id != clairaudient::macroSetting(m); ++i) spec.item(page, i, id, name);
+        CHECK(id == clairaudient::macroSetting(m) && std::string(name) == lanes[m]); // each macro is named as the setting it moves
+    }
+    for (int id = 0; id < clairaudient::kSettings; ++id) CHECK(spec.settingMin(id) == clairaudient::settingMin(id) && spec.settingMax(id) == clairaudient::settingMax(id));
+
+    // Its settings read in their units.
+    const auto reads = [&](int id, int value) { spec.settingText(id, value, text, sizeof text); return std::string(text); };
+    using namespace clairaudient;
+    CHECK(reads(VOctave, -2) == "-2" && reads(VOctave, 0) == "+0" && reads(ZSemi, 7) == "+7 ST" && reads(ZSemi, -24) == "-24 ST");
+    CHECK(reads(VFine, -20) == "-20 CENTS" && reads(ZFine, 5) == "+5 CENTS" && reads(VShape, 50) == "50%" && reads(ZShape, 0) == "0%");
+    CHECK(reads(Xfade, 0) == "V ONLY" && reads(Xfade, 100) == "Z ONLY" && reads(Xfade, 30) == "V 70 / Z 30");
+    CHECK(reads(Sync, 0) == "OFF" && reads(Sync, 1) == "CROSS" && reads(Sync, 2) == "REVERSE" && reads(Sync, 3) == "MUTUAL");
+    CHECK(reads(Chance, 100) == "100%" && reads(Depth, 50) == "50%" && reads(Ratio, 0) == "X0.5" && reads(Ratio, 3) == "X2" && reads(Ratio, 7) == "X7");
+    CHECK(reads(Asym, 35) == "35%" && reads(Width, 50) == "100%" && reads(Width, 100) == "200%" && reads(Width, 0) == "0%");
+    CHECK(reads(Wave, 0) == "SIGMOID" && reads(Wave, 1) == "PWM" && reads(Fade, 0) == "EQUAL" && reads(Fade, 1) == "SWAP");
+    CHECK(reads(Vintage, 50) == "50%" && reads(Noise, 0) == "OFF" && reads(Noise, 20) == "20%");
+    CHECK(reads(Oversample, 0) == "1X" && reads(Oversample, 1) == "2X" && reads(Oversample, 2) == "4X" && reads(Oversample, 3) == "8X");
+    CHECK(reads(Attack, 0) == "1.0 MS" && reads(Decay, 50) == "200 MS" && reads(Release, 100) == "20.0 S" && reads(Sustain, 100) == "100%");
+    CHECK(reads(Level, 0) == "+0 DB" && reads(Level, -24) == "-24 DB" && reads(Level, 6) == "+6 DB");
+    // The macros: none a choice, each -100 to +100, each takes a MOD.
+    spec.macroText(MacroXfade, 1.f, text, sizeof text);
+    CHECK(std::string(text) == "+100");
+    for (int m = 0; m < kSynthMacros; ++m) CHECK(!macroIsChoice(TrackKind::Clairaudient, m) && modTargetFits(track, kModFirstMacro + m));
+    // Y on MAIN does nothing (no roll).
+    rig.tap(B);
+    screen.goTo(0, SynthScreen::kPreset);
+    rig.frames(60);
+    const ClairaudientPatch before = track.clairaudient;
+    rig.tap(Y);
+    rig.frames(2);
+    CHECK(!spec.roll && std::equal(before.value, before.value + kSettingRoom, track.clairaudient.value) && !session.rollSynth(t, 7));
+    // A setting turned is a step of undo.
+    const int stepsWere = session.undoSteps();
+    session.setSynthSetting(t, Vintage, 90);
+    rig.frames(60);
+    CHECK(session.undoSteps() == stepsWere + 1 && session.undo());
+    rig.frames(2);
+    CHECK(track.clairaudient.value[Vintage] == before.value[Vintage]);
+
+    // A player's own preset goes over the FIRST preset's sound.
+    setUserPresets(TrackKind::Clairaudient, {UserPreset{"MY ONE", {1, 12, 5}, {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}}});
+    session.chooseSynthPreset(t, 9); // Old Machine first: another sound under it
+    session.chooseSynthPreset(t, builtInPresets(TrackKind::Clairaudient));
+    CHECK(std::string(spec.presetCategory(track.preset)) == "USER" && std::string(spec.presetName(track.preset)) == "MY ONE");
+    CHECK(track.clairaudient.value[VOctave] == 1 && track.clairaudient.value[ZSemi] == 12 && track.clairaudient.value[VFine] == 5);
+    for (int id = ZFine; id < kSettingRoom; ++id) CHECK(track.clairaudient.value[id] == first.value[id]);
+    setUserPresets(TrackKind::Clairaudient, {});
+    // Its built-in data (app/presets/clairaudient.inc): read with no problem, adding none yet; a preset added there
+    // starts from As It Comes, or from the one its `base` names.
+    CHECK(std::string(builtInText(TrackKind::Clairaudient)).find("CLAIRAUDIENT's built-in presets") != std::string::npos);
+    const PresetData data = readPresetData(TrackKind::Clairaudient, builtInText(TrackKind::Clairaudient));
+    CHECK(data.problems.empty() && data.added.empty());
+    const PresetData one = readPresetData(TrackKind::Clairaudient, "new TRY / Deep\nset 9 80\nnew TRY / Older\nbase Old Machine\nset 16 5\n");
+    CHECK(one.problems.empty() && one.added.size() == 2);
+    if (one.added.size() == 2) {
+        const ClairaudientPatch old = Clairaudient::presetPatch(9);
+        for (int id = 0; id < kSettings; ++id) {
+            CHECK(one.added[0].values[static_cast<std::size_t>(id)] == (id == Depth ? 80 : first.value[id]));
+            CHECK(one.added[1].values[static_cast<std::size_t>(id)] == (id == Noise ? 5 : old.value[id]));
+        }
+    }
+
+    // A song keeps a CLAIRAUDIENT track: its kind, its preset and every number of its sound.
+    session.chooseSynthPreset(t, 4);
+    session.setSynthSetting(t, Noise, 33);
+    session.setSynthSetting(t, Oversample, 3);
+    track.macro[MacroWidth] = 0.8f;
+    std::unique_ptr<Project> again(new Project);
+    const std::string written = songText(rig.project());
+    CHECK(written.find("\ntrack clairaudient\n") != std::string::npos);
+    CHECK(parseSong(written, *again));
+    CHECK(again->tracks[t].kind == TrackKind::Clairaudient && again->tracks[t].preset == 4 &&
+          std::equal(track.clairaudient.value, track.clairaudient.value + kSettingRoom, again->tracks[t].clairaudient.value));
+    CHECK(near(again->tracks[t].macro[MacroWidth], 0.8f));
+}
+
+// CLAIRAUDIENT's hints fit on every page and stop, A up and held, at every MENU word: and MAIN's Y says nothing.
+void testClairaudientsHintsFit() {
+    Canvas canvas, scratch;
+    CHECK(canvas.ok && scratch.ok);
+    if (!canvas.ok || !scratch.ok) return;
+    const Fonts& fonts = *canvas.fonts;
+    std::unique_ptr<Rig> rig(new Rig);
+    CHECK(rig->app.session().addTrack(TrackKind::Clairaudient));
+    rig->project().track = 1;
+    rig->app.session().view = View::Device;
+    SynthScreen& screen = rig->app.clairaudient();
+    CHECK(screen.pageCount() == 5);
+    int states = 0;
+    for (int menu = 0; menu < 2; ++menu)
+        for (int page = 0; page < screen.pageCount(); ++page) {
+            const int stops = page == 0 ? SynthScreen::kMainStops : clairaudientSpec().itemCount(page);
+            for (int cursor = 0; cursor < stops; ++cursor)
+                for (int held = 0; held < 2; ++held) {
+                    screen.goTo(page, cursor);
+                    if (held) rig->key(A, true);
+                    rig->frames(1);
+                    ui::gHelpHint = menu ? "MENU: HELP" : "HLD SEL: HELP";
+                    canvas.clear();
+                    rig->app.draw(canvas.r, fonts);
+                    ++states;
+                    if (ui::gHintsOver != 0.f) {
+                        std::printf("FAIL CLAIRAUDIENT's hints: page %d stop %d, A %s: %.0f pixels over\n", page, cursor, held ? "held" : "up", static_cast<double>(ui::gHintsOver));
+                        ++failures;
+                    }
+                    if (!held && page == 0) {
+                        const bool macro = cursor >= SynthScreen::kFirstMacro && cursor < SynthScreen::kAdvanced;
+                        CHECK(!hintKeyed(canvas, scratch, "Y", "new sound"));
+                        if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
+                    }
+                    if (held) rig->frames(30), rig->key(A, false);
+                    rig->frames(1);
+                }
+        }
+    CHECK(states == 2 * 2 * (SynthScreen::kMainStops + clairaudient::kSettings));
 }
 
 // The roll on an ACID track marks an accent (a note at 100%): a small brass corner at the block's top
@@ -15686,6 +15935,12 @@ int main(int argc, char** argv) {
         std::printf(failures ? "%d check(s) failed\n" : "ACID's tests passed\n", failures);
         return failures ? 1 : 0;
     }
+    if (argc > 1 && std::string(argv[1]) == "--clairaudient") { // just CLAIRAUDIENT's own
+        testClairaudientOnATrack();
+        testClairaudientsHintsFit();
+        std::printf(failures ? "%d check(s) failed\n" : "CLAIRAUDIENT's tests passed\n", failures);
+        return failures ? 1 : 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--morph") { // just MORPH's own
         testMorphOnATrack();
         testMorphsHintsAndPicture();
@@ -16003,6 +16258,8 @@ int main(int argc, char** argv) {
     testPhysicsHintsFit();
     testAcidOnATrack();
     testAcidsHintsFit();
+    testClairaudientOnATrack();
+    testClairaudientsHintsFit();
     testMorphOnATrack();
     testMorphsHintsAndPicture();
     testMorphsOwnTable();

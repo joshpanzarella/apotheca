@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "apotheca/phone_only.hpp"
+
 namespace apotheca {
 
 const InstrumentInfo kInstruments[] = {
@@ -32,8 +34,26 @@ const InstrumentInfo kInstruments[] = {
     // MORPH (owner, 2026-11-17; docs/plans/wavetable-plan.md): two wavetable oscillators, POSITION sweeping
     // each from wave to wave. Last in the list. The line names no product.
     {TrackKind::Morph, "MORPH", "MRPH", "MORPH", "wavetables, swept from wave to wave", false, "morph", SynthKind::Morph, ".morph"},
+    // CLAIRAUDIENT (owner, 2026-12-02; docs/plans/shapetaker-ports-plan.md): the owner's own Shapetaker module, two
+    // sigmoid oscillators through a formant. PHONE ONLY (too heavy for the handheld): offered where
+    // offerPhoneOnly(). Its name is the module's; the narrow column's is CLAIR.
+    {TrackKind::Clairaudient, "CLAIRAUDIENT", "CLAIR", "CLAIRAUDIENT", "two sigmoid oscillators and a formant", false, "clairaudient", SynthKind::Clairaudient,
+     ".clairaudient", true},
 };
 const int kInstrumentCount = static_cast<int>(sizeof kInstruments / sizeof kInstruments[0]);
+
+int offeredInstrumentCount() {
+    int n = 0;
+    for (int i = 0; i < kInstrumentCount; ++i) n += !kInstruments[i].phoneOnly || offerPhoneOnly();
+    return n;
+}
+const InstrumentInfo& offeredInstrument(int index) {
+    for (int i = 0; i < kInstrumentCount; ++i) {
+        if (kInstruments[i].phoneOnly && !offerPhoneOnly()) continue;
+        if (index-- == 0) return kInstruments[i];
+    }
+    return kInstruments[0];
+}
 
 const InstrumentInfo* instrument(TrackKind kind) {
     for (int i = 0; i < kInstrumentCount; ++i)

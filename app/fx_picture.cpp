@@ -255,6 +255,30 @@ void filterPicture(SDL_Renderer* r, const Plot& p, const Settings& s) {
         markT = std::log(centre / 20.f) / std::log(1000.f);
         break;
     }
+    case EffectKind::Involution: {
+        // The module's three responses as textbook curves at its cutoff (fx/involution.cpp): FORM from a 6-pole low
+        // pass through the band to a 2-pole high pass, blended on the module's own S; RESONANCE the peak. CHAOS: the
+        // reach the attractor moves the cutoff, faint behind (the module's 0.15 of the knob each way).
+        const float res = s("RESONANCE", 0.5f), form = s("FORM", 0.f), chaos = s("CHAOS", 0.f);
+        const float q = 0.707f + 4.f * res * res;
+        const auto smooth = [](float t) { return t * t * (3.f - 2.f * t); };
+        const auto at = [=](float knob) {
+            const float k = knob < 0.f ? 0.f : (knob > 1.f ? 1.f : knob);
+            const float fc = 20.f * std::pow(2.f, 10.f * k * std::sqrt(k));
+            return [=](float t) {
+                const float x = freqAt(t) / fc;
+                const float one = 1.f / std::sqrt((1.f - x * x) * (1.f - x * x) + (x / q) * (x / q));
+                const float low = one * one * one / (q * q), band = (x / q) * one, high = x * x * one;
+                const float g = form < 0.5f ? low + (band - low) * smooth(form * 2.f) : band + (high - band) * smooth(form * 2.f - 1.f);
+                return wet(g);
+            };
+        };
+        const float cut = s("CUTOFF", 0.7f);
+        fn = at(cut);
+        if (chaos > 0.f) shut = at(cut - 0.15f * chaos);
+        markT = std::log(20.f * std::pow(2.f, 10.f * cut * std::sqrt(cut)) / 20.f) / std::log(1000.f);
+        break;
+    }
     default: { // FILTER: low 12, low 24, band, DJ, high (`int(v * 5)`)
         const int type = s.choice("TYPE");
         const float cut = s("CUTOFF", 0.5f), q = 0.7f + 7.f * s("RESONANCE", 0.f) * s("RESONANCE", 0.f);

@@ -39,7 +39,8 @@ threshold macro), its stills in `main.cpp` and `kViews`, and the tests'
 lists (`textsize`, `scope_test`, `save_test`, `modapp_test`). **`scripts/build-handheld.sh` builds
 `engine/src/*.cpp` and `engine/src/*/*.cpp`**, so a source in a folder of its own under `engine/src`
 is taken, one two folders down is not (until 0.711 it took only `fx/`, and MORPH's
-`engine/src/morph/tables.cpp` did not link). MORPH was the last added (2026-11-17, wavetable-plan.md: a
+`engine/src/morph/tables.cpp` did not link). CLAIRAUDIENT was the last added (2026-12-03, shapetaker-ports-plan.md: phone only, so its row says `phoneOnly` and
+SONG's list reads `offeredInstrument()`; its stills add the track themselves). Before it MORPH (2026-11-17, wavetable-plan.md: a
 picture of its tables, a roll); ACID's commit is the plainest pattern.
 
 Where effects are, in the engine:
@@ -60,6 +61,8 @@ Where effects are, in the engine:
 | `engine/src/fx/top.hpp` | `TopTurn`: a top that sees ahead, its need held, let go and smoothed along an S (two boxes); LIMITER's and MASTER's limiter |
 | `engine/src/fx/most.hpp` | `SlidingMost`: the most of the last N, in a fixed array (LIMITER's hold, SNAP's 14 ms window) |
 | `engine/include/apotheca/denormals.hpp` | flush-to-zero |
+| `engine/src/shapetaker/` | **the owner's Shapetaker modules' DSP, ported** (docs/plans/shapetaker-ports-plan.md): the house's helpers in place of VCV Rack's (`house.hpp`: half-band resamplers and the modules' top octave, 2^x, clamp; **nothing of Rack's is in Apotheca**, the plan's section 1), Shapetaker's oscillator helpers, INVOLUTION's filter and attractor (copied word for word but for names and helpers), each module's `process()` for a voice (`clairaudient_core.hpp`, `involution_core.hpp`). Measured against the modules by `tools/shapetaker_compare/run.sh SHAPETAKER RACK_DSP_HEADER` (within 0.5 dB a third-octave band); pinned by `shapetaker_test`. Do not "tidy" their sums: the module is the reference |
+| `engine/include/apotheca/phone_only.hpp` | **phone-only kinds**: in every build, offered in the lists only where `offerPhoneOnly()` (an effect row's `phoneOnly`) |
 | `tests/effects_test.cpp` | the pinned sound of the old five, and the tools that drive an effect |
 | `tests/measure.hpp` | the measuring tools every sound test shares: level, spectrum (`harmonicsIn`), pitch, checksum, no click, a tail ringing on the same notes (`ringOnOf`) |
 

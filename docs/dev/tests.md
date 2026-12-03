@@ -85,3 +85,12 @@ draws the same bar on every run, however busy the desk. Before, the picture came
 desk `fx-deleting`'s bar was a different width each run, and about one run in 24 its edge crossed the slot's "1",
 which `textviews` read as text out of its box (seen in two full runs). Checked: 32 runs of `fx-deleting` under load,
 four at a time, gave the same text file to the byte (they had given eight different ones).
+
+**The Shapetaker ports** (2026-12-02): `shapetaker_test` pins CLAIRAUDIENT's and INVOLUTION's checksums (`--print`
+remakes them, beside a fingerprint of the maths library: on another library the sums are not compared, and it says
+so) and the house rules. How faithful they are to the owner's modules is `tools/shapetaker_compare/run.sh SHAPETAKER`
+RACK_DSP_HEADER` (not a ctest: it needs the Shapetaker checkout, and a header giving Rack's own DSP helpers, which
+Apotheca does not keep): the modules' own structs, copied out unchanged and run headless against `fake/rack.hpp`,
+beside the ports. Since the ports run on the house's helpers (2026-12-03) it MEASURES rather than matches: the
+difference's level, every third-octave band's level, the largest sample. `shapetaker_test testHouseHelpers` holds the
+house's resamplers (flat but for the modules' top, 70 dB stopband) and 2^x.

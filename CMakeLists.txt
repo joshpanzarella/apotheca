@@ -51,7 +51,7 @@ string(TIMESTAMP APOTHECA_BUILT "%Y-%m-%d")
 
 # The effects: one file each, and every .cpp in the folder is built (a new effect needs no line here).
 file(GLOB APOTHECA_FX CONFIGURE_DEPENDS engine/src/fx/*.cpp)
-add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp
+add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp
     ${APOTHECA_FX})
 target_link_libraries(apotheca_engine PRIVATE easycz msfa)
 target_include_directories(apotheca_engine PUBLIC engine/include)
@@ -61,6 +61,8 @@ target_compile_options(apotheca_engine PRIVATE -Wall -Wextra)
 # The iPhone (docs/dev/ios.md): `cmake -G Xcode -DCMAKE_SYSTEM_NAME=iOS ...` makes an Xcode project of the app alone,
 # SDL2 built from its source (cmake/ios.cmake). No tests and no tools: nothing runs them on the phone.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  # The phone offers the phone-only kinds (phone_only.hpp: CLAIRAUDIENT, INVOLUTION). Not yet built on a Mac with it.
+  target_compile_definitions(apotheca_engine PRIVATE APOTHECA_PHONE)
   include(cmake/ios.cmake)
   return()
 endif()
@@ -178,6 +180,11 @@ if(APOTHECA_BUILD_TESTS)
   target_link_libraries(acid_test PRIVATE apotheca_engine)
   target_include_directories(acid_test PRIVATE engine/src tests)
   add_test(NAME acid COMMAND acid_test)
+  # The Shapetaker ports (docs/plans/shapetaker-ports-plan.md): CLAIRAUDIENT and INVOLUTION, phone only.
+  add_executable(shapetaker_test tests/shapetaker_test.cpp)
+  target_link_libraries(shapetaker_test PRIVATE apotheca_engine)
+  target_include_directories(shapetaker_test PRIVATE engine/src tests)
+  add_test(NAME shapetaker COMMAND shapetaker_test)
   # CLOUD (docs/plans/granular-plan.md): the rule header, the synth, the house rules.
   add_executable(cloud_test tests/cloud_test.cpp)
   target_link_libraries(cloud_test PRIVATE apotheca_engine)
@@ -200,7 +207,7 @@ if(APOTHECA_BUILD_TESTS)
   # never followed; and no test source makes one another way (33,000 left behind filled the disk).
   add_executable(temp_test tests/temp_test.cpp)
   add_test(NAME temp COMMAND temp_test ${CMAKE_SOURCE_DIR})
-  set_tests_properties(engine phazed song effects1 effects2 effects3 throw feel fill swing choke glide chordfx jx3p jx3p_dco jx3p_vcf jx3p_lfo jx3p_chorus jx3p_presets fm6 mod physic acid cloud drumsynth morph load temp PROPERTIES TIMEOUT 120)
+  set_tests_properties(engine phazed song effects1 effects2 effects3 throw feel fill swing choke glide chordfx jx3p jx3p_dco jx3p_vcf jx3p_lfo jx3p_chorus jx3p_presets fm6 mod physic acid shapetaker cloud drumsynth morph load temp PROPERTIES TIMEOUT 120)
 endif()
 
 # Renders a short piece to a WAV file, to hear the engine without the app.
@@ -244,7 +251,10 @@ if(APOTHECA_BUILD_APP)
       add_test(NAME ${name} COMMAND ${name}_test)
     endforeach()
     # A test that hangs is a failed test in two minutes, not a run that never ends.
-    set_tests_properties(ui app phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock backup autoreachapp PROPERTIES TIMEOUT 120)
+    set_tests_properties(ui phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock backup autoreachapp PROPERTIES TIMEOUT 120)
+    # app_test is the biggest (every part of the app, CLAIRAUDIENT's pages among them since 2026-12-03): 112 s alone on
+    # a busy desk, so four minutes before a hang is called.
+    set_tests_properties(app PROPERTIES TIMEOUT 240)
     # The WiFi page's folder planner (planFolders in app/transfer.cpp), run where node exists.
     find_program(NODE_EXECUTABLE node)
     if(NODE_EXECUTABLE)

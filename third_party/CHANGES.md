@@ -105,3 +105,8 @@ cartridge's 32 that have neither (a scratch harness built both side by side,
   bit (`fm6_test testFeedbackOfALoop`). Why: the owner asked for the original's sound (2026-12-02).
 - Built with `-fwrapv` (CMake and `scripts/build-handheld.sh`): its phases wrap
   round on purpose, which C++ calls undefined for a signed number.
+- **No VCV Rack code is in Apotheca** (2026-12-03; docs/plans/shapetaker-ports-plan.md section 1). Not a file under
+  `third_party/`: the Shapetaker ports (`engine/src/shapetaker/`) first ran on `rack_dsp.hpp`, Rack's DSP helpers
+  (resamplers, exp2_taylor5, clamp) rebuilt to give Rack's numbers, so derived from VCV's GPL code. It was deleted and
+  each replaced by the house's own (`engine/src/shapetaker/house.hpp`). Recorded here so that a fresh copy of a
+  Shapetaker module's code, which calls `rack::dsp::`, is not brought in with Rack's helpers again.

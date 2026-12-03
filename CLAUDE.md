@@ -140,6 +140,10 @@ file gets only a new hard rule.**
 - **Check a command's real exit code** and read the WHOLE ctest failure list; **mutation testing is the standard**; a
   test's temporary folder comes from `tempFolder()`; an `Engine` is 1.4 MB, so at most three on a test's stack.
   (`tests.md`)
+- **A phone-only kind** (the Shapetaker ports) is in every build, offered only where `offerPhoneOnly()` (a list a player picks
+  an instrument from reads `offeredInstrument()`); its sums
+  are the owner's module's, measured against it by `tools/shapetaker_compare/` (`files.md`, `layout.md`). **No VCV
+  Rack code in Apotheca** (GPL, not the owner's): the ports use the house's helpers (`engine/src/shapetaker/house.hpp`).
 - **Say what was not heard or not run on the handheld.** The handheld is 13 to 20 times slower than the desk
   (`measured.md`).
 
