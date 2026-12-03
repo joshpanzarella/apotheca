@@ -292,6 +292,9 @@ CLAIRAUDIENT after MORPH in the memory-only `SynthKind`); a song names them by w
 
 ## 7. Sound quality, measured (2026-12-03)
 
+**Decided (owner, 2026-12-03): fix all of CLAIRAUDIENT's faults below (1 to 4, at 2X and up where marked, 1X kept to
+the module) and lower its level to sit with the other synths (fix 5).**
+
 **CLAIRAUDIENT has three real faults and INVOLUTION has none worth fixing.** CLAIRAUDIENT's aliasing (tones that
 are not harmonics of the note, folded back from above the top of the band) falls only about 6 dB for each doubling
 of CLEAN, where a clean oscillator falls about 20: one stage at the output undoes the oscillators' edge smoothing. A

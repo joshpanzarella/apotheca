@@ -197,6 +197,8 @@ phone`, mutants on the new headers (the house standard) and the CI Simulator's s
 
 ## 6. Open questions for the owner
 
+**Decided (owner, 2026-12-03): material A, the Shapetaker leather and brass.** The rest below is still open.
+
 1. **Which material: A, B or C**, or a mix (A's leather with B's bezel, say)? Recommended: A.
 2. **Which switches and buttons does the panel get?** The mockups' strip (PLAY, a WRITE switch, a SCOPE
    selector) is an example of each kind, not a decision. None is needed for the rest of this plan.
