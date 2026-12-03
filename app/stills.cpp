@@ -1400,6 +1400,24 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         } else {
             app.clairaudient().goTo(0, SynthScreen::kFirstMacro + 1);
         }
+    } else if (std::strncmp(view, "legion", 6) == 0) {
+        // A LEGION track (phone only, as CLAIRAUDIENT): MAIN, a macro lit ("legion"); a page ("legion-1" to "-3":
+        // SAWS, SWARM, AMP); MAIN on the widest of its names ("legion-long").
+        app.session().addTrack(TrackKind::Legion);
+        const int track = app.project().trackCount() - 1;
+        app.project().track = track;
+        app.session().view = View::Device;
+        if (std::strcmp(view, "legion-long") == 0) {
+            int widest = 0;
+            for (int i = 1; i < legionSpec().presetCount(); ++i)
+                if (std::strlen(legionSpec().presetName(i)) > std::strlen(legionSpec().presetName(widest))) widest = i;
+            app.session().chooseSynthPreset(track, widest);
+            app.legion().goTo(0, SynthScreen::kPreset);
+        } else if (view[6] == '-') {
+            app.legion().goTo(std::atoi(view + 7), 0);
+        } else {
+            app.legion().goTo(0, SynthScreen::kFirstMacro + 1);
+        }
     } else if (std::strcmp(view, "help") == 0 || std::strcmp(view, "help-load") == 0) {
         pushKey(SDLK_TAB, true); // MENU, held
         // How hard the program works, above the battery: the owner's example, or (help-load) the longest it can say.

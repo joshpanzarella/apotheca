@@ -107,6 +107,7 @@ const Rule kRules[] = {
     {"GATE", "gate"}, {"LENGTH", "gate"},
     {"DROPS", "drops"}, {"DRIP", "drip"}, {"SUB", "sub"}, {"ON", "power"}, {"SOURCE", "source"},
     {"OVERSAMPLE", "filter"}, // CLAIRAUDIENT's: what is above the top taken out
+    {"HIGHPASS", "high pass"}, {"DRIFT", "wobble"}, {"COUPLING", "two waves"}, {"LOCK", "gate"}, // LEGION's (LOCK was the module's gate)
     {"LINES", "lines"}, {"ALGORITHM", "lines"}, {"MODE", "lines"},
     {"BLOOM", "bloom"}, {"SHIMMER", "bloom"},
 };

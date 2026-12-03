@@ -51,7 +51,7 @@ string(TIMESTAMP APOTHECA_BUILT "%Y-%m-%d")
 
 # The effects: one file each, and every .cpp in the folder is built (a new effect needs no line here).
 file(GLOB APOTHECA_FX CONFIGURE_DEPENDS engine/src/fx/*.cpp)
-add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp
+add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp engine/src/legion.cpp
     ${APOTHECA_FX})
 target_link_libraries(apotheca_engine PRIVATE easycz msfa)
 target_include_directories(apotheca_engine PUBLIC engine/include)
@@ -61,7 +61,7 @@ target_compile_options(apotheca_engine PRIVATE -Wall -Wextra)
 # The iPhone (docs/dev/ios.md): `cmake -G Xcode -DCMAKE_SYSTEM_NAME=iOS ...` makes an Xcode project of the app alone,
 # SDL2 built from its source (cmake/ios.cmake). No tests and no tools: nothing runs them on the phone.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-  # The phone offers the phone-only kinds (phone_only.hpp: CLAIRAUDIENT, INVOLUTION). Not yet built on a Mac with it.
+  # The phone offers the phone-only kinds (phone_only.hpp: CLAIRAUDIENT, LEGION, INVOLUTION). Not yet built on a Mac with it.
   target_compile_definitions(apotheca_engine PRIVATE APOTHECA_PHONE)
   include(cmake/ios.cmake)
   return()

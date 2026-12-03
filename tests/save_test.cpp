@@ -1503,9 +1503,9 @@ void testTheTextKeptIsTheSongsText() {
     std::uint32_t seed = 12345u;
     const auto roll = [&](int n) { seed = seed * 1664525u + 1013904223u; return static_cast<int>((seed >> 8) % static_cast<std::uint32_t>(n)); };
     const TrackKind kinds[] = {TrackKind::Drums, TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Sampler, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph,
-                               TrackKind::Clairaudient};
-    for (int t = 1; t < 11; ++t) {
-        p->tracks[t].kind = kinds[t % 10];
+                               TrackKind::Clairaudient, TrackKind::Legion};
+    for (int t = 1; t < 12; ++t) {
+        p->tracks[t].kind = kinds[t % 11];
         if (const SynthSpec* spec = specFor(p->tracks[t].kind)) spec->loadPreset(p->tracks[t], 0);
     }
     CHECK(cache.text(*p) == songText(*p));

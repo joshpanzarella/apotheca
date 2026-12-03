@@ -17,7 +17,12 @@
 //               glides a macro: fix 4), curve=1 (the sweep half a cosine, as an LFO's, not straight), slide=1 (the instrument's 10 ms glide), ctrl=32 (the module's: knobs read every 32 samples)
 //               or ctrl=1 (every sample)). Volts out (the module's +-5 V).
 //   clairmod    the same case on the module itself (only built with the module)
-//   synth       an instrument through its own render(): name=clairaudient|jx3p|fm6|acid|morph|physic|phazed,
+//   legion      LEGION, one key, as it ships: os note detune mix width drift coupling feedback lock start hp (the
+//               settings, in their own units), seconds, seed; sweep=detune|mix|coupling|... from to at over tick
+//               curve (a macro moved as a MOD moves it); knob=1 (the swept setting as the saws see it)
+//   legionvoice the module's voice (legion_core.hpp) at rate=, the same settings, a sweep given every sample (lag=
+//               seconds late); its volts out
+//   synth       an instrument through its own render(): name=clairaudient|legion|jx3p|fm6|acid|morph|physic|phazed,
 //               preset=, notes=60,64,67, vel=, hold= (seconds held), seconds=. Apotheca's +-1 out.
 //   inv         INVOLUTION: mode=fx (the effect, as it ships: +-1 in and out) or mode=core|double|doubleall
 //               (InvolutionCore in float, the double copy with the attractors in float, or all in double:
@@ -49,11 +54,13 @@
 #include "apotheca/effects.hpp"
 #include "apotheca/fm6.hpp"
 #include "apotheca/jx3p.hpp"
+#include "apotheca/legion.hpp"
 #include "apotheca/morph.hpp"
 #include "apotheca/phazed.hpp"
 #include "apotheca/physic.hpp"
 #include "shapetaker/clairaudient_core.hpp"
 #include "shapetaker/involution_core.hpp"
+#include "shapetaker/legion_core.hpp"
 #include "involution_double.hpp" // made by gen_double.sh: apotheca::shapetaker_dbl (and _dbl_all)
 
 namespace {
@@ -218,6 +225,7 @@ void synth() {
     const std::string name = str("name", "clairaudient");
     std::unique_ptr<apotheca::Instrument> s;
     if (name == "clairaudient") s.reset(new apotheca::Clairaudient);
+    else if (name == "legion") s.reset(new apotheca::Legion);
     else if (name == "jx3p") s.reset(new apotheca::Jx3p);
     else if (name == "fm6") s.reset(new apotheca::Fm6);
     else if (name == "acid") s.reset(new apotheca::Acid);
@@ -226,7 +234,7 @@ void synth() {
     else s.reset(new apotheca::Phazed);
     s->prepare(48000.f);
     s->selectPreset((int)num("preset", 0));
-    if (gArgs.count("os")) s->setSetting(apotheca::clairaudient::Oversample, (int)num("os", 2));
+    if (gArgs.count("os")) s->setSetting(name == "legion" ? (int)apotheca::legion::Oversample : (int)apotheca::clairaudient::Oversample, (int)num("os", 2));
     const double seconds = num("seconds", 2), hold = num("hold", 1.5);
     const long frames = (long)(48000 * seconds), off = (long)(48000 * hold);
     const std::vector<int> keys = notes();
@@ -237,6 +245,73 @@ void synth() {
             for (int n : keys) s->noteOff(n);
         const int f = (int)std::min<long>(64, frames - at);
         s->render(&l[at], &r[at], f);
+    }
+    put(l, r);
+}
+
+// ---- LEGION ------------------------------------------------------------------------------------------------
+// legion: the instrument through its own render(), one key held (Apotheca's +-1): os (0..3: 1X..8X), note,
+//   detune mix width drift feedback (0..100), coupling (-100..100), lock, start (0 FREE 1 SCATTER 2 ALIGN),
+//   hp (HIGHPASS 0/1), seconds, seed (the key's roll); the envelope at once (ATTACK 0, SUSTAIN 100), LEVEL 0.
+//   A setting swept: sweep=detune|mix|coupling|feedback from= to= at= over= (as a macro: its value given every
+//   `tick` samples, 512 the engine's, and the instrument's line and glide on it).
+// legionvoice: the module's voice itself (the core, the owner's sums) at `rate`, volts out, its inputs given
+//   every sample: the reference when run at many times 48 kHz with no oversampling.
+void legionSynth() {
+    using namespace apotheca::legion;
+    apotheca::Legion s;
+    s.prepare(48000.f);
+    s.selectPreset(0);
+    s.setSetting(Oversample, (int)num("os", 0));
+    s.setSetting(Detune, (int)num("detune", 62)), s.setSetting(Mix, (int)num("mix", 55)), s.setSetting(Width, (int)num("width", 80));
+    s.setSetting(Drift, (int)num("drift", 0)), s.setSetting(Coupling, (int)num("coupling", 0)), s.setSetting(Feedback, (int)num("feedback", 0));
+    s.setSetting(Lock, (int)num("lock", 0)), s.setSetting(Start, (int)num("start", 0)), s.setSetting(Highpass, (int)num("hp", 1));
+    s.setSetting(Attack, 0), s.setSetting(Sustain, 100), s.setSetting(Level, 0);
+    s.prepare(48000.f); // (every setting where it was set, at once)
+    const Sweep sw = Sweep::read();
+    const long frames = (long)(48000 * num("seconds", 1));
+    s.noteSeed((uint32_t)num("seed", 7));
+    s.noteOn((int)num("note", 60), 1.f);
+    std::vector<float> l(frames), r(frames);
+    const int m = sw.what == "detune" ? MacroDetune : sw.what == "mix" ? MacroMix : sw.what == "coupling" ? MacroCoupling : MacroFeedback;
+    const bool knob = num("knob", 0) != 0; // write the setting the macro moves (its units) in place of the sound
+    for (long at = 0; at < frames; ++at) {
+        if (sw.on() && at % sw.tick == 0) s.setMacro(m, (float)sw.stepped(at, 48000.0));
+        s.render(&l[at], &r[at], 1);
+        if (knob) l[at] = r[at] = s.settingNow(macroSetting(m));
+    }
+    put(l, r);
+}
+void legionVoice() {
+    namespace lg = apotheca::shapetaker::legion;
+    const double rate = num("rate", 48000);
+    lg::DetuneTable table;
+    lg::EngineSettings e;
+    e.sampleRate = (float)rate, e.sampleTime = (float)(1.0 / rate), e.highpass = num("hp", 1) != 0;
+    lg::Voice v;
+    v.reset((uint32_t)num("seed", 7));
+    lg::VoiceInput in;
+    in.pitchHz = lg::kC4Hz * std::pow(2.f, (float)((num("note", 60) - 60.0) / 12.0));
+    in.detune = (float)num("detune", 62) / 100.f, in.mix = (float)num("mix", 55) / 100.f, in.width = (float)num("width", 80) / 100.f;
+    in.drift = (float)num("drift", 0) / 100.f, in.coupling = (float)num("coupling", 0) / 100.f, in.feedback = (float)num("feedback", 0) / 100.f;
+    in.lock = num("lock", 0) != 0;
+    const long frames = (long)(rate * num("seconds", 1));
+    std::vector<float> l(frames), r(frames);
+    // A knob swept smoothly, every sample (from= to= at= over= curve=, in the macro's 0..1 as the instrument's
+    // macro bends it: macroBent about the setting given), `lag` seconds late: the zipper's reference.
+    const Sweep sw = Sweep::read();
+    const double lag = num("lag", 0);
+    const float patch = sw.what == "detune" ? in.detune : sw.what == "mix" ? in.mix : sw.what == "coupling" ? in.coupling : in.feedback;
+    const float least = sw.what == "coupling" ? -1.f : 0.f;
+    float* knob = sw.what == "detune" ? &in.detune : sw.what == "mix" ? &in.mix : sw.what == "coupling" ? &in.coupling : &in.feedback;
+    for (long i = 0; i < frames; ++i) {
+        if (sw.on()) {
+            const double t = i / rate - lag;
+            const float m = (float)sw.stepped(t <= 0 ? 0 : (long)(t * rate), rate);
+            *knob = apotheca::legion::macroBent(patch, m, least, 1.f);
+        }
+        const lg::StereoFrame f = v.process(in, e, table);
+        l[i] = f.left, r[i] = f.right;
     }
     put(l, r);
 }
@@ -411,6 +486,8 @@ int main(int argc, char** argv) {
     const std::string what = argv[1];
     if (what == "clair") clair();
     else if (what == "synth") synth();
+    else if (what == "legion") legionSynth();
+    else if (what == "legionvoice") legionVoice();
     else if (what == "inv") inv();
     else if (what == "filter") gArgs["mode"] = "filter", inv();
 #ifdef PQ_MODULE

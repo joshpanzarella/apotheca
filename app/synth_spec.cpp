@@ -14,9 +14,10 @@ namespace apotheca {
 namespace {
 
 std::vector<UserPreset>& userList(TrackKind kind) {
-    static std::vector<UserPreset> phazedOnes, jx3pOnes, fm6Ones, physicOnes, acidOnes, cloudOnes, morphOnes, clairaudientOnes;
+    static std::vector<UserPreset> phazedOnes, jx3pOnes, fm6Ones, physicOnes, acidOnes, cloudOnes, morphOnes, clairaudientOnes, legionOnes;
     return kind == TrackKind::Jx3p ? jx3pOnes : kind == TrackKind::Fm6 ? fm6Ones : kind == TrackKind::Physic ? physicOnes : kind == TrackKind::Acid ? acidOnes
-         : kind == TrackKind::Cloud ? cloudOnes : kind == TrackKind::Morph ? morphOnes : kind == TrackKind::Clairaudient ? clairaudientOnes : phazedOnes;
+         : kind == TrackKind::Cloud ? cloudOnes : kind == TrackKind::Morph ? morphOnes : kind == TrackKind::Clairaudient ? clairaudientOnes
+         : kind == TrackKind::Legion ? legionOnes : phazedOnes;
 }
 
 // The preset functions every spec uses: the engine's built-in presets first, then the ones the app's
@@ -923,6 +924,72 @@ void item(int page, int index, int& id, const char*& name) {
     name = it.name;
 }
 } // namespace cla
+
+// ---- LEGION ------------------------------------------------------------------------------
+// The plan: docs/plans/shapetaker-ports-plan.md, "LEGION". PHONE ONLY (instruments.cpp). Seventeen settings on
+// three pages (legion_rule.hpp): SAWS (the pitch, the seven saws' spread and mix, the stereo, the module's HIGHPASS
+// and the port's OVERSAMPLE), SWARM (what pulls the saws apart and together, and what a strike does to them) and AMP.
+// DETUNE, MIX and DRIFT read as the module's own knobs do: cents, dB, cents.
+
+namespace lgn {
+using namespace legion;
+
+const char* const kPages[4] = {"MAIN", "SAWS", "SWARM", "AMP"};
+struct Item { int id; const char* name; };
+const Item kSaws[] = {{Octave, "OCTAVE"}, {Tune, "TUNE"}, {Detune, "DETUNE"}, {Mix, "MIX"}, {Width, "WIDTH"}, {Highpass, "HIGHPASS"}, {Oversample, "OVERSAMPLE"}};
+const Item kSwarm[] = {{Drift, "DRIFT"}, {Coupling, "COUPLING"}, {Feedback, "FEEDBACK"}, {Lock, "LOCK"}, {Start, "START"}};
+const Item kAmp[] = {{Attack, "ATTACK"}, {Decay, "DECAY"}, {Sustain, "SUSTAIN"}, {Release, "RELEASE"}, {Level, "LEVEL"}};
+struct Page { const Item* items; int count; };
+const Page kPageItems[4] = {{nullptr, 0}, {kSaws, 7}, {kSwarm, 5}, {kAmp, 5}};
+static_assert(7 + 5 + 5 == kSettings, "every setting is on one page");
+
+// A player's own preset is written over the FIRST preset's sound (as CLAIRAUDIENT's).
+void loadPreset(TrackData& t, int index) {
+    if (const std::vector<int>* own = Presets<Legion, TrackKind::Legion>::own(index)) {
+        t.legion = Legion::presetPatch(0);
+        for (int id = 0; id < kSettings && id < static_cast<int>(own->size()); ++id) t.legion.value[id] = settingHeld(id, (*own)[id]);
+    } else {
+        t.legion = Legion::presetPatch(index);
+    }
+}
+int* values(TrackData& t) { return t.legion.value; }
+
+void settingText(int id, int value, char* out, int size) {
+    const std::size_t n = static_cast<std::size_t>(size);
+    switch (id) {
+    case Octave: std::snprintf(out, n, "%+d", value); return;
+    case Tune: std::snprintf(out, n, "%+d CENTS", value); return;
+    case Detune: {
+        const float cents = Legion::detuneCents(value); // (never quite 0: the module's curve starts a hair above)
+        if (cents < 9.95f) std::snprintf(out, n, "%.1f CENTS", static_cast<double>(cents));
+        else std::snprintf(out, n, "%.0f CENTS", static_cast<double>(cents));
+        return;
+    }
+    case Mix: std::snprintf(out, n, "%+.1f DB", static_cast<double>(Legion::mixDb(value))); return; // (the side saws never quite go)
+    case Drift:
+        if (value <= 0) std::snprintf(out, n, "OFF");
+        else std::snprintf(out, n, "%.0f CENTS", static_cast<double>(Legion::driftCents(value)));
+        return;
+    case Coupling: std::snprintf(out, n, "%+d%%", value); return;
+    case Lock: case Highpass: std::snprintf(out, n, "%s", value ? "ON" : "OFF"); return;
+    case Start: std::snprintf(out, n, "%s", startName(value)); return;
+    case Oversample: std::snprintf(out, n, "%dX", oversampleOf(value)); return;
+    case Attack: return mo::secondsText(envelope::attackSeconds(static_cast<float>(value)), out, n);
+    case Decay: case Release: return mo::secondsText(envelope::fallSeconds(static_cast<float>(value)), out, n);
+    case Level: std::snprintf(out, n, "%+d DB", value); return;
+    default: std::snprintf(out, n, "%d%%", value); return; // WIDTH, FEEDBACK, SUSTAIN
+    }
+}
+// No macro is a choice: each reads -100 to +100 about the patch.
+void macroText(int, float v, char* out, int size) { plusMinus(v, out, size); }
+bool envelopePage(int) { return false; }
+int itemCount(int page) { return page >= 1 && page < 4 ? kPageItems[page].count : 0; }
+void item(int page, int index, int& id, const char*& name) {
+    const Item& it = kPageItems[page].items[index];
+    id = it.id;
+    name = it.name;
+}
+} // namespace lgn
 } // namespace
 
 const char* const kJaxepBankNote = "1983 BOOKLET, SPEEDS GUESSED";
@@ -950,7 +1017,7 @@ const std::vector<UserPreset>& userPresets(TrackKind kind) { return userList(kin
 int enginePresets(TrackKind kind) {
     return kind == TrackKind::Jx3p ? Jx3p::presetCount() : kind == TrackKind::Phazed ? Phazed::presetCount() : kind == TrackKind::Fm6 ? fm6::kPresetsListedFirst
          : kind == TrackKind::Physic ? Physic::presetCount() : kind == TrackKind::Acid ? Acid::presetCount() : kind == TrackKind::Cloud ? Cloud::presetCount()
-         : kind == TrackKind::Morph ? Morph::presetCount() : kind == TrackKind::Clairaudient ? Clairaudient::presetCount() : 0;
+         : kind == TrackKind::Morph ? Morph::presetCount() : kind == TrackKind::Clairaudient ? Clairaudient::presetCount() : kind == TrackKind::Legion ? Legion::presetCount() : 0;
 }
 
 namespace {
@@ -995,7 +1062,7 @@ int settingCount(TrackKind kind) {
     return kind == TrackKind::Jx3p ? static_cast<int>(jx3p::kSettings) : kind == TrackKind::Phazed ? static_cast<int>(phazed::kSettings) : kind == TrackKind::Fm6 ? static_cast<int>(fm6::kSettings)
          : kind == TrackKind::Physic ? static_cast<int>(physic::kSettings) : kind == TrackKind::Acid ? static_cast<int>(acid::kSettings)
          : kind == TrackKind::Cloud ? static_cast<int>(cloud::kSettings) : kind == TrackKind::Morph ? static_cast<int>(morph::kSettings)
-         : kind == TrackKind::Clairaudient ? static_cast<int>(clairaudient::kSettings) : 0;
+         : kind == TrackKind::Clairaudient ? static_cast<int>(clairaudient::kSettings) : kind == TrackKind::Legion ? static_cast<int>(legion::kSettings) : 0;
 }
 int shownSettingCount(TrackKind kind) { return kind == TrackKind::Fm6 ? fm::kShownSettings : settingCount(kind); }
 
@@ -1085,6 +1152,18 @@ const SynthSpec& clairaudientSpec() {
     return spec;
 }
 
+// LEGION's macros are the engine's eight (legion::Macro): the module's five CV jacks (DETUNE, MIX, DRIFT, COUPLING,
+// FEEDBACK), then WIDTH, ATTACK and RELEASE; none a choice. Its WiFi page reads every setting as the device does. No
+// roll: Y on MAIN does nothing (the saws' own dice are the strike's, takeSeed's).
+const SynthSpec& legionSpec() {
+    static const SynthSpec spec = {"LEGION", Presets<Legion, TrackKind::Legion>::count, Presets<Legion, TrackKind::Legion>::name,
+                                   Presets<Legion, TrackKind::Legion>::category, lgn::loadPreset, lgn::values,
+                                   legion::settingMin, legion::settingMax, lgn::settingText,
+                                   {"DETUNE", "MIX", "DRIFT", "COUPLING", "FEEDBACK", "WIDTH", "ATTACK", "RELEASE"}, lgn::macroText,
+                                   4, lgn::kPages, lgn::itemCount, lgn::item, lgn::envelopePage, nullptr, true, nullptr, nullptr, nullptr, false, false};
+    return spec;
+}
+
 const std::vector<float>& cloudToneOutline() {
     static std::vector<float> peaks;
     if (peaks.empty()) {
@@ -1101,7 +1180,7 @@ const std::vector<float>& cloudToneOutline() {
 const SynthSpec* specFor(TrackKind kind) {
     return kind == TrackKind::Phazed ? &phazedSpec() : kind == TrackKind::Jx3p ? &jx3pSpec() : kind == TrackKind::Fm6 ? &fm6Spec()
          : kind == TrackKind::Physic ? &physicSpec() : kind == TrackKind::Acid ? &acidSpec() : kind == TrackKind::Cloud ? &cloudSpec() : kind == TrackKind::Morph ? &morphSpec()
-         : kind == TrackKind::Clairaudient ? &clairaudientSpec() : nullptr;
+         : kind == TrackKind::Clairaudient ? &clairaudientSpec() : kind == TrackKind::Legion ? &legionSpec() : nullptr;
 }
 
 } // namespace apotheca
