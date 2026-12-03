@@ -580,6 +580,11 @@ struct ClairaudientCore {
     // The PolyBLEP's two halves for a jump of 1, `since` after it: on the sample after, and the sample before.
     static inline float blepAfter(float since) { return -0.5f * (1.f - since) * (1.f - since); }
     static inline float blepBefore(float since) { return 0.5f * since * since; }
+    // A sync's turn (REVERSE, MUTUAL) is no jump but a sudden change of slope: the BLAMP, the PolyBLEP's sum over
+    // time, smooths it (a change of 1 a sample, `since` after it: the sample after, and the sample before).
+    // Through the tanh it is scaled by the tanh's slope there.
+    static inline float blampAfter(float since) { return (1.f - since) * (1.f - since) * (1.f - since) * (1.f / 6.f); }
+    static inline float blampBefore(float since) { return since * since * since * (1.f / 6.f); }
 
     void cleanLoop(VoiceState& vs, int ch, const OscillatorPairFrame& vOsc, const OscillatorPairFrame& zOsc, float step1A, float step1B, float step2A_base,
                    float step2B_base, bool sync1, bool sync2, float revChanceLocal, float xfadeCos, float xfadeSin, float xfadeClamped, bool stereoSwap,
@@ -638,7 +643,7 @@ struct ClairaudientCore {
         for (int os = 0; os < oversample; os++) {
             float pre[4], dirWas[4];
             for (int c = 0; c < 4; ++c) pre[c] = copy[c]->phase, dirWas[c] = copy[c]->dir;
-            const float pre1A = pre[0], pre2A = pre[2];
+            const float pre1A = pre[0];
             vs.v.a.phase += step1A * vs.v.a.dir;
             vs.v.b.phase += step1B * vs.v.b.dir;
             vs.z.a.phase += step2A_base * vs.z.a.dir;
@@ -658,17 +663,61 @@ struct ClairaudientCore {
                     since[c] = s < 0.f ? 0.f : (s > 0.999999f ? 0.999999f : s);
                 }
             }
+            Edge edge[kMostEdges], bend[kMostEdges]; // jumps, and changes of slope (a sample's change, in jl and jr)
+            int edges = 0, bends = 0;
+            auto put = [&](Edge* list, int& n, int c, float d, float size) {
+                for (int e = 0; e < n; ++e)
+                    if (std::fabs(list[e].since - d) < kSameMoment) {
+                        list[e].jl += wL[c] * size, list[e].jr += wR[c] * size;
+                        return;
+                    }
+                if (n < kMostEdges) list[n++] = Edge{d, wL[c] * size, wR[c] * size};
+            };
+            auto add = [&](int c, float d, float size) { put(edge, edges, c, d, size); };
             bool vCycleComplete = wrapped[0];
             bool vHalfCross = !vCycleComplete && ((pre1A < 0.5f) != (vs.v.a.phase < 0.5f));
             vs.v.revTravel = std::min(vs.v.revTravel + step1A, 1.f);
             vs.z.revTravel = std::min(vs.z.revTravel + step2A_base, 1.f);
 
+            // THE SYNCS, AT THEIR MOMENT (fix 2): the module acts on the first oversampled sample after V's cycle
+            // ended, so each reset or turn lands on the sample grid, wanders against it, and the pattern beats.
+            // Here each is put where it was due (V's wrap, V's half, Z's wrap: a fraction of a sample back), the
+            // copies moved on from there as they would have gone, and the step smoothed: CROSS's reset is a jump
+            // (a PolyBLEP), a turn is a change of slope (a BLAMP). A wrap the old path made after that moment
+            // never happened. The module's rolls (REV. CHANCE) are made as it makes them.
             bool reset[4] = {false, false, false, false};
+            struct Turn {
+                int copy;
+                float since, own, change; // its phase at that moment, and how its phase's speed changed
+            };
+            Turn turn[4];
+            int turns = 0;
+            auto turnAround = [&](int c, float d) {
+                const float was = copy[c]->dir, travel = was * step[c] * d; // (gone on the old path since the moment)
+                float at = copy[c]->phase - travel;
+                wrapPhaseBidirectional(at);
+                copy[c]->phase -= 2.f * travel;
+                wrapPhaseBidirectional(copy[c]->phase);
+                copy[c]->dir = -was;
+                if (wrapped[c] && since[c] < d) wrapped[c] = false; // (it wrapped after the moment: it did not)
+                if (turns < 4) turn[turns++] = Turn{c, d, at, -2.f * was * step[c]};
+            };
             if (sync1) {
                 if (vCycleComplete) {
-                    float phaseOffset = vs.z.b.phase - vs.z.a.phase;
-                    vs.z.a.phase = vs.v.a.phase;
-                    vs.z.b.phase = vs.v.a.phase + phaseOffset;
+                    const float d = since[0];
+                    // Z at the moment V's cycle ended, and after it: A from 0, B as far from A as it was (the module's).
+                    for (int c = 2; c < 4; ++c)
+                        if (wrapped[c] && since[c] < d) wrapped[c] = false;
+                    float zaAt = pre[2] + dirWas[2] * step[2] * (1.f - d), zbAt = pre[3] + dirWas[3] * step[3] * (1.f - d);
+                    wrapPhaseBidirectional(zaAt);
+                    wrapPhaseBidirectional(zbAt);
+                    float zbNew = zbAt - zaAt;
+                    wrapPhaseBidirectional(zbNew);
+                    add(2, d, valueOf(2, 0.f, 0.f) - valueOf(2, zaAt, zaAt));
+                    add(3, d, valueOf(3, zbNew, 0.f) - valueOf(3, zbAt, zaAt));
+                    vs.z.a.phase = step[2] * d;
+                    vs.z.b.phase = zbNew + step[3] * d;
+                    wrapPhaseBidirectional(vs.z.a.phase);
                     wrapPhaseBidirectional(vs.z.b.phase);
                     vs.z.a.dir = 1.f;
                     vs.z.b.dir = 1.f;
@@ -676,18 +725,20 @@ struct ClairaudientCore {
                 }
             } else if (sync2) {
                 if (vCycleComplete && vs.v.revTravel >= 0.25f && (revChanceLocal >= 1.f || fastUniform(rngState[ch]) < revChanceLocal)) {
-                    vs.z.a.dir = -vs.z.a.dir;
+                    turnAround(2, since[0]);
                     vs.v.revTravel = 0.f;
                 }
                 if (vHalfCross && vs.v.revTravel >= 0.25f && (revChanceLocal >= 1.f || fastUniform(rngState[ch]) < revChanceLocal)) {
-                    vs.z.b.dir = -vs.z.b.dir;
+                    const float d = step[0] > 0.f ? std::fabs(vs.v.a.phase - 0.5f) / step[0] : 0.f;
+                    turnAround(3, d > 0.999999f ? 0.999999f : d);
                     vs.v.revTravel = 0.f;
                 }
                 if (mutualRevLocal) {
-                    bool zCycleComplete = std::fabs(vs.z.a.phase - pre2A) > 0.5f;
+                    const bool zCycleComplete = wrapped[2]; // (Z's A, on the path it took)
                     if (zCycleComplete && vs.z.revTravel >= 0.25f && (revChanceLocal >= 1.f || fastUniform(rngState[ch]) < revChanceLocal)) {
-                        vs.v.a.dir = -vs.v.a.dir;
-                        vs.v.b.dir = -vs.v.b.dir;
+                        const float d = since[2];
+                        turnAround(0, d);
+                        turnAround(1, d);
                         vs.z.revTravel = 0.f;
                     }
                 }
@@ -695,16 +746,6 @@ struct ClairaudientCore {
 
             // The edges: each wrap (either way), with its true size; where the formant's phase jumps with an A
             // copy's wrap, its B copy's jump too; a pulse's edge where it crosses its width.
-            Edge edge[kMostEdges];
-            int edges = 0;
-            auto add = [&](int c, float d, float size) {
-                for (int e = 0; e < edges; ++e)
-                    if (std::fabs(edge[e].since - d) < kSameMoment) {
-                        edge[e].jl += wL[c] * size, edge[e].jr += wR[c] * size;
-                        return;
-                    }
-                if (edges < kMostEdges) edge[edges++] = Edge{d, wL[c] * size, wR[c] * size};
-            };
             for (int c = 0; c < 4; ++c) {
                 if (!wrapped[c]) continue;
                 const float d = since[c];
@@ -714,7 +755,7 @@ struct ClairaudientCore {
                 // taken first, so the two parts of B's jump add up to the whole of it.
                 if (c == a) {
                     add(c, d, valueOf(c, after, after) - valueOf(c, before, before));
-                    if (bFollowsJump && !reset[c + 1]) {
+                    if (bFollowsJump) {
                         float b = pre[c + 1] + dirWas[c + 1] * step[c + 1] * (1.f - d); // B's phase at that moment
                         if (wrapped[c + 1] && since[c + 1] > d) wrapPhaseBidirectional(b); // (B wrapped before it)
                         add(c + 1, d, valueOf(c + 1, b, after) - valueOf(c + 1, b, before));
@@ -735,6 +776,26 @@ struct ClairaudientCore {
                     if ((was < 0.f) == (is < 0.f)) continue;
                     const float d = is / (is - was);
                     add(c, d < 0.f ? 0.f : (d > 0.999999f ? 0.999999f : d), is < 0.f ? 2.f : -2.f);
+                }
+            }
+
+            // A turn changes its copy's slope and, for an A copy, its B copy's too (the formant follows A): how
+            // much, a sample, from the curve at that moment (its slope along the change, by a small step each way).
+            for (int t = 0; t < turns; ++t) {
+                const Turn& x = turn[t];
+                const int a = x.copy & 2, b = a + 1;
+                const float k = 1e-3f / std::fabs(x.change);
+                auto slopeOf = [&](int c, float own, float ownChange, float aAt, float aChange) {
+                    return (valueOf(c, own + k * ownChange, aAt + k * aChange) - valueOf(c, own - k * ownChange, aAt - k * aChange)) * (0.5f / k);
+                };
+                if (!(x.change != 0.f)) continue;
+                if (x.copy == a) {
+                    float bAt = copy[b]->phase - copy[b]->dir * step[b] * x.since;
+                    put(bend, bends, a, x.since, slopeOf(a, x.own, x.change, x.own, x.change));
+                    if (formantActive || pwFormant) put(bend, bends, b, x.since, slopeOf(b, bAt, 0.f, x.own, x.change));
+                } else {
+                    float aAt = copy[a]->phase - copy[a]->dir * step[a] * x.since;
+                    put(bend, bends, b, x.since, slopeOf(b, x.own, x.change, aAt, 0.f));
                 }
             }
 
@@ -761,8 +822,15 @@ struct ClairaudientCore {
             }
             const float yL = OscillatorHelper::fastTanh(leftOutput), yR = OscillatorHelper::fastTanh(rightOutput);
             float nowL = yL, nowR = yR;
-            if (edges > 0) {
+            if (edges > 0 || bends > 0) {
                 const float wasL = OscillatorHelper::fastTanh(vs.uL), wasR = OscillatorHelper::fastTanh(vs.uR);
+                for (int e = 0; e < bends; ++e) {
+                    const Edge& x = bend[e];
+                    nowL += blampAfter(x.since) * x.jl * (1.f - yL * yL);
+                    nowR += blampAfter(x.since) * x.jr * (1.f - yR * yR);
+                    vs.heldL += blampBefore(x.since) * x.jl * (1.f - wasL * wasL);
+                    vs.heldR += blampBefore(x.since) * x.jr * (1.f - wasR * wasR);
+                }
                 for (int e = 0; e < edges; ++e) {
                     const Edge& x = edge[e];
                     const float jl = x.jl, jr = x.jr;

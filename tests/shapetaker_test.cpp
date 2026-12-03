@@ -786,6 +786,53 @@ static void testClairaudientEdges() {
     CHECK(deepAt4 < -70.0);
 }
 
+// Fix 2: at 2X and up a sync's reset or turn is put at the moment it was due, not on the next sample, and
+// smoothed (CROSS's reset a PolyBLEP, REVERSE's and MUTUAL's turns a BLAMP). REVERSE and MUTUAL repeat every
+// two cycles of V, so they are counted against half of it.
+static void testClairaudientSync() {
+    ClairaudientCore::Knobs cross = clairKnobs(4);
+    cross.sync1 = 1.f, cross.freq2 = 7.f;
+    const double crossAt4 = clairAlias(cross, 72);
+    ClairaudientCore::Knobs octave = cross; // Z an octave up: its own wrap falls at V's (it does not happen: Z is reset)
+    octave.freq2 = 12.f;
+    const double octaveAt4 = clairAlias(octave, 84);
+    ClairaudientCore::Knobs crossPwm = cross;
+    crossPwm.waveformMode = 1;
+    const double crossPwmAt4 = clairAlias(crossPwm, 72);
+    const double c5 = ClairaudientCore::MIDDLE_C_HZ * 2.0;
+    ClairaudientCore::Knobs reverse = clairKnobs(4);
+    reverse.sync2 = 1.f, reverse.freq2 = 12.f;
+    const double reverseAt4 = clairAlias(reverse, 72, c5 / 2.0);
+    reverse.oversample = 2;
+    const double reverseAt2 = clairAlias(reverse, 72, c5 / 2.0);
+    ClairaudientCore::Knobs mutual = clairKnobs(4);
+    mutual.sync2 = 2.f, mutual.freq2 = 12.f;
+    const double mutualAt4 = clairAlias(mutual, 72, c5 / 2.0);
+    if (gMeasure)
+        std::printf("CLAIRAUDIENT sync aliasing, flat, C5: CROSS +7 4X %.1f (PWM %.1f, +12 C6 %.1f); REVERSE +12 2X %.1f 4X %.1f; MUTUAL +12 4X %.1f dB\n", crossAt4,
+                    crossPwmAt4, octaveAt4, reverseAt2, reverseAt4, mutualAt4);
+    CHECK(crossAt4 < -70.0);    // (the module's way: -43)
+    CHECK(crossPwmAt4 < -50.0); // (-39)
+    CHECK(octaveAt4 < -62.0);   // (Z's own wrap counted as well: -49)
+    CHECK(reverseAt2 < -35.0);  // (-14)
+    CHECK(reverseAt4 < -42.0);  // (-32)
+    CHECK(mutualAt4 < -28.0);   // (-19)
+    // The turns' BLAMPs: a change of slope smoothed over the two samples round it. At 2X and up most of what it
+    // takes out is above the plain rate's top and the decimators take it out too, so the aliasing above does
+    // not show it (it moves the sound by under -78 dB): it is pinned here with the rest of the syncs' sums.
+    Sum sum;
+    for (int setup = 0; setup < 3; ++setup) {
+        ClairaudientCore::Knobs k = setup == 0 ? reverse : (setup == 1 ? mutual : crossPwm);
+        k.oversample = 2, k.vintage = 0.5f;
+        std::vector<float> l, r;
+        clairCore(k, 84, 9600, l, r);
+        sum.add(l), sum.add(r);
+    }
+    static const std::uint64_t kSum = 0xf94d909b3ec03609ull; // --print (2026-12-03: section 7 fix 2)
+    if (gPrint) std::printf("CLAIRAUDIENT sync sum 0x%016llxull\n", static_cast<unsigned long long>(sum.h));
+    else if (sameMaths()) CHECK(sum.h == kSum);
+}
+
 // ---- costs (--measure) ----------------------------------------------------------------------------------
 static void measureCost() {
     using clock = std::chrono::steady_clock;
@@ -864,6 +911,7 @@ int main(int argc, char** argv) {
         {"testClairaudientSum", testClairaudientSum},
         {"testClairaudient1X", testClairaudient1X},
         {"testClairaudientEdges", testClairaudientEdges},
+        {"testClairaudientSync", testClairaudientSync},
     };
     std::vector<std::string> only;
     for (int i = 1; i < argc; ++i) {
