@@ -3137,6 +3137,17 @@ void Engine::takeCommands() {
 void Engine::render(float* interleaved, int frames) {
     const LoadMeter::Timing timed(load_, frames / static_cast<double>(sampleRate_)); // how long this call takes, against how long its sound lasts
     const FlushDenormals flushed(flush_.load(std::memory_order_relaxed)); // if asked for: on for this call, then the thread is as it was
+    // THE HAND-OFF: the helpers are woken now, once for the block, so they are awake by its first chunk and stay so
+    // until it ends (workerLoop). Only where tracks will be shared out (two or more: renderChunk); a track the
+    // commands below bring is met by renderChunk's own wake.
+    if (!workers_.empty()) {
+        int sounding = 0;
+        for (const Track& track : tracks_) sounding += track.hasInstrument() ? 1 : 0;
+        if (sounding >= 2) {
+            inBlock_.store(true, std::memory_order_release);
+            if (asleep_.load(std::memory_order_relaxed) > 0) wakeHelpers();
+        }
+    }
     takeCommands();
     Command command;
     if (going_ == 0) while (live_.pop(command)) apply(command); // after everything sent: held while a track fades out, as those are
@@ -3272,6 +3283,8 @@ void Engine::render(float* interleaved, int frames) {
     }
     for (int t = 0; t < kNumTracks; ++t) tracks_[t].peak.store(peaks[t], std::memory_order_relaxed);
     chunksShown_.store(chunks_, std::memory_order_relaxed);
+    wakesShown_.store(wakes_, std::memory_order_relaxed);
+    inBlock_.store(false, std::memory_order_release); // the helpers go back to sleep
 }
 
 // A lane's centre moves (automation, Stop): give it on.
@@ -3708,11 +3721,11 @@ void Engine::renderTrack(int t) {
     chunkPeaks_[t] = peak;
 }
 
-void Engine::shareOutTracks() {
-    for (;;) {
+int Engine::shareOutTracks() {
+    for (int took = 0;; ++took) {
         const std::uint32_t claim = claims_.fetch_add(1, std::memory_order_acq_rel);
         const int i = static_cast<int>(claim & 0xffffu);
-        if (i >= static_cast<int>(claim >> 16)) return; // past this chunk's list, or shut
+        if (i >= static_cast<int>(claim >> 16)) return took; // past this chunk's list, or shut
         const int t = taken_[i];
         if (heaviestFirst_) { // (timed only when it is asked for: two clock reads a track a chunk)
             const auto t0 = std::chrono::steady_clock::now();
@@ -3725,18 +3738,71 @@ void Engine::shareOutTracks() {
     }
 }
 
+// A moment's rest in a loop that waits on another core: tells the processor so (less power, and the other thread of
+// a shared core runs). Nothing where there is no such instruction.
+static inline void restAMoment() {
+#if defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_pause();
+#elif defined(__aarch64__) || defined(__arm__)
+    asm volatile("yield");
+#endif
+}
+
+// How long an awake helper looks for the next chunk's list with none coming before it sleeps (THE HAND-OFF). Between
+// two chunks of a block the audio thread mixes, runs the buses and the master and starts the next: tens of
+// microseconds on the desk, under a millisecond on the handheld. Past this the block has stalled, and the helper
+// gives its core back; renderChunk wakes it for the next list.
+constexpr auto kSpinMost = std::chrono::milliseconds(1);
+
 void Engine::workerLoop(void (*atStart)()) {
     if (atStart) atStart();
+    std::uint64_t seen = 0;
+    bool flushing = flush_.load(std::memory_order_relaxed);
+    flushDenormals(flushing);
     for (;;) {
         {
             std::unique_lock<std::mutex> lock(wakeMutex_);
-            wake_.wait(lock, [this] { return wakeups_ > 0 || quitWorkers_.load(); });
+            if (wakeGen_ == seen && !quitWorkers_.load()) {
+                asleep_.fetch_add(1, std::memory_order_relaxed);
+                wake_.wait(lock, [this, seen] { return wakeGen_ != seen || quitWorkers_.load(); });
+            }
             if (quitWorkers_.load()) return;
-            --wakeups_;
+            seen = wakeGen_;
         }
-        flushDenormals(flush_.load(std::memory_order_relaxed)); // this thread only renders: as the engine is set, each time
-        shareOutTracks();
+        // Awake for the block: every list that opens is taken from at once, with no wake; asleep again when the block
+        // ends (inBlock_), or when nothing has come for kSpinMost.
+        auto since = std::chrono::steady_clock::now();
+        for (unsigned spins = 1;; ++spins) {
+            const std::uint32_t claim = claims_.load(std::memory_order_acquire);
+            if ((claim & 0xffffu) < (claim >> 16)) { // open, with a place left
+                // Flush-to-zero as the engine is set now, each list (this thread only renders; awake across blocks, it
+                // would otherwise keep a setting from before it was changed: effects_test holds "from the next chunk").
+                const bool flush = flush_.load(std::memory_order_relaxed);
+                if (flush != flushing) flushDenormals(flushing = flush);
+                helperTracks_.fetch_add(static_cast<std::uint64_t>(shareOutTracks()), std::memory_order_relaxed);
+                since = std::chrono::steady_clock::now();
+                spins = 0;
+                continue;
+            }
+            if (!inBlock_.load(std::memory_order_acquire) || quitWorkers_.load(std::memory_order_relaxed)) break;
+            restAMoment();
+            if (spins % 256 == 0) {
+                if (std::chrono::steady_clock::now() - since > kSpinMost) break;
+                std::this_thread::yield(); // (a helper that shares its core: the other thread gets it now and then)
+            }
+        }
     }
+}
+
+// Every sleeping helper woken: a system call, so once a block (render()), not once a chunk.
+void Engine::wakeHelpers() {
+    {
+        std::lock_guard<std::mutex> lock(wakeMutex_);
+        ++wakeGen_;
+        asleep_.store(0, std::memory_order_relaxed);
+    }
+    wake_.notify_all();
+    ++wakes_;
 }
 
 // A take's own start for the chance dice, and its number for every per-note roll (takeSeed). TAKE 0 is the
@@ -3763,7 +3829,7 @@ void Engine::useWorkers(int count, void (*atStart)()) {
     quitWorkers_.store(false);
     {
         std::lock_guard<std::mutex> lock(wakeMutex_);
-        wakeups_ = 0;
+        asleep_.store(0, std::memory_order_relaxed);
     }
     count = count < 0 ? 0 : (count > kNumTracks - 1 ? kNumTracks - 1 : count);
     for (int i = 0; i < count; ++i) workers_.emplace_back([this, atStart] { workerLoop(atStart); });
@@ -3980,11 +4046,10 @@ void Engine::renderChunk(float* interleaved, int frames, float* peaks) {
         }
         finished_.store(0, std::memory_order_relaxed);
         claims_.store(static_cast<std::uint32_t>(count) << 16, std::memory_order_release); // open: place 0 of `count`
-        {
-            std::lock_guard<std::mutex> lock(wakeMutex_);
-            wakeups_ = static_cast<int>(workers_.size()) < count - 1 ? static_cast<int>(workers_.size()) : count - 1;
-        }
-        wake_.notify_all();
+        // The helpers are awake already (render() woke them for the block) and come for it by themselves. One that
+        // went to sleep meanwhile (a track came mid-block, or it waited past kSpinMost) is woken here.
+        if (!inBlock_.load(std::memory_order_relaxed)) inBlock_.store(true, std::memory_order_release);
+        if (asleep_.load(std::memory_order_relaxed) > 0) wakeHelpers();
         shareOutTracks(); // the audio thread does its share
         while (finished_.load(std::memory_order_acquire) < count) std::this_thread::yield();
         claims_.store(0, std::memory_order_release); // the list is shut again

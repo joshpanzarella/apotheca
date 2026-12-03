@@ -1090,3 +1090,37 @@ typically, but 1 to 3 in 937 late at 9 to 10 ms against a 5.33 ms block: spikes,
 - Nothing pinned on fewer than four cores, or off Linux (the iPhone's own scheduler decides there).
 - MORPH's 16 tables are made one a thread (`makeBuiltInTables`), the same to the bit: 2.4 s on the handheld one after
   another (that SPEED TEST); about a third of that on three cores (desk: 220 to 80 ms).
+
+## The hand-off: helpers woken once a block, not once a chunk (2026-12-03)
+
+The owner's SPEED TEST on BUILD 1256 (pinned, device interrupts off the sound's core): the busiest song's plain rows
+**0 late blocks, the MOD rows 3** (13 to 16 a run before pinning). The cause, found on the desk:
+
+- **Every chunk woke the helpers**: `renderChunk` took `wakeMutex_` and called `notify_all` (a system call), and each
+  helper then had to wake on its own core before it could take a track. A MOD's tick cuts a chunk every 64 samples
+  counted from the step, so a block is cut on the ticks AND at its own end: **6.86 chunks a block with any MOD against
+  5.50 without, and twice the chunks under 16 frames (1.68 a block against 0.84)**, each with a full wake. One MOD
+  does it as much as 24 (the MODs' own work is small: `bench`'s "working MODs out" rows).
+- Measured inside the busiest song (desk, pinned and realtime as the program, 3 helpers): the lock and wake alone
+  were **0.21 to 0.23 ms of a 0.64 to 0.75 ms block**, and the worst blocks were the wake (6 to 8 ms in one call).
+- **Now (`workerLoop`, `wakeHelpers`)**: `render()` wakes the sleeping helpers once, as it begins (only when two or
+  more tracks will be shared out), and sets `inBlock_`. Between that block's chunks the helpers stay awake and watch
+  `claims_` (a `pause`/`yield` instruction a turn); each list that opens is taken at once, with no system call. When
+  `render()` ends (`inBlock_` false) they sleep. A helper that finds nothing for `kSpinMost` (1 ms: a stalled block)
+  sleeps too, and `renderChunk` wakes any sleeping helper when it opens a list (so a track the block's own commands
+  bring is shared out at once). A wake missed (a helper just going to sleep as the list opens) only costs help, never
+  sound: the audio thread always works the list through itself, and waits only for tracks a helper has taken.
+- **Flush-to-zero is read again before each list a helper takes** (it was set on each wake, once a chunk). Awake
+  across blocks, a helper kept the old setting after `setFlushDenormals(false)`; `effects_test` part 3 caught it.
+- **The sound is the same to the bit** (the chunks are cut exactly as before; the mix is in track order):
+  `speed_test testHandOff` holds the busiest song with 24 MODs on 1 and 3 helpers against none, and counts the wakes
+  (`Engine::helperWakes`: under one in three chunks; one track wakes no one; a track brought mid-block is shared out), and
+  that the helpers did take tracks (`Engine::helperTracks`). Mutants (10): 6 killed; 4 live, each costing time and never
+  sound: no wake at `render()`'s start (renderChunk's wake does it a moment later), `inBlock_` never cleared and the 1 ms
+  cap ignored (helpers spin longer; only a clock could tell), and a helper claiming from a shut list (`<=` for `<`: its
+  claims are thrown away each list; the guard is what keeps them from piling up).
+- **The cost**: a helper's core is kept busy for the whole of `render()` (it was asleep in the gaps between chunks:
+  the audio thread's mix, buses and master). The screen and the rest share those three cores, so they lose those
+  gaps; nothing else changes.
+- SPEED TEST's busiest-song and MOD rows say `wakes a block` (about 1 with helpers; it was one a chunk, 5.5 and 6.9)
+  beside the late count.
