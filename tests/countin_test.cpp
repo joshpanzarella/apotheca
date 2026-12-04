@@ -38,7 +38,7 @@ static int failures = 0;
 
 namespace {
 
-const SDL_Keycode Y = SDLK_a, START = SDLK_RETURN;
+const SDL_Keycode B = SDLK_z, Y = SDLK_a, START = SDLK_RETURN;
 constexpr int kPiece = 16;  // samples rendered at a time
 constexpr int kFrame = 256; // samples between the app's looks (a pass)
 
@@ -404,8 +404,8 @@ Press pressInStep5(Rig& rig, float into, bool drums) {
     press.part = rig.engine->where().part;
     press.step = rig.engine->where().step;
     if (drums) {
-        rig.key(B, true);
-        rig.key(B, false);
+        rig.key(Y, true);
+        rig.key(Y, false);
     } else {
         rig.session().padNoteOn(60, 0.8f);
         rig.session().padNoteOff(60);
@@ -491,8 +491,8 @@ void testQuantizeCountIn() {
             const Engine::Where where = rig.engine->where();
             CHECK(where.countLeft == 0 && where.step == -1);
             if (drums) {
-                rig.key(B, true);
-                rig.key(B, false);
+                rig.key(Y, true);
+                rig.key(Y, false);
             } else {
                 rig.session().padNoteOn(60, 0.8f);
                 rig.session().padNoteOff(60);
