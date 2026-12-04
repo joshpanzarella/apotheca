@@ -1063,32 +1063,50 @@ void Session::setCountIn(int bars) {
     keepSettings();
 }
 
+void Session::setQuantize(int percent) {
+    percent = (percent + kQuantizeStep / 2) / kQuantizeStep * kQuantizeStep; // in its steps
+    percent = percent < 0 ? 0 : (percent > 100 ? 100 : percent);           // a choice with ends
+    if (percent == quantize_) return;
+    quantize_ = percent;
+    keepSettings();
+}
+
 // A pad touched (X on the piano roll or the drum grid): the MIDI record path, shared. Out-of-range
 // pitches and lanes are ignored (MIDI's own events never are, but the screens pass cursor values).
-Session::Lands Session::pressLands() {
+Session::Lands Session::pressLands(float* nudge) {
     readPlayhead(); // where the engine is NOW: the frame's copy can be a step, or the whole COUNT IN, behind
-    if (project.playStep >= 0) return project.playScene < 0 ? kLandsNowhere : (where_.part >= 0.5f ? kLandsNext : kLandsNow);
+    Lands lands = kLandsNowhere;
+    if (project.playStep >= 0) lands = project.playScene < 0 ? kLandsNowhere : (where_.part >= 0.5f ? kLandsNext : kLandsNow);
     // Counting in: the count's last half step is nearer the song's step 1 than anything of the count.
-    return where_.countLeft == 0 && where_.part >= 0.5f ? kLandsNext : kLandsNowhere;
+    else lands = where_.countLeft == 0 && where_.part >= 0.5f ? kLandsNext : kLandsNowhere;
+    // QUANTIZE: the step is chosen above as at 100%; below it the press keeps part of how far from that step it was,
+    // the sound card's block taken back first (it was heard that much after the engine made it). The tempo: the bar's
+    // playing, or in a COUNT IN the first bar's of the scene counted into (the count plays at it).
+    const int scene = project.playScene >= 0 ? project.playScene : project.scene;
+    const float bpm = project.barTempoNow(scene, project.playStep >= 0 ? project.playBar : 0);
+    *nudge = lands == kLandsNowhere ? 0.f : pressNudge(where_.part - static_cast<float>(lands), quantize_, lateStepsAt(bpm));
+    return lands;
 }
 
 void Session::padNoteOn(int pitch, float velocity) {
     if (pitch < 0 || pitch > 127 || !isSynth(project.current().kind)) return;
     if (!midiRecord_ || !project.playing) return;
     if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
-    const Lands lands = pressLands();
+    float nudge = 0.f;
+    const Lands lands = pressLands(&nudge);
     if (lands == kLandsNowhere) return;
     if (lands == kLandsNext) { // (pendingStep -1 in a COUNT IN: written on the song's step 1, once it begins)
         Recording& rec = recordingNote_[pitch];
         if (!rec.pending) ++pendingNotes_;
         rec.pending = true, rec.letGo = false;
         rec.track = project.track, rec.pendingStep = project.playStep, rec.pendingScene = project.playScene, rec.velocity = velocity;
+        rec.nudge = nudge;
         return;
     }
-    writeNoteOn(project.track, pitch, velocity);
+    writeNoteOn(project.track, pitch, velocity, nudge);
 }
 
-void Session::writeNoteOn(int t, int pitch, float velocity) {
+void Session::writeNoteOn(int t, int pitch, float velocity, float nudge) {
     const int scene = project.playScene, step = project.playStep;
     if (scene < 0 || step < 0 || t < 0 || t >= project.trackCount()) return;
     TrackData& track = project.tracks[t];
@@ -1102,7 +1120,7 @@ void Session::writeNoteOn(int t, int pitch, float velocity) {
     note.step = step;
     note.pitch = pitch;
     note.length = 1.f;
-    note.nudge = 0.f;
+    note.nudge = nudge; // (QUANTIZE's: 0 at 100%)
     note.velocity = velocity < 0.05f ? 0.05f : velocity;
     Recording& rec = recordingNote_[pitch];
     rec.on = true;
@@ -1144,16 +1162,17 @@ void Session::padDrumHit(int lane, float velocity) {
     if (lane < 0 || lane >= kDrumLanes || project.current().kind != TrackKind::Drums) return;
     if (!midiRecord_ || !project.playing) return;
     if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
-    const Lands lands = pressLands();
+    float nudge = 0.f;
+    const Lands lands = pressLands(&nudge);
     if (lands == kLandsNowhere) return;
     if (lands == kLandsNext) {
-        if (pendingHitCount_ < kPendingHits) pendingHits_[pendingHitCount_++] = {project.track, lane, project.playStep, project.playScene, velocity};
+        if (pendingHitCount_ < kPendingHits) pendingHits_[pendingHitCount_++] = {project.track, lane, project.playStep, project.playScene, velocity, nudge};
         return;
     }
-    writeDrumHit(project.track, lane, velocity);
+    writeDrumHit(project.track, lane, velocity, nudge);
 }
 
-void Session::writeDrumHit(int t, int lane, float velocity) {
+void Session::writeDrumHit(int t, int lane, float velocity, float nudge) {
     const int scene = project.playScene, step = project.playStep;
     if (scene < 0 || step < 0 || t < 0 || t >= project.trackCount() || project.tracks[t].kind != TrackKind::Drums) return;
     TrackData& track = project.tracks[t];
@@ -1161,6 +1180,9 @@ void Session::writeDrumHit(int t, int lane, float velocity) {
     DrumPattern& pattern = track.drums[scene][bar];
     pattern.level[lane][step] = velocity < 0.05f ? 0.05f : velocity;
     pattern.fromDice[lane][step] = false; // played by hand: the player's own
+    // QUANTIZE below 100%: how early or late it was played. At 100% a hit's nudge is left as it was (recording was
+    // so before the setting: a hit played again over one nudged by hand keeps the hand's nudge).
+    if (quantize_ < 100) pattern.nudge[lane][step] = nudge;
     sendDrumHit(t, scene, bar, lane, step); // the one hit: the whole cell for each filled the queue
 }
 
@@ -1177,7 +1199,7 @@ void Session::writePending() {
             pendingHits_[kept++] = hit; // its step has not begun yet
             continue;
         }
-        writeDrumHit(hit.track, hit.lane, hit.velocity);
+        writeDrumHit(hit.track, hit.lane, hit.velocity, hit.nudge);
     }
     pendingHitCount_ = kept;
     if (pendingNotes_ == 0) return;
@@ -1188,7 +1210,7 @@ void Session::writePending() {
         rec.pending = false;
         --pendingNotes_;
         if (stopped) continue;
-        writeNoteOn(rec.track, pitch, rec.velocity);
+        writeNoteOn(rec.track, pitch, rec.velocity, rec.nudge);
         if (rec.letGo) padNoteOff(pitch); // (let go meanwhile: a step long)
     }
 }

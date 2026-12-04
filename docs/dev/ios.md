@@ -33,6 +33,15 @@ is the first real test: see "When it fails" below.
    ```
    cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DAPOTHECA_BUNDLE_ID=com.yourname.apotheca
    ```
+   **If it says `iphoneos is not an iOS SDK`**, the Mac points at the Command Line Tools instead of Xcode (the
+   owner's first try, 2026-12-04). Point it at Xcode, then check, then delete `build-ios` and run the command again:
+   ```
+   sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+   sudo xcodebuild -runFirstLaunch
+   xcrun --sdk iphoneos --show-sdk-path
+   ```
+   The last line prints a path ending in `iPhoneOS18.x.sdk` or newer. If it errors, the iOS part is not in Xcode yet:
+   Xcode > Settings > Components > iOS.
    The first time it downloads SDL2 2.32.10 (the library that talks to the screen, the sound and the controller)
    from SDL's GitHub page. That takes a minute. It ends with `-- Build files have been written to: .../build-ios`.
 6. **Open it**: `open build-ios/apotheca.xcodeproj`
@@ -404,7 +413,12 @@ scale 1 every one takes its old path**, the same to the pixel. `scaled::sharp()`
   bars, the drum lanes' names) end at their exact length with the end pixel part lit, so they move by parts of a
   pixel; a bar of no length is still the 1x hairline. **The 1's flag** is one smooth shape, the outline its real rows
   made, run a pixel into the stem so the two join. **SONG's drum dots** are round (`kCellDotR` 1.13 logical, the
-  2 x 2 box's area) at each step's own place, not rounded to a 1x pixel.
+  2 x 2 box's area), **each on the middle of the real pixel its step's own place falls in** (`smooth::dot`, 2026-12-04).
+  As first built (each disc at its step's own fraction of a pixel) a dot 5.6 real pixels across came out 6 wide in one
+  place and 7 in the next, each blurred to its own side: a row read as smeared. Now every dot of a row is one picture
+  (`sharp_test`: `testDots` at three scales, moved and not; the twelve-track SONG's lone dots all one width; with the
+  old disc they are 6 and 7). Not a 1x pixel: the place is still the step's own, to a real pixel. An empty cell stays
+  blank (owner, 2026-12-04). `phone-song-dots.png`.
 - **Still boxes at 1x sizes on the phone**: the drum grid's hits and their other marks (the condition corner, the
   effect marks: square, so crisp; the START and condition marks now one size), the FX screen's meter column (a whole
   logical pixel a step), the 5 x 5 markers (open question 2: square), the piano roll's notes and SONG's note lines
@@ -653,6 +667,60 @@ rules; every cue is felt (`platform::feel`, the app thread). Drawn with the smoo
   four to a row it has not: the lamp says it).
 - Not seen on a phone, not felt: the haptics, the hold time and the throw distance are the desk's numbers.
 
+### The screen's own texture and the glass (batch H6, 2026-12-04)
+
+**The screen is drawn into a texture of its own and drawn again only when its redraw wants it; every frame is then
+the faceplate's copy, one copy of the screen, and the panel.** `app/screen_texture.hpp` (`ScreenTexture`,
+`gScreenTexture`, owned with the renderer in main.cpp as the faceplate is). Phone only: a frame with a panel above
+scale 1.
+
+- **The redraw's second answer**: `Redraw::screenWanted()` is `wanted()`'s rule ("after", "margin" and "first"
+  included) with the panel's own stirs left out (`Redraw::kPanelOnly`: `kStirPanel` and `kStirMotion`, the meters and
+  the moving parts, which the screen does not show). So a pass where only a meter falls, a cap travels or a lamp fades
+  draws the frame with the screen kept. Never true when `wanted()` was false; with no panel (the handheld) always what
+  `wanted()` was. Anything else (a button, a finger on the panel, the song playing, a stir of the screen's) draws the
+  screen too: a finger on a fader still redraws it, because the LEVEL it moves is on the screen as well (the mixer card,
+  FX's MIX line).
+- **`drawFrame(..., screenFresh)`**: main.cpp passes `screenWanted()` (a still, `--smoke` and `--draw-every-frame`
+  always draw it whole; the controls setup, the text-size, theme and hot-spot passes too, through the default `true`).
+  On the handheld's frame the flag is never read: `drawFrame` is `screen()` and nothing else.
+- **What lies under the screen**: before the screen is drawn into the texture, the faceplate's own pixels under it are
+  copied in (`Faceplate::texture()`), or the theme's background without one, so the screen drawn there is the screen
+  drawn straight onto the canvas. `phone_test` holds it with the glass off: every pixel of the canvas the same both
+  ways.
+- **Drawn again though not asked** when the texture is new or lost (`SDL_RENDER_TARGETS_RESET`: main.cpp calls
+  `forget()`), the theme or the screen's size changed, or the glass was turned off or on. Where a renderer has no
+  render targets, the screen is drawn straight every frame and the glass laid over it (SDL's software renderer and
+  Metal have them).
+- **The glass** (the plan's 1.1, as mocked in `hw-mocks/mock.py`'s `finish`): a shade in from the left edge (30% of the
+  way to the theme's darkest name at the edge, 1/e at 5.6 logical: 14 real) and the top (20%, 4 logical: 10 real),
+  where the bezel would shadow it, the light being upper left; and a faint diagonal sheen (3.15% toward the lightest
+  name, on the line u 0.9 + v 0.6 = 0.35, fading out 0.18 either side). The two are baked once on the CPU into one
+  see-through texture (`glass::bake`: plain alpha, the shade then the sheen as one colour), again only when the theme
+  or the size changes, and laid over the screen **inside its texture**, once each time the screen is drawn: a frame
+  carries no extra copy for it. Every number is one constant in `glass::` (open question 6: as mocked, fainter, or
+  none). Seen on BROWN and LATTE at LARGE (`phone-glass.png`, `phone-glass-corner.png`); at XL the leftmost letters
+  sit 2 logical in, under about a fifth of the shade.
+- **What it costs on the desk** (`phone_test --measure`, the 12-track mixer, the software renderer, a desk shared
+  with other builds, load 15 to 19, three runs): a whole frame 46 ms with the screen drawn straight (as before H6),
+  45 to 50 ms drawn into its texture with the glass, **32 to 34 ms with the screen kept** (the panel alone; the panel
+  itself is 30 to 32 ms of it on this busy desk). So a pass that only the panel needs saves the screen's drawing
+  (10 ms at 2.5x here) and more. `docs/dev/measured.md`. **Not timed on a phone**: there the drawing is Metal's, where
+  the screen's fills and the copies cost far less; SPEED TEST does not time a frame yet.
+- **The pass rate did not change**: main.cpp still goes round every 16 ms, so on the phone the panel moves at 60 frames
+  a second, now without the screen's drawing. 120 Hz (ProMotion) needs an 8 ms pass while only the panel moves: not
+  done (an open question; App::update and the held keys' paces are timed by the clock, so it should be safe, but it is
+  not tried).
+- **Checked**: `phone_test` (`testGlass`: the sums, the baked colour laid over four colours in BROWN and LATTE within 2;
+  `testScreenTexture`: nothing on the handheld's frame, the texture path the straight picture to the pixel without the
+  glass, the glass laid exactly (within 3: the desk's renderer blends by 256ths) and nothing outside the screen
+  touched, a kept screen the last picture even after the screen moved, drawn again when forgotten, on a new theme,
+  at another phone's size; `testScreenWanted`: the panel's meter alone keeps the screen, a press draws it, its "after"
+  and its margin, "first", the handheld's answer the frame's; `testScreenKept`: a session of meters and presses
+  drawn as main.cpp draws it is the whole canvas drawn afresh on every frame, and without the press's stir it goes
+  wrong). The handheld: 417 views at LARGE/BROWN, XL/LATTE and SMALL/SOLARIZED drawn in process through
+  `drawFrame(handheldFrame())` by main (ad41d05) and by this code: all 1251 the same to the pixel.
+
 ### The stills
 
 `--phone` (or `--phone-right`) with any `--view`: a 2622 x 1206 still. Kept in `docs/plans/iphone/`:
@@ -661,4 +729,6 @@ rules; every cue is felt (`platform::feel`, the app thread). Drawn with the smoo
 track 2's LEVEL, held mid-drag: `--view song --phone --finger 2042,138,2142,138`), `phone-lane.png` (the step editor
 open on Phazed's TONE, a finger mid-stroke drawing it: `--view auto-lane --phone --finger 1901,378,2326,953`).
 `--finger X,Y,X2,Y2` puts a finger down at X,Y (real pixels) on the first pass, moves it to X2,Y2 on the next, and
-holds it there.
+holds it there. Batch H6: `phone-glass.png` (`--view song --phone`: the glass over the screen), `phone-glass-corner.png`
+(its top left at 3x, before and after) and `phone-song-dots.png` (SONG's drum dots on twelve tracks at 6x, before and
+after: every dot one picture).

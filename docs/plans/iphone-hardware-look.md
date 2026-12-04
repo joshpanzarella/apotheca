@@ -1,6 +1,6 @@
 # The phone's hardware look and hardware gestures: the plan
 
-Planned 2026-12-03. **Nothing here is built.** This is a plan and mockups; no code changed.
+Planned 2026-12-03. Built since: H1 to H6, on the desk (how each was built: `docs/dev/ios.md`; H5's and H6's "as built" below). H7 needs the phone.
 
 **The answer:** the phone gets a faceplate (a real material, baked once into a texture), a bezel round the screen,
 screws, printed legends, lamps that glow, and controls that move like parts: **a switch is held, then pushed; a
@@ -197,6 +197,16 @@ phone`, mutants on the new headers (the house standard) and the CI Simulator's s
    Details: `docs/dev/ios.md`, "The panel's controls".
 6. **H6, the glass and the screen's own texture.** The screen redrawn only when its redraw wants it, so the panel
    moves at 120 Hz on its own. Timed on the phone (the help card's figures, until SPEED TEST runs there).
+   **As built (2026-12-04)**: `app/screen_texture.hpp`. The screen (1600 x 1200) is drawn into its own texture when
+   `Redraw::screenWanted()` says so (the frame's rule without the panel's own stirs, `kStirPanel` and `kStirMotion`);
+   each frame is the faceplate's copy, one copy of the screen and the panel. The faceplate's pixels under the screen
+   are copied in first, so the texture path is the straight picture to the pixel. **The glass is baked into the
+   screen's texture** each time the screen is drawn, not laid as a quad every frame: the mock's numbers (a shade 30% at
+   the left edge falling over 14 real pixels, 20% at the top over 10, toward the theme's darkest name; a sheen 3.15%
+   toward its lightest on the diagonal), each one constant in `glass::` (question 6 still open). Not done: **the pass
+   is still 16 ms**, so the panel moves at 60 Hz without the screen's cost, not 120 (question 11); **not timed on a
+   phone**, only on the desk. A finger dragging a fader still redraws the screen (the LEVEL is on it too). Details:
+   `docs/dev/ios.md`, "The screen's own texture and the glass".
 7. **H7, on the phone, in the owner's hands.** The hold time, the throw, the haptics' strength through the
    Backbone. Only the owner can say these are right.
 
@@ -224,6 +234,9 @@ source selector (track, master, input), and a mute switch under each LEVEL fader
    says the ten names colour everything.
 10. **The Shapetaker headers** (`fader_motor.hpp`, `collar.hpp`) are your own code and SDK-free. Copy them in
     under your licence, or write the same rules fresh (the default in this plan)?
+11. **120 Hz** (H6): the screen is now kept while only the panel moves, but main.cpp's pass is still 16 ms, so the
+    panel moves at 60 frames a second. Go to an 8 ms pass on the phone while only the panel moves (more battery
+    while a meter falls), or keep 60?
 
 ## What the mockups are not
 

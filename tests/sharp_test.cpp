@@ -626,6 +626,63 @@ void testMeterCells() {
     CHECK(oneGap);
 }
 
+// A row of small round marks (smooth::dot: SONG's drum dots): every one the same picture, wherever its point falls in a
+// real pixel, and round and soft (not a box). A disc at the point's own fraction is not: its width and its blur go by
+// where it falls. At two places (moved) and three scales, the same. (Not held: symmetry. The desk's software renderer
+// samples a pixel at its corner, Metal at its middle, so the one picture is 6 wide here and may be 5 or 7 there.)
+void testDots() {
+    for (int moveX : {0, 7})
+        for (float scale : {2.5f, 2.25f, 3.f}) {
+            Surface s(400, 120);
+            s.clear();
+            AtScale at(scale, moveX, 3);
+            const SDL_Color c = {230, 220, 200, 255};
+            std::vector<Uint32> first;
+            int same = 0, made = 0;
+            std::vector<int> discWidths;
+            for (int k = 0; k < 12; ++k) {
+                const float x = 6.f + k * 9.37f, y = 8.f + k * 0.29f; // (each a different fraction of a pixel)
+                smooth::dot(s.r, x, y, 1.13f, c);
+                smooth::disc(s.r, x, y + 22.f, 1.13f, c);
+                // The dot's own box: round its real middle, as it was put.
+                const int mx = static_cast<int>(std::floor(moveX + x * scale)), my = static_cast<int>(std::floor(3 + y * scale));
+                std::vector<Uint32> box;
+                for (int yy = my - 5; yy <= my + 5; ++yy)
+                    for (int xx = mx - 5; xx <= mx + 5; ++xx) box.push_back(s.at(xx, yy));
+                ++made;
+                if (first.empty()) first = box;
+                else same += box == first ? 1 : 0;
+                // The disc's width on its middle row (the old way): it varies.
+                const int dy = static_cast<int>(std::floor(3 + (y + 22.f) * scale));
+                int w = 0;
+                for (int xx = mx - 6; xx <= mx + 6; ++xx) w += s.at(xx, dy) != 0 ? 1 : 0;
+                discWidths.push_back(w);
+            }
+            CHECK(same == made - 1);
+            // Round and soft: the middle row is fully lit in the middle, part lit at its ends; the corners of its box dark.
+            const int n = 11, mid = 5 * n + 5;
+            CHECK(first[mid] == (0xffffffu & ((Uint32(c.r) << 16) | (Uint32(c.g) << 8) | c.b)));
+            int lit = 0, part = 0;
+            for (int i = 0; i < n * n; ++i) {
+                if (first[i] == first[mid]) ++lit;
+                else if (first[i] != 0) ++part;
+            }
+            CHECK(first[0] == 0 && first[n - 1] == 0 && first[n * (n - 1)] == 0 && first[n * n - 1] == 0);
+            CHECK(lit > 4 && part > 4);
+            if (scale == 2.5f && moveX == 0) { // (the disc, by contrast: not all one width)
+                bool varies = false;
+                for (int w : discWidths) varies = varies || w != discWidths[0];
+                CHECK(varies);
+            }
+        }
+    // dotX and dotY: the middle of the real pixel the point is in, as a logical number.
+    AtScale at(2.5f, 150, 3);
+    CHECK(std::fabs(smooth::dotX(0.f) - 0.2f) < 1e-5f);   // real 150 -> 150.5
+    CHECK(std::fabs(smooth::dotX(0.39f) - 0.2f) < 1e-5f); // real 150.975 -> 150.5
+    CHECK(std::fabs(smooth::dotX(0.4f) - 0.6f) < 1e-5f);  // real 151 -> 151.5
+    CHECK(std::fabs(smooth::dotY(2.f) - 2.2f) < 1e-5f);   // real 8 -> 8.5
+}
+
 void testLevelBar() {
     // Batch 8: a value box's bar at 2.5 ends where its value does, to a part of a pixel (its end pixel part lit), and
     // moves when the value moves by less than a 1x pixel.
@@ -953,7 +1010,33 @@ void testOwnShapes(const std::string& folder) {
                 if (!known && shades.size() < 500) shades.push_back(c);
             }
         if (std::getenv("SHARP_SAY")) std::printf("    song dots: %d shades\n", static_cast<int>(shades.size()));
-        CHECK(shades.size() > 6); // (boxes: 3 here, the ground and two hit levels; discs: 9)
+        CHECK(shades.size() > 4); // (boxes: 3 here, the ground and two hit levels; dots: a lit middle and a soft edge each)
+    }
+    {
+        // Every dot one picture (smooth::dot): on twelve tracks (the narrowest cells), each lit run across a lone dot's
+        // middle row the same width. (A disc at the step's own fraction: 6 or 7 by where it falls. Runs past 8 are two
+        // hits a step apart, overlapping, as the 2 x 2 boxes do at 1x.)
+        PhoneView v(folder, "song-mixer-12");
+        const Uint32 ground = v.s.at(static_cast<int>(73 * 2.5f) + 3, static_cast<int>(80 * 2.5f) + 3);
+        std::vector<int> widths;
+        for (int lane = 0; lane < kDrumLanes; ++lane) {
+            const int y = static_cast<int>(std::floor(2.5f * (80 + 5 + lane * 4))); // (the first scene's cells: y 80, a dot at y + 5 + lane 4)
+            for (int t : {0, 5, 8, 11}) { // (the drum tracks: 1, 6, 9, 12; a cell is 39 wide from 72 + 40 t)
+                const int x0 = static_cast<int>((72 + 40 * t + 3) * 2.5f), x1 = static_cast<int>((72 + 40 * t + 36) * 2.5f);
+                for (int x = x0; x < x1; ++x) {
+                    if (v.s.at(x, y) == ground || v.s.at(x - 1, y) != ground) continue;
+                    int w = 0;
+                    bool cream = true; // (the text's shades; not the purple line where a cell starts over)
+                    while (v.s.at(x + w, y) != ground && w < 40) cream = cream && v.s.red(x + w, y) >= v.s.blue(x + w, y), ++w;
+                    if (w <= 8 && cream) widths.push_back(w);
+                }
+            }
+        }
+        if (std::getenv("SHARP_SAY"))
+            for (int w : widths) std::printf("    song dot width %d\n", w);
+        bool oneWidth = widths.size() >= 5;
+        for (int w : widths) oneWidth = oneWidth && w == widths[0];
+        CHECK(oneWidth);
     }
 }
 } // namespace
@@ -982,6 +1065,7 @@ int main(int argc, char** argv) {
         testScanLines();
         testMeterCells();
         testLevelBar();
+        testDots();
         testOneFlag();
         testPhoneFrames();
         if (!ttf().empty()) testOwnShapes(tempFolder("sharp"));

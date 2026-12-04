@@ -6,15 +6,24 @@
 //
 // The rig renders in small pieces and updates the app every 256 samples, as the handheld's passes do, so a
 // press can come between a step's start and the app's next look at it.
+//
+// QUANTIZE (owner, 2026-12-04; app/record_quantize.hpp) is here too: below 100% the press keeps its nearest step and
+// part of how far from it it was, as its nudge. Everything above runs at the usual 100%, as recording was before.
 
 #include <SDL.h>
 
+#include <cmath>
 #include <cstdio>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "apotheca/engine.hpp"
 #include "app.hpp"
+#include "record_quantize.hpp"
+#include "settings_screen.hpp"
+#include "song_file.hpp"
+#include "temp_folder.hpp"
 
 using namespace apotheca;
 
@@ -29,7 +38,7 @@ static int failures = 0;
 
 namespace {
 
-const SDL_Keycode B = SDLK_z, START = SDLK_RETURN;
+const SDL_Keycode B = SDLK_z, Y = SDLK_a, START = SDLK_RETURN;
 constexpr int kPiece = 16;  // samples rendered at a time
 constexpr int kFrame = 256; // samples between the app's looks (a pass)
 
@@ -142,8 +151,8 @@ void pressAtTheOne(Rig& rig, long length, long offset, bool drums, bool fresh = 
         rig.run(to);
     }
     if (drums) {
-        rig.key(B, true); // the PADS tab's first pad: lane 1
-        rig.key(B, false);
+        rig.key(Y, true); // the PADS tab's first pad: lane 1
+        rig.key(Y, false);
     } else {
         rig.session().padNoteOn(60, 0.8f);
         rig.session().padNoteOff(60);
@@ -199,8 +208,8 @@ void testCountInEarlyIsNotWritten() {
     stop.until([&] { return stop.engine->countingIn() > 0; });
     stop.run(length - step / 4);
     stop.look();
-    stop.key(B, true);
-    stop.key(B, false);
+    stop.key(Y, true);
+    stop.key(Y, false);
     stop.key(START, true);
     stop.look();
     stop.key(START, false);
@@ -231,8 +240,8 @@ void testWrapLandsOnTheOne() {
                 else
                     rig.run(step * 3 / 4);
                 if (drums) {
-                    rig.key(B, true);
-                    rig.key(B, false);
+                    rig.key(Y, true);
+                    rig.key(Y, false);
                 } else {
                     rig.session().padNoteOn(60, 0.8f);
                     rig.session().padNoteOff(60);
@@ -255,8 +264,8 @@ void testMidBarStaleLook() {
     rig.look();
     rig.looking = false;
     CHECK(rig.until([&] { return rig.engine->playStep() == 4; }) >= 0);
-    rig.key(B, true);
-    rig.key(B, false);
+    rig.key(Y, true);
+    rig.key(Y, false);
     rig.looking = true;
     rig.frames(20);
     CHECK(rig.lane0() == std::vector<int>({4}));
@@ -278,6 +287,243 @@ void testPanicClearsWhere() {
     }
 }
 
+// ---- QUANTIZE ---------------------------------------------------------------------------------------------
+
+bool near(float a, float b, float within = 0.0005f) { return std::fabs(a - b) <= within; }
+
+// The sums alone. A press 30% of a step late: 0 / .075 / .15 / .225 / .30 at 100 / 75 / 50 / 25 / OFF, before the
+// sound card's block is taken back; with it, at 120 BPM (8 ms = 0.064 of a step), (.30 - .064) of each.
+void testQuantizeSums() {
+    const int strengths[] = {100, 75, 50, 25, 0};
+    const float late[] = {0.f, 0.075f, 0.15f, 0.225f, 0.30f};
+    CHECK(near(static_cast<float>(kPressLateSeconds), 0.008f, 0.00001f)); // 384 frames at 48 kHz
+    const float block = lateStepsAt(120.f);
+    CHECK(near(block, 0.064f, 0.00001f));
+    CHECK(near(lateStepsAt(60.f), 0.032f, 0.00001f)); // (half the tempo, half the step's share)
+    for (int i = 0; i < 5; ++i) {
+        CHECK(near(pressNudge(0.30f, strengths[i], 0.f), late[i]));
+        CHECK(near(pressNudge(-0.30f, strengths[i], 0.f), -late[i])); // early: before the step
+        const float keep = (100.f - strengths[i]) / 100.f;
+        CHECK(near(pressNudge(0.30f, strengths[i], block), (0.30f - 0.064f) * keep));
+        CHECK(near(pressNudge(-0.30f, strengths[i], block), (-0.30f - 0.064f) * keep));
+    }
+    // 100% is always on the step, however late or early; never past half a step either way.
+    CHECK(pressNudge(0.49f, 100, block) == 0.f && pressNudge(-0.5f, 100, block) == 0.f);
+    // ...a plain 0, never -0 (an early press times nothing): a song keeps what 100% writes the same as ever.
+    CHECK(!std::signbit(pressNudge(-0.3f, 100, block)) && !std::signbit(pressNudge(0.3f, 100, block)));
+    CHECK(pressNudge(-0.5f, 0, block) == -0.5f && pressNudge(0.5f, 0, -0.2f) == 0.5f);
+    CHECK(near(pressNudge(0.2f, 0, block), 0.2f - 0.064f) && pressNudge(0.2f, -25, 0.f) == pressNudge(0.2f, 0, 0.f));
+}
+
+// The SET row and settings.txt: OFF..100% in 25s, a choice with ends, B its usual 100%; written only when not 100%,
+// and read back at the next start. Nonsense in the file is not believed.
+void testQuantizeSetting() {
+    const std::string folder = tempFolder("quantize");
+    {
+        Rig rig(TrackKind::Drums, 0);
+        Session& session = rig.session();
+        session.useProgramFolder(folder);
+        CHECK(session.quantize() == 100 && kQuantizeAsBuilt == 100);
+        session.setQuantize(125);
+        CHECK(session.quantize() == 100);
+        session.setQuantize(60); // (to the nearest of its steps)
+        CHECK(session.quantize() == 50);
+        session.setQuantize(-100);
+        CHECK(session.quantize() == 0);
+        session.setQuantize(50);
+        session.setQuantize(-25);
+        CHECK(session.quantize() == 0);
+        // The row: RIGHT from OFF to 25, 50, 75, 100 and no further; LEFT back down to OFF; B is 100%.
+        session.view = View::Settings;
+        SettingsScreen& setup = rig.app.settings();
+        setup.goTo(SettingsScreen::kQuantize);
+        CHECK(setup.cursorRow() == SettingsScreen::kQuantize && SettingsScreen::groupOf(SettingsScreen::kQuantize) == SettingsScreen::kPlaying);
+        CHECK(SettingsScreen::hasUsual(SettingsScreen::kQuantize));
+        const int up[] = {25, 50, 75, 100, 100};
+        for (int want : up) {
+            rig.key(SDLK_RIGHT, true);
+            rig.look();
+            rig.key(SDLK_RIGHT, false);
+            rig.look();
+            CHECK(session.quantize() == want);
+        }
+        const int down[] = {75, 50, 25, 0, 0};
+        for (int want : down) {
+            rig.key(SDLK_LEFT, true);
+            rig.look();
+            rig.key(SDLK_LEFT, false);
+            rig.look();
+            CHECK(session.quantize() == want);
+        }
+        rig.key(B, true);
+        rig.look();
+        rig.key(B, false);
+        rig.look();
+        CHECK(session.quantize() == 100);
+        session.setQuantize(75);
+        session.keepSettingsNow();
+        std::string kept;
+        CHECK(readTextFile(folder + "/settings.txt", kept) && kept.find("quantize 75\n") != std::string::npos);
+    }
+    {
+        Rig later(TrackKind::Drums, 0);
+        later.session().useProgramFolder(folder);
+        later.session().loadSettings();
+        CHECK(later.session().quantize() == 75);
+        writeTextFile(folder + "/settings.txt", "quantize 30\nquantize 140\n");
+        later.session().loadSettings();
+        CHECK(later.session().quantize() == 75);
+        writeTextFile(folder + "/settings.txt", "quantize 0\n");
+        later.session().loadSettings();
+        CHECK(later.session().quantize() == 0);
+        // Back to 100%: no line at all (a file from before the setting reads as 100%).
+        later.session().setQuantize(100);
+        later.session().keepSettingsNow();
+        std::string kept;
+        CHECK(readTextFile(folder + "/settings.txt", kept) && kept.find("quantize") == std::string::npos);
+        writeTextFile(folder + "/settings.txt", "stick 80\n");
+        later.session().setQuantize(25);
+        later.session().loadSettings();
+        CHECK(later.session().quantize() == 25); // (no line: what it was is kept, as every setting)
+    }
+}
+
+// What the last pad press found: the engine's place then, for the sums the test expects.
+struct Press {
+    float part = 0.f;
+    int step = -1;
+};
+
+// A press `into` of a step after step 5 (lane 1, or note 60) begins, at `percent`; its place as the engine had it.
+Press pressInStep5(Rig& rig, float into, bool drums) {
+    const long step = stepSamples(rig);
+    rig.start();
+    CHECK(rig.until([&] { return rig.engine->playStep() == 4; }) >= 0);
+    rig.run(static_cast<long>(step * into));
+    Press press;
+    press.part = rig.engine->where().part;
+    press.step = rig.engine->where().step;
+    if (drums) {
+        rig.key(Y, true);
+        rig.key(Y, false);
+    } else {
+        rig.session().padNoteOn(60, 0.8f);
+        rig.session().padNoteOff(60);
+    }
+    rig.frames(4 + static_cast<int>(step / kFrame) * 2);
+    return press;
+}
+
+float noteNudge(Rig& rig, int step) {
+    for (int i = 0; i < kMaxNotes; ++i)
+        if (rig.notes().notes[i].velocity > 0.f && rig.notes().notes[i].pitch == 60 && rig.notes().notes[i].step == step) return rig.notes().notes[i].nudge;
+    return 99.f;
+}
+
+// Live, through the pads (a USB keyboard is the same path: hearMidi calls padDrumHit and padNoteOn): late in step 5
+// is on step 5, nudged late; early in step 6 (its second half of step 5) on step 6, nudged early (the pending path).
+// At 100% no nudge at all, as before.
+void testQuantizeLive() {
+    const int strengths[] = {100, 75, 50, 25, 0};
+    const float block = lateStepsAt(120.f);
+    for (int kind = 0; kind < 2; ++kind) {
+        const bool drums = kind == 0;
+        const TrackKind trackKind = drums ? TrackKind::Drums : TrackKind::Phazed;
+        for (int s = 0; s < 5; ++s)
+            for (int early = 0; early < 2; ++early) {
+                const int percent = strengths[s];
+                Rig rig(trackKind, 0);
+                rig.session().setQuantize(percent);
+                CHECK(rig.project().tempo == 120.f);
+                const Press press = pressInStep5(rig, early ? 0.70f : 0.30f, drums);
+                CHECK(press.step == 4);
+                const int lands = early ? 5 : 4;
+                const std::vector<int> at = drums ? rig.lane0() : rig.noteSteps(60);
+                CHECK(at == std::vector<int>({lands}));
+                const float got = drums ? rig.drums().nudge[0][lands] : noteNudge(rig, lands);
+                const float keep = (100.f - percent) / 100.f;
+                const float want = ((early ? press.part - 1.f : press.part) - block) * keep;
+                // ...which is the plan's 30% late (or early) give or take a piece of rendering.
+                const float plan = ((early ? -0.30f : 0.30f) - block) * keep;
+                const bool ok = near(got, want, 0.0001f) && near(got, plan, 0.01f);
+                if (!ok) std::printf("  QUANTIZE %d%% %s %s: nudge %.4f, wanted %.4f (plan %.4f)\n", percent, drums ? "drums" : "synth", early ? "early" : "late", got, want, plan);
+                CHECK(ok);
+                if (percent == 100) CHECK(got == 0.f && !std::signbit(got));
+                if (percent < 100) CHECK(early ? got < 0.f : got > 0.f);
+            }
+    }
+}
+
+// Another tempo: the block taken back is the same 8 ms, so a larger share of a step at a faster tempo (180 BPM:
+// 0.096 of a step) and a smaller at a slower (90: 0.048). OFF, so all of it shows.
+void testQuantizeAtAnotherTempo() {
+    const float tempos[] = {90.f, 180.f};
+    for (float bpm : tempos) {
+        Rig rig(TrackKind::Drums, 0);
+        rig.session().setTempo(bpm);
+        rig.frames(2);
+        rig.session().setQuantize(0);
+        const Press press = pressInStep5(rig, 0.30f, true);
+        CHECK(rig.lane0() == std::vector<int>({4}));
+        const float got = rig.drums().nudge[0][4];
+        const float block = bpm == 90.f ? 0.048f : 0.096f;
+        const bool ok = near(got, press.part - block, 0.0001f);
+        if (!ok) std::printf("  QUANTIZE OFF at %.0f BPM: nudge %.4f, wanted %.4f\n", bpm, got, press.part - block);
+        CHECK(ok);
+    }
+}
+
+// A press in a COUNT IN's last half step: on the song's step 1, at QUANTIZE below 100% nudged early by how far
+// before it it was (the count plays at the tempo it counts into).
+void testQuantizeCountIn() {
+    const float block = lateStepsAt(120.f);
+    for (int kind = 0; kind < 2; ++kind) {
+        const bool drums = kind == 0;
+        const TrackKind trackKind = drums ? TrackKind::Drums : TrackKind::Phazed;
+        const long length = countLength(trackKind, 1);
+        for (int percent = 0; percent <= 100; percent += 50) {
+            Rig rig(trackKind, 1);
+            rig.session().setQuantize(percent);
+            const long step = stepSamples(rig);
+            rig.start();
+            rig.until([&] { return rig.engine->countingIn() > 0; });
+            rig.run(length - step * 3 / 10);
+            const Engine::Where where = rig.engine->where();
+            CHECK(where.countLeft == 0 && where.step == -1);
+            if (drums) {
+                rig.key(Y, true);
+                rig.key(Y, false);
+            } else {
+                rig.session().padNoteOn(60, 0.8f);
+                rig.session().padNoteOff(60);
+            }
+            rig.frames(4 + static_cast<int>(step / kFrame) * 2);
+            CHECK((drums ? rig.lane0() : rig.noteSteps(60)) == std::vector<int>({0}));
+            const float got = drums ? rig.drums().nudge[0][0] : noteNudge(rig, 0);
+            const float keep = (100.f - percent) / 100.f;
+            const bool ok = near(got, (where.part - 1.f - block) * keep, 0.0001f) && near(got, (-0.30f - block) * keep, 0.01f);
+            if (!ok) std::printf("  QUANTIZE %d%% count in, %s: nudge %.4f\n", percent, drums ? "drums" : "synth", got);
+            CHECK(ok);
+        }
+    }
+}
+
+// A hit played over one nudged by hand: at 100% the hand's nudge stays (as recording always did); below, the
+// press's own.
+void testQuantizeOverAHandNudge() {
+    for (int percent = 50; percent <= 100; percent += 50) {
+        Rig rig(TrackKind::Drums, 0);
+        rig.session().setQuantize(percent);
+        rig.drums().level[0][4] = 0.8f;
+        rig.drums().nudge[0][4] = -0.2f;
+        rig.session().sendDrumPattern(1, 0);
+        pressInStep5(rig, 0.30f, true);
+        CHECK(rig.lane0() == std::vector<int>({4}));
+        if (percent == 100) CHECK(rig.drums().nudge[0][4] == -0.2f);
+        else CHECK(rig.drums().nudge[0][4] > 0.f);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -286,6 +532,12 @@ int main() {
     testWrapLandsOnTheOne();
     testMidBarStaleLook();
     testPanicClearsWhere();
+    testQuantizeSums();
+    testQuantizeSetting();
+    testQuantizeLive();
+    testQuantizeAtAnotherTempo();
+    testQuantizeCountIn();
+    testQuantizeOverAHandNudge();
     if (failures == 0) std::printf("countin: all passed\n");
     return failures == 0 ? 0 : 1;
 }

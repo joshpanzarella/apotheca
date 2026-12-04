@@ -48,7 +48,8 @@ public:
     static constexpr int kPads = 8;
     int padPitch(int pad) const;              // a melodic pad's lowest key (-1: silent)
     PadSound padSoundOf(int pad) const;       // ...all it plays, and its name
-    static int padIndex(Button b);            // A B X Y, Up Right Down Left: 0..7 (-1: no pad)
+    static int padIndex(Button b);            // Y X A B, Left Up Right Down: 0..7 (-1: no pad)
+    static const char* padKey(int pad);       // the chip's word on a pad: the button that plays it
     SDL_Rect padRect(int pad) const;          // a pad's box, for the tests' pixels
     int heldCount() const;                    // pads sounding now (the tests')
 

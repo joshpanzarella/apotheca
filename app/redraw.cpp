@@ -70,6 +70,16 @@ bool Redraw::wanted(const App& app, const Input& input, bool stirred, Uint32 now
     if (keepMs_ > 0 && stirredAt_ != 0 && nowMs - stirredAt_ < keepMs_) why |= kStirMargin;
     if (first_) why |= kStirFirst;
     why &= ~ignored_;
+    // The screen's own answer: the same rule without the panel's stirs (it does not show them).
+    const unsigned screenStirs = stirs & ~kPanelOnly;
+    unsigned screenWhy = screenStirs;
+    if (screenBefore_) screenWhy |= kStirAfter;
+    if (keepMs_ > 0 && screenStirredAt_ != 0 && nowMs - screenStirredAt_ < keepMs_) screenWhy |= kStirMargin;
+    if (first_) screenWhy |= kStirFirst;
+    screenWhy &= ~ignored_;
+    if (screenStirs) screenStirredAt_ = nowMs ? nowMs : 1;
+    screenBefore_ = screenStirs;
+    screenWhy_ = screenWhy;
     if (stirs) stirredAt_ = nowMs ? nowMs : 1;
     before_ = stirs;
     first_ = false;

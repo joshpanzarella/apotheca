@@ -19,6 +19,7 @@ the bottom bar always says what the buttons do where you are.
 - [FM-6](#fm-6)
 - [MORPH](#morph)
 - [PHYSIC](#physic)
+- [TORSION (the phone only)](#torsion-the-phone-only)
 - [FX](#fx)
 - [MOD: a knob that moves by itself](#mod-a-knob-that-moves-by-itself)
 - [Automation](#automation)
@@ -649,7 +650,7 @@ help card, the WiFi page, and the first line of `apotheca.log`): `BUILD 979`
 and the day it was built. The number goes up by one with every build.
 
 The rows stand under five headings: **SONG** (TEMPO, CHORD PACK, KEY, SCALE,
-TRACK NAME, BOUNCE), **PLAYING** (CLICK, COUNT IN, MUTES, RECORD), **LOOK** (TEXT
+TRACK NAME, BOUNCE), **PLAYING** (CLICK, COUNT IN, MUTES, RECORD, QUANTIZE), **LOOK** (TEXT
 SIZE, THEME, PIANO ROLL), **HANDHELD** (VOLUME, BRIGHTNESS, STICK LIGHT, LIGHT
 COLOUR, RING LEVEL, STICK SPEED, TURBO) and **SETUP** (WIFI PAGE, NETWORK, HOTSPOT, BUTTONS, CONTROLS). The page moves
 a row at a time; a small arrow after a heading says there are rows out of sight
@@ -678,6 +679,7 @@ track's name is typed L1 and R1 are the keys'.
 | THEME | The colours: BROWN, DRACULA, NORD, GRUVBOX, TOKYO, MONOKAI, SOLARIZED, GITHUB, LATTE or ONE, kept for next time | |
 | PIANO ROLL SHOWS | 1, 2 or 3 octaves | |
 | RECORD | OFF, or ON: while the song plays, what you play is written: the PADS tab, X on the piano roll or the drum grid, a USB keyboard. **Hold START on the PADS tab** turns it on or off too. (It was USB KEYBOARD until 2026-12-01) | |
+| QUANTIZE | How far what you record is pulled onto its step: **100%** (as it starts: right on the step), 75%, 50%, 25% or **OFF** (as you played it). Every hit and key still goes on its nearest step; below 100% it keeps part of how early or late you were, as its nudge (at 50%, half of it). For the pads, X on the grids and a USB keyboard alike. Kept for next time | |
 | CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with RECORD ON). It is never in a bounce, and CATCH never takes it | |
 | COUNT IN | OFF, 1 BAR or 2 BARS: **only before a recording**. With RECORD ON, START clicks one or two bars first (the box above the bar counts down the beats) and the song starts after it. START again calls it off. **A plain listen never counts in**: RECORD OFF, START plays at once. A take from the PADS tab's held START turns RECORD off again at its stop, so the next START just plays | |
 | MUTES | AT ONCE, or NEXT BAR: a mute or a solo pressed while the song plays lands on the next bar line. Until then its M or S is drawn hollow on the track's head and the track sounds as it did. Stop lands it at once; pressing it back before the line calls it off | |
@@ -688,7 +690,7 @@ track's name is typed L1 and R1 are the keys'.
 | CONTROLS | | Hold a second: set the controls up again |
 
 **B on a row under PLAYING, LOOK or HANDHELD puts it back to its usual
-value** (CLICK OFF, COUNT IN OFF, MUTES AT ONCE, RECORD OFF, TEXT
+value** (CLICK OFF, COUNT IN OFF, MUTES AT ONCE, RECORD OFF, QUANTIZE 100%, TEXT
 SIZE LARGE, THEME BROWN, PIANO ROLL 2 octaves, VOLUME 100%, BRIGHTNESS and
 RING LEVEL 70%, STICK LIGHT ON, LIGHT COLOUR THEME, STICK SPEED 75%, TURBO OFF). B does
 nothing on the SONG rows.
@@ -1878,6 +1880,73 @@ have not been tried there). Its cost on the desk: six keys about 0.5% of one
 core, every stream sounding about 0.7%, the same on OWN; the handheld is about
 13 to 17 times slower (not run there). The plan: `docs/plans/wavetable-plan.md`.
 
+## TORSION (the phone only)
+
+**Two phase-warped waves on a six-stage contour**: the owner's Shapetaker
+module Torsion, ported. **Only the iPhone offers it** (in + TRACK's list,
+last); the handheld never does, but it plays a song that has one.
+
+Each key plays two waves, LINE A and LINE B. Both start as sines. TORSION
+bends each one's phase, which brightens it the way a filter opening would,
+into one of five SHAPES: SINE, RESONANT, DOUBLE, SAW PULSE, PULSE.
+
+- **The contour is the key's loudness and its brightness.** There is no other
+  envelope. Six stages, each a level; a key goes through them at the RATES,
+  waits at SUSTAIN while held, and on let go walks on to END and fades. As a
+  new track comes it rises to stage 1, falls through 50% and goes quiet at
+  stage 6, even held: set SUSTAIN to an earlier stage for a held note. LOOP
+  runs the stages before SUSTAIN round while the key is held. A key struck
+  again while it sounds starts its contour over.
+- **TIME** speeds or slows every stage at once (0.25X to 4.00X); each stage's
+  RATE again (0.12X to 8.00X).
+- **LINE B** is RATIO (1:2 to 3:1) and DETUNE (up to 20 cents) from LINE A.
+  SYNC restarts one line from the other (A > B, B > A). SUB is a sine an
+  octave under, up to 200%.
+- **WARP**: SYMMETRY tilts the bend, FEEDBACK feeds the sound back into the
+  phase (FB SOURCE: CLASSIC as it comes, or CLEAN). INTERACTION:
+  INDEPENDENT, CROSS MOD, B FOLLOWS A or RING MOD. RELATION: which line the
+  contour bends (PARALLEL, OPPOSED, A ONLY, B ONLY). KEY FOLLOW bends higher
+  keys more; VELOCITY bends harder keys more.
+- **VOICE**: CHORUS, VINTAGE (a little drift, hiss and a faint whine, as an
+  old synth: on as it comes), PHASE (FREE, the waves run on; RESET, every key
+  starts them at zero), OVERSAMPLE (1X, 2X, 4X: 4X as it comes, the cleanest)
+  and LEVEL.
+- **Eight keys** sound at once. Velocity sets the loudness.
+- **26 presets**: As It Comes (the module as it comes; a new track starts
+  here), then the owner's 25 from the module in BASS, BELLS, KEYS, LEADS and
+  PADS.
+
+The pages: OSC (OCTAVE, TUNE, RATIO, DETUNE, SHAPE A, SHAPE B, SYNC, SUB),
+WARP (TORSION, SYMMETRY, FEEDBACK, FB SOURCE, INTERACTION, RELATION, KEY
+FOLLOW, VELOCITY), CONTOUR (STAGE 1 to 6, SUSTAIN, END), RATES (TIME, RATE 1
+to 6, LOOP), VOICE (CHORUS, VINTAGE, PHASE, OVERSAMPLE, LEVEL).
+
+The macros. Each at +0 is the patch as it is; none is a choice, so each takes
+a MOD (hold X on it). Y on MAIN does nothing.
+
+| Macro | Moves |
+| --- | --- |
+| TORSION | how far both waves are bent |
+| FEEDBACK | FEEDBACK |
+| TIME | every stage's speed |
+| SYMMETRY | SYMMETRY |
+| SUB | SUB |
+| DETUNE | LINE B's DETUNE |
+| RATE 1 | how fast the contour opens |
+| STAGE 3 | stage 3's level (where it settles as it comes) |
+
+**How it differs from PHAZED** (also phase distortion): PHAZED is a whole
+classic synth, with eight-step envelopes for pitch, brightness and loudness
+apart. TORSION is the owner's module: one contour for both brightness and
+loudness, five warp shapes, a sub, feedback, ring and cross modulation, and
+a chorus.
+
+**Nobody has heard it**, on the desk or the phone: the tests and the stills
+have seen it. Its sums are the module's own (measured against it: every
+third-octave band within 0.5 dB). Its cost on the desk: eight keys about 8%
+of one core at 1X, 23% at 4X. The plan: `docs/plans/shapetaker-ports-plan.md`,
+"TORSION".
+
 ## The envelope
 
 The sampler has one volume envelope (and any synth added later can use
@@ -1940,9 +2009,10 @@ MIDI device it sees.
 ## PADS: playing on the device
 
 The PADS tab (right of PATTERN: one R2 from the grid) is the controller as an instrument, for
-playing right on the device where there is no keyboard. Eight pads: B Y A X
-on the top row (as a right thumb plays them: on a drum track B the kick, Y the snare, A the closed hat, X the open hat), the D-pad's Up Right Down Left
-below. On a drum track each pad has its own mark (a dot, a ring, diamonds, a triangle, a square, bars, a star); on a
+playing right on the device where there is no keyboard. Eight pads: Y X A B
+on the top row (on a drum track Y the kick, X the snare, A the closed hat, B the open hat), the D-pad's Left Up Right Down
+below: **both go round their diamond the same way**, from the left one to the top, the right and the bottom, so Y
+and LEFT play the first pad of their row, X and UP the second. On a drum track each pad has its own mark (a dot, a ring, diamonds, a triangle, a square, bars, a star); on a
 synth track each wears an **alchemical symbol** (Sol, Luna, Mercury ... forty of them), the track's own: the same
 every time you open the song, never two alike on one page, and in CHORDS each chord keeps its symbol. The marks are
 purple on the top row and brass below, so you find a pad by its shape as well as its words. The button that plays
@@ -1957,6 +2027,10 @@ octave; where the two would meet, the bar is left out.
 in its second half, on the next step (a hit just before the one lands on the one of the next bar, not the last
 step of this one). It sounds when you play it either way. **After a COUNT IN the same:** a hit in the count's last
 half step, aimed at the one, lands on the one.
+
+**QUANTIZE (SET) says how exactly.** At 100%, as it starts, a hit or a key is written right on its step. Below
+that it keeps part of how early or late it was, as the step's nudge: a hit a third of a step late at 50% sits a
+sixth of a step late; at OFF it sits where you played it. It goes on the same step at every setting.
 
 **A take is one step of undo.** Everything written from the moment the song plays with RECORD on until it stops
 (or RECORD goes off) comes back with **one SEL + B**, however long you paused between hits. Once the song stops

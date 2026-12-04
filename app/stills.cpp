@@ -1188,6 +1188,11 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         app.session().setClick(Session::kClickRecording);
         app.session().setCountIn(1);
         app.settings().goTo(SettingsScreen::kClick);
+    } else if (std::strcmp(view, "setup-quantize") == 0 || std::strcmp(view, "setup-quantize-off") == 0) {
+        // Recording's QUANTIZE (record_quantize.hpp): the SET page on it, at 50% (or OFF).
+        app.session().view = View::Settings;
+        app.session().setQuantize(view[14] == '-' ? 0 : 50);
+        app.settings().goTo(SettingsScreen::kQuantize);
     } else if (std::strcmp(view, "scale-roll") == 0 || std::strcmp(view, "setup-scale") == 0) {
         // SCALE LOCK (easywins batch 4): D DORIAN; the roll on the demo's synth track (the keys out of it dim),
         // or the SET page on SCALE.
@@ -1439,6 +1444,24 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             app.legion().goTo(std::atoi(view + 7), 0);
         } else {
             app.legion().goTo(0, SynthScreen::kFirstMacro + 1);
+        }
+    } else if (std::strncmp(view, "torsion", 7) == 0) {
+        // A TORSION track (phone only, as CLAIRAUDIENT): MAIN, a macro lit ("torsion"); a page ("torsion-1" to "-5":
+        // OSC, WARP, CONTOUR, RATES, VOICE); MAIN on the widest of its names ("torsion-long").
+        app.session().addTrack(TrackKind::Torsion);
+        const int track = app.project().trackCount() - 1;
+        app.project().track = track;
+        app.session().view = View::Device;
+        if (std::strcmp(view, "torsion-long") == 0) {
+            int widest = 0;
+            for (int i = 1; i < torsionSpec().presetCount(); ++i)
+                if (std::strlen(torsionSpec().presetName(i)) > std::strlen(torsionSpec().presetName(widest))) widest = i;
+            app.session().chooseSynthPreset(track, widest);
+            app.torsion().goTo(0, SynthScreen::kPreset);
+        } else if (view[7] == '-') {
+            app.torsion().goTo(std::atoi(view + 8), 0);
+        } else {
+            app.torsion().goTo(0, SynthScreen::kFirstMacro + 1);
         }
     } else if (std::strcmp(view, "help") == 0 || std::strcmp(view, "help-load") == 0) {
         pushKey(SDLK_TAB, true); // MENU, held

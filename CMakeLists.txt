@@ -51,7 +51,7 @@ string(TIMESTAMP APOTHECA_BUILT "%Y-%m-%d")
 
 # The effects: one file each, and every .cpp in the folder is built (a new effect needs no line here).
 file(GLOB APOTHECA_FX CONFIGURE_DEPENDS engine/src/fx/*.cpp)
-add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp engine/src/legion.cpp
+add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp engine/src/legion.cpp engine/src/torsion.cpp
     ${APOTHECA_FX})
 target_link_libraries(apotheca_engine PRIVATE easycz msfa)
 target_include_directories(apotheca_engine PUBLIC engine/include)
@@ -61,7 +61,7 @@ target_compile_options(apotheca_engine PRIVATE -Wall -Wextra)
 # The iPhone (docs/dev/ios.md): `cmake -G Xcode -DCMAKE_SYSTEM_NAME=iOS ...` makes an Xcode project of the app alone,
 # SDL2 built from its source (cmake/ios.cmake). No tests and no tools: nothing runs them on the phone.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-  # The phone offers the phone-only kinds (phone_only.hpp: CLAIRAUDIENT, LEGION, INVOLUTION). Not yet built on a Mac with it.
+  # The phone offers the phone-only kinds (phone_only.hpp: CLAIRAUDIENT, LEGION, TORSION, INVOLUTION). Not yet built on a Mac with it.
   target_compile_definitions(apotheca_engine PRIVATE APOTHECA_PHONE)
   include(cmake/ios.cmake)
   return()
@@ -221,7 +221,7 @@ if(APOTHECA_BUILD_APP)
   # of it. (It used to be compiled again for each of the nine tests: ten times in all.)
   add_library(apotheca_app STATIC app/app.cpp app/auto_lane.cpp app/auto_editor.cpp app/crash_report.cpp app/lane_edit.cpp app/edit_view.cpp app/bench_run.cpp app/chords.cpp app/controls.cpp app/sampler_screen.cpp app/settings_screen.cpp app/samples.cpp app/stretch.cpp app/stretch_smooth.cpp app/fx_screen.cpp app/fx_picture.cpp app/fm6_wiring.cpp app/icons.cpp app/stills.cpp app/clip_record.cpp app/input.cpp app/kit_screen.cpp app/catch_key.cpp app/note_screen.cpp app/pattern_screen.cpp app/pattern_slices.cpp
       app/instruments.cpp app/synth_screen.cpp app/mod_knob.cpp app/mod_screen.cpp app/recorder.cpp app/session.cpp app/session_songs.cpp app/session_synth.cpp app/session_samples.cpp app/kits.cpp app/sampler_presets.cpp app/song_file.cpp app/song_screen.cpp app/synth_spec.cpp app/presets.cpp app/drum_voices.cpp app/transfer.cpp app/wifi.cpp app/midi.cpp app/bounce.cpp app/freeze.cpp app/pad_screen.cpp app/pad_play.cpp app/alchemy.cpp app/sample_picker.cpp app/name_keys.cpp app/designer.cpp app/design_page.cpp app/web_look.cpp app/backup.cpp
-      app/text.cpp app/ui.cpp app/draw_scale.cpp app/smooth_draw.cpp app/knob_art.cpp app/faceplate.cpp app/side_panel.cpp app/side_panel_touch.cpp app/realtime.cpp app/memory.cpp app/redraw.cpp app/lights.cpp app/places.cpp app/platform.cpp app/app_life.cpp
+      app/text.cpp app/ui.cpp app/draw_scale.cpp app/smooth_draw.cpp app/knob_art.cpp app/faceplate.cpp app/screen_texture.cpp app/side_panel.cpp app/side_panel_touch.cpp app/realtime.cpp app/memory.cpp app/redraw.cpp app/lights.cpp app/places.cpp app/platform.cpp app/app_life.cpp
       app/version.cpp)
   target_include_directories(apotheca_app PUBLIC app third_party)
   target_compile_options(apotheca_app PRIVATE -Wall -Wextra -Wno-missing-field-initializers) # (as the handheld build: a note or a kit's line is written in part on purpose)

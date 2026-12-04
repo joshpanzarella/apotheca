@@ -114,6 +114,7 @@ public:
     SynthScreen& morph() { return morph_; }
     SynthScreen& clairaudient() { return clairaudient_; }
     SynthScreen& legion() { return legion_; }
+    SynthScreen& torsion() { return torsion_; }
     KitScreen& kit() { return kit_; }
     FxScreen& fx() { return fx_; }
     ModScreen& mods() { return mods_; }
@@ -166,7 +167,7 @@ private:
         const Screen* now = &screenNow();
         if (now == &kit_) return kit_.picker().typing();
         if (now == &sampler_) return sampler_.typing() || sampler_.picker().typing();
-        for (const SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_, &clairaudient_, &legion_})
+        for (const SynthScreen* synth : {&phazed_, &jaxep_, &fm6_, &physic_, &acid_, &cloud_, &morph_, &clairaudient_, &legion_, &torsion_})
             if (now == synth) return synth->typing() || synth->picker().typing();
         return false;
     }
@@ -258,6 +259,7 @@ private:
     SynthScreen morph_;
     SynthScreen clairaudient_; // phone only (instruments.cpp)
     SynthScreen legion_;       // phone only
+    SynthScreen torsion_;      // phone only
 };
 
 } // namespace apotheca

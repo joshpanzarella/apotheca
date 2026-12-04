@@ -19,6 +19,7 @@
 //
 // The owner's own code, licensed to Apotheca (owner, 2026-12-02: "Yes I license them").
 
+#include <algorithm>
 #include <cmath>
 
 #include "liquid_filter.hpp"

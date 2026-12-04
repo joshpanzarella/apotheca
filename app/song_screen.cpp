@@ -1390,8 +1390,8 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
                 for (int step = 0; step < kSteps; ++step)
                     if (p.level[lane][step] > 0.f) {
                         const int alpha = 90 + static_cast<int>(165 * p.level[lane][step]);
-                        if (scaled::sharp()) // the phone: a round dot at the step's own place (no 1x rounding), the 2 x 2 box's size
-                            smooth::disc(r, x + 3.f + (at * kSteps + step) * stepW + 1.f, y + 5.f + lane * 4, kCellDotR, faded(kText, again ? alpha * 6 / 10 : alpha));
+                        if (scaled::sharp()) // the phone: a round dot, the 2 x 2 box's size, on the real pixel of the step's own place (every dot one picture)
+                            smooth::dot(r, x + 3.f + (at * kSteps + step) * stepW + 1.f, y + 5.f + lane * 4, kCellDotR, faded(kText, again ? alpha * 6 / 10 : alpha));
                         else
                             fill(r, x + 3 + static_cast<int>((at * kSteps + step) * stepW), y + 4 + lane * 4, 2, 2, faded(kText, again ? alpha * 6 / 10 : alpha));
                     }
@@ -1589,7 +1589,15 @@ void SongScreen::drawInstrumentList(SDL_Renderer* r, const Fonts& fonts) const {
     const int tracks = project_.trackCount();
     // Another instrument for a track that is there: what goes is said under the list (it cannot be undone).
     const int count = offeredInstrumentCount();
-    const int w = 340, h = listH(count, changing_ >= 0), x = (kScreenW - w) / 2, y = listTop(count, changing_ >= 0);
+    const bool oneLine = listOneLine(count, changing_ >= 0);
+    const int w = listW(count, changing_ >= 0), h = listH(count, changing_ >= 0), x = (kScreenW - w) / 2, y = listTop(count, changing_ >= 0);
+    // One line a row: the names in a column as wide as the widest, in the small lettering (LARGE's, as the tight rows').
+    float nameColumn = 0.f;
+    if (oneLine)
+        for (int i = 0; i < count; ++i) {
+            const float named = fonts.fixed().small.width(offeredInstrument(i).listName);
+            nameColumn = named > nameColumn ? named : nameColumn;
+        }
     fill(r, 0, kTopBarH + 1, kScreenW, kScreenH - kTopBarH - kHintsH - 1, faded(kBg, 200));
     box(r, x, y, w, h, kPanel, kLine);
     if (changing_ >= 0) std::snprintf(text, sizeof text, "TRACK %d: CHANGE ITS INSTRUMENT", changing_ + 1);
@@ -1602,7 +1610,12 @@ void SongScreen::drawInstrumentList(SDL_Renderer* r, const Fonts& fonts) const {
         if (info.countPresets) std::snprintf(about, sizeof about, "%s, %d presets", info.about, builtInPresets(info.kind));
         else std::snprintf(about, sizeof about, "%s", info.about);
         box(r, x + 12, by, w - 24, bh, kPanel2, kLine);
-        if (bh >= 44) { // (the usual box: as it always was)
+        if (oneLine) {
+            const Font& font = fonts.fixed().small;
+            const float top = by + (bh - kListTailRoom - font.capHeight()) / 2.f + 1.f;
+            font.draw(r, x + 24.f, top, info.listName, i == choice_ ? kTeal : kText);
+            font.draw(r, x + 24.f + nameColumn + 16.f, top, about, kDim);
+        } else if (bh >= 44) { // (the usual box: as it always was)
             fonts.large.draw(r, x + 24.f, by + 9.f * bh / 46.f, info.listName, i == choice_ ? kTeal : kText);
             fonts.within(&Fonts::small, about, w - 48.f).draw(r, x + 24.f, by + bh - 17.f, about, kDim); // (the longest at XL: held at LARGE)
         } else {
