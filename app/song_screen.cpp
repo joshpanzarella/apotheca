@@ -1382,13 +1382,8 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
         const bool again = at >= cellBars; // a later pass
         // This pass ends where the cell starts over, or where the scene ends.
         const int passEnd = static_cast<int>(16.f * stepW * std::min(sceneBars, (at / cellBars + 1) * cellBars));
+        if (empty) continue; // an empty cell is blank: no bar lines, no starts-over line (owner, 2026-12-04)
         if (again && bar == 0) fill(r, x + 3 + static_cast<int>(at * kSteps * stepW), y + 3, 1, kRowH - 10, faded(kPurple, 150)); // fainter than the line that shows where it is playing
-        if (empty) {
-            // No content, but the bars still read: a faint line where each bar of the
-            // first pass starts (past the first: the box's own edge says that one).
-            if (!again && bar > 0) fill(r, x + 3 + static_cast<int>(at * kSteps * stepW), y + 3, 1, kRowH - 10, kDim);
-            continue;
-        }
         if (track.kind == TrackKind::Drums) {
             const DrumPattern& p = track.drums[scene][bar];
             for (int lane = 0; lane < kDrumLanes; ++lane)

@@ -2099,7 +2099,7 @@ A **cell** (one track in one scene) can be **1, 2, 4 or 8 bars** long.
 - **The scene lasts as long as its longest cell.** A shorter cell goes round
   under it: a one-bar drum loop plays four times under a four-bar part.
 - A shorter cell is drawn again for each time it goes round, a little dimmer,
-  with a thin line where it starts over.
+  with a thin line where it starts over. An empty cell is drawn blank.
 - **The repeat count is whole passes of the scene.** A four-bar scene at x2
   is eight bars.
 - On the PATTERN screen the grid shows one bar. Run the cursor off the end
