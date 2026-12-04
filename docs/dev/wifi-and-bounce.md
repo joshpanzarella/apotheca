@@ -3,6 +3,13 @@
 The PIN, transfers, the designer page, missing recordings, renames, bounces.
 Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lines); CLAUDE.md is the index.
 
+- **SENT AND DONE follows the send** (owner, 2026-12-04: "hard to tell where it is"). `follow()` in
+  `app/transfer.cpp` runs as each file starts: once the row sending now has gone past the list's bottom (every row
+  above it green), the list jumps (no glide: a glide still moving when the next file starts would read as the
+  player's own scroll) to put it at the top. If the row sending before was out of sight, the player scrolled away
+  to look, and the list is left alone until the run ends (`following = null`). The rule is `pageTo()`, a pure
+  function; `tests/wifi_queue.js` drives it and `follow()` on a fake 25-row list. Checked once in Chromium with the
+  real page script and a fake handheld (40 files, wide and phone widths: it paged on, the sending row never hidden).
 - **The WiFi page is PIN-gated and checks every file.** A program update must
   be accepted on the device (hold A). **Refusing it is hold B a second too** (gesture audit G40,
   2026-11-25; `App::updateDeleting_`): a tap of B deleted the program sent, the one for-good delete that was
