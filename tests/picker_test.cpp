@@ -1323,8 +1323,8 @@ void testTheRest() {
     rig.tap(Y, 2);
     rig.tap(B);
     CHECK(!list.typing() && list.isOpen());
-    rig.tap(SDLK_2); // (and with no name being typed they are the tabs, as ever)
-    CHECK(session.view == View::Effects);
+    rig.tap(SDLK_2); // (and with no name being typed they are the tabs, as ever: INST, then SET)
+    CHECK(session.view == View::Settings);
     rig.tap(SDLK_1);
     CHECK(session.view == View::Device);
 

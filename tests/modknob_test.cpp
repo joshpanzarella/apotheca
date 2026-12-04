@@ -776,7 +776,7 @@ void testHeldAcrossThings() {
 // track's knob, the old track's MOD stops running, and UP touches neither track (review, 2026-11-15:
 // the knob stayed on the old track, its audition began again every frame, and UP changed it).
 void pickOnSong(Rig& rig, int track) {
-    for (int i = 0; i < 3 && rig.session().view != View::Song; ++i) rig.tap(SDLK_1); // L2 to SONG
+    for (int i = 0; i < 7 && rig.session().view != View::Song; ++i) rig.tap(SDLK_1); // L2 to SONG (INST is five back)
     CHECK(rig.session().view == View::Song);
     for (int i = 0; i < kNumTracks && rig.project().track != track; ++i) {
         rig.tap(SDLK_RIGHT);
@@ -802,8 +802,7 @@ void testTrackChangedWhileHeld() {
         rig.frames(20);
         CHECK(knob.held() && knob.track() == a && rig.session().modsHeard(a) == 1u);
         pickOnSong(rig, b);
-        rig.tap(SDLK_2); // R2: PATTERN -> DEVICE
-        if (!device) rig.tap(SDLK_2); // -> EFFECTS
+        rig.tap(SDLK_2, device ? 4 : 2); // R2 from PTRN: PADS, FX, then MOD and INST
         CHECK(rig.session().view == (device ? View::Device : View::Effects));
         rig.frames(3);
         CHECK(!knob.held());

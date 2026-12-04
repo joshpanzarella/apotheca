@@ -766,8 +766,8 @@ void testTheKitScreen() {
     Rig rig(folder);
     KitScreen& kit = rig.app.kit();
     TrackData& track = rig.project().tracks[0];
-    rig.session().view = View::Pattern;
-    rig.tap(R2); // on to DEVICE
+    rig.session().view = View::Mods;
+    rig.tap(R2); // on to INST (after MOD since 2026-12-04: PADS moved next to PTRN)
     CHECK(rig.session().view == View::Device);
     CHECK(kit.cursorLane() == 0 && kit.cursorColumn() == KitScreen::kSound);
     // Up and down through the lanes, round the ends; sideways through the four columns, round the ends.
