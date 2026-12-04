@@ -12,7 +12,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
 
 **The phone** (`docs/dev/ios.md`, "The look"): `--phone` with any view (and any of its flags: `--text-size xl`,
 `--theme latte`) is the same moment on the iPhone 16 Pro's canvas, 2622 x 1206: the screen at 2.5x beside the side
-panel; `--phone-right` with the Dynamic Island on the right. `docs/plans/iphone/phone-*.png` were made so:
+panel; `--phone-right` with the Dynamic Island on the right; `--phone-size WxH` the canvas another phone's output
+size makes (`phoneFrameFor`: `--phone-size 2556x1179` is a 16, at 2.25). `docs/plans/iphone/phone-*.png` were made so:
 `--phone` (the drum grid), `--view song --phone --theme latte`, `--view fx --phone --text-size xl`,
 `--view song-mixer-12 --phone`; and a finger on the panel, `--finger X,Y,X2,Y2` (real pixels: down, moved, held):
 `phone-fader.png` (`--view song --phone --finger 2042,138,2142,138`) and `phone-lane.png`

@@ -28,6 +28,9 @@
 #include "draw_scale.hpp"
 #include "fx_picture.hpp"
 #include "icons.hpp"
+#include "mod_screen.hpp"
+#include "synth_screen.hpp"
+#include "phone_layout.hpp"
 #include "smooth_draw.hpp"
 #include "../app/stills.hpp" // (tests/ has a stills.hpp of its own: the list of views)
 #include "stills.hpp"
@@ -495,6 +498,244 @@ void testKeyArrows() {
     }
 }
 
+void testSmallMarks() {
+    // Batch 6: a mark 2 to kMarkMost logical keeps its own size above scale 1 (3 is 8 at 2.5, wherever it falls, not 7
+    // or 8 by turns); never a seam with a box that starts at its right edge, at most one pixel over it; at scale 1 moved
+    // the box is what its edges make.
+    const scaled::Place phone{2.5f, 150, 3}, moved{1.f, 7, 5};
+    bool same = true, seams = false, over = false;
+    for (int x = -10; x < 120; ++x)
+        for (int w = 2; w <= scaled::kMarkMost; ++w) {
+            const SDL_Rect a = scaled::rectFor(phone, x, x, w, w), b = scaled::rectFor(phone, x + w, x + w, 9, 9);
+            same = same && a.w == static_cast<int>(std::ceil(w * 2.5f)) && a.h == a.w;
+            seams = seams || a.x + a.w < b.x || a.y + a.h < b.y;
+            over = over || a.x + a.w > b.x + 1;
+            const SDL_Rect one = scaled::rectFor(moved, x, x, w, w);
+            same = same && one.w == w && one.h == w && one.x == x + 7 && one.y == x + 5;
+        }
+    CHECK(same);
+    CHECK(!seams);
+    CHECK(!over);
+    // The numbers themselves (not through kMarkMost): a 3 is always 8 at 2.5, a 5 is its edges' 12 or 13.
+    bool three = true, fives = true;
+    for (int x = 0; x < 40; ++x) {
+        three = three && scaled::rectFor(phone, x, x, 3, 3).w == 8 && scaled::rectFor(phone, x, x, 3, 3).h == 8;
+        fives = fives && scaled::rectFor(phone, x, 0, 5, 9).w == scaled::edgeX(phone, x + 5.f) - scaled::edgeX(phone, static_cast<float>(x));
+    }
+    CHECK(three && fives);
+    CHECK(scaled::rectFor(phone, 1, 0, 5, 1).w == 12 && scaled::rectFor(phone, 0, 0, 5, 1).w == 13);
+    // fillAtPitch: at scale 1 moved, the fills; at 2.5, one size, a whole-pixel pitch, none past the 1x run's end.
+    Surface a(200, 200), b(200, 200);
+    a.clear(), b.clear();
+    SDL_SetRenderDrawColor(a.r, 255, 255, 255, 255);
+    SDL_SetRenderDrawColor(b.r, 255, 255, 255, 255);
+    {
+        AtScale at(1.f, 3, 4);
+        scaled::fillAtPitch(a.r, 10, 10, 6, 1, 0, 3, 20);
+        for (int i = 0; i < 20; ++i) scaled::fillRect(b.r, 10, 10 + 3 * i, 6, 1);
+    }
+    bool equal = true;
+    for (int y = 0; y < 200; ++y)
+        for (int x = 0; x < 200; ++x) equal = equal && a.at(x, y) == b.at(x, y);
+    CHECK(equal);
+    Surface c(200, 300);
+    c.clear();
+    SDL_SetRenderDrawColor(c.r, 255, 255, 255, 255);
+    {
+        AtScale at(2.5f);
+        scaled::fillAtPitch(c.r, 10, 10, 6, 1, 0, 3, 20);
+    }
+    std::vector<int> starts, sizes;
+    for (int y = 1; y < 300; ++y)
+        if (c.red(30, y) && !c.red(30, y - 1)) {
+            int n = 0;
+            while (y + n < 300 && c.red(30, y + n)) ++n;
+            starts.push_back(y), sizes.push_back(n);
+        }
+    CHECK(starts.size() >= 18 && starts.size() <= 20);
+    bool even = !starts.empty();
+    for (std::size_t i = 1; i < starts.size(); ++i) even = even && starts[i] - starts[i - 1] == 8 && sizes[i] == 3;
+    CHECK(even);
+    const int from = scaled::edgeY(scaled::Place{2.5f, 0, 0}, 10.f), to = scaled::edgeY(scaled::Place{2.5f, 0, 0}, 10 + 3 * 19.f) + 3; // the 1x run's span
+    CHECK(!starts.empty() && starts.front() >= from && starts.back() + sizes.back() <= to);
+    CHECK(!starts.empty() && std::abs((starts.front() - from) - (to - starts.back() - sizes.back())) <= 1); // (centred in it)
+}
+
+void testScanLines() {
+    // A display box's scan lines at 2.5: one every 8 real pixels, each 3 tall (the 1x 3 made real: 7 and 8 by turns).
+    ui::useTheme(kThemeBrown);
+    Surface s(500, 300, 2.5f, true);
+    s.clear();
+    {
+        AtScale at(2.5f);
+        ui::displayBox(s.r, *s.fonts, 4, 4, 150, 90, "", "", false, false);
+    }
+    const Uint32 want = (Uint32(ui::kPanel.r) << 16) | (Uint32(ui::kPanel.g) << 8) | ui::kPanel.b;
+    std::vector<int> starts, sizes;
+    for (int y = 1; y < 300; ++y)
+        if (s.at(300, y) == want && s.at(300, y - 1) != want) {
+            int n = 0;
+            while (s.at(300, y + n) == want) ++n;
+            starts.push_back(y), sizes.push_back(n);
+        }
+    CHECK(starts.size() > 20);
+    bool even = !starts.empty();
+    for (std::size_t i = 1; i < starts.size(); ++i) even = even && starts[i] - starts[i - 1] == 8 && sizes[i] == 3;
+    CHECK(even);
+}
+
+void testMeterCells() {
+    // COMP's meter at 2.5: its cells shared out in real pixels, every cell within a pixel of the others, every gap one.
+    ui::useTheme(kThemeBrown);
+    const EffectInfo& info = effectInfo(EffectKind::Comp);
+    std::vector<float> shown(static_cast<std::size_t>(info.params), 0.5f);
+    Surface s(1000, 500);
+    s.clear();
+    {
+        AtScale at(2.5f);
+        drawEffectPicture(s.r, 10, 10, 360, 160, EffectKind::Comp, shown.data(), 9.f);
+    }
+    const auto is = [&](int x, int y, SDL_Color c) { return s.at(x, y) == ((Uint32(c.r) << 16) | (Uint32(c.g) << 8) | c.b); };
+    int column = -1; // the meter's: the column with the most brass and unlit cells
+    for (int x = 600, most = 0; x < 950; ++x) {
+        int n = 0;
+        for (int y = 20; y < 440; ++y) n += is(x, y, ui::kBrass) || is(x, y, ui::kPanel2);
+        if (n > most) most = n, column = x;
+    }
+    CHECK(column >= 0);
+    if (column < 0) return;
+    std::vector<int> cells, gaps;
+    int run = 0, gap = 0, lit = 0;
+    for (int y = 20; y < 445; ++y) {
+        const bool on = is(column, y, ui::kBrass) || is(column, y, ui::kPanel2);
+        lit += is(column, y, ui::kBrass);
+        if (on) {
+            if (gap && run == 0 && !cells.empty()) gaps.push_back(gap);
+            ++run, gap = 0;
+        } else {
+            if (run) cells.push_back(run);
+            run = 0, ++gap;
+        }
+    }
+    CHECK(cells.size() > 10 && lit > 0);
+    int least = 999, biggest = 0;
+    for (int c : cells) least = c < least ? c : least, biggest = c > biggest ? c : biggest;
+    CHECK(biggest - least <= 1);
+    bool oneGap = !gaps.empty();
+    for (int g : gaps) oneGap = oneGap && g == gaps[0];
+    CHECK(oneGap);
+}
+
+void testLevelBar() {
+    // Batch 8: a value box's bar at 2.5 ends where its value does, to a part of a pixel (its end pixel part lit), and
+    // moves when the value moves by less than a 1x pixel.
+    ui::useTheme(kThemeBrown);
+    const auto lit = [](float part, int* partial) {
+        Surface s(500, 200, 2.5f, true);
+        s.clear();
+        {
+            AtScale at(2.5f);
+            ui::valueBox(s.r, *s.fonts, 4, 4, 150, 60, "", "", part, false, false, false, nullptr);
+        }
+        const int row = static_cast<int>((4 + 60 - 10 + 2) * 2.5f); // the bar's middle row
+        double sum = 0;
+        *partial = 0;
+        const int dim = ui::kDim.r, line = ui::kLine.r;
+        for (int x = 0; x < 500; ++x) {
+            const int v = s.red(x, row);
+            sum += v > line ? double(v - line) / (dim - line) : 0.0;
+            *partial += v > line + 4 && v < dim - 4;
+        }
+        return sum / 2.5; // in logical pixels
+    };
+    int partial = 0, partial2 = 0;
+    const double a = lit(0.4021f, &partial), b = lit(0.4047f, &partial2); // 54.69 and 55.06 logical of 136
+    CHECK(std::fabs(a - 136 * 0.4021) <= 0.3);
+    CHECK(std::fabs(b - 136 * 0.4047) <= 0.3);
+    CHECK(b - a > 0.2);
+    if (partial != 1 || partial2 != 1) std::printf("    level bar: %d and %d part-lit pixels, %.2f and %.2f long\n", partial, partial2, a, b);
+    CHECK(partial == 1 && partial2 == 1);
+    // At scale 1 the 1x bar: a whole number of pixels.
+    Surface one(200, 100, 1.f, true);
+    one.clear();
+    {
+        AtScale at(1.f);
+        ui::valueBox(one.r, *one.fonts, 4, 4, 150, 60, "", "", 0.4021f, false, false, false, nullptr);
+    }
+    int n = 0;
+    for (int x = 0; x < 200; ++x) n += one.at(x, 4 + 60 - 10 + 2) == ((Uint32(ui::kDim.r) << 16) | (Uint32(ui::kDim.g) << 8) | ui::kDim.b);
+    CHECK(n == static_cast<int>(std::round(136 * 0.4021f)));
+}
+
+void testOneFlag() {
+    // Batch 8: the 1's flag at 2.5 is one smooth shape (its edge part lit), not real rows: a "1" draws a smooth shape, a
+    // "7" none, and the flag's slant has partial pixels left of the stem.
+    ui::useTheme(kThemeBrown);
+    Surface s(200, 120, 2.5f, true);
+    s.clear();
+    const unsigned long before = smooth::shapesDrawn();
+    {
+        AtScale at(2.5f);
+        s.fonts->large.draw(s.r, 10.f, 10.f, "7", kWhite);
+    }
+    CHECK(smooth::shapesDrawn() == before);
+    s.clear();
+    {
+        AtScale at(2.5f);
+        s.fonts->large.draw(s.r, 10.f, 10.f, "1", kWhite);
+    }
+    CHECK(smooth::shapesDrawn() == before + 1);
+    int leftmost = 999, stemLeft = 999, top = -1;
+    for (int y = 0; y < 120 && top < 0; ++y)
+        for (int x = 0; x < 200; ++x)
+            if (s.red(x, y) > 0) top = y;
+    for (int y = top + 12; y < top + 20; ++y) // well below the flag: the stem alone
+        for (int x = 0; x < 200; ++x)
+            if (s.red(x, y) > 200) stemLeft = x < stemLeft ? x : stemLeft;
+    int partial = 0;
+    for (int y = top; y < top + 9; ++y)
+        for (int x = 0; x < stemLeft - 1; ++x) {
+            if (s.red(x, y) > 0) leftmost = x < leftmost ? x : leftmost;
+            partial += s.red(x, y) > 10 && s.red(x, y) < 245;
+        }
+    CHECK(top >= 0 && stemLeft < 999);
+    CHECK(leftmost <= stemLeft - 4); // the flag reaches out to the left
+    CHECK(partial >= 4);             // ...along a soft edge
+}
+
+void testPhoneFrames() {
+    // Batch 7: the canvas from the phone's own output size. The 16 Pro's is phoneFrame(); another phone's has a tidy
+    // scale (kScaleStep), and its screen and panel fit, apart, inside the canvas with the 16 Pro's margins in proportion.
+    for (bool left : {true, false}) {
+        const CanvasFrame a = phoneFrameFor(kPhoneW, kPhoneH, left), b = phoneFrame(left);
+        CHECK(a.canvasW == b.canvasW && a.canvasH == b.canvasH && a.scale == b.scale && a.screenX == b.screenX && a.screenY == b.screenY &&
+              a.panelX == b.panelX && a.panelY == b.panelY && a.panelW == b.panelW && a.panelH == b.panelH && a.panel == b.panel);
+        const CanvasFrame up = phoneFrameFor(kPhoneH, kPhoneW, left); // (reported upright: turned)
+        CHECK(up.canvasW == kPhoneW && up.screenX == b.screenX && up.panelX == b.panelX);
+    }
+    const int sizes[][2] = {{2556, 1179}, {2796, 1290}, {2868, 1320}, {2532, 1170}, {2340, 1080}, {2778, 1284}, {1334, 750}, {2436, 1125}};
+    for (const auto& size : sizes)
+        for (bool left : {true, false}) {
+            const CanvasFrame f = phoneFrameFor(size[0], size[1], left);
+            const float steps = f.scale / kScaleStep;
+            CHECK(f.canvasW == size[0] && f.canvasH == size[1]);
+            CHECK(std::fabs(steps - std::round(steps)) < 1e-4f && f.scale >= 1.f);
+            const int screenW = static_cast<int>(640 * f.scale + 0.5f), screenH = static_cast<int>(480 * f.scale + 0.5f), panelW = static_cast<int>(300 * f.scale + 0.5f);
+            const float k = size[1] / static_cast<float>(kPhoneH);
+            const int island = static_cast<int>(kIslandRoom * k + 0.5f);
+            CHECK(f.screenY >= 0 && f.screenY + screenH <= f.canvasH);
+            if (left) {
+                CHECK(f.screenX >= island && f.panelX >= f.screenX + screenW && f.panelX + panelW <= f.canvasW - static_cast<int>(100 * k));
+            } else {
+                CHECK(f.screenX + screenW <= f.canvasW - island && f.panelX + panelW <= f.screenX && f.panelX >= static_cast<int>(100 * k));
+            }
+            const int far = left ? f.canvasW - (f.panelX + panelW) - static_cast<int>(112 * k + 0.5f) : f.panelX - static_cast<int>(112 * k + 0.5f);
+            const int near = left ? f.screenX - island : f.canvasW - island - (f.screenX + screenW);
+            CHECK(std::abs(far - near) <= 2); // (what is left over: shared out, half each side)
+            CHECK(f.scale + kScaleStep > (f.canvasH - 6) / 480.f || f.scale + kScaleStep > (f.canvasW - island - 10 * k - 112 * k) / 940.f); // (the biggest that fits)
+        }
+}
+
 // ---- every still at scale 1 ----------------------------------------------------------------------
 void fillLittleSong(App& app) {
     Project& project = app.project();
@@ -588,6 +829,133 @@ void testEveryViewAtOne(const std::string& folder) {
     }
 }
 
+
+// ---- each smooth shape's own pixels, in its view at 2.5 --------------------------------------------------------
+// Batches 1 to 5 left five places where turning the smooth path off went unseen (each view draws other smooth shapes,
+// and the old path's slanted pieces go through scaled::line, smooth too). The old path's pieces along an axis are
+// boxes on whole pixels, and its points sit on 1x pixels; the smooth line is one strip at each point's own height,
+// feathered all along. So: in the shape's own box, how many of the line's pixels are part lit (a blend of the line's
+// colour and what is under it), against how many are fully lit.
+struct LineInk {
+    int full = 0, part = 0, columns = 0, hard = 0; // hard: a column whose first line pixel from the top is fully lit
+};
+LineInk lineInk(const Surface& s, int x0, int y0, int x1, int y1, SDL_Color line) {
+    // What is under it: the commonest colour in the box.
+    std::vector<std::pair<Uint32, int>> seen;
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x) {
+            const Uint32 v = s.at(x, y);
+            bool found = false;
+            for (auto& p : seen)
+                if (p.first == v) ++p.second, found = true;
+            if (!found && seen.size() < 64) seen.push_back({v, 1});
+        }
+    Uint32 under = 0;
+    for (int i = 0, most = 0; i < static_cast<int>(seen.size()); ++i)
+        if (seen[static_cast<std::size_t>(i)].second > most) most = seen[static_cast<std::size_t>(i)].second, under = seen[static_cast<std::size_t>(i)].first;
+    const int ur = static_cast<int>((under >> 16) & 0xff), ug = static_cast<int>((under >> 8) & 0xff), ub = static_cast<int>(under & 0xff);
+    const auto partOf = [&](int x, int y) { // 0 under, 1 the line, -1 neither
+        const int c[3] = {s.red(x, y), s.green(x, y), s.blue(x, y)}, u[3] = {ur, ug, ub}, l[3] = {line.r, line.g, line.b};
+        float t = -1.f;
+        for (int k = 0; k < 3; ++k) {
+            if (std::abs(l[k] - u[k]) < 40) {
+                if (std::abs(c[k] - u[k]) > 12 && std::abs(c[k] - l[k]) > 12) return -1.f;
+                continue;
+            }
+            const float tk = static_cast<float>(c[k] - u[k]) / static_cast<float>(l[k] - u[k]);
+            if (t < 0.f) t = tk;
+            else if (std::fabs(tk - t) > 0.15f) return -1.f;
+        }
+        return t < -0.05f || t > 1.05f ? -1.f : (t < 0.f ? 0.f : (t > 1.f ? 1.f : t));
+    };
+    LineInk ink;
+    for (int x = x0; x < x1; ++x) {
+        int first = -1;
+        for (int y = y0; y < y1; ++y) {
+            const float t = partOf(x, y);
+            if (t >= 0.95f) ++ink.full;
+            else if (t >= 0.1f) ++ink.part;
+            if (t >= 0.1f && first < 0) first = y, ++ink.columns, ink.hard += t >= 0.95f;
+        }
+    }
+    return ink;
+}
+
+struct PhoneView {
+    Rig rig;
+    Surface s{1600, 1200, 2.5f, true};
+    PhoneView(const std::string& folder, const char* view) : rig(folder + "/own-" + view, view) {
+        for (int i = 0; i < 4; ++i) rig.pass();
+        s.clear();
+        AtScale at(2.5f);
+        rig.app->draw(s.r, *s.fonts);
+        if (const char* keep = std::getenv("SHARP_KEEP_VIEWS")) SDL_SaveBMP(s.surface, (std::string(keep) + view + ".bmp").c_str());
+    }
+    LineInk ink(int x, int y, int w, int h, SDL_Color line) const { // a logical box
+        return lineInk(s, static_cast<int>(x * 2.5f), static_cast<int>(y * 2.5f), static_cast<int>((x + w) * 2.5f), static_cast<int>((y + h) * 2.5f), line);
+    }
+};
+
+void say(const char* what, const LineInk& k) {
+    if (std::getenv("SHARP_SAY")) std::printf("    %s: full %d, part %d, columns %d, hard %d\n", what, k.full, k.part, k.columns, k.hard);
+}
+
+void testOwnShapes(const std::string& folder) {
+    {
+        PhoneView v(folder, "mod-lfo");
+        const LineInk k = v.ink(ModScreen::kPicX, ModScreen::kPicY, ModScreen::kPicW, ModScreen::kPicH, ui::kText);
+        say("mod lfo", k);
+        // The old path is a 1x column a logical pixel, 3 real pixels wide on whole pixels: half its columns' tops hard.
+        // The smooth line: about a quarter (the desk's renderer drops the faintest part of a feather; tests above).
+        CHECK(k.columns > 300 && k.hard * 100 < k.columns * 40);
+    }
+    {
+        PhoneView v(folder, "page1");
+        const LineInk k = v.ink(ui::kScopeX + ui::kScopeLabelW + 2, ui::kScopeY + 2, ui::kScopeW - ui::kScopeLabelW - 4, ui::kScopeH - 4, ui::kTeal);
+        say("scope strip", k);
+        // Quiet (the song stopped): a level line. The old path draws it as a box on whole pixels, nothing part lit; the
+        // smooth one sits at the sample's own height, half a 1x pixel down, so its edges fall inside pixels.
+        CHECK(k.columns > 1000 && k.part * 2 > k.full && k.hard * 10 < k.columns);
+    }
+    {
+        PhoneView v(folder, "phazed");
+        const LineInk k = v.ink(SynthScreen::kMainScopeX + 2, SynthScreen::kAdvancedY + 24, SynthScreen::kMainScopeW - 4,
+                                ui::kScopeY + ui::kScopeH - SynthScreen::kAdvancedY - 28, ui::kTeal);
+        say("signal box", k);
+        // One smooth line two wide against the old two 1x passes: the passes' strokes overlap, so more of the line is
+        // fully lit for its edge (about 1.8 part-lit pixels to one fully lit, against 3 for the smooth line).
+        CHECK(k.columns > 1000 && k.part * 10 > k.full * 25);
+    }
+    {
+        PhoneView v(folder, "page4");
+        const LineInk k = v.ink(10, 62, 620, 134, ui::kText);
+        say("envelope", k);
+        // The old path's level pieces are boxes on whole pixels: their columns' tops hard (15% of them, against 7%).
+        CHECK(k.columns > 1000 && k.hard * 100 < k.columns * 10);
+    }
+    {
+        PhoneView v(folder, "morph");
+        const LineInk k = v.ink(10, SynthScreen::kPictureY + 3, 620, SynthScreen::kPictureH - 30, ui::kTeal);
+        say("morph", k);
+        // The old path joins 1x points: its level runs (the wave's tops) are hard boxes, over half the columns.
+        CHECK(k.columns > 1000 && k.hard * 100 < k.columns * 30);
+    }
+    {
+        // Batch 8: SONG's drum dots are round on the phone. A 1x box is 5 x 5 whole pixels in one shade a hit; a disc
+        // has a soft edge, so the first drum cell holds many shades.
+        PhoneView v(folder, "song");
+        std::vector<Uint32> shades;
+        for (int y = static_cast<int>(84 * 2.5f); y < static_cast<int>(118 * 2.5f); ++y)
+            for (int x = static_cast<int>(76 * 2.5f); x < static_cast<int>(176 * 2.5f); ++x) {
+                const Uint32 c = v.s.at(x, y);
+                bool known = false;
+                for (Uint32 seen : shades) known = known || seen == c;
+                if (!known && shades.size() < 500) shades.push_back(c);
+            }
+        if (std::getenv("SHARP_SAY")) std::printf("    song dots: %d shades\n", static_cast<int>(shades.size()));
+        CHECK(shades.size() > 6); // (boxes: 3 here, the ground and two hit levels; discs: 9)
+    }
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -610,6 +978,14 @@ int main(int argc, char** argv) {
         testVintageDots();
         testWavePicture();
         testKeyArrows();
+        testSmallMarks();
+        testScanLines();
+        testMeterCells();
+        testLevelBar();
+        testOneFlag();
+        testPhoneFrames();
+        if (!ttf().empty()) testOwnShapes(tempFolder("sharp"));
+        else std::printf("sharp_test: the lettering was not found\n"), ++failures;
     }
     std::printf(failures ? "sharp_test: %d FAILED\n" : "sharp_test: all passed\n", failures);
     return failures ? 1 : 0;

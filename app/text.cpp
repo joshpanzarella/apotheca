@@ -1,6 +1,7 @@
 #include "text.hpp"
 
 #include "draw_scale.hpp"
+#include "smooth_draw.hpp"
 
 #include <cmath>
 #include <string>
@@ -159,12 +160,18 @@ void Font::drawScaled(SDL_Renderer* renderer, float x, float baseline, const cha
             for (int k = 0; k <= n; ++k) scaled::fillReal(renderer, stem - k, top + k, 1, 2);
         } else if (*c == '1') {
             // The flag: from the top of the stem, falling away to the left as far as the handheld's
-            // (n logical pixels), as thick as the stem, one real row at a time.
+            // (n logical pixels), as thick as the stem: one smooth slanted stroke (batch 8 of
+            // docs/plans/iphone-sharp-drawing.md), the shape the real rows of it made, its edges feathered.
             const int n = capHeight_ >= 12.f ? 2 : 1;
             const int run = static_cast<int>(std::round(n * s)), thick = oneStemW_ > 0 ? oneStemW_ : 1;
             const int stem = target.x + oneStemX_, top = target.y + oneTopY_;
-            SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
-            for (int j = 1; j <= run; ++j) scaled::fillReal(renderer, stem - j, top + j, j < thick ? j : thick, 1);
+            const auto lx = [&](float real) { return (real - static_cast<float>(place.x)) / s; };
+            const auto ly = [&](float real) { return (real - static_cast<float>(place.y)) / s; };
+            const float fs = static_cast<float>(stem), ft = static_cast<float>(top), fr = static_cast<float>(run);
+            const float fk = static_cast<float>(thick < run + 1 ? thick : run + 1); // (a stem wider than the flag is long: as far as it goes)
+            // Its outline, run a pixel into the stem so the two join with no seam where their soft edges meet.
+            const float flag[10] = {lx(fs), ly(ft), lx(fs + 1.f), ly(ft), lx(fs + 1.f), ly(ft + fk - 1.f), lx(fs - fr - 1.f + fk), ly(ft + fr + 1.f), lx(fs - fr - 1.f), ly(ft + fr + 1.f)};
+            smooth::polygon(renderer, flag, 5, color);
         }
         x += g.advance + spacing_;
     }

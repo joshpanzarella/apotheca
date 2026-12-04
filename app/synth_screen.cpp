@@ -1059,7 +1059,7 @@ void SynthScreen::drawEnvelopePage(SDL_Renderer* r, const Fonts& fonts) const {
         fonts.small.draw(r, x2 + 6.f, y2 + 6.f, it.name, kDim);
         fonts.large.draw(r, x2 + 6.f, y2 + 22.f, text, i == cursor_ ? cursorColor : (used ? kText : kDim));
         fill(r, x2 + 6, y2 + 46, 62, 3, kLine);
-        fill(r, x2 + 6, y2 + 46, 62 * t.patch.value[it.id] / 99, 3, i == cursor_ ? cursorColor : kDim);
+        fillSpan(r, x2 + 6, y2 + 46, 62 * t.patch.value[it.id] / 99, 3, x2 + 6.f, x2 + 6.f + 62.f * t.patch.value[it.id] / 99.f, i == cursor_ ? cursorColor : kDim);
         if (i == cursor_) outline(r, x2 - 1, y2 - 1, 76, 56, cursorColor, 2);
     }
     for (int i = 2 * kEnvSteps; i < kEnvSettings; ++i) {

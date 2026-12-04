@@ -105,15 +105,18 @@ void testMaths() {
     CHECK(scaled::edgeX(phone, 640.f) == 1750);
     CHECK(scaled::edgeY(phone, 480.f) == 1203);
     CHECK(scaled::edgeX(phone, -1.f) == 148); // (-2.5 rounds up too: the same rounding either side of 0)
-    // Boxes side by side meet with no seam and no overlap, any width, anywhere.
-    bool seams = false, sizes = false;
+    // Boxes side by side meet with no seam and no overlap, any width past a small mark's, anywhere. A small mark (2 to
+    // kMarkMost: it keeps its own size, sharp_test) leaves no seam either, and covers at most one pixel of the next.
+    bool seams = false, sizes = false, over = false;
     for (int x = -20; x < 200; ++x)
         for (int w = 2; w < 30; ++w) {
             const SDL_Rect a = scaled::rectFor(phone, x, 0, w, 10), b = scaled::rectFor(phone, x + w, 0, 7, 10);
-            seams = seams || a.x + a.w != b.x;
+            seams = seams || (w > scaled::kMarkMost ? a.x + a.w != b.x : a.x + a.w < b.x);
+            over = over || a.x + a.w > b.x + 1;
             sizes = sizes || std::abs(a.w - static_cast<int>(w * 2.5f)) > 1;
         }
     CHECK(!seams);
+    CHECK(!over);
     CHECK(!sizes);
     // A thin line is 3 wherever it falls, along either axis; never thinner than its two edges' space.
     bool thin = true;

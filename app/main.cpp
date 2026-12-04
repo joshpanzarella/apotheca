@@ -57,6 +57,8 @@
 //   --learn        set up the controls again (as on a first start with a joystick)
 //   --phone        draw as on the iPhone 16 Pro held sideways: a 2622 x 1206 canvas, the screen at 2.5x
 //                  beside the side panel (layout B; docs/dev/ios.md). --phone-right: the island on the right
+//   --phone-size WxH  with --phone (or alone): the canvas another phone's output size makes (phoneFrameFor: the
+//                  scale that fits, its margins in proportion), as the phone builds it from its own drawable
 //   --finger X,Y,X2,Y2[,MS]  with --phone: a finger down on the panel at X,Y (real pixels), moved to X2,Y2 and held;
 //                  with MS, held still MS ms before it moves (a switch is held before it is pushed: touch_gesture.hpp)
 //   --handheld     what the launcher passes: set up the controls on a first start
@@ -343,6 +345,10 @@ int main(int argc, char** argv) {
         else if (std::strcmp(argv[i], "--handheld") == 0) handheld = true;
         else if (std::strcmp(argv[i], "--phone") == 0) frame = phoneFrame(true);
         else if (std::strcmp(argv[i], "--phone-right") == 0) frame = phoneFrame(false);
+        else if (std::strcmp(argv[i], "--phone-size") == 0 && i + 1 < argc) {
+            int w = 0, h = 0;
+            if (std::sscanf(argv[++i], "%dx%d", &w, &h) == 2 && w > 0 && h > 0) frame = phoneFrameFor(w, h, frame.screenX <= frame.panelX);
+        }
         else if (std::strcmp(argv[i], "--finger") == 0 && i + 1 < argc) std::sscanf(argv[++i], "%f,%f,%f,%f,%f", &finger[0], &finger[1], &finger[2], &finger[3], &finger[4]);
         else if (std::strcmp(argv[i], "--demo") == 0) demo = true;
         else if (std::strcmp(argv[i], "--hold-a") == 0) holdA = true;
@@ -417,9 +423,24 @@ int main(int argc, char** argv) {
         std::printf("screen: %s\n", said);
         setenv(kRendererVariable, said, 1);
     }
+    // The phone: the canvas is the phone's own drawable, 1:1 (phoneFrameFor; the 16 Pro's is phoneFrame), held which
+    // way round it is at the start. Nothing is stretched, so nothing is resampled.
+    if (platform::kPhone) {
+        int outW = 0, outH = 0;
+        if (SDL_GetRendererOutputSize(renderer, &outW, &outH) != 0 || outW <= 0 || outH <= 0) outW = kPhoneW, outH = kPhoneH;
+        frame = phoneFrameFor(outW, outH, islandLeftFor(SDL_GetDisplayOrientation(0)));
+    }
     // Draw in 640x480 whatever size the display reports (or the phone's canvas, at its own pixels).
     SDL_RenderSetLogicalSize(renderer, frame.canvasW, frame.canvasH);
-    if (platform::kPhone) frame = phoneFrame(islandLeftFor(SDL_GetDisplayOrientation(0))); // (held which way round, at the start)
+    {
+        // The canvas, for SPEED TEST (on a phone: whether it is the phone's own size, so nothing is resampled).
+        int outW = 0, outH = 0;
+        SDL_GetRendererOutputSize(renderer, &outW, &outH);
+        char said[128];
+        std::snprintf(said, sizeof said, "%d x %d at %.2fx (drawn to %d x %d)", frame.canvasW, frame.canvasH, static_cast<double>(frame.scale), outW, outH);
+        std::printf("canvas: %s\n", said);
+        setenv(kCanvasVariable, said, 1);
+    }
 
     // Two sets of lettering: the fixed one is always LARGE, for the rows laid out to the pixel
     // (the bars, the strips); the other is the size chosen on the SET page (TEXT SIZE), LARGE
@@ -752,7 +773,7 @@ int main(int argc, char** argv) {
             // The phone turned round: the island changes side, so the screen and the panel swap (phone_layout.hpp).
             if (platform::kPhone && event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) {
                 const bool left = islandLeftFor(event.display.data1);
-                if (left != (frame.screenX < frame.panelX)) frame = phoneFrame(left), redraw.forget();
+                if (left != (frame.screenX < frame.panelX)) frame = phoneFrameFor(frame.canvasW, frame.canvasH, left), redraw.forget();
             }
             if (frame.panel && panel.handle(event, app, frame, SDL_GetTicks())) // a finger (or the mouse) on the side panel
                 pressPanelKeys(panel, input, handOn); // (its PLAY is START, pressed and let go as the controller's)

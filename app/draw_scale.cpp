@@ -28,9 +28,35 @@ SDL_Rect rectFor(const Place& place, int x, int y, int w, int h) {
     if (h < 1) h = 1;
     const int thin = thinPixels(place.scale);
     const int x0 = edgeX(place, static_cast<float>(x)), y0 = edgeY(place, static_cast<float>(y));
-    const int rw = w == 1 ? thin : edgeX(place, static_cast<float>(x + w)) - x0;
-    const int rh = h == 1 ? thin : edgeY(place, static_cast<float>(y + h)) - y0;
+    // A small mark keeps its own size above scale 1 (ceil, as a thin line: never narrower than its edges' space).
+    const auto own = [&](int side) { return static_cast<int>(std::ceil(static_cast<float>(side) * place.scale - 1e-4f)); };
+    const bool marks = place.scale > 1.f;
+    const int rw = w == 1 ? thin : marks && w <= kMarkMost ? own(w) : edgeX(place, static_cast<float>(x + w)) - x0;
+    const int rh = h == 1 ? thin : marks && h <= kMarkMost ? own(h) : edgeY(place, static_cast<float>(y + h)) - y0;
     return {x0, y0, rw, rh};
+}
+
+int pitchPixels(const Place& place, int logical) { return static_cast<int>(std::lround(static_cast<float>(logical) * place.scale)); }
+
+void fillAtPitch(SDL_Renderer* r, int x, int y, int w, int h, int stepX, int stepY, int count) {
+    if (count <= 0) return;
+    if (!sharp()) {
+        for (int i = 0; i < count; ++i) fillRect(r, x + i * stepX, y + i * stepY, w, h);
+        return;
+    }
+    // As many as fit, at the whole pitch, in the real span the 1x run covers (first box's start to last box's end), and
+    // the set centred in it: a whole pitch runs a little long or short, so the count can be one or two off the 1x one.
+    const SDL_Rect first = rectFor(gPlace, x, y, w, h), last = rectFor(gPlace, x + (count - 1) * stepX, y + (count - 1) * stepY, w, h);
+    const int px = pitchPixels(gPlace, stepX), py = pitchPixels(gPlace, stepY);
+    const int along = px > py ? px : py, size = px > py ? first.w : first.h;
+    const int span = px > py ? last.x + last.w - first.x : last.y + last.h - first.y;
+    int n = along > 0 ? (span - size) / along + 1 : 1;
+    if (n > count) n = count;
+    const int shift = (span - ((n - 1) * along + size)) / 2;
+    for (int i = 0; i < n; ++i) {
+        const SDL_Rect rect = {first.x + i * px + (px > py ? shift : 0), first.y + i * py + (px > py ? 0 : shift), first.w, first.h};
+        SDL_RenderFillRect(r, &rect);
+    }
 }
 
 void fillRect(SDL_Renderer* r, int x, int y, int w, int h) {

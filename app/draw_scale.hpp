@@ -18,6 +18,12 @@
 //   - A SLANTED LINE (a scope, a wave, an icon's stroke) is drawn at the real pixels, from the middle
 //     of its first logical pixel to the middle of its last, thinPixels() wide: a smooth stroke with feathered
 //     edges (smooth_draw.hpp), not stairs. (At scale 1 moved, thinPixels() passes of SDL's line, as on the handheld.)
+//   - A SMALL MARK (a side of 2 to kMarkMost logical: the drum grid's START mark, a die's pip, a dash) keeps its own
+//     size wherever it falls, ceil(side * scale), from its left or top edge, so a row of equal marks is one size (3
+//     logical is 8 at 2.5, not 7 or 8 by turns). It may cover one pixel of a neighbour that starts at its right edge
+//     (never leave a seam); no small box tiles a see-through row.
+//   - MARKS AT A PITCH (scan lines, dashes: fillAtPitch) step by whole real pixels above scale 1, so they keep one
+//     rhythm (3 logical is 8, not 7 and 8 by turns).
 //   - The letters are made at their size times the scale (text.cpp), so they are sharp, not stretched.
 
 #include <SDL.h>
@@ -31,6 +37,9 @@ struct Place {
     int x = 0, y = 0;
     bool plain() const { return scale == 1.f && x == 0 && y == 0; } // as the handheld: every call is SDL's own
 };
+// The biggest side, in logical pixels, that keeps its own size above scale 1 (a small mark; see above).
+constexpr int kMarkMost = 4;
+
 // The app thread's alone: set by main.cpp between the parts of a frame (the screen, then the side panel).
 inline Place gPlace;
 // Drawing above scale 1 (the phone): every graphic is drawn at the real pixels, with smooth edges (smooth_draw.hpp),
@@ -45,6 +54,8 @@ int edgeX(const Place& place, float x);
 int edgeY(const Place& place, float y);
 // The real pixels a logical box covers (a thin side kept thinPixels thick). A side of 0 or less is thin, as SDL's.
 SDL_Rect rectFor(const Place& place, int x, int y, int w, int h);
+// Above scale 1, a logical pitch as whole real pixels (the pitch times the scale, rounded): 3 is 8 at 2.5.
+int pitchPixels(const Place& place, int logical);
 // A real pixel back to the logical number it lies in (for the touch layer: a finger at real pixels).
 float logicalX(const Place& place, float realX);
 float logicalY(const Place& place, float realY);
@@ -58,6 +69,10 @@ void line(SDL_Renderer* r, int x1, int y1, int x2, int y2);
 // wide, in the colour set on the renderer. Above scale 1 one smooth strip (smooth::polyline); at 1 the pieces as
 // line() draws them from the pixels the points fall in (callers keep their own 1x drawing; this is the fallback).
 void polyline(SDL_Renderer* r, const float* xy, int count, float width, float cap = 0.f);
+// `count` boxes, each w x h, the first at (x, y) and each next `stepX`, `stepY` on (logical): a dotted or dashed
+// line, scan lines. At scale 1 the boxes as fillRect draws them; above it every box one size and the steps whole real
+// pixels (pitchPixels), none past where the 1x run's last box ends.
+void fillAtPitch(SDL_Renderer* r, int x, int y, int w, int h, int stepX, int stepY, int count);
 // A box in REAL pixels from the place's (0, 0): for what is made at the real size (the letters' flags).
 void fillReal(SDL_Renderer* r, int x, int y, int w, int h);
 

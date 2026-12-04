@@ -1594,11 +1594,11 @@ void PatternScreen::drawGrid(SDL_Renderer* r, const Fonts& fonts, bool onName, b
         if (nameHere && shaping_) {
             SDL_Color bar = kBrass;
             bar.a = 110;
-            fill(r, kNameX + 1, y + 1, filled, kCellH - 2, bar);
+            fillSpan(r, kNameX + 1, y + 1, filled, kCellH - 2, kNameX + 1.f, kNameX + 1.f + (kNameW - 2) * trk().laneLevel[lane], bar);
         } else {
             // (The lightest surface: panel on bg could not be seen in BLACK, 1.08 to 1. No edge where
             // it ends: the two pieces confused. Owner, 2026-11-18/19.)
-            fill(r, kNameX + 1, y + 1, filled, kCellH - 2, kPanel2);
+            fillSpan(r, kNameX + 1, y + 1, filled, kCellH - 2, kNameX + 1.f, kNameX + 1.f + (kNameW - 2) * trk().laneLevel[lane], kPanel2);
         }
         if (nameHere) outline(r, kNameX - 1, y - 1, kNameW + 2, kCellH + 2, cursorColor, 2);
         const Font& nameFont = fonts.within(&Fonts::medium, laneLabel(lane), kNameW - 13.f); // (a long recording's name at XL: held at LARGE)

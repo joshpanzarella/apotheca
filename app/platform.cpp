@@ -28,6 +28,11 @@ void beforeSdl() {
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "metal");                     // (SDL falls back to OpenGL ES if it must)
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight"); // as Info.plist: landscape, either way round
     SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "1");               // the home bar hides until the screen is touched
+    // Anything still drawn as an SDL line above scale 1 is drawn as triangles, as the smooth shapes are, not by Metal's own
+    // line rule (docs/plans/iphone-sharp-drawing.md, batch 7). (The hint came in SDL 2.0.20.)
+#ifdef SDL_HINT_RENDER_LINE_METHOD
+    SDL_SetHint(SDL_HINT_RENDER_LINE_METHOD, "3");
+#endif
     // The controller's face buttons by where they are, never by the letter on them (SDL's mapping of an MFi pad is by
     // position already; this keeps it so for a pad SDL would otherwise read by its labels).
     SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");

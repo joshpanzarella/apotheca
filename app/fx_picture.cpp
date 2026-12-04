@@ -642,6 +642,21 @@ void tailPicture(SDL_Renderer* r, const Plot& p, const Settings& s) {
 void meterCells(SDL_Renderer* r, int x, int y, int w, int h, float dB) {
     const int cells = static_cast<int>(kMeterFullDb / 2.f), gap = 2;
     const int lit = static_cast<int>(std::floor((dB < 0.f ? 0.f : dB) / 2.f + 0.5f));
+    if (scaled::sharp()) { // the phone: the cells shared out in real pixels, so every cell and gap is one size (within a pixel)
+        const scaled::Place& at = scaled::gPlace;
+        const int left = scaled::edgeX(at, static_cast<float>(x)), across = scaled::edgeX(at, static_cast<float>(x + w)) - left;
+        const int foot = scaled::edgeY(at, static_cast<float>(y + h)), tall = foot - scaled::edgeY(at, static_cast<float>(y));
+        const int realGap = scaled::pitchPixels(at, gap), on = lit < cells ? lit : cells;
+        for (int pass = 0; pass < 2; ++pass) { // (the unlit first, as below)
+            const SDL_Color c = pass ? kBrass : kPanel2;
+            SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+            for (int k = pass ? 0 : on; k < (pass ? on : cells); ++k) {
+                const int top = foot - (tall + realGap) * (k + 1) / cells, bottom = foot - (tall + realGap) * k / cells - realGap;
+                scaled::fillReal(r, left, top, across, bottom - top);
+            }
+        }
+        return;
+    }
     Ink on(kBrass), off(kPanel2);
     for (int c = 0; c < cells; ++c) {
         // Up from the foot, as a level does: one cell a 2 dB.
