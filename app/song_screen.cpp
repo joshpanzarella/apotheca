@@ -1390,8 +1390,8 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
                 for (int step = 0; step < kSteps; ++step)
                     if (p.level[lane][step] > 0.f) {
                         const int alpha = 90 + static_cast<int>(165 * p.level[lane][step]);
-                        if (scaled::sharp()) // the phone: a round dot at the step's own place (no 1x rounding), the 2 x 2 box's size
-                            smooth::disc(r, x + 3.f + (at * kSteps + step) * stepW + 1.f, y + 5.f + lane * 4, kCellDotR, faded(kText, again ? alpha * 6 / 10 : alpha));
+                        if (scaled::sharp()) // the phone: a round dot, the 2 x 2 box's size, on the real pixel of the step's own place (every dot one picture)
+                            smooth::dot(r, x + 3.f + (at * kSteps + step) * stepW + 1.f, y + 5.f + lane * 4, kCellDotR, faded(kText, again ? alpha * 6 / 10 : alpha));
                         else
                             fill(r, x + 3 + static_cast<int>((at * kSteps + step) * stepW), y + 4 + lane * 4, 2, 2, faded(kText, again ? alpha * 6 / 10 : alpha));
                     }

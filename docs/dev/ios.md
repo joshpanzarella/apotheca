@@ -404,7 +404,12 @@ scale 1 every one takes its old path**, the same to the pixel. `scaled::sharp()`
   bars, the drum lanes' names) end at their exact length with the end pixel part lit, so they move by parts of a
   pixel; a bar of no length is still the 1x hairline. **The 1's flag** is one smooth shape, the outline its real rows
   made, run a pixel into the stem so the two join. **SONG's drum dots** are round (`kCellDotR` 1.13 logical, the
-  2 x 2 box's area) at each step's own place, not rounded to a 1x pixel.
+  2 x 2 box's area), **each on the middle of the real pixel its step's own place falls in** (`smooth::dot`, 2026-12-04).
+  As first built (each disc at its step's own fraction of a pixel) a dot 5.6 real pixels across came out 6 wide in one
+  place and 7 in the next, each blurred to its own side: a row read as smeared. Now every dot of a row is one picture
+  (`sharp_test`: `testDots` at three scales, moved and not; the twelve-track SONG's lone dots all one width; with the
+  old disc they are 6 and 7). Not a 1x pixel: the place is still the step's own, to a real pixel. An empty cell stays
+  blank (owner, 2026-12-04). `phone-song-dots.png`.
 - **Still boxes at 1x sizes on the phone**: the drum grid's hits and their other marks (the condition corner, the
   effect marks: square, so crisp; the START and condition marks now one size), the FX screen's meter column (a whole
   logical pixel a step), the 5 x 5 markers (open question 2: square), the piano roll's notes and SONG's note lines

@@ -17,6 +17,11 @@ questions 2 to 5 and how scale 1 was held: `docs/dev/ios.md`, "Every graphic sha
   nothing has been seen on a phone.**
 - **Batch 8**: the level bars (`fillSpan`), the 1's flag and SONG's drum dots. The FX screen's meter column and the
   5 x 5 markers stay boxes.
+- **SONG's cell dots, again (2026-12-04)**: batch 8 drew each as a disc at its step's own fraction of a pixel. At
+  2.5 a dot is 5.6 real pixels across, so where it fell decided its picture: 6 wide here, 7 there, each blurred to its
+  own side, and a row read as smeared, not sharp. Now `smooth::dot` puts each disc's middle on the middle of the real
+  pixel its place falls in: every dot one picture (`sharp_test`, `testDots` and the twelve-track SONG's dots;
+  `docs/plans/iphone/phone-song-dots.png`, before and after). An empty cell stays blank.
 
 **The answer: text, the dials, the faceplate and every plain box are already sharp. Five kinds of drawing are not,
 and each is one shared helper or one small family of call sites.** In order of how many places one fix covers:
