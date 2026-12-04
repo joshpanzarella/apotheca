@@ -597,7 +597,8 @@ void Session::update(Uint32 nowMs) {
 
 unsigned Session::stirring() const {
     unsigned stirs = 0;
-    if (stretching() || hits_) stirs |= kStirFitting; // (a fit starts in update() when the tempo has settled: stretching() from that pass; a lane's hits being found and a read land by themselves too)
+    if (stretchingBesidesReads() || hits_) stirs |= kStirFitting; // (a fit starts in update() when the tempo has settled: stretching() from that pass; a lane's hits being found land by themselves too)
+    if (loadJob_ || marked_.waiting()) stirs |= kStirLoading; // THE LOADING MARK: a read lands by itself, its mark comes after kLoadingAfterMs and its piece runs
     if (rec_ == Rec::Waiting || rec_ == Rec::Recording) stirs |= kStirRecording;
     if (bouncing()) stirs |= kStirBouncing;
     if (transferOn()) stirs |= kStirWifi;
@@ -2688,6 +2689,7 @@ void Session::setSend(int track, int bus, float value) {
 // ---- recordings on drum lanes -------------------------------------------------------
 
 Session::~Session() {
+    holdLoads_.store(false); // (a read held back: let go, so it can be joined)
     keepSettingsNow(); // (main.cpp has written them already; a Session that goes another way keeps them too)
     cancelBounce();
     if (input_ && rec_ != Rec::Idle && rec_ != Rec::NoInput) input_->stop();

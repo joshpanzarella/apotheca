@@ -12,6 +12,7 @@
 #include <cerrno>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1336,6 +1337,8 @@ void Session::startLoadJob(int track, const std::string& name, ZonePlan plan) {
     job->version = sound.version;
     job->name = name;
     job->folder = sampleFolder_;
+    job->began = now_ != 0 ? now_ : 1; // (the mark's wait starts now)
+    job->held = &holdLoads_;
     LoadAll all(*this);
     WavSize main;
     if (recordingSize(name, main)) job->bytes += static_cast<long long>(main.clipBytes());
@@ -1401,6 +1404,7 @@ void Session::startLoadJob(int track, const std::string& name, ZonePlan plan) {
             zoneViewsOf(*set, job->views);
             job->set = std::move(set);
         }
+        while (job->held && job->held->load() && !job->dropped.load()) std::this_thread::sleep_for(std::chrono::milliseconds(2)); // (holdLoads)
         job->done.store(true);
     });
 }
@@ -2070,8 +2074,10 @@ void Session::collectJob(bool wait) {
     job_.reset();
 }
 
-bool Session::stretching() const {
-    if (job_ || loadJob_) return true; // (a read lands by itself too)
+bool Session::stretching() const { return loadJob_ || stretchingBesidesReads(); } // (a read lands by itself too)
+
+bool Session::stretchingBesidesReads() const {
+    if (job_) return true;
     for (const auto& table : tableJobs_)
         if (table) return true; // (and MORPH's own table)
     for (const auto& track : sounds_)
@@ -2080,7 +2086,17 @@ bool Session::stretching() const {
     return false;
 }
 
+Loading Session::trackLoad(int track) const {
+    Loading l;
+    if (!trackLoading(track)) return l;
+    l.since = loadJob_->began;
+    l.done = loadJob_->filesDone.load();
+    l.total = loadJob_->filesTotal;
+    return l;
+}
+
 void Session::finishStretching() {
+    holdLoads_.store(false); // (a read held back for a test or a still: let go, or this would wait for ever)
     steadyTempo_ = seenTempo_ = project.tempo; // no waiting for it to settle
     for (;;) {
         collectJob(true);

@@ -82,6 +82,42 @@ SDL_Color faded(SDL_Color c, int alpha) {
     return c;
 }
 
+// ---- THE LOADING MARK (loading.hpp) ------------------------------------------------------------------
+std::string loadingWords(const Loading& l) { return l.what && l.what[0] ? std::string("LOADING ") + l.what : std::string("LOADING"); }
+
+float loadingPiece(Uint32 gone) {
+    const float t = static_cast<float>(gone % kLoadingSweepMs) / static_cast<float>(kLoadingSweepMs);
+    return t < 0.5f ? 2.f * t : 2.f - 2.f * t;
+}
+
+void loadingMark(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, const Loading& l, Uint32 nowMs) {
+    const std::string words = loadingWords(l);
+    const bool counted = l.total >= 2;
+    char count[24] = "";
+    if (counted) std::snprintf(count, sizeof count, "%d/%d", l.done < 0 ? 0 : l.done > l.total ? l.total : l.done, l.total);
+    const float countRoom = counted ? fonts.small.width(count) + 10.f : 0.f;
+    fonts.within(&Fonts::small, words.c_str(), static_cast<float>(w) - countRoom).draw(r, static_cast<float>(x), static_cast<float>(y), words.c_str(), kText);
+    if (counted) fonts.small.drawRight(r, static_cast<float>(x + w), static_cast<float>(y), count, kDim);
+    const int by = y + kLoadingBarDy;
+    fill(r, x, by, w, kLoadingBarH, kLine);
+    if (counted) { // as far as it has got
+        const float part = static_cast<float>(l.done < 0 ? 0 : l.done > l.total ? l.total : l.done) / static_cast<float>(l.total);
+        const float to = static_cast<float>(x) + static_cast<float>(w) * part;
+        fillSpan(r, x, by, static_cast<int>(std::lround(static_cast<float>(w) * part)), kLoadingBarH, static_cast<float>(x), to, kTeal);
+        return;
+    }
+    // Not known: a fifth of the bar runs across and back, so the wait is seen to be alive.
+    const int piece = w / kLoadingPieceParts;
+    const float at = static_cast<float>(x) + static_cast<float>(w - piece) * loadingPiece(l.since != 0 && nowMs > l.since ? nowMs - l.since : 0);
+    fillSpan(r, static_cast<int>(std::lround(at)), by, piece, kLoadingBarH, at, at + static_cast<float>(piece), kTeal);
+}
+
+void loadingBox(SDL_Renderer* r, const Fonts& fonts, const Loading& l, Uint32 nowMs) {
+    const int w = kLoadingBoxW, h = kLoadingBoxH, x = (kScreenW - w) / 2, y = kScreenH - kHintsH - h - 12; // (the volume's box)
+    box(r, x, y, w, h, kPanel, kLine);
+    loadingMark(r, fonts, x + 12, y + 9, w - 24, l, nowMs);
+}
+
 void sceneProgress(SDL_Renderer* r, int x, int y, int w, int h, int plays, int play, int step, int steps) {
     if (steps < 1) steps = kSteps;
     if (plays < 1) plays = 1;

@@ -6138,7 +6138,9 @@ void testBigSetsFreeInSlices() {
     CHECK(rig.engine->sampleBytes() == held - first);
 }
 
-// The preview column says LOADING while a set is read: other words than "...", and the picture after.
+// The preview column shows THE LOADING MARK while a set is read (loading.hpp): nothing for the first
+// kLoadingAfterMs (a fast read never flickers), then the bar across the box with margins either side, and the picture
+// after it lands.
 void testPreviewColumnSaysLoading() {
     const std::string folder = tempFolder("samples");
     mkdir((folder + "/set").c_str(), 0755);
@@ -6153,40 +6155,44 @@ void testPreviewColumnSaysLoading() {
     session.view = View::Device;
     session.setTrackSample(1, "old/solo");
     session.finishStretching();
+    rig.frames(2);
     SamplerScreen& screen = rig.app.sampler();
     SamplePicker& list = screen.picker();
     rig.tap(A); // the list, in old/ on the solo
     CHECK(list.isOpen() && list.under() && list.under()->name == "old/solo");
     rig.tap(LEFT);  // out, on old
     rig.tap(DOWN);  // on set
-    rig.tap(RIGHT); // into set/, on P C3: on its way (no frame since: it cannot have landed)
+    session.holdLoads(true); // (held back before it lands, so the wait can be looked at)
+    rig.tap(RIGHT); // into set/, on P C3: on its way
     CHECK(list.under() && list.under()->name == "set/P C3" && session.trackLoading(1));
-    Canvas loading, loadingAgain, landed, dots;
-    CHECK(loading.ok && loadingAgain.ok && landed.ok && dots.ok);
-    if (!loading.ok || !loadingAgain.ok || !landed.ok || !dots.ok) return;
-    rig.app.draw(loading.r, *loading.fonts);
-    rig.app.draw(loadingAgain.r, *loadingAgain.fonts);
-    CHECK(session.trackLoading(1)); // (drawing installs nothing)
-    const int midY = SamplePicker::kRowsY + SamplePicker::kPictureH / 2;
+    Canvas early, loading, loadingAgain, landed, dots;
+    CHECK(early.ok && loading.ok && loadingAgain.ok && landed.ok && dots.ok);
+    if (!early.ok || !loading.ok || !loadingAgain.ok || !landed.ok || !dots.ok) return;
+    const int barY = SamplePicker::kRowsY + (SamplePicker::kPictureH - ui::kLoadingMarkH) / 2 + ui::kLoadingBarDy + ui::kLoadingBarH / 2;
     const auto ink = [&](Canvas& c) {
         std::string marks;
         for (int x = SamplePicker::kRightX + 2; x < SamplePicker::kRightX + SamplePicker::kRightW - 2; ++x)
-            marks += c.is(x, midY, ui::kBg) ? '.' : '#';
+            marks += c.is(x, barY, ui::kBg) ? '.' : '#';
         return marks;
     };
-    CHECK(ink(loading) == ink(loadingAgain)); // steady words, not noise...
-    CHECK(ink(loading).find('#') != std::string::npos);
-    const auto span = [&](const std::string& marks) { // ...across the middle, with margins either side (no full-width picture, no dots)
-        const std::size_t first = marks.find('#'), last = marks.rfind('#');
-        return last - first;
-    };
-    CHECK(span(ink(loading)) > 20 && span(ink(loading)) < static_cast<std::size_t>(SamplePicker::kRightW / 2));
-    CHECK(ink(loading).find('#') > 10 && ink(loading).rfind('#') < ink(loading).size() - 10);
+    rig.frames(static_cast<int>(kLoadingAfterMs / 16) - 2); // not yet: the box is empty
+    CHECK(session.trackLoading(1));
+    rig.app.draw(early.r, *early.fonts);
+    CHECK(ink(early).find('#') == std::string::npos);
+    rig.frames(3); // past kLoadingAfterMs: the mark
+    CHECK(session.trackLoading(1));
+    rig.app.draw(loading.r, *loading.fonts);
+    rig.app.draw(loadingAgain.r, *loadingAgain.fonts);
+    CHECK(session.trackLoading(1)); // (drawing installs nothing)
+    CHECK(ink(loading) == ink(loadingAgain)); // steady, not noise...
+    const std::string bar = ink(loading);
+    CHECK(bar.find('#') == 4 && bar.rfind('#') == bar.size() - 5); // ...the bar across the box, 6 in from either side
+    CHECK(bar.find('.', bar.find('#')) > bar.rfind('#'));           // whole: no gap in it
     session.finishStretching(); // ...then the picture (no frame: the preview has not begun, no line)
     CHECK(session.trackSound(1).zones == 2);
     rig.app.draw(landed.r, *landed.fonts);
     CHECK(ink(landed) != ink(loading));
-    rig.tap(LEFT); // out, on the set folder: its count, neither LOADING nor the picture
+    rig.tap(LEFT); // out, on the set folder: its count, neither the mark nor the picture
     CHECK(list.under() && list.under()->name == "set");
     rig.app.draw(dots.r, *dots.fonts);
     CHECK(ink(dots) != ink(loading) && ink(dots) != ink(landed));
@@ -6216,9 +6222,10 @@ void testLoadCountGivesFilesReadOfFilesToRead() {
     CHECK(!session.trackLoadCount(1, done, total));
 }
 
-// The sampler screen while a set is read: LOADING and how far in the picture's room, not the old
-// sound's picture; the picture again once it lands. (A multisample folder is seconds on a card:
-// without it the controls read as frozen.)
+// The sampler screen while a set is read: THE LOADING MARK and how far in the picture's room, not the old
+// sound's picture; the picture again once it lands. (A multisample folder is seconds on a card: without it the
+// controls read as frozen.) Nothing in the room for the first kLoadingAfterMs. A set's bar fills as its files are
+// read (held back at the end: full); one recording's has a piece running along it.
 void testSamplerScreenSaysLoadingWhileASetReads() {
     const std::string folder = tempFolder("samples");
     mkdir((folder + "/set").c_str(), 0755);
@@ -6233,40 +6240,58 @@ void testSamplerScreenSaysLoadingWhileASetReads() {
     session.view = View::Device;
     session.setTrackSample(1, "old/solo");
     session.finishStretching();
+    rig.frames(2);
     SamplerScreen& screen = rig.app.sampler();
     SamplePicker& list = screen.picker();
-    Canvas before, loading, landed, single;
-    CHECK(before.ok && loading.ok && landed.ok && single.ok);
-    if (!before.ok || !loading.ok || !landed.ok || !single.ok) return;
+    Canvas before, early, loading, landed, single, later;
+    CHECK(before.ok && early.ok && loading.ok && landed.ok && single.ok && later.ok);
+    if (!before.ok || !early.ok || !loading.ok || !landed.ok || !single.ok || !later.ok) return;
     rig.app.draw(before.r, *before.fonts);
     const int midY = SamplerScreen::kWaveY + SamplerScreen::kWaveH / 2;
-    const auto ink = [&](Canvas& c) { // (the sound box's ground is kPanel, not kBg)
+    const int barY = SamplerScreen::kWaveY + (SamplerScreen::kWaveH - ui::kLoadingMarkH) / 2 + ui::kLoadingBarDy + ui::kLoadingBarH / 2;
+    const auto ink = [&](Canvas& c, int y) { // (the sound box's ground is kPanel, not kBg)
         std::string marks;
-        for (int x = 15; x < 617; ++x) marks += c.is(x, midY, ui::kPanel) ? '.' : '#';
+        for (int x = 15; x < 617; ++x) marks += c.is(x, y, ui::kPanel) ? '.' : '#';
+        return marks;
+    };
+    const auto teal = [&](Canvas& c) { // the bar's lit part
+        std::string marks;
+        for (int x = 15; x < 617; ++x) marks += c.is(x, barY, ui::kTeal) ? '#' : '.';
         return marks;
     };
     const auto span = [&](const std::string& marks) { return marks.rfind('#') - marks.find('#'); };
-    const std::string was = ink(before);
+    const std::string was = ink(before, midY);
     CHECK(was.find('#') != std::string::npos && span(was) > 400); // the old sound's picture, full width
     rig.tap(A);                                                   // the list, in old/ on the solo
     rig.tap(LEFT);                                                // out, on old
     rig.tap(DOWN);                                                // on set
-    rig.tap(A);                                                   // the folder whole: on its way, the list shut (no frame since)
+    session.holdLoads(true);                                      // (held back before it lands)
+    rig.tap(A);                                                   // the folder whole: on its way, the list shut
     CHECK(!list.isOpen() && session.trackLoading(1));
+    rig.app.draw(early.r, *early.fonts); // at once: nothing in the room (neither the old picture nor the mark)
+    CHECK(ink(early, midY).find('#') == std::string::npos && ink(early, barY).find('#') == std::string::npos);
+    rig.frames(static_cast<int>(kLoadingAfterMs / 16) + 1);
+    CHECK(session.trackLoading(1));
     rig.app.draw(loading.r, *loading.fonts);
-    const std::string waiting = ink(loading);
-    CHECK(waiting.find('#') != std::string::npos);
-    CHECK(span(waiting) < 200 && waiting.find('#') > 150 && waiting.rfind('#') < waiting.size() - 150); // short words, centred
-    CHECK(waiting != was);
+    const std::string waiting = ink(loading, barY);
+    const int mw = ui::kLoadingBoxW - 24, left = 8 + (624 - mw) / 2 - 15; // (the sound box: 8 in, 624 wide; the ink from 15)
+    CHECK(waiting.find('#') == static_cast<std::size_t>(left) && span(waiting) == static_cast<std::size_t>(mw - 1)); // the bar, centred
+    CHECK(teal(loading) == waiting); // both files read, held at the end: full
     session.finishStretching(); // ...then the set's own picture
     CHECK(session.trackSound(1).zones == 2);
     rig.app.draw(landed.r, *landed.fonts);
-    CHECK(span(ink(landed)) > 400 && ink(landed) != waiting);
-    session.setTrackSample(1, "old/solo"); // one recording: LOADING with no count (no frame since)
+    CHECK(span(ink(landed, midY)) > 400 && ink(landed, barY) != waiting);
+    session.holdLoads(true);
+    session.setTrackSample(1, "old/solo"); // one recording: no count; a piece runs along the bar
     CHECK(session.trackLoading(1));
+    rig.frames(static_cast<int>(kLoadingAfterMs / 16) + 1);
     rig.app.draw(single.r, *single.fonts);
-    const std::string one = ink(single);
-    CHECK(one.find('#') != std::string::npos && span(one) < 200 && one != ink(landed));
+    const std::string one = teal(single);
+    CHECK(ink(single, barY) == waiting && one.find('#') != std::string::npos && span(one) == static_cast<std::size_t>(mw / kLoadingPieceParts - 1));
+    rig.frames(10); // it moves by itself
+    rig.app.draw(later.r, *later.fonts);
+    CHECK(teal(later) != one && span(teal(later)) == span(one));
+    session.finishStretching();
 }
 
 // A multisample's file previews as itself (owner, 2026-11-29: "an A1 or an A4, it plays the same sample"): the

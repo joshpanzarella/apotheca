@@ -376,6 +376,24 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         p.notes[7].glide = 1;
         session.sendNotePattern(2, 0);
         app.notes().moveCursorTo(72, 14);
+    } else if (std::strcmp(view, "loading") == 0) {
+        // THE LOADING MARK of a song being opened (loading.hpp), over the list of songs: pretended, never run.
+        app.session().view = View::Song;
+        tapKey(SDLK_BACKSPACE); // SELECT: the list of songs
+        Loading l;
+        l.what = "SONG";
+        l.since = 1;
+        app.session().pretendMarkedLoad(l);
+    } else if (std::strcmp(view, "loading-sampler") == 0) {
+        // ...in the sampler's picture: the first recording (with --samples) read and held back, so it waits; the
+        // still is taken after kLoadingAfterMs, the mark up and its piece running.
+        if (!app.session().addTrack(TrackKind::Sampler)) app.session().setTrackKind(app.project().trackCount() - 1, TrackKind::Sampler);
+        app.project().track = app.project().trackCount() - 1;
+        const std::vector<std::string> names = app.session().sampleNames();
+        app.session().holdLoads(true);
+        if (!names.empty()) app.session().setTrackSample(app.project().track, names[0]);
+        app.session().view = View::Device;
+        app.sampler().goTo(3);
     } else if (std::strcmp(view, "songs") == 0) {
         app.session().view = View::Song;
         tapKey(SDLK_BACKSPACE); // SELECT: the list of songs

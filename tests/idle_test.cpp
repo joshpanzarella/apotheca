@@ -514,6 +514,19 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.run(2000);
     CHECK(!s.trackLoading(rig.project().track) && s.trackSound(rig.project().track).zones == 2);
 
+    // THE LOADING MARK (loading.hpp): a read held back, so it lasts; its mark comes by itself after kLoadingAfterMs,
+    // its piece runs along the bar, and it lands with no button held.
+    rig.part = "the loading mark: a read held back, then landing";
+    rig.byHand([&] {
+        s.holdLoads(true);
+        s.setTrackSample(rig.project().track, "long");
+    });
+    rig.run(1500);
+    CHECK(s.trackLoading(rig.project().track));
+    s.holdLoads(false); // (not by hand: nothing on the screen changes until it lands)
+    rig.run(1000);
+    CHECK(!s.trackLoading(rig.project().track));
+
     // CLOUD (granular-plan.md): MAIN's picture has a tick at each grain sounding, which move by
     // themselves while a key sounds and go when it ends. At LEVEL 0 nothing is heard, so SIGNAL
     // stands still and only the grains (the readout) say the picture moved.
@@ -879,7 +892,7 @@ int main(int argc, char** argv) {
         const Reason reasons[] = {{kStirEvent, 1}, {kStirHeld, 1}, {kStirStick, 1}, {kStirPlaying, 1}, {kStirPlace, 1}, {kStirScope, 1}, {kStirFitting, 1},
                                   {kStirMeters, 2}, {kStirMidi, 2}, {kStirVolume, 2}, {kStirSaid, 2}, {kStirPanicNote, 2}, {kStirScreenSaid, 2},
                                   {kStirUpdateSaid, 3}, {kStirRecording, 3}, {kStirBouncing, 4}, {kStirWifi, 5},
-                                  {kStirPlayhead, 4}, {kStirPicker, 4}, {kStirButtonTest, 6}, {kStirAfter, 6}, {kStirLoad, 5}, {kStirGrains, 5}};
+                                  {kStirPlayhead, 4}, {kStirPicker, 4}, {kStirButtonTest, 6}, {kStirAfter, 6}, {kStirLoad, 5}, {kStirGrains, 5}, {kStirLoading, 6}};
         // A reason that was never the only one on a pass changes nothing when taken away: it is not
         // run again, and is said as surviving. The others are run, and must fail.
         for (const Reason& r : reasons) {

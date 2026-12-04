@@ -470,6 +470,9 @@ void App::logBattery(Uint32 nowMs) {
 
 void App::update(const Input& input, Uint32 nowMs) {
     now_ = nowMs;
+    // THE LOADING MARK: a load that holds this thread, asked for on a pass before, runs now that its mark is on the
+    // screen (Session::loadWithMark). First, so this pass's screens see what it loaded.
+    session_.runMarkedLoad();
     if (session_.view != View::Song || !song_.cursorOnMaster()) cameByL3_ = false; // (moved away: L3 goes to MASTER again)
     // The battery, looked at every ten seconds (and at once, the first time).
     if (!batteryPretend_ && (batteryReadAt_ == 0 || nowMs - batteryReadAt_ >= 10000)) {
@@ -694,6 +697,12 @@ void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
         // (Its longest at XL, "SCENE 10: 127 STEPS OF 128", is wider than the box: held at LARGE. Fonts::within.)
         const Font& saidFont = fonts.within(&Fonts::medium, said, w - 12.f);
         saidFont.drawCentered(renderer, kScreenW / 2.f, y + (h - saidFont.capHeight()) / 2.f, said, counting[0] ? kBrass : kText);
+    }
+    // THE LOADING MARK of a load that holds this thread (a song opened): in the box above the bar, over what is said
+    // there; the load runs on the next pass (Session::loadWithMark).
+    if (session_.markedLoad().waiting()) {
+        ui::loadingBox(renderer, fonts, session_.markedLoad(), now_);
+        session_.markDrawn();
     }
     if (session_.updateWaiting() || updateSaid_ != 0) {
         using namespace ui;

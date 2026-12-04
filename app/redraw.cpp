@@ -36,6 +36,7 @@ const char* stirName(unsigned bit) {
     case kStirGrains: return "grains";
     case kStirPanel: return "panel";
     case kStirMotion: return "motion";
+    case kStirLoading: return "loading";
     }
     return "?";
 }
