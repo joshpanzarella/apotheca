@@ -599,7 +599,7 @@ void SamplerScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
             for (int i = 1; i < sampler::kChopSlices; ++i) box(r, wx + ww * i / sampler::kChopSlices, wy, 1, wh, kLine, kLine); // its slices
         // LOOP START, where LOOP goes back to past START: a dashed mark (S4: START's and END's are solid).
         if (t.sampler[sampler::Loop] && loopAt > t.sampler[sampler::Start])
-            for (int dy = -2; dy < wh + 2; dy += 6) box(r, wx + static_cast<int>(static_cast<float>(loopAt) / 100.f * ww), wy + dy, 2, 3, kPurple, kPurple);
+            fillAtPitch(r, wx + static_cast<int>(static_cast<float>(loopAt) / 100.f * ww), wy - 2, 2, 3, 0, 6, (wh + 4 + 5) / 6, kPurple); // (a dash a 6)
         drawPlayhead(r, head_, lastMs_, wx, wy - 2, ww, wh + 4);
         if (stop_ == kPictureStop) outline(r, wx - 3, wy - 5, ww + 6, wh + 10, accent, 2);
         if (sound.zones > 0 && sound.layers > 1) std::snprintf(text, sizeof text, "%.1f S  %d ZONES  %d LAYERS", sound.seconds, sound.zones, sound.layers);

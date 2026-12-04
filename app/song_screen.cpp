@@ -25,6 +25,7 @@ constexpr int kNumberW = 26, kRepeatW = 38, kColumnsLeft = 8 + kNumberW + kRepea
 constexpr float kSceneTempoPerSecond = 90.f; // L1 held on a repeat count: BPM a second (the drum grid's tempo row's)
 constexpr float kSceneStepsPerSecond = 3.f;  // A held on a repeat count, sideways, after the first click: the scene's steps
 constexpr float kCellBarsPerSecond = 3.f, kTransposesPerSecond = 2.f; // A held on a cell, after the first: its length, an octave
+constexpr float kCellDotR = 1.13f; // SONG's drum dots on the phone: round, the 2 x 2 box's area (batch 8 of docs/plans/iphone-sharp-drawing.md)
 
 
 // The columns share the width of the screen: few tracks, wide columns. The
@@ -1369,7 +1370,10 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
                 for (int step = 0; step < kSteps; ++step)
                     if (p.level[lane][step] > 0.f) {
                         const int alpha = 90 + static_cast<int>(165 * p.level[lane][step]);
-                        fill(r, x + 3 + static_cast<int>((at * kSteps + step) * stepW), y + 4 + lane * 4, 2, 2, faded(kText, again ? alpha * 6 / 10 : alpha));
+                        if (scaled::sharp()) // the phone: a round dot at the step's own place (no 1x rounding), the 2 x 2 box's size
+                            smooth::disc(r, x + 3.f + (at * kSteps + step) * stepW + 1.f, y + 5.f + lane * 4, kCellDotR, faded(kText, again ? alpha * 6 / 10 : alpha));
+                        else
+                            fill(r, x + 3 + static_cast<int>((at * kSteps + step) * stepW), y + 4 + lane * 4, 2, 2, faded(kText, again ? alpha * 6 / 10 : alpha));
                     }
         } else {
             NoteEvent notes[kMaxNotes];

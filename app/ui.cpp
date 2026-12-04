@@ -24,6 +24,46 @@ void fill(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color c) {
     scaled::fillRect(r, x, y, w, h);
 }
 
+void fillAtPitch(SDL_Renderer* r, int x, int y, int w, int h, int stepX, int stepY, int count, SDL_Color c) {
+    if (gDrawLog)
+        for (int i = 0; i < count; ++i) gDrawLog->boxes.push_back({gDrawLog->drawn++, c.a == 255, x + i * stepX, y + i * stepY, w, h});
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+    scaled::fillAtPitch(r, x, y, w, h, stepX, stepY, count);
+}
+
+void fillSpan(SDL_Renderer* r, int x, int y, int w, int h, float from, float to, SDL_Color c) {
+    if (!scaled::sharp() || w <= 0) {
+        fill(r, x, y, w, h, c);
+        return;
+    }
+    if (gDrawLog) gDrawLog->boxes.push_back({gDrawLog->drawn++, c.a == 255, x, y, w, h});
+    const scaled::Place& at = scaled::gPlace;
+    const SDL_Rect rows = scaled::rectFor(at, x, y, w, h);
+    const auto real = [&](float v) { // (a whole number where a box's edge falls; else exact)
+        return std::fabs(v - std::round(v)) < 1e-4f ? static_cast<float>(scaled::edgeX(at, std::round(v))) : static_cast<float>(at.x) + v * at.scale;
+    };
+    float a = real(from), b = real(to);
+    if (b < a) std::swap(a, b);
+    const int whole0 = static_cast<int>(std::ceil(a)), whole1 = static_cast<int>(std::floor(b));
+    const auto part = [&](int px, float covered) { // one column, lit by the part of it covered (blended, whatever the mode)
+        if (covered <= 0.f) return;
+        SDL_BlendMode was = SDL_BLENDMODE_NONE;
+        SDL_GetRenderDrawBlendMode(r, &was);
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r, c.r, c.g, c.b, static_cast<Uint8>(std::lround(c.a * (covered > 1.f ? 1.f : covered))));
+        scaled::fillReal(r, px, rows.y, 1, rows.h);
+        SDL_SetRenderDrawBlendMode(r, was);
+    };
+    if (whole1 < whole0) { // within one pixel
+        part(whole1, b - a);
+        return;
+    }
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+    if (whole1 > whole0) scaled::fillReal(r, whole0, rows.y, whole1 - whole0, rows.h);
+    part(whole0 - 1, static_cast<float>(whole0) - a);
+    part(whole1, b - static_cast<float>(whole1));
+}
+
 void outline(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color c, int thickness) {
     if (gDrawLog) gDrawLog->boxes.push_back({gDrawLog->drawn++, false, x, y, w, h});
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
@@ -595,10 +635,10 @@ void valueBox(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, int h, c
         if (part > 1.f) part = 1.f;
         if (centre) {
             const int mid = bx + bw / 2, to = bx + static_cast<int>(std::round(bw * part));
-            fill(r, to < mid ? to : mid, by, to < mid ? mid - to : to - mid, 4, cursor ? accent : kDim);
+            fillSpan(r, to < mid ? to : mid, by, to < mid ? mid - to : to - mid, 4, static_cast<float>(mid), bx + bw * part, cursor ? accent : kDim);
             fill(r, mid, by - 2, 1, 8, kDim);
         } else {
-            fill(r, bx, by, static_cast<int>(std::round(bw * part)), 4, cursor ? accent : kDim);
+            fillSpan(r, bx, by, static_cast<int>(std::round(bw * part)), 4, static_cast<float>(bx), bx + bw * part, cursor ? accent : kDim);
         }
     }
     if (cursor) outline(r, x - 1, y - 1, w + 2, h + 2, accent, 2);
@@ -606,7 +646,8 @@ void valueBox(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, int h, c
 
 void displayBox(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, int h, const char* name, const char* value, bool cursor, bool held) {
     box(r, x, y, w, h, kBg, kLine);
-    for (int yy = y + 3; yy < y + h - 2; yy += 3) fill(r, x + 2, yy, w - 4, 1, kPanel); // the scan lines
+    // The scan lines: one every 3, at a pitch of whole real pixels on the phone (scaled::fillAtPitch).
+    fillAtPitch(r, x + 2, y + 3, w - 4, 1, 0, 3, h > 5 ? (h - 5 + 2) / 3 : 0, kPanel);
     const SDL_Color accent = held ? kBrass : kTeal;
     fonts.within(&Fonts::small, name, w - 14.f).draw(r, x + 7.f, y + 7.f, name, kDim);
     fonts.within(&Fonts::large, value, w - 14.f).draw(r, x + 7.f, y + 7.f + fonts.small.capHeight() + 8.f + boxValueDrop(h), value, cursor ? accent : kText);

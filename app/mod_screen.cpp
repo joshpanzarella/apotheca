@@ -55,10 +55,10 @@ void settingBar(SDL_Renderer* r, int x, int y, int w, int h, float part, int cho
     fill(r, x, y, w, h, kLine);
     if (centre) {
         const int mid = x + w / 2, to = mid + static_cast<int>(std::lround(held(part, -1.f, 1.f) * static_cast<float>(w / 2)));
-        fill(r, to < mid ? to : mid, y, to < mid ? mid - to : to - mid, h, lit);
+        fillSpan(r, to < mid ? to : mid, y, to < mid ? mid - to : to - mid, h, static_cast<float>(mid), mid + held(part, -1.f, 1.f) * static_cast<float>(w / 2), lit);
         fill(r, mid, y - 2, 1, h + 4, kDim);
     } else {
-        fill(r, x, y, static_cast<int>(std::lround(static_cast<float>(w) * held(part, 0.f, 1.f))), h, lit);
+        fillSpan(r, x, y, static_cast<int>(std::lround(static_cast<float>(w) * held(part, 0.f, 1.f))), h, static_cast<float>(x), x + static_cast<float>(w) * held(part, 0.f, 1.f), lit);
     }
 }
 
