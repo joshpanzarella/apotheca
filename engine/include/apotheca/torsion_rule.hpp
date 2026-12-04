@@ -164,7 +164,7 @@ constexpr int kKeys = 8;                // SELF: keys sounding at once (each a m
 constexpr double kFadeSeconds = 0.005;  // a stolen key, and every key at allNotesOff
 // SELF: the module's volts to Apotheca's 1.0 at LEVEL 0 dB (shapetaker_test testTorsionLevel: eight keys at velocity
 // 1, struck together, every preset, under the master's soft ceiling through a track at its usual LEVEL).
-constexpr float kOutputGain = 0.03f;
+constexpr float kOutputGain = 0.025f;
 constexpr float kKnobSeconds = 0.010f; // SELF: a knob turned (a setting, a macro) slides in over about this
 // SELF: after a key's contour has gone silent, it runs on this long (its silent path: the DC blocker and the chorus's
 // delay ringing out, about 18 ms at most) before the slot is let go, to exact zeros.

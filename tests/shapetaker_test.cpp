@@ -1,4 +1,4 @@
-// THE SHAPETAKER PORTS (docs/plans/shapetaker-ports-plan.md): CLAIRAUDIENT and LEGION (instruments) and
+// THE SHAPETAKER PORTS (docs/plans/shapetaker-ports-plan.md): CLAIRAUDIENT, LEGION and TORSION (instruments) and
 // INVOLUTION (a FILTER type), all PHONE ONLY (phone_only.hpp).
 //
 // How faithful they are to the owner's modules is measured by tools/shapetaker_compare/ (the modules' own
@@ -35,11 +35,14 @@
 #include "apotheca/legion_rule.hpp"
 #include "apotheca/morph.hpp"
 #include "apotheca/phone_only.hpp"
+#include "apotheca/torsion.hpp"
+#include "apotheca/torsion_rule.hpp"
 #include "measure.hpp"
 #include "shapetaker/clairaudient_core.hpp"
 #include "shapetaker/involution_core.hpp"
 #include "shapetaker/legion_core.hpp"
 #include "shapetaker/house.hpp"
+#include "shapetaker/torsion_core.hpp"
 
 using namespace apotheca;
 
@@ -1714,6 +1717,586 @@ static void testLegionSum() {
     else std::printf("(another maths library: LEGION's sum not compared)\n");
 }
 
+// ---- TORSION (the plan, "TORSION") ------------------------------------------------------------------------
+namespace trc = apotheca::shapetaker::torsion;
+
+static void testTorsionRule() {
+    using namespace torsion;
+    CHECK(kSettings == 37 && kSettingRoom >= kSettings && Level == 36 && Oversample == 35 && Depth == 8 && Stage1 == 16 && Rate1 == 25);
+    for (int id = 0; id < kSettings; ++id) {
+        CHECK(settingMin(id) <= settingUsual(id) && settingUsual(id) <= settingMax(id));
+        CHECK(settingHeld(id, -1000) == settingMin(id) && settingHeld(id, 1000) == settingMax(id));
+    }
+    // The module's own usual values: line B 1:1, SYMMETRY 50%, the contour 100 100 50 50 0 0 on stage 6, FEEDBACK
+    // CLASSIC, VINTAGE on, 4X.
+    CHECK(settingUsual(Ratio) == 1 && settingUsual(Symmetry) == 50 && settingUsual(Stage1) == 100 && settingUsual(Stage3) == 50);
+    CHECK(settingUsual(Stage5) == 0 && settingUsual(SustainStage) == 6 && settingUsual(EndStage) == 6 && settingUsual(FeedbackFrom) == 1);
+    CHECK(settingUsual(Vintage) == 1 && settingUsual(Oversample) == 2 && oversampleOf(2) == 4 && oversampleOf(0) == 1 && settingUsual(Level) == 0);
+    CHECK(settingMin(Time) == -100 && settingMin(Rate6) == -100 && settingMax(Sub) == 200 && settingMin(SustainStage) == 1);
+    CHECK(settingIsChoice(ShapeA) && settingIsChoice(Phase) && settingIsChoice(EndStage) && !settingIsChoice(Depth) && !settingIsChoice(Rate3) && !settingIsChoice(Level));
+    CHECK(std::strcmp(shapeName(kSawPulse), "SAW PULSE") == 0 && std::strcmp(ratioName(4), "3:1") == 0 && std::strcmp(syncName(kSyncBA), "B > A") == 0);
+    CHECK(std::strcmp(interactionName(kRingMod), "RING MOD") == 0 && std::strcmp(relationName(kBOnly), "B ONLY") == 0);
+    CHECK(macroSetting(MacroDepth) == Depth && macroSetting(MacroTime) == Time && macroSetting(MacroStage3) == Stage3 && macroSetting(MacroRate1) == Rate1);
+    for (int m = 0; m < kMacros; ++m) CHECK(!settingIsChoice(macroSetting(m)));
+    CHECK(octavesOf(72, 0.f) == 1.f && octavesOf(60, -600.f) == -0.5f);
+    CHECK(gateVoltsOf(1.f) == 10.f && gateVoltsOf(0.5f) == 5.f && gateVoltsOf(0.01f) == 1.f);
+    CHECK(detuneCents(100) == 20.f && std::fabs(timeTimes(100) - 4.f) < 1e-5f && std::fabs(rateTimes(-100) - 0.125f) < 1e-6f);
+    CHECK(Torsion::presetCount() == 26);
+    for (int i = 0; i < Torsion::presetCount(); ++i) {
+        const TorsionPatch p = Torsion::presetPatch(i);
+        for (int id = 0; id < kSettings; ++id) CHECK(p.value[id] == settingHeld(id, p.value[id]));
+        CHECK(Torsion::presetName(i)[0] != 0 && Torsion::presetCategory(i)[0] != 0);
+    }
+    const TorsionPatch first = Torsion::presetPatch(0);
+    for (int id = 0; id < kSettings; ++id) CHECK(first.value[id] == settingUsual(id));
+    // The owner's first factory preset, as the module saved it (Wedge: COARSE -1, both lines SAW PULSE, A > B).
+    const TorsionPatch wedge = Torsion::presetPatch(1);
+    CHECK(std::strcmp(Torsion::presetName(1), "Wedge") == 0 && wedge.value[Octave] == -1 && wedge.value[ShapeA] == kSawPulse && wedge.value[Sync] == kSyncAB);
+}
+
+static std::unique_ptr<Torsion> torsionSynth(int preset = 0) {
+    std::unique_ptr<Torsion> s(new Torsion);
+    s->prepare(48000.f);
+    s->selectPreset(preset);
+    return s;
+}
+// A held tone: the contour held at stage 1 (100), VINTAGE off (no drift), TORSION 0: two sines at 1:1.
+static void torsionHeldSine(Torsion& s) {
+    s.setSetting(torsion::SustainStage, 1), s.setSetting(torsion::Vintage, 0);
+}
+
+static void testTorsionSilence() {
+    auto s = torsionSynth();
+    std::vector<float> l, r;
+    renderBlocks(*s, l, r, 4800, 0);
+    CHECK(peakOf(l) == 0.f && peakOf(r) == 0.f && s->samplesRendered() == 0 && s->keysSounding() == 0);
+    // After a key has gone: exact zeros again, no work. (As it comes the contour falls to stage 6's 0 while held.)
+    for (int os = 0; os < 3; ++os) {
+        s->setSetting(torsion::Oversample, os);
+        s->noteOn(60, 1.f);
+        renderBlocks(*s, l, r, 4800, 0);
+        CHECK(rmsOf(l) > 0.01);
+        s->noteOff(60);
+        renderBlocks(*s, l, r, 48000, 0);
+        const long worked = s->samplesRendered();
+        renderBlocks(*s, l, r, 4800, 0);
+        CHECK(s->keysSounding() == 0 && peakOf(l) == 0.f && peakOf(r) == 0.f && s->samplesRendered() == worked);
+    }
+    // A key let go is not cut short: it is let go only after its release has gone silent and the tail has run.
+    s->setSetting(torsion::SustainStage, 1);
+    s->noteOn(60, 1.f);
+    renderBlocks(*s, l, r, 4800, 0);
+    s->noteOff(60);
+    std::vector<float> one(1), two(1);
+    int last = -1;
+    for (int i = 0; i < 48000; ++i) {
+        s->render(one.data(), two.data(), 1);
+        if (one[0] != 0.f) last = i;
+        if (s->keysSounding() == 0) break;
+    }
+    CHECK(s->keysSounding() == 0 && last > 480);
+    if (gMeasure) std::printf("TORSION a key let go at stage 1: heard for %d samples after\n", last);
+}
+
+// A key sounds at its pitch (both sines at 1:1), at every OVERSAMPLE; OCTAVE and TUNE; line B's RATIO 2:1 alone.
+static void testTorsionPitch() {
+    for (int setup = 0; setup < 3; ++setup)
+        for (int os = 0; os < 3; ++os) {
+            auto s = torsionSynth();
+            torsionHeldSine(*s);
+            s->setSetting(torsion::Oversample, os);
+            if (setup == 1) s->setSetting(torsion::Octave, -1), s->setSetting(torsion::Tune, 100);
+            if (setup == 2) s->setSetting(torsion::Ratio, 3), s->setSetting(torsion::Relation, torsion::kBOnly);
+            s->noteOn(setup == 1 ? 70 : 69, 1.f);
+            std::vector<float> l, r;
+            renderBlocks(*s, l, r, 48000, 0);
+            const double want = setup == 1 ? 440.0 * std::pow(2.0, (59 - 69) / 12.0) : 440.0;
+            const double hz = pitchOf(bandOf(l, want), 24000, 48000);
+            CHECK(std::fabs(hz - want) < 0.5);
+            if (setup == 2) CHECK(std::fabs(pitchOf(bandOf(l, 880.0), 24000, 48000) - 880.0) < 0.5);
+            CHECK(rmsOf(l, 4800) > 0.02 && rmsOf(r, 4800) > 0.02);
+            if (gMeasure && os == 0) std::printf("TORSION setup %d reads %.3f Hz (want %.3f)\n", setup, hz, want);
+        }
+}
+
+// The sound is the same however the block is cut: every preset (its own OVERSAMPLE, VINTAGE and all), three keys,
+// a macro moving, a key let go and struck again.
+static void testTorsionBlocks() {
+    for (int preset = 0; preset < Torsion::presetCount(); ++preset) {
+        std::vector<float> l1, r1, l2, r2, l3, r3, l4, r4;
+        auto a = torsionSynth(preset), b = torsionSynth(preset);
+        for (Torsion* s : {a.get(), b.get()}) {
+            s->noteSeed(11), s->noteOn(48, 0.9f), s->noteSeed(12), s->noteOn(55, 0.8f), s->noteSeed(13), s->noteOn(64, 1.f);
+            s->setMacro(torsion::MacroDepth, 0.8f), s->setMacro(torsion::MacroFeedback, 0.7f);
+        }
+        renderBlocks(*a, l1, r1, 9600, 0);
+        renderBlocks(*b, l2, r2, 9600, 4242);
+        for (Torsion* s : {a.get(), b.get()}) s->noteOff(55), s->setMacro(torsion::MacroTime, 0.9f), s->noteSeed(14), s->noteOn(64, 1.f);
+        renderBlocks(*a, l3, r3, 9600, 99);
+        renderBlocks(*b, l4, r4, 9600, 0);
+        CHECK(l1 == l2 && r1 == r2 && l3 == l4 && r3 == r4);
+        CHECK(rmsOf(l1) > 1e-4);
+    }
+}
+
+static void testTorsionKeys() {
+    using namespace torsion;
+    auto s = torsionSynth();
+    std::vector<float> l(256), r(256);
+    for (int k = 0; k < kKeys; ++k) s->noteOn(48 + k, 1.f);
+    s->render(l.data(), r.data(), 256);
+    CHECK(s->keysSounding() == kKeys);
+    s->noteOff(55);     // let go: it is the one a ninth steals, not the oldest held
+    s->noteOn(80, 1.f); // a ninth steals, after a 5 ms fade
+    CHECK(s->sounding(80) && s->sounding(48) && !s->sounding(55));
+    s->noteOff(80); // let go while its slot was still fading: it starts let go
+    s->render(l.data(), r.data(), 256);
+    CHECK(s->sounding(80) && s->contour(80) >= 0.f && s->sounding(48));
+    s->noteOn(90, 1.f); // all held but 80 (let go, sounding): 80 is stolen
+    CHECK(s->sounding(90) && !s->sounding(80) && s->sounding(48));
+    s->noteOn(91, 1.f); // all held: the oldest is stolen
+    CHECK(s->sounding(91) && !s->sounding(48));
+    for (int k = 0; k < 128; ++k) s->noteOff(k);
+    for (int i = 0; i < 48000 / 256 * 3; ++i) s->render(l.data(), r.data(), 256);
+    CHECK(s->keysSounding() == 0);
+    // allNotesOff: every key gone in 5 ms.
+    s->noteOn(60, 1.f), s->noteOn(67, 1.f);
+    s->render(l.data(), r.data(), 256);
+    s->allNotesOff();
+    s->render(l.data(), r.data(), 256); // 5.3 ms
+    CHECK(s->keysSounding() == 0);
+    // stopNotes: let go, the release rings on.
+    s->setSetting(SustainStage, 1);
+    s->noteOn(60, 1.f);
+    s->render(l.data(), r.data(), 256);
+    s->stopNotes();
+    s->render(l.data(), r.data(), 256);
+    CHECK(s->keysSounding() == 1 && rmsOf(l) > 0.005);
+    // A key struck again while it sounds keeps its slot.
+    s->noteOn(60, 1.f);
+    CHECK(s->keysSounding() == 1);
+}
+
+// THE CONTOUR is the key's loudness: as it comes it rises to stage 1 and falls through 50 to stage 6's 0 while held;
+// SUSTAIN STAGE holds it; a key struck again on its own slot starts it again (the module's STAGE TRIG).
+static void testTorsionContour() {
+    using namespace torsion;
+    {
+        auto s = torsionSynth();
+        s->setSetting(Vintage, 0);
+        s->noteOn(60, 1.f);
+        std::vector<float> l, r;
+        float top = 0.f;
+        for (int i = 0; i < 20; ++i) renderBlocks(*s, l, r, 480, 0), top = std::max(top, s->contour(60));
+        CHECK(top > 0.95f);
+        renderBlocks(*s, l, r, 48000 * 2, 0);
+        CHECK(s->keysSounding() == 1 && s->contour(60) < 1e-3f && rmsOf(l, 48000 * 2 - 4800) < 1e-4);
+    }
+    {
+        auto s = torsionSynth();
+        s->setSetting(Vintage, 0), s->setSetting(SustainStage, 3);
+        s->noteOn(60, 1.f);
+        std::vector<float> l, r;
+        renderBlocks(*s, l, r, 48000, 0);
+        const float held = s->contour(60);
+        CHECK(std::fabs(held - 0.5f) < 0.01f);
+        s->noteOn(60, 1.f); // struck again: up to stage 1 again
+        float top = 0.f;
+        for (int i = 0; i < 20; ++i) renderBlocks(*s, l, r, 240, 0), top = std::max(top, s->contour(60));
+        CHECK(top > 0.9f && s->keysSounding() == 1);
+        // Without the retrigger it stays.
+        auto t = torsionSynth();
+        t->setSetting(Vintage, 0), t->setSetting(SustainStage, 3);
+        t->noteOn(60, 1.f);
+        renderBlocks(*t, l, r, 48000, 0);
+        float most = 0.f;
+        for (int i = 0; i < 20; ++i) renderBlocks(*t, l, r, 240, 0), most = std::max(most, t->contour(60));
+        CHECK(most < 0.52f);
+    }
+    // TIME: x4 slower, the contour's first fall takes longer.
+    {
+        float at[2];
+        for (int slow = 0; slow < 2; ++slow) {
+            auto s = torsionSynth();
+            s->setSetting(Vintage, 0);
+            if (slow) s->setSetting(Time, -100);
+            s->noteOn(60, 1.f);
+            std::vector<float> l, r;
+            renderBlocks(*s, l, r, 24000, 0);
+            at[slow] = s->contour(60);
+        }
+        CHECK(at[1] > at[0] + 0.2f);
+    }
+}
+
+// THE DICE (a new roll goes through takeSeed): a fresh key's phases (PHASE FREE) and its vintage drift come from
+// the strike's seed. The same seed, the same sound to the bit; another, another; PHASE RESET with VINTAGE off is the
+// same whatever the seed.
+static void testTorsionSeeds() {
+    const auto play = [](std::uint32_t seed, bool given, int phase, int vintage) {
+        auto s = torsionSynth();
+        s->setSetting(torsion::Oversample, 0), s->setSetting(torsion::Phase, phase), s->setSetting(torsion::Vintage, vintage);
+        s->setSetting(torsion::Ratio, 2), s->setSetting(torsion::Depth, 60);
+        std::vector<float> l, r;
+        renderBlocks(*s, l, r, 960, 0);
+        if (given) s->noteSeed(seed);
+        s->noteOn(57, 1.f);
+        renderBlocks(*s, l, r, 4800, 0);
+        return l;
+    };
+    CHECK(play(5, true, 0, 1) == play(5, true, 0, 1) && play(5, true, 0, 1) != play(6, true, 0, 1) && play(0, false, 0, 1) == play(0, false, 0, 1));
+    CHECK(play(5, true, 0, 0) != play(6, true, 0, 0));  // FREE: the phases rolled
+    CHECK(play(5, true, 1, 0) == play(6, true, 1, 0));  // RESET, no vintage: nothing rolled is heard
+    CHECK(play(5, true, 1, 1) != play(6, true, 1, 1));  // RESET with vintage: the drift rolled
+    // A seed is for one strike: the next key with none rolls from its count.
+    {
+        auto a = torsionSynth(), b = torsionSynth();
+        std::vector<float> la, ra, lb, rb;
+        a->noteSeed(5), a->noteOn(57, 1.f), a->noteOn(64, 1.f);
+        b->noteSeed(5), b->noteOn(57, 1.f), b->noteSeed(5), b->noteOn(64, 1.f);
+        renderBlocks(*a, la, ra, 2400, 0);
+        renderBlocks(*b, lb, rb, 2400, 0);
+        CHECK(la != lb);
+    }
+    // allNotesOff starts the count again (and the hiss): a key played by hand after it is a fresh synth's first.
+    {
+        auto a = torsionSynth(), b = torsionSynth();
+        std::vector<float> la, ra, lb, rb;
+        a->noteOn(50, 1.f), a->noteOn(52, 1.f);
+        renderBlocks(*a, la, ra, 960, 0);
+        a->allNotesOff();
+        renderBlocks(*a, la, ra, 9600, 0);
+        CHECK(a->keysSounding() == 0);
+        a->noteOn(57, 1.f), b->noteOn(57, 1.f);
+        renderBlocks(*a, la, ra, 2400, 0);
+        renderBlocks(*b, lb, rb, 2400, 0);
+        CHECK(la == lb);
+    }
+}
+
+// A key on a slot that had gone quiet starts as fresh as on a new synth: the same to the bit as a synth that was
+// silent all that time (FEEDBACK 100 and VINTAGE: the most left behind, the hiss included).
+static void testTorsionFreshSlot() {
+    auto a = torsionSynth(), b = torsionSynth();
+    for (Torsion* s : {a.get(), b.get()}) s->setSetting(torsion::Feedback, 100), s->setSetting(torsion::Depth, 80);
+    std::vector<float> la, ra, lb, rb;
+    a->noteSeed(3), a->noteOn(57, 1.f);
+    renderBlocks(*a, la, ra, 24000, 0), renderBlocks(*b, lb, rb, 24000, 0);
+    a->noteOff(57);
+    renderBlocks(*a, la, ra, 48000, 0), renderBlocks(*b, lb, rb, 48000, 0);
+    CHECK(a->keysSounding() == 0);
+    a->noteSeed(4), a->noteOn(64, 1.f), b->noteSeed(4), b->noteOn(64, 1.f);
+    renderBlocks(*a, la, ra, 9600, 0), renderBlocks(*b, lb, rb, 9600, 0);
+    CHECK(rmsOf(la) > 0.01 && la == lb && ra == rb);
+}
+
+// A macro at 0.5 is the patch to the bit; turned, it moves the sound and its setting gets there; NaN is ignored.
+static void testTorsionMacros() {
+    auto a = torsionSynth(), b = torsionSynth();
+    for (int m = 0; m < torsion::kMacros; ++m) b->setMacro(m, 0.5f);
+    a->noteOn(57, 1.f), b->noteOn(57, 1.f);
+    std::vector<float> l1, r1, l2, r2;
+    renderBlocks(*a, l1, r1, 9600, 0);
+    renderBlocks(*b, l2, r2, 9600, 0);
+    CHECK(l1 == l2 && r1 == r2);
+    for (int m = 0; m < torsion::kMacros; ++m) {
+        auto c = torsionSynth(), d = torsionSynth();
+        for (Torsion* s : {c.get(), d.get()}) s->setSetting(torsion::SustainStage, 3), s->setSetting(torsion::Depth, 50);
+        c->noteOn(57, 1.f), d->noteOn(57, 1.f);
+        const float to = m == torsion::MacroSymmetry || m == torsion::MacroStage3 ? 0.1f : 0.9f;
+        d->setMacro(m, to);
+        renderBlocks(*c, l1, r1, 9600, 0);
+        renderBlocks(*d, l2, r2, 9600, 0);
+        CHECK(l1 != l2 || r1 != r2);
+        const int id = torsion::macroSetting(m);
+        const float patch = id == torsion::Depth ? 50.f : static_cast<float>(torsion::settingUsual(id));
+        const float want = torsion::macroBent(patch, to, static_cast<float>(torsion::settingMin(id)),
+                                              static_cast<float>(torsion::settingMax(id)));
+        CHECK(std::fabs(d->settingNow(id) - want) < 0.01f);
+    }
+    b->setMacro(0, std::nanf("")); // ignored
+    renderBlocks(*b, l2, r2, 4800, 0);
+    bool finite = true;
+    for (float v : l2) finite = finite && std::isfinite(v);
+    CHECK(finite && b->macroNow(0) == 0.5f);
+}
+
+// A macro's new value comes in a straight line over 512 samples, and a setting slides over about 10 ms; a choice jumps.
+static void testTorsionKnobsSlide() {
+    auto s = torsionSynth();
+    s->setSetting(torsion::SustainStage, 1);
+    s->noteOn(57, 1.f);
+    std::vector<float> l(64), r(64);
+    s->render(l.data(), r.data(), 64);
+    s->setMacro(torsion::MacroDepth, 1.f);
+    s->render(l.data(), r.data(), 64);
+    const float early = s->macroNow(torsion::MacroDepth);
+    CHECK(early > 0.5f && early < 0.6f);
+    for (int i = 0; i < 7; ++i) s->render(l.data(), r.data(), 64);
+    if (gMeasure) std::printf("TORSION TORSION's macro at its end, the setting at %.3f\n", static_cast<double>(s->settingNow(torsion::Depth)));
+    CHECK(s->macroNow(torsion::MacroDepth) == 1.f && s->settingNow(torsion::Depth) > 50.f && s->settingNow(torsion::Depth) < 100.f);
+    s->setSetting(torsion::Symmetry, 0), s->setSetting(torsion::Tune, 60), s->setSetting(torsion::ShapeA, 2), s->setSetting(torsion::Level, -6);
+    s->render(l.data(), r.data(), 64);
+    CHECK(s->settingNow(torsion::Symmetry) > 10.f && s->settingNow(torsion::Symmetry) < 40.f);
+    CHECK(s->settingNow(torsion::Tune) > 10.f && s->settingNow(torsion::Tune) < 50.f);
+    CHECK(s->settingNow(torsion::ShapeA) == 2.f && s->settingNow(torsion::Level) == -6.f); // (a choice, and LEVEL, jump)
+    for (int i = 0; i < 40; ++i) s->render(l.data(), r.data(), 64);
+    CHECK(s->settingNow(torsion::Symmetry) == 0.f && s->settingNow(torsion::Tune) == 60.f && s->settingNow(torsion::Depth) == 100.f);
+    // A slide lands exactly, high in a long range too (SUB 160: there a float step is smaller than the slide's last
+    // steps, and it once hung a thousandth short, sliding for good).
+    s->setSetting(torsion::Sub, 160);
+    for (int i = 0; i < 40; ++i) s->render(l.data(), r.data(), 64);
+    CHECK(s->settingNow(torsion::Sub) == 160.f);
+}
+
+// GLIDE: the pitch slides from the key before to the key, in the time given.
+static void testTorsionGlide() {
+    auto s = torsionSynth();
+    torsionHeldSine(*s);
+    s->noteOnFrom(69, 1.f, 57, 0.1f);
+    std::vector<float> l, r;
+    renderBlocks(*s, l, r, 48000, 0);
+    const double end = pitchOf(bandOf(l, 440.0), 24000, 48000);
+    CHECK(std::fabs(end - 440.0) < 0.5);
+    std::vector<float> early(l.begin(), l.begin() + 2400);
+    const double start = pitchOf(bandOf(early, 240.0), 200, 2200);
+    CHECK(start < 300.0 && start > 200.0);
+}
+
+// LEVEL: -6 dB is half the sound; VELOCITY scales it (0.5: half).
+static void testTorsionLevelSetting() {
+    auto a = torsionSynth(), b = torsionSynth(), c = torsionSynth();
+    b->setSetting(torsion::Level, -6);
+    std::vector<float> la, ra, lb, rb, lc, rc;
+    renderBlocks(*b, lb, rb, 960, 0);
+    renderBlocks(*a, la, ra, 960, 0);
+    a->noteSeed(9), a->noteOn(57, 1.f), b->noteSeed(9), b->noteOn(57, 1.f);
+    renderBlocks(*a, la, ra, 4800, 0);
+    renderBlocks(*b, lb, rb, 4800, 0);
+    CHECK(std::fabs(rmsOf(lb) / rmsOf(la) - std::pow(10.0, -6.0 / 20.0)) < 1e-4);
+    // VELOCITY (the menu item off, as it comes): only the loudness.
+    c->noteSeed(9), c->noteOn(57, 0.5f);
+    renderBlocks(*c, lc, rc, 4800, 0);
+    CHECK(std::fabs(rmsOf(lc) / rmsOf(la) - 0.5) < 1e-4);
+}
+
+// A ninth key steals the oldest: it fades in 5 ms first, then the new key plays on that slot from fresh (its chorus
+// emptied, as the module does). Against the same keys on a synth with room.
+static void testTorsionStealFade() {
+    auto a = torsionSynth(), b = torsionSynth(), c = torsionSynth();
+    for (Torsion* s : {a.get(), b.get(), c.get()}) s->setSetting(torsion::Oversample, 0), s->setSetting(torsion::SustainStage, 1), s->setSetting(torsion::Vintage, 0);
+    std::vector<float> la, ra, lb, rb, lc, rc;
+    for (int k = 0; k < torsion::kKeys; ++k) a->noteSeed(100 + k), a->noteOn(48 + k, 1.f);
+    for (int k = 1; k < torsion::kKeys; ++k) b->noteSeed(100 + k), b->noteOn(48 + k, 1.f);
+    c->noteSeed(100), c->noteOn(48, 1.f);
+    renderBlocks(*a, la, ra, 2400, 0), renderBlocks(*b, lb, rb, 2400, 0), renderBlocks(*c, lc, rc, 2400, 0);
+    a->noteSeed(7), a->noteOn(70, 1.f);
+    renderBlocks(*a, la, ra, 2400, 0), renderBlocks(*b, lb, rb, 2400, 0), renderBlocks(*c, lc, rc, 2400, 0);
+    // What A has more than B in the first 5 ms is the stolen key alone (C), going down in a line to nothing.
+    const auto share = [&](std::size_t from, std::size_t to) {
+        double dc = 0.0, cc = 0.0;
+        for (std::size_t i = from; i < to; ++i) dc += (static_cast<double>(la[i]) - lb[i]) * lc[i], cc += static_cast<double>(lc[i]) * lc[i];
+        return dc / (cc + 1e-30);
+    };
+    const double first = share(0, 48), last = share(192, 240);
+    if (gMeasure) std::printf("TORSION a stolen key: %.3f of it at first, %.3f at the end of its fade\n", first, last);
+    CHECK(std::fabs(first - 0.9) < 0.06 && std::fabs(last - 0.1) < 0.06);
+    // Then the new key (70) is a fresh one: A less B is a key 70 alone, seed 7.
+    auto d = torsionSynth();
+    d->setSetting(torsion::Oversample, 0), d->setSetting(torsion::SustainStage, 1), d->setSetting(torsion::Vintage, 0);
+    std::vector<float> ld, rd;
+    renderBlocks(*d, ld, rd, 2400 + 241, 0);
+    d->noteSeed(7), d->noteOn(70, 1.f);
+    renderBlocks(*d, ld, rd, 2400 - 241, 0);
+    double worst = 0.0;
+    for (std::size_t i = 241; i < 2400; ++i) worst = std::max(worst, std::fabs(static_cast<double>(la[i]) - lb[i] - ld[i - 241]));
+    if (gMeasure) std::printf("TORSION the stealing key against a fresh one: worst %.3g\n", worst);
+    CHECK(worst < 1e-5);
+}
+
+static void testTorsionNoAllocation() {
+    auto s = torsionSynth(12);
+    std::vector<float> l(512), r(512);
+    const long before = gNews;
+    for (int i = 0; i < 40; ++i) {
+        s->noteSeed(static_cast<std::uint32_t>(i));
+        s->noteOn(40 + i % 30, 1.f);
+        s->render(l.data(), r.data(), 512);
+        if (i % 3 == 0) s->noteOff(40 + i % 30);
+        s->setMacro(i % 8, 0.1f * static_cast<float>(i % 10));
+        s->setSetting(torsion::Oversample, i % 3);
+        s->setSetting(torsion::Chorus, i % 2);
+        s->setSetting(torsion::FeedbackFrom, i % 2);
+        s->selectPreset(i % Torsion::presetCount());
+    }
+    s->allNotesOff();
+    s->render(l.data(), r.data(), 512);
+    CHECK(gNews == before);
+}
+
+static void testTorsionEngine() {
+    std::unique_ptr<Engine> engine(new Engine);
+    engine->prepare(48000.f);
+    CHECK(engine->addSynthTrack(1, SynthKind::Torsion));
+    std::vector<float> lr(512);
+    engine->render(lr.data(), 256);
+    Command c;
+    c.type = Command::NoteOn;
+    c.track = 1;
+    c.a = 60;
+    c.value = 1.f;
+    CHECK(engine->send(c));
+    double energy = 0.0;
+    for (int i = 0; i < 40; ++i) {
+        engine->render(lr.data(), 256);
+        energy += rmsOf(lr);
+    }
+    CHECK(energy > 0.1);
+}
+
+// The level: eight keys at velocity 1, on a track at its usual LEVEL, stay under the master's soft ceiling (it bends
+// from 0.8) in every preset, struck together.
+static void testTorsionLevel() {
+    const int chords[2][8] = {{36, 43, 48, 52, 55, 60, 64, 67}, {24, 36, 48, 60, 72, 84, 96, 108}};
+    float loudest = 0.f;
+    int loudestPreset = 0;
+    for (int preset = 0; preset < Torsion::presetCount(); ++preset)
+        for (const auto& chord : chords) {
+            std::unique_ptr<Engine> engine(new Engine);
+            engine->prepare(48000.f);
+            CHECK(engine->addSynthTrack(1, SynthKind::Torsion));
+            Command c;
+            c.type = Command::SelectPreset, c.track = 1, c.a = preset;
+            CHECK(engine->send(c));
+            std::vector<float> lr(512);
+            engine->render(lr.data(), 256);
+            for (int note : chord) {
+                c.type = Command::NoteOn, c.track = 1, c.a = note, c.value = 1.f;
+                CHECK(engine->send(c));
+            }
+            for (int i = 0; i < 188; ++i) { // 1 s
+                engine->render(lr.data(), 256);
+                for (float v : lr) if (std::fabs(v) > loudest) loudest = std::fabs(v), loudestPreset = preset;
+            }
+        }
+    if (gMeasure) std::printf("TORSION eight keys through the engine, every preset (the loudest: %s): loudest %.3f (the ceiling bends from 0.8)\n",
+                              Torsion::presetName(loudestPreset), loudest);
+    CHECK(loudest < 0.8f);
+    CHECK(loudest > 0.4f); // (not made quieter than the need)
+}
+
+// The module's knobs for a patch, as the instrument reads them (written out again here: a slip in the instrument's
+// reading shows against it).
+static trc::Knobs torsionKnobsOf(const TorsionPatch& p) {
+    using namespace torsion;
+    trc::Knobs k;
+    const int* v = p.value;
+    k.coarse = static_cast<float>(v[Octave]);
+    k.detuneCents = static_cast<float>(v[Detune]) * 0.2f;
+    k.lineBRatio = v[Ratio], k.hardSync = v[Sync];
+    k.torsion = static_cast<float>(v[Depth]) / 100.f, k.symmetry = static_cast<float>(v[Symmetry]) / 100.f;
+    k.warpA = v[ShapeA], k.warpB = v[ShapeB];
+    k.stageTime = static_cast<float>(v[Time]) / 100.f;
+    for (int s = 0; s < kStages; ++s) k.stageLevel[s] = static_cast<float>(v[Stage1 + s]) / 100.f, k.stageRate[s] = static_cast<float>(v[Rate1 + s]) / 100.f;
+    k.feedback = static_cast<float>(v[Feedback]) / 100.f, k.sub = static_cast<float>(v[Sub]) / 100.f;
+    k.interaction = v[Interaction], k.chorus = v[Chorus] != 0, k.sustainStage = v[SustainStage], k.endStage = v[EndStage];
+    k.loop = v[Loop] != 0, k.relationship = v[Relation], k.keyTrack = v[KeyTrack] != 0, k.velocity = v[Velocity] != 0;
+    k.phaseReset = v[Phase] != 0, k.oversample = oversampleOf(v[Oversample]), k.feedbackSource = v[FeedbackFrom], k.vintage = v[Vintage] != 0;
+    return k;
+}
+
+// 1X... and every rate: A KEY IS THE MODULE'S CHANNEL. One key (velocity 1, the gate's 10 V) is the core's channel
+// run with the same knobs and seed, times kOutputGain, to the bit (tools/shapetaker_compare/torsion.sh holds the core
+// to the module's own source). Every preset (its own OVERSAMPLE, chorus, vintage), and a let-go at the end.
+static void testTorsionIsTheCore() {
+    double worstAll = 0.0;
+    for (int preset = 0; preset < Torsion::presetCount(); ++preset) {
+        auto s = torsionSynth(preset);
+        const TorsionPatch p = Torsion::presetPatch(preset);
+        const std::uint32_t seed = 0xBEEF + static_cast<std::uint32_t>(preset);
+        const int note = 48 + preset % 24;
+        std::vector<float> l, r, l2, r2;
+        renderBlocks(*s, l, r, 9600, 0); // (the settings slid in, in silence)
+        s->noteSeed(seed), s->noteOn(note, 1.f);
+        renderBlocks(*s, l, r, 24000, 0);
+        s->noteOff(note);
+        renderBlocks(*s, l2, r2, 4800, 0);
+        l.insert(l.end(), l2.begin(), l2.end()), r.insert(r.end(), r2.begin(), r2.end());
+        std::unique_ptr<trc::Module> core(new trc::Module);
+        core->prepare(48000.f);
+        const trc::Knobs k = torsionKnobsOf(p);
+        core->resetVoiceState(0, false);
+        core->seedVoice(0, seed, p.value[torsion::Phase] == 0);
+        long clock = 9600;
+        double worst = 0.0;
+        for (std::size_t i = 0; i < l.size(); ++i) {
+            ++clock;
+            core->beginSample(k);
+            trc::VoiceIn in;
+            in.voct = torsion::octavesOf(note, 0.f);
+            in.gateVolts = i < 24000 ? 10.f : 0.f;
+            const trc::Stereo out = core->voiceSample(0, in, k);
+            if ((clock & 255) == 0) core->settle(0);
+            worst = std::max(worst, std::fabs(static_cast<double>(l[i]) - static_cast<double>(out.left * 1.f * torsion::kOutputGain)));
+            worst = std::max(worst, std::fabs(static_cast<double>(r[i]) - static_cast<double>(out.right * 1.f * torsion::kOutputGain)));
+        }
+        if (gMeasure && worst > 0.0) std::printf("TORSION %s against the core: %.3g\n", Torsion::presetName(preset), worst);
+        CHECK(worst == 0.0 && rmsOf(l) > 1e-4);
+        worstAll = std::max(worstAll, worst);
+    }
+    if (gMeasure) std::printf("TORSION a key against the core, every preset: worst %.3g\n", worstAll);
+}
+
+// OVERSAMPLE: a bright warp (RESONANT, TORSION 100) at C6 aliases less at each step up, and below 16 kHz the tone is
+// 1X's (every harmonic within 0.5 dB).
+static void testTorsionOversample() {
+    double alias[3] = {}, worstTone = 0.0;
+    std::vector<double> ones;
+    for (int os = 0; os < 3; ++os) {
+        auto s = torsionSynth();
+        torsionHeldSine(*s);
+        s->setSetting(torsion::Oversample, os), s->setSetting(torsion::ShapeA, torsion::kSawPulse), s->setSetting(torsion::ShapeB, torsion::kSawPulse);
+        s->setSetting(torsion::Depth, 100), s->setSetting(torsion::Phase, 1);
+        s->noteSeed(1), s->noteOn(84, 1.f);
+        std::vector<float> l, r;
+        renderBlocks(*s, l, r, 9600 + 32768, 0);
+        std::vector<float> tl(l.begin() + 9600, l.end()), tr(r.begin() + 9600, r.end());
+        const double hz = static_cast<double>(trc::kC4Hz) * 4.0;
+        alias[os] = aliasDb(tl, tr, hz);
+        const std::vector<double> size = spectrumOf(tl.data(), 32768);
+        std::vector<double> parts;
+        for (int k = 1; k * hz < 16000.0; ++k) {
+            const std::size_t at = static_cast<std::size_t>(std::floor(k * hz / (48000.0 / 32768.0) + 0.5));
+            double e = 0.0;
+            for (std::size_t i = at - 8; i <= at + 8; ++i) e += size[i] * size[i];
+            parts.push_back(e);
+        }
+        if (os == 1) ones = parts;
+        if (os == 2)
+            for (std::size_t k = 0; k < parts.size(); ++k) worstTone = std::max(worstTone, std::fabs(10.0 * std::log10(parts[k] / ones[k])));
+    }
+    if (gMeasure) std::printf("TORSION SAW PULSE at C6, alias: 1X %.1f, 2X %.1f, 4X %.1f dB; 4X's tone against 2X's within %.2f dB\n", alias[0], alias[1], alias[2], worstTone);
+    CHECK(alias[1] < alias[0] - 6.0 && alias[2] < alias[1] - 6.0);
+    CHECK(worstTone < 0.5);
+}
+
+static void testTorsionSum() {
+    auto s = torsionSynth(21); // (Aurora: chorus, vintage, 4X)
+    s->noteSeed(21), s->noteOn(45, 0.9f), s->noteSeed(22), s->noteOn(52, 0.7f), s->noteSeed(23), s->noteOn(61, 1.f);
+    std::vector<float> l, r;
+    renderBlocks(*s, l, r, 48000, 77);
+    s->noteOff(52);
+    s->setMacro(torsion::MacroDepth, 0.8f);
+    std::vector<float> l2, r2;
+    renderBlocks(*s, l2, r2, 24000, 0);
+    Sum sum;
+    sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
+    static const std::uint64_t kSum = 0x303a0ecbfe773485ull; // --print (2026-12-04, the first)
+    if (gPrint) std::printf("TORSION sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
+    else if (sameMaths()) CHECK(sum.h == kSum);
+    else std::printf("(another maths library: TORSION's sum not compared)\n");
+}
+
 // ---- costs (--measure) ----------------------------------------------------------------------------------
 static void measureCost() {
     using clock = std::chrono::steady_clock;
@@ -1743,6 +2326,18 @@ static void measureCost() {
             best = std::min(best, std::chrono::duration<double>(clock::now() - t0).count());
         }
         std::printf("LEGION %dX: 8 keys, %.2f%% of a desk core for 1 s; %.3f%% a key\n", legion::oversampleOf(os), best * 100.0, best * 100.0 / 8.0);
+    }
+    for (int os = 0; os < 3; ++os) {
+        auto s = torsionSynth();
+        s->setSetting(torsion::Oversample, os), s->setSetting(torsion::SustainStage, 1), s->setSetting(torsion::Depth, 60);
+        for (int k = 0; k < 8; ++k) s->noteOn(48 + 3 * k, 1.f);
+        double best = 1e9;
+        for (int round = 0; round < 5; ++round) {
+            const auto t0 = clock::now();
+            for (int b = 0; b < blocks; ++b) s->render(l.data(), r.data(), 64);
+            best = std::min(best, std::chrono::duration<double>(clock::now() - t0).count());
+        }
+        std::printf("TORSION %dX: 8 keys, %.2f%% of a desk core for 1 s; %.3f%% a key\n", torsion::oversampleOf(os), best * 100.0, best * 100.0 / 8.0);
     }
     {
         // MORPH, the handheld's own wavetable synth, 8 keys in the same way, for a scale the desk's load does not move.
@@ -1829,6 +2424,25 @@ int main(int argc, char** argv) {
         {"testLegionSum", testLegionSum},
         {"testLegionLevelSetting", testLegionLevelSetting},
         {"testLegionStealFade", testLegionStealFade},
+        {"testTorsionRule", testTorsionRule},
+        {"testTorsionSilence", testTorsionSilence},
+        {"testTorsionPitch", testTorsionPitch},
+        {"testTorsionBlocks", testTorsionBlocks},
+        {"testTorsionKeys", testTorsionKeys},
+        {"testTorsionContour", testTorsionContour},
+        {"testTorsionSeeds", testTorsionSeeds},
+        {"testTorsionFreshSlot", testTorsionFreshSlot},
+        {"testTorsionMacros", testTorsionMacros},
+        {"testTorsionKnobsSlide", testTorsionKnobsSlide},
+        {"testTorsionGlide", testTorsionGlide},
+        {"testTorsionLevelSetting", testTorsionLevelSetting},
+        {"testTorsionStealFade", testTorsionStealFade},
+        {"testTorsionNoAllocation", testTorsionNoAllocation},
+        {"testTorsionEngine", testTorsionEngine},
+        {"testTorsionLevel", testTorsionLevel},
+        {"testTorsionIsTheCore", testTorsionIsTheCore},
+        {"testTorsionOversample", testTorsionOversample},
+        {"testTorsionSum", testTorsionSum},
     };
     std::vector<std::string> only;
     for (int i = 1; i < argc; ++i) {

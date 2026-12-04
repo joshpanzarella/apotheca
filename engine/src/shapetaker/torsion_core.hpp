@@ -28,6 +28,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 
 #include "house.hpp"
 #include "osc_helper.hpp"

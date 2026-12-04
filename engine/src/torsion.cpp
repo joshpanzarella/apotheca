@@ -178,9 +178,11 @@ struct Torsion::State {
                 now[i] = aim[i];
                 continue;
             }
-            now[i] += (aim[i] - now[i]) * slideK;
-            if (std::fabs(aim[i] - now[i]) < 1e-3f) now[i] = aim[i]; // (a thousandth of a step of the dial)
-            else moving = true;
+            const float next = now[i] + (aim[i] - now[i]) * slideK;
+            // Lands within a thousandth of a step of the dial, or where a float step no longer moves it (SUB's 160:
+            // the step there is smaller than the float's grain, and it would hang a thousandth short for good).
+            if (next == now[i] || std::fabs(aim[i] - next) < 1e-3f) now[i] = aim[i];
+            else now[i] = next, moving = true;
         }
         settled = !moving;
         toKnobs();
@@ -223,7 +225,8 @@ struct Torsion::State {
             if (!keys[k].sounding()) return k;
         for (int pass = 0; pass < 2 && best < 0; ++pass)
             for (int k = 0; k < kKeys; ++k) {
-                if (pass == 0 && keys[k].held) continue;
+                // (a slot fading out for a key still held counts as held: that key is not stolen before it sounds)
+                if (pass == 0 && (keys[k].held || (keys[k].nextNote >= 0 && keys[k].nextHeld))) continue;
                 if (best < 0 || keys[k].struck < keys[best].struck) best = k;
             }
         return best;
@@ -256,6 +259,9 @@ struct Torsion::State {
     void strike(int note, float velocity, double from, double seconds) {
         const std::uint32_t seed = seedGiven ? seedNext : liveSeed(liveCount++);
         seedGiven = false;
+        // A key into silence starts the hiss and the clock bleed from their tops: what it sounds like is the same
+        // whatever played before (the module's run on from wherever they were).
+        if (!anySounding()) core.resetNoise();
         for (int k = 0; k < kKeys; ++k)
             if (keys[k].note == note && keys[k].fadeLeft == 0) {
                 start(k, note, velocity, from, seconds, seed, false);
@@ -331,7 +337,6 @@ void Torsion::noteOff(int note) {
 void Torsion::allNotesOff() {
     State& s = *state_;
     s.liveCount = 0;
-    s.core.resetNoise();
     for (auto& key : s.keys) {
         key.held = false;
         key.nextNote = -1;

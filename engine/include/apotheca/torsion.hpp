@@ -16,7 +16,8 @@
 //   OVERSAMPLE  the module's (1X, 2X, 4X): the voice worked at that rate and brought down by the house's half-bands.
 //   Knobs       every continuous setting slides there over about 10 ms, a sample at a time; a macro's new value comes
 //               in a straight line over the engine's 512-sample macro tick.
-//   Sleep       with no key sounding it does no work (exact zeros out).
+//   Sleep       with no key sounding it does no work (exact zeros out). A key struck into that silence starts the
+//               VINTAGE hiss and clock bleed from their tops, so it sounds the same whatever played before.
 
 #include <cstdint>
 #include <memory>
