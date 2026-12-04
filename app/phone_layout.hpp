@@ -54,4 +54,40 @@ constexpr CanvasFrame phoneFrame(bool islandLeft = true) {
     return f;
 }
 
+// Any phone, from the renderer's real output size (batch 7 of docs/plans/iphone-sharp-drawing.md): the canvas is the
+// phone's own pixels, 1:1, so nothing is resampled (a canvas of the 16 Pro's size stretched to another phone's drawable
+// would be resampled nearest: every line uneven). The 16 Pro's own size gives phoneFrame() exactly. Another phone keeps
+// the 16 Pro's margins in proportion to its height, and the biggest scale that fits, rounded DOWN to kScaleStep (a
+// tidy scale keeps the marks regular: 2.5 makes every 2 logical pixels 5 real ones); what is left over is shared out
+// on both sides. A size reported upright is turned (the app is landscape only).
+constexpr float kScaleStep = 0.25f;
+inline CanvasFrame phoneFrameFor(int outW, int outH, bool islandLeft = true) {
+    if (outW < outH) {
+        const int t = outW;
+        outW = outH, outH = t;
+    }
+    if (outW == kPhoneW && outH == kPhoneH) return phoneFrame(islandLeft);
+    const float k = static_cast<float>(outH) / static_cast<float>(kPhoneH); // (this phone's size against the 16 Pro's)
+    const auto near = [](float v) { return static_cast<int>(v + 0.5f); };
+    const int island = near(kIslandRoom * k), gap = near(kPanelGap * k), far = near((kPhoneW - kIslandRoom - kPanelGap - 940 * kPhoneScale) * k);
+    const float byH = static_cast<float>(outH - (kPhoneH - 480 * kPhoneScale)) / 480.f; // (3 over and under, as the 16 Pro)
+    const float byW = static_cast<float>(outW - island - gap - far) / static_cast<float>(640 + kPanelLogicalW);
+    float scale = static_cast<float>(static_cast<int>((byH < byW ? byH : byW) / kScaleStep)) * kScaleStep;
+    if (scale < 1.f) scale = 1.f;
+    CanvasFrame f;
+    f.canvasW = outW, f.canvasH = outH, f.scale = scale;
+    const int screenW = near(640 * scale), screenH = near(480 * scale), panelW = near(kPanelLogicalW * scale);
+    const int spare = outW - island - far - (screenW + gap + panelW); // (shared out: half each side)
+    f.screenY = f.panelY = (outH - screenH) / 2;
+    f.panel = true, f.panelW = kPanelLogicalW, f.panelH = 480;
+    if (islandLeft) {
+        f.screenX = island + spare / 2;
+        f.panelX = f.screenX + screenW + gap;
+    } else {
+        f.screenX = outW - island - spare / 2 - screenW;
+        f.panelX = f.screenX - gap - panelW;
+    }
+    return f;
+}
+
 } // namespace apotheca

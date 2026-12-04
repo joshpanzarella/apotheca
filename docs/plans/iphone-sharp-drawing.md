@@ -3,6 +3,21 @@
 The owner (2026-12-03): "I don't think any graphic should be pixelated on the iPhone version. The screen is way too
 nice for that."
 
+**Status (2026-12-04): batches 1 to 8 are done** (one commit each; what was made, the defaults taken for open
+questions 2 to 5 and how scale 1 was held: `docs/dev/ios.md`, "Every graphic sharp"). Batches 1 to 5 on 2026-12-03;
+6, 7 and 8 on 2026-12-04, asked for by the owner. Where the build differs from the plan below:
+
+- **Batch 6**: `rectFor` keeps a small mark's size as `ceil` (never a seam; at most one pixel over a box that starts
+  at its right edge), not `round`; the seam check in `phone_test` holds exactly past `kMarkMost` and "no seam, at most
+  one pixel over" below it. Dashes and scan lines go through one helper, `fillAtPitch`, which fits as many as the 1x
+  run's span holds at the whole pitch and centres them. The FX pictures' meter cells are shared out in real pixels.
+- **Batch 7** answers open question 5 by following the phone: the canvas is built from the renderer's output size
+  (`phoneFrameFor`), the 16 Pro's being `phoneFrame()` exactly; the scale is rounded down to 0.25. Not the linear
+  hint: nothing is stretched any more. **The device check (the output size logged on a phone, a crop) is not done:
+  nothing has been seen on a phone.**
+- **Batch 8**: the level bars (`fillSpan`), the 1's flag and SONG's drum dots. The FX screen's meter column and the
+  5 x 5 markers stay boxes.
+
 **The answer: text, the dials, the faceplate and every plain box are already sharp. Five kinds of drawing are not,
 and each is one shared helper or one small family of call sites.** In order of how many places one fix covers:
 

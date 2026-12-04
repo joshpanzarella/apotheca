@@ -2249,7 +2249,7 @@ own panel.
 | Left, the big panel | **RECORDINGS**: the folders down its left side, the folder picked on the right, FIND at the top |
 | Right, top | **SEND TO THE HANDHELD**: CHOOSE FILES, CHOOSE A FOLDER, RECORDINGS GO IN |
 | Right, under it | **BACK UP**: one file of everything that is yours on the card; **RESTORE** puts one back |
-| Right, middle | **SENT AND DONE**: each file sent, moved or deleted, with its bar and result (only while there is something) |
+| Right, middle | **SENT AND DONE**: each file sent, moved or deleted, with its bar and result (only while there is something). While files send, the list moves with them: once every row in view is green it jumps on, the one sending now at the top. Scroll away to look and it stays where you put it until the next send |
 | Right, bottom | **SONGS**, **BOUNCES** and **CHORD PACKS**, as three tabs |
 
 On a phone it is one column: SEND first, then BACK UP, then the recordings (the folders a row to swipe along), then the tabs.

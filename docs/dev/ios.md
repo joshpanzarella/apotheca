@@ -286,7 +286,8 @@ between the parts of a frame (the screen, then the panel).
   beside it (the face's strokes come out 3 to 4 real pixels). On the 16 Pro 3 pixels are 0.17 mm; the handheld's one
   pixel is 0.13 mm.
 - **A slanted line** (the scopes, waves, the dials' needles, icons) is drawn at the real pixels, from the middle of
-  its first logical pixel to the middle of its last, 3 thick: smooth, not stairs.
+  its first logical pixel to the middle of its last, 3 thick: one smooth stroke with feathered edges (moved at scale
+  1, 3 SDL lines: stairs, as before). See "Every graphic sharp" below.
 - **Two of SDL's own habits are kept** so the moved picture matches: a fill of width or height 0 or less draws a
   hairline (a meter at nothing shows one on the handheld), and a line of no length draws nothing (the top bar's
   arrows' tips).
@@ -295,9 +296,8 @@ between the parts of a frame (the screen, then the panel).
   pixels; how far the pen moves is logical, so every width a screen measures is the same at any scale (within a
   quarter of a pixel over a line: `phone_test`). The 1's flag (this face's 1 is a bare stroke) is drawn as the
   handheld's: n logical pixels down to the left from the top of the stem, as thick as the stem.
-- What does not get sharper: the art drawn pixel by pixel at 640 x 480 (the drum grid's dots, the meters) is the
-  handheld's picture made bigger, crisp at its edges but in steps. The dials are the first piece drawn at the real
-  pixels (next section); the rest are not done.
+- Everything slanted or curved is drawn at the real pixels (the dials, next section), and the small marks, the
+  dashes, the meters and the level bars at real sizes: "Every graphic sharp" below.
 
 ### The knobs' art (`app/knob_art.hpp`, `app/smooth_draw.hpp`)
 
@@ -336,6 +336,82 @@ and no smooth shape is drawn at scale 1, plain or moved).
 - **The iOS bundle**: the PNGs go to the bundle's `knobs/` (cmake/ios.cmake), with Xcode's PNG squeeze off (it
   would write Apple's CgBI form; stb reads that too, as a second guard). The CI checks 18 are there.
 - **Seen only on the desk** (`--phone` stills on the software and OpenGL renderers); not on a phone's Metal yet.
+
+### Every graphic sharp (batches 1 to 8 of `docs/plans/iphone-sharp-drawing.md`, 2026-12-03 and 04)
+
+The owner's rule (2026-12-03): "I don't think any graphic should be pixelated on the iPhone version." **Above scale 1
+the lines, icons, scopes, curves, row-built shapes and waveforms are drawn at the real pixels with smooth edges; at
+scale 1 every one takes its old path**, the same to the pixel. `scaled::sharp()` (scale above 1) is the one test.
+
+- **The shapes** (`app/smooth_draw.*`): `polyline` (float points, one strip with mitred corners; a corner sharper than
+  `kMitreMost` gets square ends instead of a spike; first point = last closes it; `cap` runs an open end on),
+  `polygon`, `roundRect`, `band` (the area between two lines, for waveforms). **One set of buffers, kept**: no shape
+  allocates once warm (`sharp_test`). Every edge is feathered over one real pixel (`kFeather`, half each side).
+  **One strip a line**, so a see-through line is one shade: no pixel is covered twice where pieces meet.
+- **Slanted lines** (`scaled::line`): one smooth stroke a thin line wide (3 real pixels at 2.5 across its run) from
+  the middle of its first 1x pixel to the middle of its last, its ends half a pixel on. `scaled::polyline` is the same
+  for many points, a 1x line per piece at scale 1.
+- **Icons**: one stroke a piece, **2 wide** (`kIconStrokeW`, the two 1x passes' weight), in one pass; faded, they are
+  one shade. The icon table did not change.
+- **Scopes** (the strip and SIGNAL's box): one line through every sample's own height, not each rounded to a 1x
+  pixel. **FX's curves and the MOD tab's LFO**: a point every real pixel across, at the curve's own height (`kCurveW`
+  2 wide); what is under a curve is a `band`; NEON's afterglow a polyline under it. **VINTAGE's dotted grid**: square
+  dots a thin line wide, at one pitch of whole real pixels (`kVintagePitch` 3 logical = 8 at 2.5), all one size.
+- **Row-built shapes** (batch 4): each is the polygon its rows' outline makes, the same place and size (to the
+  corners of its steps): the top bar's arrows and play mark, the hint keys' arrows, the die (`kDieCorner` 2, five
+  round pips), the kit's arrows, SONG's AT END arrowhead, the roll's glide corner and ACID accent, the slices' reverse
+  arrow, the pads' marks (disc, ring, diamonds, triangle, star; the two boxes are square already).
+- **Waveforms** (batch 5, `app/wave_outline.hpp`): the peaks as smooth bands, a point every real pixel across,
+  mirrored about the middle; a run of one colour is one band, and two runs meet at the same x, so **no dark seam**
+  where the 1x bars' widths round down. Used by `ui::wavePicture`, the kit's lanes, the slices and CLOUD.
+- **The open questions, the defaults taken** (each in one constant, the owner's to change):
+  - the small square markers (an effect's set point, the envelope's 5 x 5 dot) **stay square**: sharp already;
+  - a waveform **interpolates the 512 peaks** (`kWaveBetween = WaveBetween::Interpolated`; `Held` keeps each peak
+    flat across its share, the 1x outline);
+  - the scale **stays 2.5**.
+- **Scale 1 proof (batches 6 to 8)**: the same, main at d9dd982 against the branch, 415 views at each of the three
+  settings, the build number held the same: every hash the same, `help-nomenu` included (the same disk both runs).
+- **The five that went unseen** (batches 1 to 5's surviving mutants: the MOD LFO, the scope strip, the SIGNAL box,
+  the envelope's lines, MORPH's wave) each have a picture test in `sharp_test` that reads that shape's own box in its
+  view at 2.5 (`lineInk`): how many of the line's pixels are part lit against fully lit, and how many columns start
+  with a hard pixel. The old path's level pieces are boxes on whole pixels; the smooth line is feathered all along.
+- **Scale 1 proof (batches 1 to 5)**: every view of `tests/stills.hpp` drawn in process at scale 1 by c7527ae and by this code, with
+  the engine on the drawing thread and `SDL_GetTicks` held to the frames' clock (FX's live picture reads it while
+  playing, so without that the FX views differ run to run), at LARGE/BROWN, XL/LATTE and SMALL/SOLARIZED: the same to
+  the pixel. `sharp_test views` holds that no smooth shape is drawn at scale 1, plain or moved, on every view.
+- **The handheld (SDL 2.0.10)**: the geometry calls are behind `SDL_VERSION_ATLEAST(2, 0, 18)`; there the smooth
+  shapes draw nothing, and the handheld never draws above scale 1.
+- **Small marks** (batch 6, `scaled::rectFor`): above scale 1 a side of 2 to `kMarkMost` (4) logical keeps its own
+  size, `ceil(side x scale)`, from its left or top edge, so a row of equal marks is one size: the drum grid's START
+  marks were 7 and 8 pixels by turns and are all 8. It never leaves a seam with a box that starts at its right edge,
+  and covers at most one pixel of it (`phone_test`'s seam check says so; past `kMarkMost` boxes still meet exactly).
+  At 2.5 only a 3 changes (2 and 4 are whole already); on another phone's scale (batch 7) 2 and 4 can too.
+- **Marks at a pitch** (`scaled::fillAtPitch`, `ui::fillAtPitch`): above scale 1 they step by whole real pixels
+  (`pitchPixels`: 3 logical is 8), every one the same size, as many as fit in the span the 1x run covers, centred in
+  it (a whole pitch runs a little long, so a display box's scan lines are 27 where the 1x ones are 29). Used by the
+  display boxes' scan lines and the sampler's dashed LOOP START. **The FX pictures' meters** (COMP, DUCK, LIMITER)
+  share their cells out in real pixels: every cell within a pixel of the others, every gap one size.
+- **The phone's own canvas** (batch 7, `phoneFrameFor` in `phone_layout.hpp`): the iOS shell reads
+  `SDL_GetRendererOutputSize` and builds the frame from it, so the canvas is the phone's drawable 1:1 and nothing is
+  resampled. The 16 Pro's own size gives `phoneFrame()` to the pixel. Another phone keeps the 16 Pro's margins in
+  proportion to its height and takes the biggest scale that fits, **rounded down to `kScaleStep` (0.25)** so marks
+  stay regular; what is left is shared out on both sides (a 16 Pro Max is 2.5 with wider margins; a 16 is 2.25). A
+  size reported upright is turned. SPEED TEST says the canvas, its scale and what it is drawn to ("the canvas (at
+  start)"), so a phone's own report shows whether it is 1:1. `--phone-size WxH` draws a desk still at another
+  phone's size. The phone also sets `SDL_HINT_RENDER_LINE_METHOD` to geometry (SDL 2.0.20 and on), a belt for any SDL
+  line still drawn above scale 1.
+- **Polish** (batch 8): **level bars** (`ui::fillSpan`: the value boxes, MOD's setting bars, the envelope page's
+  bars, the drum lanes' names) end at their exact length with the end pixel part lit, so they move by parts of a
+  pixel; a bar of no length is still the 1x hairline. **The 1's flag** is one smooth shape, the outline its real rows
+  made, run a pixel into the stem so the two join. **SONG's drum dots** are round (`kCellDotR` 1.13 logical, the
+  2 x 2 box's area) at each step's own place, not rounded to a 1x pixel.
+- **Still boxes at 1x sizes on the phone**: the drum grid's hits and their other marks (the condition corner, the
+  effect marks: square, so crisp; the START and condition marks now one size), the FX screen's meter column (a whole
+  logical pixel a step), the 5 x 5 markers (open question 2: square), the piano roll's notes and SONG's note lines
+  (boxes, crisp). Nothing slanted or curved is left as stairs.
+- **Seen only on the desk's software renderer** (`--phone` stills). It rounds a triangle's colour to thirds, so the
+  faintest pixel of a feather drops and a line looks a little thinner than on a GPU; the tests allow for it. Nothing
+  was seen on a phone.
 
 ### The canvas (`app/phone_layout.hpp`)
 

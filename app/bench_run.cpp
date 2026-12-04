@@ -1042,6 +1042,8 @@ std::string apotheca::probeSoundCard() {
 static void rendererRow() {
     const char* told = std::getenv(kRendererVariable);
     std::printf("  %-28s %s\n", "the screen (at start)", told && *told ? told : "not told (run by itself)");
+    const char* canvas = std::getenv(kCanvasVariable); // (the phone: its own size, so nothing is resampled)
+    std::printf("  %-28s %s\n", "the canvas (at start)", canvas && *canvas ? canvas : "not told (run by itself)");
 }
 
 static void soundCardRow() {

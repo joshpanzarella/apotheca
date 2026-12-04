@@ -10,6 +10,7 @@
 #include "apotheca/morph_rule.hpp" // macroSlid: the house's straight line for a macro
 #include "fx/halfband.hpp"
 #include "shapetaker/legion_core.hpp"
+#include "shapetaker/osc_helper.hpp" // processDCBlock: the module's DC blocker, as CLAIRAUDIENT's
 
 namespace apotheca {
 
@@ -114,6 +115,11 @@ struct Legion::State {
         // The module's pitch cache (its cachedOctaves / cachedPitchHz).
         float cachedOctaves = NAN, cachedHz = kC4Hz;
         lg::Voice voice;
+        // The DC blocker on the saws (kDcBlockHz, owner 2026-12-04): each side's last in and out. Emptied with the
+        // saws when a voice takes a free slot (start()): every way a key leaves (its release over, a steal's fade
+        // over, a key taken at once) frees the slot, and nothing reads a free slot's blocker before that.
+        float dcInL = 0.f, dcOutL = 0.f, dcInR = 0.f, dcOutR = 0.f;
+        void unblock() { dcInL = dcOutL = dcInR = dcOutR = 0.f; }
         bool sounding() const { return note >= 0; }
     };
 
@@ -135,6 +141,7 @@ struct Legion::State {
     Key keys[kKeys];
     float sampleRate = 48000.f;
     float slideK = 0.f;
+    float dcCoeff[4] = {};         // the blocker's at each OVERSAMPLE's working rate
     long clock = 0, rendered = 0;
     float gain = kOutputGain;
     std::uint32_t seedNext = 0, liveCount = 0;
@@ -144,7 +151,15 @@ struct Legion::State {
     Top topL, topR;
     int downTail = 0;              // samples the half-bands still ring after the last key (2X and up)
 
-    State() { load(presetPatch(0)); snap(); }
+    State() {
+        rateTo(sampleRate);
+        load(presetPatch(0));
+        snap();
+    }
+    void rateTo(float rate) {
+        sampleRate = rate;
+        for (int o = 0; o < 4; ++o) dcCoeff[o] = dcBlockCoeff(rate * static_cast<float>(1 << o));
+    }
 
     static LegionPatch presetPatch(int index) {
         LegionPatch p;
@@ -256,6 +271,7 @@ struct Legion::State {
         const int how = static_cast<int>(aim[Start]);
         if (!key.sounding()) {
             key.voice.reset(seed); // fresh saws on a free slot, each where its roll puts it
+            key.unblock();
             key.cachedOctaves = NAN;
             key.scatter = how == kStartAlign;
         } else {
@@ -301,6 +317,7 @@ struct Legion::State {
         start(k, note, velocity, from, seconds, seed);
     }
 
+    float blockCoeff = 0.f;        // dcCoeff at the OVERSAMPLE at work (render sets it each sample)
     // One key's saws for one sample at the working rate (`first`: the plain sample's first).
     lg::StereoFrame keySample(Key& key, bool first) {
         lg::VoiceInput in;
@@ -321,7 +338,19 @@ struct Legion::State {
         in.lock = now[Lock] >= 0.5f;
         in.scatter = first && key.scatter;
         if (in.scatter) key.scatter = false;
-        return key.voice.process(in, engine, table);
+        lg::StereoFrame f = key.voice.process(in, engine, table);
+        // THE DC BLOCKER (owner, 2026-12-04; the one place LEGION's 1X is not the module's). FEEDBACK 100 with
+        // HIGHPASS off leaves DC at -31 dBFS in the module's own voice. The module's kind of blocker at
+        // CLAIRAUDIENT's 2 Hz (its fix 3) takes it out and leaves the bass: -0.02 dB at 30 Hz. Per key, like
+        // CLAIRAUDIENT's per voice, so a voice that leaves takes its blocker with it (emptied with the saws); and
+        // BEFORE the envelope, so the envelope shapes a wave with no offset in it: a quick release does not leave
+        // the blocker's own undershoot (a thump at -31 dBFS falling over 80 ms) behind it, as a blocker after the
+        // envelope or on the mix would. So it runs at the working rate, not after the half-bands (they work on the
+        // keys' mix): its coefficient is the working rate's, and its response is the same at every OVERSAMPLE.
+        // A key struck again on its own slot keeps it, as it keeps its saws.
+        f.left = shapetaker::processDCBlock(f.left, key.dcInL, key.dcOutL, blockCoeff);
+        f.right = shapetaker::processDCBlock(f.right, key.dcInR, key.dcOutR, blockCoeff);
+        return f;
     }
 };
 
@@ -330,7 +359,7 @@ Legion::~Legion() = default;
 
 void Legion::prepare(float sampleRate) {
     State& s = *state_;
-    s.sampleRate = sampleRate > 0.f ? sampleRate : 48000.f;
+    s.rateTo(sampleRate > 0.f ? sampleRate : 48000.f);
     s.slideK = 1.f - std::exp(-1.f / (kKnobSeconds * s.sampleRate / 3.f)); // about 95% of the way in kKnobSeconds
     s.endLines();
     s.work();
@@ -419,6 +448,7 @@ void Legion::render(float* left, float* right, int frames) {
         s.engine.sampleTime = 1.f / s.engine.sampleRate;
         s.engine.highpass = s.now[Highpass] >= 0.5f;
         s.engine.scatterAligned = static_cast<int>(s.now[Start]) == kStartAlign;
+        s.blockCoeff = s.dcCoeff[octaves];
         float bufL[8] = {}, bufR[8] = {};
         bool any = false;
         for (int k = 0; k < kKeys; ++k) {

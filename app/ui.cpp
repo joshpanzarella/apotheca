@@ -3,6 +3,8 @@
 
 #include "fx_picture.hpp"
 #include "icons.hpp"
+#include "smooth_draw.hpp"
+#include "wave_outline.hpp"
 #include "instruments.hpp"
 
 #include <cctype>
@@ -20,6 +22,46 @@ void fill(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color c) {
     if (gDrawLog) gDrawLog->boxes.push_back({gDrawLog->drawn++, c.a == 255, x, y, w, h});
     SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
     scaled::fillRect(r, x, y, w, h);
+}
+
+void fillAtPitch(SDL_Renderer* r, int x, int y, int w, int h, int stepX, int stepY, int count, SDL_Color c) {
+    if (gDrawLog)
+        for (int i = 0; i < count; ++i) gDrawLog->boxes.push_back({gDrawLog->drawn++, c.a == 255, x + i * stepX, y + i * stepY, w, h});
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+    scaled::fillAtPitch(r, x, y, w, h, stepX, stepY, count);
+}
+
+void fillSpan(SDL_Renderer* r, int x, int y, int w, int h, float from, float to, SDL_Color c) {
+    if (!scaled::sharp() || w <= 0) {
+        fill(r, x, y, w, h, c);
+        return;
+    }
+    if (gDrawLog) gDrawLog->boxes.push_back({gDrawLog->drawn++, c.a == 255, x, y, w, h});
+    const scaled::Place& at = scaled::gPlace;
+    const SDL_Rect rows = scaled::rectFor(at, x, y, w, h);
+    const auto real = [&](float v) { // (a whole number where a box's edge falls; else exact)
+        return std::fabs(v - std::round(v)) < 1e-4f ? static_cast<float>(scaled::edgeX(at, std::round(v))) : static_cast<float>(at.x) + v * at.scale;
+    };
+    float a = real(from), b = real(to);
+    if (b < a) std::swap(a, b);
+    const int whole0 = static_cast<int>(std::ceil(a)), whole1 = static_cast<int>(std::floor(b));
+    const auto part = [&](int px, float covered) { // one column, lit by the part of it covered (blended, whatever the mode)
+        if (covered <= 0.f) return;
+        SDL_BlendMode was = SDL_BLENDMODE_NONE;
+        SDL_GetRenderDrawBlendMode(r, &was);
+        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(r, c.r, c.g, c.b, static_cast<Uint8>(std::lround(c.a * (covered > 1.f ? 1.f : covered))));
+        scaled::fillReal(r, px, rows.y, 1, rows.h);
+        SDL_SetRenderDrawBlendMode(r, was);
+    };
+    if (whole1 < whole0) { // within one pixel
+        part(whole1, b - a);
+        return;
+    }
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+    if (whole1 > whole0) scaled::fillReal(r, whole0, rows.y, whole1 - whole0, rows.h);
+    part(whole0 - 1, static_cast<float>(whole0) - a);
+    part(whole1, b - static_cast<float>(whole1));
 }
 
 void outline(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color c, int thickness) {
@@ -124,6 +166,12 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     // bar, each with an arrow pointing the way it goes.
     const auto arrow = [&](float ax, bool left) {
         SDL_SetRenderDrawColor(r, kBrass.r, kBrass.g, kBrass.b, 255);
+        if (scaled::sharp()) { // the phone: the triangle its columns make, smooth
+            const float a = static_cast<float>(static_cast<int>(ax)), m = kTopBarH / 2 + 0.5f;
+            const float left_[6] = {a, m, a + 5.f, m - 5.f, a + 5.f, m + 5.f}, right_[6] = {a + 5.f, m, a, m + 5.f, a, m - 5.f};
+            smooth::polygon(r, left ? left_ : right_, 3, kBrass);
+            return;
+        }
         for (int i = 0; i < 5; ++i) {
             const int px = static_cast<int>(ax) + (left ? i : 4 - i);
             scaled::line(r, px, kTopBarH / 2 - i, px, kTopBarH / 2 + i);
@@ -160,7 +208,10 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     // Tempo, then a triangle while playing or a square when stopped.
     const int markX = kScreenW - 20;
     SDL_SetRenderDrawColor(r, kPurple.r, kPurple.g, kPurple.b, 255);
-    if (project.playing) {
+    if (project.playing && scaled::sharp()) { // the phone: the triangle its rows make, smooth
+        const float mark[6] = {static_cast<float>(markX), 7.f, markX + 13.f, 13.5f, static_cast<float>(markX), 20.f};
+        smooth::polygon(r, mark, 3, kPurple);
+    } else if (project.playing) {
         for (int i = 0; i <= 12; ++i) scaled::line(r, markX, 7 + i, markX + (i <= 6 ? i : 12 - i) * 2, 7 + i);
     } else {
         fill(r, markX, 8, 10, 10, kStop);
@@ -262,7 +313,16 @@ void drawPlayhead(SDL_Renderer* r, const Playhead& head, Uint32 nowMs, int x, in
 
 void wavePicture(SDL_Renderer* r, const std::vector<float>& peaks, int x, int y, int w, int h, float start, float end, const std::vector<float>* lit) {
     const int count = static_cast<int>(peaks.size());
-    for (int i = 0; i < count; ++i) {
+    const auto played = [&](int i) {
+        const float at = static_cast<float>(i) / count;
+        return at >= start && at < end;
+    };
+    if (scaled::sharp()) // the phone: smooth bands at the real pixels (wave_outline.hpp), the same heights and colours
+        waveOutline(
+            r, count, static_cast<float>(x), static_cast<float>(w), y + h / 2.f,
+            [&](int i) { return 1.f + (played(i) && lit ? (*lit)[static_cast<std::size_t>(i)] : peaks[static_cast<std::size_t>(i)]) * (h - 1); },
+            [&](int i) { return played(i) ? kText : kLine; });
+    for (int i = 0; i < count && !scaled::sharp(); ++i) {
         const float at = static_cast<float>(i) / count;
         const bool played = at >= start && at < end;
         const float height = played && lit ? (*lit)[static_cast<std::size_t>(i)] : peaks[static_cast<std::size_t>(i)];
@@ -420,6 +480,18 @@ void drawKey(SDL_Renderer* r, const Fonts& fonts, float x, float textY, const ch
         } else {
             // A solid triangle, nine across, pointing the way.
             const int cx = static_cast<int>(x) + 4;
+            if (scaled::sharp()) { // the phone: the same triangle (its rows' outline), smooth
+                const float c = cx + 0.5f, m = midY + 0.5f;
+                const float shapes[4][6] = {{c, midY - 2.f, c + 5.f, midY + 3.f, c - 5.f, midY + 3.f},  // up
+                                            {c, midY + 3.f, c - 5.f, midY - 2.f, c + 5.f, midY - 2.f},  // down
+                                            {cx - 2.f, m, cx + 3.f, m - 5.f, cx + 3.f, m + 5.f},        // left
+                                            {cx + 3.f, m, cx - 2.f, m + 5.f, cx - 2.f, m - 5.f}};       // right
+                smooth::polygon(r, shapes[arrow], 3, color);
+                x += kArrowW;
+                first = false;
+                lastArrow = true;
+                return;
+            }
             for (int d = 0; d <= 4; ++d) {
                 if (arrow == 0) fill(r, cx - d, midY - 2 + d, 2 * d + 1, 1, color);      // up
                 else if (arrow == 1) fill(r, cx - d, midY + 2 - d, 2 * d + 1, 1, color); // down
@@ -435,12 +507,18 @@ void drawKey(SDL_Renderer* r, const Fonts& fonts, float x, float textY, const ch
 
 namespace {
 constexpr int kDie = 13; // a die's face, across
+constexpr float kDieCorner = 2.f; // on the phone, its corners' radius (the 1x die cuts one pixel off each)
 // "dice" as a picture, the way plugins show it: a die's face, five pips.
 bool isDice(const char* does) { return std::strcmp(does, "dice") == 0; }
 void drawDie(SDL_Renderer* r, int x, int y, SDL_Color color) {
+    static const int at[5][2] = {{3, 3}, {9, 3}, {6, 6}, {3, 9}, {9, 9}};
+    if (scaled::sharp()) { // the phone: a box with round corners and five round pips, smooth
+        smooth::roundRect(r, static_cast<float>(x), static_cast<float>(y), kDie, kDie, kDieCorner, color);
+        for (const auto& pip : at) smooth::disc(r, x + pip[0] + 0.5f, y + pip[1] + 0.5f, 1.5f, kPanel);
+        return;
+    }
     fill(r, x + 1, y, kDie - 2, kDie, color);
     fill(r, x, y + 1, kDie, kDie - 2, color); // (the corners off: a rounded square)
-    static const int at[5][2] = {{3, 3}, {9, 3}, {6, 6}, {3, 9}, {9, 9}};
     for (const auto& pip : at) fill(r, x + pip[0] - 1, y + pip[1] - 1, 3, 3, kPanel);
 }
 } // namespace
@@ -557,10 +635,10 @@ void valueBox(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, int h, c
         if (part > 1.f) part = 1.f;
         if (centre) {
             const int mid = bx + bw / 2, to = bx + static_cast<int>(std::round(bw * part));
-            fill(r, to < mid ? to : mid, by, to < mid ? mid - to : to - mid, 4, cursor ? accent : kDim);
+            fillSpan(r, to < mid ? to : mid, by, to < mid ? mid - to : to - mid, 4, static_cast<float>(mid), bx + bw * part, cursor ? accent : kDim);
             fill(r, mid, by - 2, 1, 8, kDim);
         } else {
-            fill(r, bx, by, static_cast<int>(std::round(bw * part)), 4, cursor ? accent : kDim);
+            fillSpan(r, bx, by, static_cast<int>(std::round(bw * part)), 4, static_cast<float>(bx), bx + bw * part, cursor ? accent : kDim);
         }
     }
     if (cursor) outline(r, x - 1, y - 1, w + 2, h + 2, accent, 2);
@@ -568,7 +646,8 @@ void valueBox(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, int h, c
 
 void displayBox(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, int h, const char* name, const char* value, bool cursor, bool held) {
     box(r, x, y, w, h, kBg, kLine);
-    for (int yy = y + 3; yy < y + h - 2; yy += 3) fill(r, x + 2, yy, w - 4, 1, kPanel); // the scan lines
+    // The scan lines: one every 3, at a pitch of whole real pixels on the phone (scaled::fillAtPitch).
+    fillAtPitch(r, x + 2, y + 3, w - 4, 1, 0, 3, h > 5 ? (h - 5 + 2) / 3 : 0, kPanel);
     const SDL_Color accent = held ? kBrass : kTeal;
     fonts.within(&Fonts::small, name, w - 14.f).draw(r, x + 7.f, y + 7.f, name, kDim);
     fonts.within(&Fonts::large, value, w - 14.f).draw(r, x + 7.f, y + 7.f + fonts.small.capHeight() + 8.f + boxValueDrop(h), value, cursor ? accent : kText);
@@ -590,6 +669,15 @@ void scopeStrip(SDL_Renderer* r, const Fonts& fonts, const Engine& engine) {
     float samples[kScopeSamples];
     engine.readScope(samples, count);
     SDL_SetRenderDrawColor(r, kTeal.r, kTeal.g, kTeal.b, 255);
+    if (scaled::sharp()) { // the phone: one smooth line through each sample's own height, not rounded to a 1x pixel
+        float xy[2 * kScopeSamples];
+        for (int i = 0; i < count; ++i) {
+            xy[2 * i] = x + 1.5f + static_cast<float>(w - 3) * static_cast<float>(i) / static_cast<float>(count - 1);
+            xy[2 * i + 1] = kScopeMiddle + 0.5f - scopeBent(samples[i]) * kScopeHalf;
+        }
+        scaled::polyline(r, xy, count, scaled::thinPixels(scaled::gPlace.scale) / scaled::gPlace.scale, 0.5f); // (a thin line's weight)
+        return;
+    }
     int lastX = x + 1, lastY = kScopeMiddle;
     for (int i = 0; i < count; ++i) {
         const int px = x + 1 + (w - 3) * i / (count - 1);
@@ -611,6 +699,16 @@ void scopeBox(SDL_Renderer* r, const Fonts& fonts, const Engine& engine, int x, 
     float samples[kScopeSamples];
     engine.readScope(samples, kScopeSamples);
     SDL_SetRenderDrawColor(r, kTeal.r, kTeal.g, kTeal.b, 255);
+    if (scaled::sharp()) { // the phone: one smooth line two wide (the two 1x passes' weight), at each sample's own height
+        float xy[2 * kScopeSamples];
+        const float half = (h - 2 * kScopeBoxInset) / 2.f;
+        for (int i = 0; i < kScopeSamples; ++i) {
+            xy[2 * i] = x + 2.5f + static_cast<float>(w - 5) * static_cast<float>(i) / static_cast<float>(kScopeSamples - 1);
+            xy[2 * i + 1] = y + h / 2 + 1.f - scopeBent(samples[i]) * half;
+        }
+        scaled::polyline(r, xy, kScopeSamples, 2.f, 0.5f);
+        return;
+    }
     int lastX = x + 2, lastY = y + h / 2;
     for (int i = 0; i < kScopeSamples; ++i) {
         const int px = x + 2 + (w - 5) * i / (kScopeSamples - 1);

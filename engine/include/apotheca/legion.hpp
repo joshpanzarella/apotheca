@@ -11,8 +11,9 @@
 //               roll gives (the strike's seed: takeSeed, so a bounce's TAKE rolls them); a key struck again
 //               runs on, or is scattered or aligned by START. One that finds no free slot steals the oldest
 //               let-go key, then the oldest, which fades 5 ms first.
-//   OVERSAMPLE  1X is the module's sums sample for sample. At 2X and up every key's saws are worked at that rate,
-//               summed, and brought down an octave at a time by the house's half-band filters (fx::Halfband):
+//   OVERSAMPLE  1X is the module's sums sample for sample (then the DC blocker, legion_rule.hpp). At 2X and up
+//               every key's saws are worked at that rate, summed, and brought down an octave at a time by the
+//               house's half-band filters (fx::Halfband):
 //               the saws' edges and the soft limit alias less; a short filter (legion.cpp's Top) then puts back
 //               the fall the module's own edge smoothing gives the top octave at 1X, so the tone is the module's.
 //   Knobs       every setting (the patch, a macro on it) slides there over about 10 ms, a sample at a time; a

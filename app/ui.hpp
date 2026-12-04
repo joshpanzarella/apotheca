@@ -184,6 +184,13 @@ inline constexpr const char* kUpdateReadyHint = "RESTART TO UPDATE";
 
 void fill(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color c);
 void outline(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color c, int thickness = 1);
+// `count` boxes w x h, the first at (x, y), each next `stepX`, `stepY` on: dashes, dots, scan lines. On the phone at a
+// pitch of whole real pixels, every box one size (scaled::fillAtPitch); at scale 1 the same as `count` fills.
+void fillAtPitch(SDL_Renderer* r, int x, int y, int w, int h, int stepX, int stepY, int count, SDL_Color c);
+// A level bar's lit part: at scale 1 the box (x, y, w, h) as fill draws it (the caller's own rounding). On the phone
+// from `from` to `to` (logical, exact: a whole number lands on its edge as a box does), its end pixel lit by the part
+// of it covered, a feathered end, so a bar moves by parts of a pixel; a bar of no length is the hairline fill draws.
+void fillSpan(SDL_Renderer* r, int x, int y, int w, int h, float from, float to, SDL_Color c);
 void box(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color inside, SDL_Color edge);
 SDL_Color faded(SDL_Color c, int alpha);
 

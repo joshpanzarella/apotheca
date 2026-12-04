@@ -6,8 +6,9 @@
 // module's `make test-legion`), so nothing of Rack's had to be replaced.
 //
 // Do not "tidy" the sums: the module is the reference (tools/shapetaker_compare/legion.sh runs the owner's
-// headers beside this one; at 1X the instrument's saws are the module's to the bit). What LEGION adds round
-// them (keys, the envelope, the oversampling at 2X and up) is engine/src/legion.cpp.
+// headers beside this one; at 1X the instrument's saws are the module's to the bit, but for the DC blocker after
+// them, owner 2026-12-04). What LEGION adds round them (keys, the DC blocker, the envelope, the oversampling at 2X
+// and up) is engine/src/legion.cpp.
 
 // ==== supersaw.hpp ====
 #include <algorithm>

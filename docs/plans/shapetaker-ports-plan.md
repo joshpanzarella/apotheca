@@ -692,6 +692,8 @@ Torsion, the other port asked for the same day, is **not started** (below, "What
   straight line over the engine's 512-sample tick (CLAIRAUDIENT's fix 4, from the start). The same however the
   block is cut (tested on every preset at 1X, and preset 0 at every OVERSAMPLE).
 - **Sleep**: no key, no work, exact zeros (at 2X and up the half-bands ring 64 samples first).
+- **A DC blocker on each key** (owner, 2026-12-04): the one place LEGION's 1X is not the module's. Below, "The DC
+  blocker".
 
 **Pages** (seventeen settings, every one once):
 
@@ -714,14 +716,17 @@ held at C3 is about -24 dBFS RMS (peaks about -10).
 
 ### How faithful (tools/shapetaker_compare/legion.sh, 2026-12-03)
 
-`legion.sh SHAPETAKER` builds the owner's own `src/legion/` headers beside Apotheca's engine and runs 11 settings
+`legion.sh SHAPETAKER` builds the owner's own `src/legion/` headers beside Apotheca's engine and runs 12 settings
 (as it comes at C4, A5 and C2 without the highpass; DETUNE 100 MIX 90; DRIFT 70; COUPLING +60 and -80; LOCK with
-DRIFT 40; FEEDBACK 60 and 100; everything at once), each held 1 s from one seed.
+DRIFT 40; FEEDBACK 60 and 100; everything at once; FEEDBACK 100 at C2 with no highpass, the DC, added 2026-12-04),
+each held 1 s from one seed. The 2X to 8X rows are from 2026-12-03, before the blocker; rerun on 2026-12-04 with it
+they are in the same range (0.01 to 0.24 dB), and the new twelfth is chaos there (3.0 to 3.1 dB).
 
 | What | Result |
 | --- | --- |
 | The port's core against the module's voice | **EQUAL to the bit**, all 11 (apart -359 to -363 dB) |
-| **1X**, the instrument (envelope at its top) against the module's voice x the same envelope x the gain | **EQUAL to the bit**, all 11 (-326 to -329 dB) |
+| **1X**, the instrument (envelope at its top) against the module's voice **through the port's DC blocker** x the same envelope x the gain | **EQUAL to the bit**, all 12 (-326 to -329 dB) |
+| 1X against the bare module (what the blocker changes) | bands below 16 kHz within **0.02 dB**, 11 of 12; the twelfth (FEEDBACK 100, no highpass) is told, not judged ("DC out"): its 25 and 31 Hz bands, 46 to 54 dB down, are the module's DC leaking through the window, and the blocker takes them down 3.3 and 0.2 dB; 0.01 dB from 40 Hz up |
 | 2X, 4X, 8X: third-octave bands below 16 kHz | within **0.01 to 0.24 dB** of the module's (16 to 20 kHz: within 0.09) |
 | 2X, 4X, 8X: FEEDBACK 100 with COUPLING +30 | 2.65, 4.12, 4.86 dB: **chaos**, not a fault (a hair's difference in the first sample grows; it is not judged) |
 
@@ -755,9 +760,59 @@ harmonics. It is the module's sound at any rate; with HIGHPASS off nothing reach
 `testLegionOversample` holds a C6 saw at 1X -35.9, 2X -59.9, 4X -78.9, 8X -85.3 dB (flat, not A-weighted).
 
 **DC** at the output, one key C2 to C5, the most (dBFS): -76 to -96 everywhere but **FEEDBACK 100 with HIGHPASS off:
--31** (the module's own: the port is the module to the bit at 1X; why the feedback leaves DC was not traced). The same at
-every OVERSAMPLE, so it is the module's, kept at 1X; not fixed (HIGHPASS is on as it comes, and a DC blocker after
-it would change the module's 1X). Open to the owner.
+-31** (the module's own: the port was the module to the bit at 1X; why the feedback leaves DC was not traced). The
+same at every OVERSAMPLE. **Fixed on 2026-12-04, the owner's call**: below, "The DC blocker". (The table above is
+from before it.)
+
+### The DC blocker (owner, 2026-12-04)
+
+The owner asked for the DC at FEEDBACK 100 to go, though the VCV module keeps it: **a deliberate departure from
+the module**, the only one at 1X.
+
+- **What**: the module's own kind of blocker (Shapetaker's `processDCBlock`, a one-pole highpass:
+  `y = x - x1 + c*y1`), at **2 Hz** (`kDcBlockHz` in `legion_rule.hpp`, `c = 1 - 2*pi*2/rate`): CLAIRAUDIENT's,
+  where it is also the one 1X departure (section 7, fix 3), and its cutoff.
+- **Where**: on each key's saws, both sides, **before the key's envelope**, at the working rate (48 kHz x
+  OVERSAMPLE), its coefficient that rate's (`dcCoeff`, one for each OVERSAMPLE, worked out in `prepare`). Not
+  after the half-bands, as asked first: they work on the keys' mix, and a blocker there would sit after the
+  envelopes, so a key let go quickly would leave the blocker's undershoot behind it (the -31 dBFS offset turned
+  over, falling over 80 ms: a thump). Per key and before the envelope, the envelope shapes a wave with no offset
+  in it. Per key is also CLAIRAUDIENT's way (per voice). The cost is two one-poles a key a working sample: nothing
+  beside the seven saws.
+- **Its state**: emptied with the saws when a voice takes a free slot (`start()`), which is every way a key leaves
+  and comes back (its release over, a steal's fade over, a key taken at once); nothing reads a free slot's
+  blocker in between. A key struck again on its own slot keeps it, as it keeps its saws. Plain members of the key:
+  nothing allocated. The same however the block is cut (`testLegionBlocks`, every preset and every OVERSAMPLE).
+- **DC, FEEDBACK 100, HIGHPASS off**, one key at C2, C3, C4, C5, the mean, the most (dBFS; a desk program over
+  `Legion::render`, seed 7; the -31 above is `tools/port_quality/legion.py`'s, its own seeds, not rerun):
+
+  | | 1X | 2X | 4X | 8X |
+  | --- | --- | --- | --- | --- |
+  | before (seconds 1 to 3) | -33.5 | -33.2 | -33.1 | -33.0 |
+  | after (seconds 1 to 3) | -60.7 | -60.9 | -61.0 | -61.0 |
+  | after (seconds 1 to 11) | -73.0 | | | -72.7 |
+
+  What is left after is not DC: it falls as the window grows (-73 to -98 over 10 s, by note), so it is the window
+  cutting the wave. With HIGHPASS on: -81 before, -83 after.
+- **The low end**: the blocker alone, a sine, every OVERSAMPLE: **-0.019 dB at 30 Hz, -0.007 dB at 50 Hz** (-0.04 at
+  20 Hz, -0.17 at 10 Hz). Through the instrument, one saw's fundamental against the module's voice unblocked, at 1X:
+  -0.017 dB at 30.9 Hz, -0.006 at 49 Hz (2X to 8X within 0.025 dB, which is the oversampling's own, not the
+  blocker's). Not audible as thinning; **not heard by anyone**.
+- **Settling**: the blocker's time constant is 80 ms; a key struck at FEEDBACK 100 with HIGHPASS off starts with
+  its offset and loses it over about a quarter of a second, as the module's highpass does its own.
+- **Tests** (`shapetaker_test`): `testLegionDcBlocked` (the mean under -50 dBFS at every OVERSAMPLE, seconds 1 to 3
+  and 0.3 to 1.3; the fundamental at 30.9 and 49 Hz within 0.05 dB of the bare module), `testLegionFreshSlot` (a key
+  on a slot that had gone quiet is the same to the bit as on a fresh synth, the blocker full of the old key's offset),
+  `testLegion1XIsTheCore` (now the core through the same blocker, a fifth setup at FEEDBACK 100 with no highpass).
+  **`testLegionSum` remade**: 0xc7e6b468892f6e7f to 0x25329c619c385906 (preset 4, Gathering, three keys, then
+  FEEDBACK 0.8: the blocker's change to every key's sound, the low end's phase below 10 Hz and any offset).
+  `testLegionFreshSlot` also holds that a key struck again on its own slot keeps its blocker.
+- **Mutation testing** (12 mutants, all killed): the blocker off; on the left side only; the cutoff at 10 Hz (the
+  module's own blocker's) and at 0.5 Hz; the coefficient 0.995 (CLAIRAUDIENT's start value), the output rate's at
+  every OVERSAMPLE, an octave off, and 1; the state not emptied on a fresh slot, only its outs emptied, only its ins;
+  the blocker emptied on every strike (killed by the struck-again check, added for it: it lived at first).
+- **Not done**: not heard by anyone; not run on the phone. `tools/port_quality/legion.py dc` was not rerun (the
+  numbers above are from a desk program over `Legion::render`).
 
 **Zipper**: a macro swept by a MOD (a value every 512 samples), the knob as the saws see it, its ripple above 70 Hz:
 DETUNE -58.4 / -75.9 dB (a 0.1 s / 0.5 s sweep), MIX -59.3 / -80.3, COUPLING -59.1 / -82.0. The line and the glide

@@ -29,9 +29,14 @@ void roundFrame(SDL_Renderer* r, float x, float y, float w, float h, float radiu
 // A lamp's glow: `colour` at `alpha` (0..1) in the middle, fading to nothing at `radius` (plain alpha blending, so it
 // screens toward the colour and never adds past it: the Nocturne lesson, docs/plans/iphone-hardware-look.md 1.1).
 void glow(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour, float alpha);
-// A line through `count` points (x, y pairs, logical), `width` wide, in one draw: each piece a stroke, so a trace of
-// 256 points is one call, not 256.
-void polyline(SDL_Renderer* r, const float* xy, int count, float width, SDL_Color colour);
+// A line through `count` points (x, y pairs, logical), `width` wide, in one draw (a trace of 256 points is one call,
+// not 256). One strip: its corners mitred (one sharper than a mitre three half widths long ends square on each side),
+// so no pixel is covered twice and a see-through line is the same shade all along. Its two ends go on `cap` (logical)
+// past the first and last points; a line that comes back to its first point is a loop, with no ends.
+void polyline(SDL_Renderer* r, const float* xy, int count, float width, SDL_Color colour, float cap = 0.f);
+// The area between two lines down the screen: at x[i], from top[i] to bottom[i] (logical; either way round), filled,
+// with its top and bottom feathered. A curve's area under it; a recording's outline, top and bottom.
+void band(SDL_Renderer* r, const float* x, const float* top, const float* bottom, int count, SDL_Color colour);
 
 // A filled convex polygon through `count` points (x, y pairs, logical; round either way), its edge feathered.
 void polygon(SDL_Renderer* r, const float* xy, int count, SDL_Color colour);

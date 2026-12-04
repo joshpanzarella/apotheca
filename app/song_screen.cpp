@@ -1,4 +1,6 @@
 #include "song_screen.hpp"
+#include "draw_scale.hpp"
+#include "smooth_draw.hpp"
 
 #include <algorithm>
 #include "instruments.hpp"
@@ -23,6 +25,7 @@ constexpr int kNumberW = 26, kRepeatW = 38, kColumnsLeft = 8 + kNumberW + kRepea
 constexpr float kSceneTempoPerSecond = 90.f; // L1 held on a repeat count: BPM a second (the drum grid's tempo row's)
 constexpr float kSceneStepsPerSecond = 3.f;  // A held on a repeat count, sideways, after the first click: the scene's steps
 constexpr float kCellBarsPerSecond = 3.f, kTransposesPerSecond = 2.f; // A held on a cell, after the first: its length, an octave
+constexpr float kCellDotR = 1.13f; // SONG's drum dots on the phone: round, the 2 x 2 box's area (batch 8 of docs/plans/iphone-sharp-drawing.md)
 
 
 // The columns share the width of the screen: few tracks, wide columns. The
@@ -1075,6 +1078,11 @@ void SongScreen::drawSongEnd(SDL_Renderer* r, int cx, int cy, int end, SDL_Color
     }
     outline(r, cx - 9, cy - 5, 18, 12, color, 2);
     fill(r, cx + 1, cy - 5, 6, 2, kBg); // a gap in the ring's top, where it comes round...
+    if (scaled::sharp()) { // the phone: the arrowhead its columns make, smooth
+        const float head[6] = {cx + 1.f, cy - 8.5f, cx + 6.f, cy - 3.5f, cx + 1.f, cy + 1.5f};
+        smooth::polygon(r, head, 3, color);
+        return;
+    }
     for (int i = 0; i < 5; ++i) fill(r, cx + 1 + i, cy - 8 + i, 1, 9 - 2 * i, color); // ...to an arrowhead pointing on
 }
 
@@ -1362,7 +1370,10 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
                 for (int step = 0; step < kSteps; ++step)
                     if (p.level[lane][step] > 0.f) {
                         const int alpha = 90 + static_cast<int>(165 * p.level[lane][step]);
-                        fill(r, x + 3 + static_cast<int>((at * kSteps + step) * stepW), y + 4 + lane * 4, 2, 2, faded(kText, again ? alpha * 6 / 10 : alpha));
+                        if (scaled::sharp()) // the phone: a round dot at the step's own place (no 1x rounding), the 2 x 2 box's size
+                            smooth::disc(r, x + 3.f + (at * kSteps + step) * stepW + 1.f, y + 5.f + lane * 4, kCellDotR, faded(kText, again ? alpha * 6 / 10 : alpha));
+                        else
+                            fill(r, x + 3 + static_cast<int>((at * kSteps + step) * stepW), y + 4 + lane * 4, 2, 2, faded(kText, again ? alpha * 6 / 10 : alpha));
                     }
         } else {
             NoteEvent notes[kMaxNotes];

@@ -837,7 +837,23 @@ document.addEventListener('change', e => {
 $('find').oninput = () => { filter = $('find').value.trim().toLowerCase(); drawRecordings(); };
 
 // ---- sending ----
-const queue = []; let busy = false;
+const queue = []; let busy = false, following = null;
+// Where the list goes as files send. view: the list's top and bottom on the screen and how far it is scrolled; row:
+// the row sending now; prev: the row that was sending before, or null at the start. Gives the list's new scroll, or
+// null to leave it. Once the row sending now has gone past the bottom (every row above it green), the next set comes
+// up with it at the top. If the one before was out of sight, the player scrolled away to look: it is left alone.
+function pageTo(view, row, prev) {
+  if (prev && (prev.bottom <= view.top || prev.top >= view.bottom)) return null;
+  if (row.top >= view.top && row.bottom <= view.bottom) return null;
+  return Math.max(0, view.scroll + row.top - view.top);
+}
+function follow(li) {
+  const log = $('log'), prev = following && following.isConnected ? following.getBoundingClientRect() : null;
+  following = li;
+  if (log.scrollHeight <= log.clientHeight) return; // the list does not scroll here: nothing to move
+  const v = log.getBoundingClientRect(), to = pageTo({top: v.top, bottom: v.bottom, scroll: log.scrollTop}, li.getBoundingClientRect(), prev);
+  if (to != null) log.scrollTop = to; // a jump, not a glide: a glide still moving when the next file starts would read as the player's own scroll
+}
 function send(files, folder) {
   let shown = false;
   for (const file of files) {
@@ -864,6 +880,7 @@ async function run() { // one after another: the handheld takes one at a time
     if (lot && lot.stopped) continue;
     if (lot) lot.n.what.textContent = lot.title + ': ' + (lot.done + lot.failed + 1) + ' of ' + lot.total + ', ' + job.name;
     job.n.state.textContent = 'sending';
+    follow(job.n.li);
     const r = await new Promise(done => {
       const x = new XMLHttpRequest();
       x.open('PUT', job.url);
@@ -889,7 +906,7 @@ async function run() { // one after another: the handheld takes one at a time
     job.n.li.className = r.ok ? 'ok' : 'no';
     job.n.state.textContent = r.ok ? r.text + (job.replaces && r.text == 'saved' ? ' (in place of the old one)' : '') : 'refused: ' + r.text;
   }
-  busy = false;
+  busy = false; following = null;
   list();
 }
 function target() { // the folder chosen under RECORDINGS GO IN, or null if it is not a name that will do
