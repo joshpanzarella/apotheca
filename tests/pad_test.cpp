@@ -273,13 +273,25 @@ void testPadDrumSilent() {
 } // namespace
 
 // The PADS tab on drums: each button its lane, heard and (armed, playing) written.
+// The pads go round both diamonds the same way from the left (owner, 2026-12-04): Y X A B, then LEFT UP RIGHT
+// DOWN; and each pad's chip names the button that plays it.
+void testPadsGoRoundTheSameWay() {
+    const Button order[PadsScreen::kPads] = {Button::Y, Button::X, Button::A, Button::B,
+                                             Button::Left, Button::Up, Button::Right, Button::Down};
+    const char* words[PadsScreen::kPads] = {"Y", "X", "A", "B", "LEFT", "UP", "RIGHT", "DOWN"};
+    for (int pad = 0; pad < PadsScreen::kPads; ++pad) {
+        CHECK(PadsScreen::padIndex(order[pad]) == pad);
+        CHECK(std::string(PadsScreen::padKey(pad)) == words[pad]);
+    }
+}
+
 void testControllerPadsDrums() {
     Rig rig(TrackKind::Drums);
     rig.app.session().view = View::Pads;
     rig.arm();
     rig.play();
     rig.frames(3);
-    const SDL_Keycode keys[PadsScreen::kPads] = {B, Y, A, X, UP, RIGHT, DOWN, LEFT};
+    const SDL_Keycode keys[PadsScreen::kPads] = {Y, X, A, B, LEFT, UP, RIGHT, DOWN};
     for (int i = 0; i < PadsScreen::kPads; ++i) rig.tap(keys[i]);
     rig.frames(10); // (a hit in a step's second half is written once the next step begins: a step is 8 frames)
     for (int lane = 0; lane < kDrumLanes; ++lane) {
@@ -290,13 +302,13 @@ void testControllerPadsDrums() {
     // ...and sounded at once (stopped: only the pad plays, nothing written).
     rig.tap(START);
     CHECK(!rig.project().playing);
-    rig.key(B, true);
+    rig.key(Y, true);
     std::vector<float> out(2 * 4000);
     rig.engine->render(out.data(), 4000);
     float peak = 0.f;
     for (float s : out) peak = std::fmax(peak, std::fabs(s));
     CHECK(peak > 0.1f);
-    rig.key(B, false);
+    rig.key(Y, false);
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 0);
 }
@@ -308,11 +320,11 @@ void testControllerPadsMelodic() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.tap(B);
+    rig.tap(Y);
     int slot = findNote(rig.notes(), 60);
     CHECK(slot >= 0); // chromatic default: C4
     if (slot >= 0) CHECK(rig.notes().notes[slot].length == 1.f);
-    rig.tap(Y);
+    rig.tap(X);
     CHECK(findNote(rig.notes(), 61) >= 0);
     CHECK(rig.app.pads().heldCount() == 0);
 }
@@ -325,9 +337,9 @@ void testControllerPadsScale() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.tap(B);
-    CHECK(findNote(rig.notes(), 60) >= 0); // C
     rig.tap(Y);
+    CHECK(findNote(rig.notes(), 60) >= 0); // C
+    rig.tap(X);
     CHECK(findNote(rig.notes(), 62) >= 0); // D, not C#
 }
 
@@ -354,7 +366,7 @@ void testControllerPadsFrozen() {
     rig.play();
     rig.frames(3);
     rig.project().tracks[1].frozen = true;
-    rig.tap(B);
+    rig.tap(Y);
     bool hit = false;
     for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[0][step] > 0.f;
     CHECK(!hit && std::string(rig.session().saidText()) == "UNFREEZE FIRST");
@@ -366,7 +378,7 @@ void testControllerPadsSilent() {
         rig.app.session().view = View::Pads;
         rig.play();
         rig.frames(3);
-        rig.tap(B);
+        rig.tap(Y);
         bool hit = false;
         for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[0][step] > 0.f;
         CHECK(!hit);
@@ -376,7 +388,7 @@ void testControllerPadsSilent() {
         rig.app.session().view = View::Pads;
         rig.arm();
         rig.frames(3);
-        rig.tap(B);
+        rig.tap(Y);
         CHECK(findNote(rig.notes(), 60) < 0);
     }
 }
@@ -388,11 +400,11 @@ void testControllerPadsReleaseHidden() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.key(B, true);
+    rig.key(Y, true);
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 1);
     rig.app.session().view = View::Song;
-    rig.key(B, false);
+    rig.key(Y, false);
     rig.frames(2);
     CHECK(rig.app.pads().heldCount() == 0);
     CHECK(findNote(rig.notes(), 60) >= 0);
@@ -530,12 +542,12 @@ void testPadSymbols() {
     CHECK(inMark(pads, 7, ui::kBrass) == 0); // past the pack's end: silent, no mark
     // Held: the ground's colour on teal.
     rig.project().tracks[1].padPage = 0;
-    rig.key(B, true);
+    rig.key(Y, true);
     rig.frames(1);
     canvas.clear();
     rig.app.draw(canvas.r, *canvas.fonts);
     CHECK(inMark(pads, 0, ui::kBg) == alchemy::pixelsAt1x(alchemy::padSymbol(1, 0), r1x));
-    rig.key(B, false);
+    rig.key(Y, false);
     rig.frames(1);
     // NOTES: the same symbols, pad by pad.
     rig.project().tracks[1].padPlay = kPadNotes;
@@ -883,7 +895,7 @@ void testPadsChordRecords() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.tap(RIGHT); // pad 6: Am
+    rig.tap(UP); // pad 6: Am
     const int a = findNote(rig.notes(), 69), c = findNote(rig.notes(), 72), e = findNote(rig.notes(), 76);
     CHECK(a >= 0 && c >= 0 && e >= 0);
     CHECK(rig.notes().used() == 3);
@@ -896,18 +908,18 @@ void testPadsChordRecords() {
     rig.project().tracks[1].padPlay = kPadChordNotes;
     CHECK(rig.app.pads().padPitch(0) == 69 && rig.app.pads().padPitch(1) == 72 && rig.app.pads().padPitch(3) == 81);
     rig.project().tracks[1].padPlay = kPadChords, rig.project().tracks[1].padPage = 1;
-    rig.tap(UP); // pad 5 of the second page: the pack's 13th, Am7
+    rig.tap(LEFT); // pad 5 of the second page: the pack's 13th, Am7
     CHECK(rig.project().tracks[1].padChord == 12);
     const int used = rig.notes().used();
-    rig.tap(DOWN); // pad 7 of the second page: past the pack's end, silent
+    rig.tap(RIGHT); // pad 7 of the second page: past the pack's end, silent
     CHECK(rig.project().tracks[1].padChord == 12 && rig.notes().used() == used);
     rig.project().tracks[1].padPlay = kPadChordNotes;
     CHECK(rig.app.pads().padPitch(3) == 67 + 12); // Am7's 7th, G5
     // NOTES and CHORD NOTES pads leave the chord as it is.
-    rig.tap(B);
+    rig.tap(Y);
     CHECK(rig.project().tracks[1].padChord == 12);
     rig.project().tracks[1].padPlay = kPadNotes;
-    rig.tap(B);
+    rig.tap(Y);
     CHECK(rig.project().tracks[1].padChord == 12);
     CHECK(rig.app.pads().heldCount() == 0);
 }
@@ -934,7 +946,7 @@ void testPadsFollowThePack() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.tap(Y);
+    rig.tap(X);
     for (int k : {62, 66, 69, 73, 76}) CHECK(findNote(rig.notes(), k) >= 0);
     CHECK(rig.project().tracks[1].padChord == 1);
 }
@@ -950,13 +962,13 @@ void testPadsSharedKeys() {
     rig.play();
     rig.frames(3);
     const int start = rig.project().playStep;
-    rig.key(B, true); // C: 60 64 67
+    rig.key(Y, true); // C: 60 64 67
     rig.key(A, true); // Em: 64 67 71
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 2);
     CHECK(rig.notes().used() == 4); // 60 64 67 71: the shared two once
     for (int i = 0; i < 500 && rig.project().playStep < start + 2 && rig.project().playStep >= start; ++i) rig.frames(1);
-    rig.key(B, false);
+    rig.key(Y, false);
     rig.frames(1);
     const int mid = rig.project().playStep;
     for (int i = 0; i < 500 && rig.project().playStep < mid + 2 && rig.project().playStep >= mid; ++i) rig.frames(1);
@@ -972,7 +984,7 @@ void testPadsSharedKeys() {
     CHECK(length(67) == length(64) && length(71) == length(64));
     // The second pad pressed a step later: its shared keys are already sounding and written, so nothing is struck or
     // written again (a second key-on would leave a voice the one key-off cannot end).
-    rig.key(B, true);
+    rig.key(Y, true);
     rig.frames(1);
     const int at = rig.project().playStep;
     for (int i = 0; i < 500 && rig.project().playStep == at; ++i) rig.frames(1);
@@ -980,7 +992,7 @@ void testPadsSharedKeys() {
     rig.key(A, true);
     rig.frames(1);
     CHECK(rig.notes().used() == before + 1); // Em's B alone: its E and G are C's, still held
-    rig.key(B, false);
+    rig.key(Y, false);
     rig.key(A, false);
     rig.frames(1);
     CHECK(rig.app.pads().heldCount() == 0);
@@ -994,7 +1006,7 @@ void testPadsDrumsUnaffected() {
     rig.arm();
     rig.play();
     rig.frames(3);
-    rig.tap(Y);
+    rig.tap(X);
     bool hit = false;
     for (int step = 0; step < kSteps; ++step) hit = hit || rig.drums().level[1][step] > 0.f;
     CHECK(hit);
@@ -1197,7 +1209,7 @@ void testPadsStartHoldRecords() {
     rig.frames(40); // (past the take's first steps)
     int before = 0, after = 0;
     for (int s = 0; s < kSteps; ++s) before += rig.drums().level[0][s] > 0.f ? 1 : 0;
-    rig.tap(B);
+    rig.tap(Y);
     rig.frames(10); // (written on the nearest step: in a step's second half, once the next begins)
     for (int s = 0; s < kSteps; ++s) after += rig.drums().level[0][s] > 0.f ? 1 : 0;
     CHECK(after == before + 1);
@@ -1319,13 +1331,13 @@ void testPadsNearestStep() {
     for (int s = 0; s < kSteps; ++s) rig.drums().level[0][s] = 0.f;
     // Early in step 5: on step 5, at once.
     CHECK(waitFor(5, false));
-    rig.key(B, true);
-    rig.key(B, false);
+    rig.key(Y, true);
+    rig.key(Y, false);
     CHECK(lane0() == std::vector<int>({5}));
     // Late in step 15, the bar's last: not on 15, and on step 1 (0) of the next bar once it begins.
     CHECK(waitFor(15, true));
-    rig.key(B, true);
-    rig.key(B, false);
+    rig.key(Y, true);
+    rig.key(Y, false);
     CHECK(lane0() == std::vector<int>({5})); // (its step has not begun yet)
     for (int i = 0; i < 20 && rig.project().playStep == 15; ++i) rig.frames(1);
     rig.frames(1);
@@ -1407,6 +1419,7 @@ int main() {
     testPadStaleHold();
     testPadDrums();
     testPadDrumSilent();
+    testPadsGoRoundTheSameWay();
     testControllerPadsDrums();
     testControllerPadsMelodic();
     testControllerPadsScale();

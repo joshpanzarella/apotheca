@@ -29,7 +29,7 @@ static int failures = 0;
 
 namespace {
 
-const SDL_Keycode B = SDLK_z, START = SDLK_RETURN;
+const SDL_Keycode Y = SDLK_a, START = SDLK_RETURN;
 constexpr int kPiece = 16;  // samples rendered at a time
 constexpr int kFrame = 256; // samples between the app's looks (a pass)
 
@@ -142,8 +142,8 @@ void pressAtTheOne(Rig& rig, long length, long offset, bool drums, bool fresh = 
         rig.run(to);
     }
     if (drums) {
-        rig.key(B, true); // the PADS tab's first pad: lane 1
-        rig.key(B, false);
+        rig.key(Y, true); // the PADS tab's first pad: lane 1
+        rig.key(Y, false);
     } else {
         rig.session().padNoteOn(60, 0.8f);
         rig.session().padNoteOff(60);
@@ -199,8 +199,8 @@ void testCountInEarlyIsNotWritten() {
     stop.until([&] { return stop.engine->countingIn() > 0; });
     stop.run(length - step / 4);
     stop.look();
-    stop.key(B, true);
-    stop.key(B, false);
+    stop.key(Y, true);
+    stop.key(Y, false);
     stop.key(START, true);
     stop.look();
     stop.key(START, false);
@@ -231,8 +231,8 @@ void testWrapLandsOnTheOne() {
                 else
                     rig.run(step * 3 / 4);
                 if (drums) {
-                    rig.key(B, true);
-                    rig.key(B, false);
+                    rig.key(Y, true);
+                    rig.key(Y, false);
                 } else {
                     rig.session().padNoteOn(60, 0.8f);
                     rig.session().padNoteOff(60);
@@ -255,8 +255,8 @@ void testMidBarStaleLook() {
     rig.look();
     rig.looking = false;
     CHECK(rig.until([&] { return rig.engine->playStep() == 4; }) >= 0);
-    rig.key(B, true);
-    rig.key(B, false);
+    rig.key(Y, true);
+    rig.key(Y, false);
     rig.looking = true;
     rig.frames(20);
     CHECK(rig.lane0() == std::vector<int>({4}));

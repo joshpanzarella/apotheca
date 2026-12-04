@@ -33,6 +33,15 @@ is the first real test: see "When it fails" below.
    ```
    cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 -DAPOTHECA_BUNDLE_ID=com.yourname.apotheca
    ```
+   **If it says `iphoneos is not an iOS SDK`**, the Mac points at the Command Line Tools instead of Xcode (the
+   owner's first try, 2026-12-04). Point it at Xcode, then check, then delete `build-ios` and run the command again:
+   ```
+   sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+   sudo xcodebuild -runFirstLaunch
+   xcrun --sdk iphoneos --show-sdk-path
+   ```
+   The last line prints a path ending in `iPhoneOS18.x.sdk` or newer. If it errors, the iOS part is not in Xcode yet:
+   Xcode > Settings > Components > iOS.
    The first time it downloads SDL2 2.32.10 (the library that talks to the screen, the sound and the controller)
    from SDL's GitHub page. That takes a minute. It ends with `-- Build files have been written to: .../build-ios`.
 6. **Open it**: `open build-ios/apotheca.xcodeproj`

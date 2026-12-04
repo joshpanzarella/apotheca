@@ -1940,9 +1940,10 @@ MIDI device it sees.
 ## PADS: playing on the device
 
 The PADS tab (right of PATTERN: one R2 from the grid) is the controller as an instrument, for
-playing right on the device where there is no keyboard. Eight pads: B Y A X
-on the top row (as a right thumb plays them: on a drum track B the kick, Y the snare, A the closed hat, X the open hat), the D-pad's Up Right Down Left
-below. On a drum track each pad has its own mark (a dot, a ring, diamonds, a triangle, a square, bars, a star); on a
+playing right on the device where there is no keyboard. Eight pads: Y X A B
+on the top row (on a drum track Y the kick, X the snare, A the closed hat, B the open hat), the D-pad's Left Up Right Down
+below: **both go round their diamond the same way**, from the left one to the top, the right and the bottom, so Y
+and LEFT play the first pad of their row, X and UP the second. On a drum track each pad has its own mark (a dot, a ring, diamonds, a triangle, a square, bars, a star); on a
 synth track each wears an **alchemical symbol** (Sol, Luna, Mercury ... forty of them), the track's own: the same
 every time you open the song, never two alike on one page, and in CHORDS each chord keeps its symbol. The marks are
 purple on the top row and brass below, so you find a pad by its shape as well as its words. The button that plays

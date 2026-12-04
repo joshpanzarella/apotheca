@@ -742,16 +742,16 @@
       "manual": "#pads-playing-on-the-device", "clip": "manual-pads-record"
     },
     "pads.face": {
-      "title": "B Y A X PADS",
+      "title": "Y X A B PADS",
       "overview": "Four pads on the face buttons. Each shows what it plays: a chord's name and its notes, a key, or a drum.",
-      "buttons": [{"key": "B / Y / A / X", "does": "play, for as long as held"}],
+      "buttons": [{"key": "Y / X / A / B", "does": "play, for as long as held"}],
       "tip": "Holding one pad does not cut the others. On a drum track the pads are the eight lanes.",
       "manual": "#pads-playing-on-the-device", "clip": "manual-pads-play"
     },
     "pads.dpad": {
       "title": "D-PAD PADS",
-      "overview": "Four more pads on the D-pad, in the order up, right, down, left.",
-      "buttons": [{"key": "UP DOWN", "does": "pads 5 and 7"}, {"key": "LEFT RIGHT", "does": "pads 8 and 6"}],
+      "overview": "Four more pads on the D-pad, in the order left, up, right, down: the same way round as Y, X, A, B.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "pads 5 and 7"}, {"key": "UP DOWN", "does": "pads 6 and 8"}],
       "tip": "A chord pad records its notes as separate notes, all on the step it was played in.",
       "manual": "#pads-playing-on-the-device", "clip": "manual-pads-play"
     },

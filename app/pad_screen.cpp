@@ -22,9 +22,9 @@ constexpr float kPadLevel = kPlacedLevel; // as loud as X's key (project.hpp)
 constexpr Uint32 kLetGoWindowMs = 100;    // a let-go missed while hidden ends no note (the roll's X)
 constexpr float kSymbolPart = 0.13f;      // a melodic pad's symbol reaches this part of the pad's height from its middle
 
-// The face buttons as a right thumb plays them (owner, 2026-12-02: "for righties, we have to make B the kick, Y the
-// snare, A the closed hat, and X the open hat"): pads 1 to 4 are B, Y, A, X.
-const char* kPadKeys[PadsScreen::kPads] = {"B", "Y", "A", "X", "UP", "RIGHT", "DOWN", "LEFT"};
+// Pads 1 to 4 are Y, X, A, B and 5 to 8 LEFT, UP, RIGHT, DOWN: both diamonds round the same way from the left
+// (owner, 2026-12-04, "so all the directions match"; it was B, Y, A, X for a right thumb from 2026-12-02).
+const char* kPadKeys[PadsScreen::kPads] = {"Y", "X", "A", "B", "LEFT", "UP", "RIGHT", "DOWN"};
 
 // ---- each pad's mark (owner, 2026-12-02: "a more abstract kind of looking icon for each of the pads") -------------
 // Eight plain shapes, one a pad, whatever the track plays: a filled circle, a ring round a dot, a small diamond, an
@@ -143,17 +143,21 @@ PadsScreen::PadsScreen(Session& session) : session_(session), engine_(session.en
 
 int PadsScreen::padIndex(Button b) {
     switch (b) {
-    case Button::B: return 0; // the kick (pads 1 to 4: B, Y, A, X; owner, 2026-12-02, for a right thumb)
-    case Button::Y: return 1; // the snare
+    // Round the diamond, the buttons and the D-pad the same way (owner, 2026-12-04: "so all the directions match"):
+    // the left one first, then the top, the right, the bottom. Y is the face buttons' left, as LEFT is the D-pad's.
+    case Button::Y: return 0; // the kick
+    case Button::X: return 1; // the snare
     case Button::A: return 2; // the closed hat
-    case Button::X: return 3; // the open hat
-    case Button::Up: return 4;
-    case Button::Right: return 5;
-    case Button::Down: return 6;
-    case Button::Left: return 7;
+    case Button::B: return 3; // the open hat
+    case Button::Left: return 4;
+    case Button::Up: return 5;
+    case Button::Right: return 6;
+    case Button::Down: return 7;
     default: return -1;
     }
 }
+
+const char* PadsScreen::padKey(int pad) { return pad >= 0 && pad < kPads ? kPadKeys[pad] : ""; }
 
 SDL_Rect PadsScreen::padRect(int pad) const {
     const int w = (kScreenW - 16 - (kPadCols - 1) * kPadGap) / kPadCols;
