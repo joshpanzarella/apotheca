@@ -2082,9 +2082,12 @@ static void testTorsionLevelSetting() {
 
 // A ninth key steals the oldest: it fades in 5 ms first, then the new key plays on that slot from fresh (its chorus
 // emptied, as the module does). Against the same keys on a synth with room.
-static void testTorsionStealFade() {
+// CHORUS off and on: a stolen slot's chorus is emptied, so the stealing key is a fresh one either way.
+static void testTorsionStealFade(int chorus) {
     auto a = torsionSynth(), b = torsionSynth(), c = torsionSynth();
-    for (Torsion* s : {a.get(), b.get(), c.get()}) s->setSetting(torsion::Oversample, 0), s->setSetting(torsion::SustainStage, 1), s->setSetting(torsion::Vintage, 0);
+    for (Torsion* s : {a.get(), b.get(), c.get()})
+        s->setSetting(torsion::Oversample, 0), s->setSetting(torsion::SustainStage, 1), s->setSetting(torsion::Vintage, 0),
+            s->setSetting(torsion::Chorus, chorus);
     std::vector<float> la, ra, lb, rb, lc, rc;
     for (int k = 0; k < torsion::kKeys; ++k) a->noteSeed(100 + k), a->noteOn(48 + k, 1.f);
     for (int k = 1; k < torsion::kKeys; ++k) b->noteSeed(100 + k), b->noteOn(48 + k, 1.f);
@@ -2099,19 +2102,35 @@ static void testTorsionStealFade() {
         return dc / (cc + 1e-30);
     };
     const double first = share(0, 48), last = share(192, 240);
-    if (gMeasure) std::printf("TORSION a stolen key: %.3f of it at first, %.3f at the end of its fade\n", first, last);
-    CHECK(std::fabs(first - 0.9) < 0.06 && std::fabs(last - 0.1) < 0.06);
+    if (gMeasure) std::printf("TORSION a stolen key (CHORUS %d): %.3f of it at first, %.3f at the end of its fade\n", chorus, first, last);
+    if (chorus == 0) CHECK(std::fabs(first - 0.9) < 0.06 && std::fabs(last - 0.1) < 0.06);
     // Then the new key (70) is a fresh one: A less B is a key 70 alone, seed 7.
     auto d = torsionSynth();
     d->setSetting(torsion::Oversample, 0), d->setSetting(torsion::SustainStage, 1), d->setSetting(torsion::Vintage, 0);
+    d->setSetting(torsion::Chorus, chorus);
     std::vector<float> ld, rd;
     renderBlocks(*d, ld, rd, 2400 + 241, 0);
     d->noteSeed(7), d->noteOn(70, 1.f);
     renderBlocks(*d, ld, rd, 2400 - 241, 0);
     double worst = 0.0;
     for (std::size_t i = 241; i < 2400; ++i) worst = std::max(worst, std::fabs(static_cast<double>(la[i]) - lb[i] - ld[i - 241]));
-    if (gMeasure) std::printf("TORSION the stealing key against a fresh one: worst %.3g\n", worst);
-    CHECK(worst < 1e-5);
+    if (gMeasure) std::printf("TORSION the stealing key against a fresh one (CHORUS %d): worst %.3g\n", chorus, worst);
+    if (chorus == 0) CHECK(worst < 1e-5);
+    // Nothing of the stolen key is left once its fade is done (its chorus emptied too): a stolen 47 and a stolen 48
+    // sound the same from there, to the bit. (With CHORUS on, B's keys sit on other slots, so A less B is no oracle.)
+    auto e = torsionSynth();
+    e->setSetting(torsion::Oversample, 0), e->setSetting(torsion::SustainStage, 1), e->setSetting(torsion::Vintage, 0);
+    e->setSetting(torsion::Chorus, chorus);
+    std::vector<float> le, re;
+    for (int k = 0; k < torsion::kKeys; ++k) e->noteSeed(100 + k), e->noteOn(k == 0 ? 47 : 48 + k, 1.f);
+    renderBlocks(*e, le, re, 2400, 0);
+    e->noteSeed(7), e->noteOn(70, 1.f);
+    renderBlocks(*e, le, re, 2400, 0); // (as la, ra: the 2400 after the steal)
+    double left = 0.0;
+    for (std::size_t i = 241; i < 2400; ++i)
+        left = std::max(left, std::fabs(static_cast<double>(la[i]) - le[i]) + std::fabs(static_cast<double>(ra[i]) - re[i]));
+    if (gMeasure) std::printf("TORSION a stolen 47 against a stolen 48 (CHORUS %d), after the fade: worst %.3g\n", chorus, left);
+    CHECK(left == 0.0);
 }
 
 static void testTorsionNoAllocation() {
@@ -2205,20 +2224,30 @@ static trc::Knobs torsionKnobsOf(const TorsionPatch& p) {
     return k;
 }
 
-// 1X... and every rate: A KEY IS THE MODULE'S CHANNEL. One key (velocity 1, the gate's 10 V) is the core's channel
-// run with the same knobs and seed, times kOutputGain, to the bit (tools/shapetaker_compare/torsion.sh holds the core
-// to the module's own source). Every preset (its own OVERSAMPLE, chorus, vintage), and a let-go at the end.
+// 1X... and every rate: A KEY IS THE MODULE'S CHANNEL. One key is the core's channel run with the same knobs and seed,
+// times its velocity and kOutputGain, to the bit (tools/shapetaker_compare/torsion.sh holds the core to the module's
+// own source). Every preset (its own OVERSAMPLE, chorus, vintage), struck again halfway (the module's STAGE TRIG),
+// then let go. Every third with the menu's VELOCITY on and PHASE turned over, every other at velocity 0.6 (its GATE
+// 6 V: what VELOCITY reads).
 static void testTorsionIsTheCore() {
     double worstAll = 0.0;
     for (int preset = 0; preset < Torsion::presetCount(); ++preset) {
         auto s = torsionSynth(preset);
-        const TorsionPatch p = Torsion::presetPatch(preset);
+        TorsionPatch p = Torsion::presetPatch(preset);
+        if (preset % 3 == 0) {
+            p.value[torsion::Velocity] = 1, p.value[torsion::Phase] = 1 - p.value[torsion::Phase];
+            s->setSetting(torsion::Velocity, 1), s->setSetting(torsion::Phase, p.value[torsion::Phase]);
+        }
+        const float velocity = preset % 2 ? 0.6f : 1.f;
         const std::uint32_t seed = 0xBEEF + static_cast<std::uint32_t>(preset);
         const int note = 48 + preset % 24;
         std::vector<float> l, r, l2, r2;
         renderBlocks(*s, l, r, 9600, 0); // (the settings slid in, in silence)
-        s->noteSeed(seed), s->noteOn(note, 1.f);
-        renderBlocks(*s, l, r, 24000, 0);
+        s->noteSeed(seed), s->noteOn(note, velocity);
+        renderBlocks(*s, l, r, 12000, 0);
+        s->noteSeed(seed + 1), s->noteOn(note, velocity); // struck again on its own slot
+        renderBlocks(*s, l2, r2, 12000, 0);
+        l.insert(l.end(), l2.begin(), l2.end()), r.insert(r.end(), r2.begin(), r2.end());
         s->noteOff(note);
         renderBlocks(*s, l2, r2, 4800, 0);
         l.insert(l.end(), l2.begin(), l2.end()), r.insert(r.end(), r2.begin(), r2.end());
@@ -2234,11 +2263,12 @@ static void testTorsionIsTheCore() {
             core->beginSample(k);
             trc::VoiceIn in;
             in.voct = torsion::octavesOf(note, 0.f);
-            in.gateVolts = i < 24000 ? 10.f : 0.f;
+            in.gateVolts = i < 24000 ? velocity * 10.f : 0.f;
+            in.retrig = i == 12000;
             const trc::Stereo out = core->voiceSample(0, in, k);
             if ((clock & 255) == 0) core->settle(0);
-            worst = std::max(worst, std::fabs(static_cast<double>(l[i]) - static_cast<double>(out.left * 1.f * torsion::kOutputGain)));
-            worst = std::max(worst, std::fabs(static_cast<double>(r[i]) - static_cast<double>(out.right * 1.f * torsion::kOutputGain)));
+            worst = std::max(worst, std::fabs(static_cast<double>(l[i]) - static_cast<double>(out.left * velocity * torsion::kOutputGain)));
+            worst = std::max(worst, std::fabs(static_cast<double>(r[i]) - static_cast<double>(out.right * velocity * torsion::kOutputGain)));
         }
         if (gMeasure && worst > 0.0) std::printf("TORSION %s against the core: %.3g\n", Torsion::presetName(preset), worst);
         CHECK(worst == 0.0 && rmsOf(l) > 1e-4);
@@ -2436,7 +2466,7 @@ int main(int argc, char** argv) {
         {"testTorsionKnobsSlide", testTorsionKnobsSlide},
         {"testTorsionGlide", testTorsionGlide},
         {"testTorsionLevelSetting", testTorsionLevelSetting},
-        {"testTorsionStealFade", testTorsionStealFade},
+        {"testTorsionStealFade", [] { testTorsionStealFade(0), testTorsionStealFade(1); }},
         {"testTorsionNoAllocation", testTorsionNoAllocation},
         {"testTorsionEngine", testTorsionEngine},
         {"testTorsionLevel", testTorsionLevel},

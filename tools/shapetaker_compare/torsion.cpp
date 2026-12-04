@@ -9,10 +9,10 @@
 //   tools/shapetaker_compare/torsion.sh /path/to/shapetaker RACK_DSP_HEADER [build dir]
 //
 // Each case is a whole TORSION patch (torsion_rule.hpp's units); the module's knobs and menu are set from it, its
-// V/OCT to the key and its GATE to 10 V for a second, then 0 V for half a second. The instrument's output over its
-// gain (velocity 1, LEVEL 0) is the module's volts. PHASE is RESET in every case (the module's phases then start at 0,
-// as the port's) and VINTAGE off (its drift and hiss are dice: Rack's and the port's are different dice), but in the
-// cases that say so, whose bands are told, not judged.
+// V/OCT to the key and its GATE to 10 V (velocity 1; one case 0.4, so 4 V) for a second, then 0 V for half a second.
+// The instrument's output over its gain times the velocity (LEVEL 0) is the module's volts. PHASE is RESET in every
+// case (the module's phases then start at 0, as the port's) and VINTAGE off (its drift and hiss are dice: Rack's and
+// the port's are different dice), but in the cases that say so, whose bands are told, not judged.
 //
 // For each case: apart (the difference's RMS over the module's, dB), most (the largest single sample's difference,
 // volts), and the third-octave bands' largest difference below and above 16 kHz (bands within 60 dB of the loudest).
@@ -156,15 +156,16 @@ struct Case {
     int note;
     std::vector<Change> changes;
     const char* told = nullptr; // bands told, not judged, and why
+    float velocity = 1.f;       // the GATE's volts are gateVoltsOf(velocity); the port's output is over velocity too
 };
 
-void runCase(const char* name, int note, std::vector<int> v, const char* told) {
+void runCase(const char* name, int note, std::vector<int> v, const char* told, float velocity = 1.f) {
     using namespace apotheca::torsion;
     const long held = 48000, frames = 72000;
     apotheca::Torsion port;
     for (int id = 0; id < kSettings; ++id) port.setSetting(id, v[id]);
     port.prepare(48000.f);
-    port.noteOn(note, 1.f);
+    port.noteOn(note, velocity);
 
     ::Torsion m;
     configure(m, v.data());
@@ -175,12 +176,12 @@ void runCase(const char* name, int note, std::vector<int> v, const char* told) {
     Diff d;
     for (long i = 0; i < frames; ++i) {
         if (i == held) port.noteOff(note);
-        m.inputs[::Torsion::GATE_INPUT].setVoltage(i < held ? 10.f : 0.f);
+        m.inputs[::Torsion::GATE_INPUT].setVoltage(i < held ? gateVoltsOf(velocity) : 0.f);
         m.process(args);
         float pl, pr;
         port.render(&pl, &pr, 1);
-        d.see(pl / kOutputGain, m.outputs[::Torsion::MAIN_L_OUTPUT].getVoltage(0), true);
-        d.see(pr / kOutputGain, m.outputs[::Torsion::MAIN_R_OUTPUT].getVoltage(0), false);
+        d.see(pl / (kOutputGain * velocity), m.outputs[::Torsion::MAIN_L_OUTPUT].getVoltage(0), true);
+        d.see(pr / (kOutputGain * velocity), m.outputs[::Torsion::MAIN_R_OUTPUT].getVoltage(0), false);
     }
     char what[128];
     std::snprintf(what, sizeof what, "%dX %s", oversampleOf(v[Oversample]), name);
@@ -212,6 +213,7 @@ int main() {
         {"B FOLLOWS A, A ONLY, DOUBLE", 52, {{Depth, 65}, {Interaction, kFollow}, {Relation, kAOnly}, {ShapeB, kDouble}, {SustainStage, 4}}},
         {"RING MOD, SUB 150, 3:1", 43, {{Depth, 55}, {Interaction, kRingMod}, {Sub, 150}, {Ratio, 4}, {SustainStage, 4}}},
         {"KEY TRACK, VELOCITY, B ONLY", 67, {{Depth, 85}, {KeyTrack, 1}, {Velocity, 1}, {Relation, kBOnly}, {SustainStage, 3}}},
+        {"VELOCITY at 0.4, SAW PULSE", 60, {{Depth, 90}, {Velocity, 1}, {ShapeA, kSawPulse}, {SustainStage, 3}}, nullptr, 0.4f},
         {"LOOP, stage rates, TIME -40", 53, {{Depth, 90}, {Loop, 1}, {SustainStage, 4}, {Time, -40}, {Rate1, 60}, {Rate2, -30}, {Stage2, 20}}},
         {"CHORUS, DETUNE 50, SUB 60", 57, {{Depth, 60}, {Chorus, 1}, {Detune, 50}, {Sub, 60}, {SustainStage, 4}}},
         {"VINTAGE on (dice)", 60, {{Depth, 60}, {Vintage, 1}, {SustainStage, 4}}, "dice"},
@@ -221,7 +223,7 @@ int main() {
             std::vector<int> v = usual();
             for (const Change& ch : c.changes) v[ch.id] = ch.value;
             v[Oversample] = os;
-            runCase(c.name, c.note, v, c.told);
+            runCase(c.name, c.note, v, c.told, c.velocity);
         }
     // Every preset, at its own OVERSAMPLE, PHASE RESET; VINTAGE as the preset has it (told, where on: dice).
     for (int p = 0; p < apotheca::Torsion::presetCount(); ++p) {
