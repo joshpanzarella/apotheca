@@ -112,6 +112,11 @@ public:
     static constexpr int rowH(int instruments, bool changing) {
         return listPitch(instruments, changing) <= 30 ? listPitch(instruments, changing) : listPitch(instruments, changing) - 1 < 46 ? listPitch(instruments, changing) - 1 : 46;
     }
+    // (Twelve, the phone's since TORSION, changing a track: a pitch of 27, where two lines no longer fit a box. There
+    // the box is wider and each row is one line, the name and then what it is, beside it.)
+    static constexpr int kOneLineUnder = 30, kListW = 340, kListWideW = 600;
+    static constexpr bool listOneLine(int instruments, bool changing) { return rowH(instruments, changing) < kOneLineUnder; }
+    static constexpr int listW(int instruments, bool changing) { return listOneLine(instruments, changing) ? kListWideW : kListW; }
     static constexpr int listH(int instruments, bool changing) { return 46 + instruments * listPitch(instruments, changing) + (changing ? kChangeLostH : 0); }
     static constexpr int listTop(int instruments, bool changing) {
         return kListBottom - listH(instruments, changing) < kListY ? kListBottom - listH(instruments, changing) : kListY;

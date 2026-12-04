@@ -19,6 +19,7 @@ the bottom bar always says what the buttons do where you are.
 - [FM-6](#fm-6)
 - [MORPH](#morph)
 - [PHYSIC](#physic)
+- [TORSION (the phone only)](#torsion-the-phone-only)
 - [FX](#fx)
 - [MOD: a knob that moves by itself](#mod-a-knob-that-moves-by-itself)
 - [Automation](#automation)
@@ -1877,6 +1878,73 @@ bit (tested under an emulator with its build, not on the device; OWN's tables
 have not been tried there). Its cost on the desk: six keys about 0.5% of one
 core, every stream sounding about 0.7%, the same on OWN; the handheld is about
 13 to 17 times slower (not run there). The plan: `docs/plans/wavetable-plan.md`.
+
+## TORSION (the phone only)
+
+**Two phase-warped waves on a six-stage contour**: the owner's Shapetaker
+module Torsion, ported. **Only the iPhone offers it** (in + TRACK's list,
+last); the handheld never does, but it plays a song that has one.
+
+Each key plays two waves, LINE A and LINE B. Both start as sines. TORSION
+bends each one's phase, which brightens it the way a filter opening would,
+into one of five SHAPES: SINE, RESONANT, DOUBLE, SAW PULSE, PULSE.
+
+- **The contour is the key's loudness and its brightness.** There is no other
+  envelope. Six stages, each a level; a key goes through them at the RATES,
+  waits at SUSTAIN while held, and on let go walks on to END and fades. As a
+  new track comes it rises to stage 1, falls through 50% and goes quiet at
+  stage 6, even held: set SUSTAIN to an earlier stage for a held note. LOOP
+  runs the stages before SUSTAIN round while the key is held. A key struck
+  again while it sounds starts its contour over.
+- **TIME** speeds or slows every stage at once (0.25X to 4.00X); each stage's
+  RATE again (0.12X to 8.00X).
+- **LINE B** is RATIO (1:2 to 3:1) and DETUNE (up to 20 cents) from LINE A.
+  SYNC restarts one line from the other (A > B, B > A). SUB is a sine an
+  octave under, up to 200%.
+- **WARP**: SYMMETRY tilts the bend, FEEDBACK feeds the sound back into the
+  phase (FB SOURCE: CLASSIC as it comes, or CLEAN). INTERACTION:
+  INDEPENDENT, CROSS MOD, B FOLLOWS A or RING MOD. RELATION: which line the
+  contour bends (PARALLEL, OPPOSED, A ONLY, B ONLY). KEY FOLLOW bends higher
+  keys more; VELOCITY bends harder keys more.
+- **VOICE**: CHORUS, VINTAGE (a little drift, hiss and a faint whine, as an
+  old synth: on as it comes), PHASE (FREE, the waves run on; RESET, every key
+  starts them at zero), OVERSAMPLE (1X, 2X, 4X: 4X as it comes, the cleanest)
+  and LEVEL.
+- **Eight keys** sound at once. Velocity sets the loudness.
+- **26 presets**: As It Comes (the module as it comes; a new track starts
+  here), then the owner's 25 from the module in BASS, BELLS, KEYS, LEADS and
+  PADS.
+
+The pages: OSC (OCTAVE, TUNE, RATIO, DETUNE, SHAPE A, SHAPE B, SYNC, SUB),
+WARP (TORSION, SYMMETRY, FEEDBACK, FB SOURCE, INTERACTION, RELATION, KEY
+FOLLOW, VELOCITY), CONTOUR (STAGE 1 to 6, SUSTAIN, END), RATES (TIME, RATE 1
+to 6, LOOP), VOICE (CHORUS, VINTAGE, PHASE, OVERSAMPLE, LEVEL).
+
+The macros. Each at +0 is the patch as it is; none is a choice, so each takes
+a MOD (hold X on it). Y on MAIN does nothing.
+
+| Macro | Moves |
+| --- | --- |
+| TORSION | how far both waves are bent |
+| FEEDBACK | FEEDBACK |
+| TIME | every stage's speed |
+| SYMMETRY | SYMMETRY |
+| SUB | SUB |
+| DETUNE | LINE B's DETUNE |
+| RATE 1 | how fast the contour opens |
+| STAGE 3 | stage 3's level (where it settles as it comes) |
+
+**How it differs from PHAZED** (also phase distortion): PHAZED is a whole
+classic synth, with eight-step envelopes for pitch, brightness and loudness
+apart. TORSION is the owner's module: one contour for both brightness and
+loudness, five warp shapes, a sub, feedback, ring and cross modulation, and
+a chorus.
+
+**Nobody has heard it**, on the desk or the phone: the tests and the stills
+have seen it. Its sums are the module's own (measured against it: every
+third-octave band within 0.5 dB). Its cost on the desk: eight keys about 8%
+of one core at 1X, 23% at 4X. The plan: `docs/plans/shapetaker-ports-plan.md`,
+"TORSION".
 
 ## The envelope
 

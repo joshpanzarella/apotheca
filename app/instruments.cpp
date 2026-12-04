@@ -42,6 +42,9 @@ const InstrumentInfo kInstruments[] = {
     // LEGION (owner, 2026-12-03; docs/plans/shapetaker-ports-plan.md, "LEGION"): the owner's Shapetaker module, a
     // chaotic super saw, seven saws a key. PHONE ONLY, as CLAIRAUDIENT; the narrow column's name is LEGN.
     {TrackKind::Legion, "LEGION", "LEGN", "LEGION", "seven saws that drift, pull and tear", false, "legion", SynthKind::Legion, ".legion", true},
+    // TORSION (owner, 2026-12-04; docs/plans/shapetaker-ports-plan.md, "TORSION"): the owner's Shapetaker module, two
+    // phase-warped lines on a six-stage contour. PHONE ONLY, as CLAIRAUDIENT; the narrow column's name is TORS.
+    {TrackKind::Torsion, "TORSION", "TORS", "TORSION", "two warped waves on a six-stage contour", false, "torsion", SynthKind::Torsion, ".torsion", true},
 };
 const int kInstrumentCount = static_cast<int>(sizeof kInstruments / sizeof kInstruments[0]);
 

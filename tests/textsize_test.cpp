@@ -1229,8 +1229,9 @@ void testTheOtherScreens() {
     const std::string longest = "a folder with a long name/a recording with a very long name indeed";
 
     // SONG: twelve tracks, the narrowest columns there are, every one with a name of ten wide letters.
-    const TrackKind kinds[] = {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Sampler, TrackKind::Drums, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph,
-                               TrackKind::Clairaudient, TrackKind::Legion};
+    // (Track 1 is the demo's drums; since TORSION the eleven others are every other kind, no second drums.)
+    const TrackKind kinds[] = {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Sampler, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph,
+                               TrackKind::Clairaudient, TrackKind::Legion, TrackKind::Torsion};
     for (int t = 1; t < kNumTracks; ++t) CHECK(session.addTrack(kinds[(t - 1) % 11]));
     session.view = View::Song;
     rig.frames(2);
@@ -1368,7 +1369,7 @@ void testTheOtherScreens() {
     const Synth synths[] = {{TrackKind::Phazed, &rig.app.phazed(), "PHAZED"}, {TrackKind::Jx3p, &rig.app.jaxep(), "JAX-EP"}, {TrackKind::Fm6, &rig.app.fm6(), "FM-6"},
                             {TrackKind::Physic, &rig.app.physic(), "PHYSIC"}, {TrackKind::Acid, &rig.app.acid(), "ACID"}, {TrackKind::Cloud, &rig.app.cloud(), "CLOUD"},
                             {TrackKind::Morph, &rig.app.morph(), "MORPH"}, {TrackKind::Clairaudient, &rig.app.clairaudient(), "CLAIRAUDIENT"},
-                            {TrackKind::Legion, &rig.app.legion(), "LEGION"}};
+                            {TrackKind::Legion, &rig.app.legion(), "LEGION"}, {TrackKind::Torsion, &rig.app.torsion(), "TORSION"}};
     session.view = View::Device;
     int pagesSeen = 0;
     for (const Synth& synth : synths) {
@@ -1392,7 +1393,7 @@ void testTheOtherScreens() {
         rig.key(A, false);
         rig.frames(1);
     }
-    CHECK(pagesSeen == 10 + 6 + 9 + 6 + 3 + 4 + 7 + 5 + 4); // (CLAIRAUDIENT's five and LEGION's four, phone only)
+    CHECK(pagesSeen == 10 + 6 + 9 + 6 + 3 + 4 + 7 + 5 + 4 + 6); // (CLAIRAUDIENT's five, LEGION's four and TORSION's six, phone only)
     {
         // Batch S3 (review): CLOUD's first page, Y held, the song playing: CATCH's choice at its longest (4 bars of a
         // track with a ten-letter name), drawn whole on the page's heading row (the top bar's room cut it short).
@@ -3023,7 +3024,7 @@ void testTheStepNumbersOfAShortScene() {
 int main(int argc, char** argv) {
     // The engine's own presets only: the tests here are of their tables. The presets the app's data
     // adds (and any track sound it gives a built-in) are presets_test's.
-    for (TrackKind kind : {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph, TrackKind::Clairaudient, TrackKind::Legion}) useBuiltInDataForTests(kind, PresetData());
+    for (TrackKind kind : {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph, TrackKind::Clairaudient, TrackKind::Legion, TrackKind::Torsion}) useBuiltInDataForTests(kind, PresetData());
     SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
     if (argc >= 3 && std::strcmp(argv[1], "views") == 0) return runViews(argv[2], argc >= 4 ? argv[3] : nullptr);
     // A fixed free memory: the help card says it (the memory guard's line), and a desk's own figure moves

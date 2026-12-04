@@ -14,10 +14,10 @@ namespace apotheca {
 namespace {
 
 std::vector<UserPreset>& userList(TrackKind kind) {
-    static std::vector<UserPreset> phazedOnes, jx3pOnes, fm6Ones, physicOnes, acidOnes, cloudOnes, morphOnes, clairaudientOnes, legionOnes;
+    static std::vector<UserPreset> phazedOnes, jx3pOnes, fm6Ones, physicOnes, acidOnes, cloudOnes, morphOnes, clairaudientOnes, legionOnes, torsionOnes;
     return kind == TrackKind::Jx3p ? jx3pOnes : kind == TrackKind::Fm6 ? fm6Ones : kind == TrackKind::Physic ? physicOnes : kind == TrackKind::Acid ? acidOnes
          : kind == TrackKind::Cloud ? cloudOnes : kind == TrackKind::Morph ? morphOnes : kind == TrackKind::Clairaudient ? clairaudientOnes
-         : kind == TrackKind::Legion ? legionOnes : phazedOnes;
+         : kind == TrackKind::Legion ? legionOnes : kind == TrackKind::Torsion ? torsionOnes : phazedOnes;
 }
 
 // The preset functions every spec uses: the engine's built-in presets first, then the ones the app's
@@ -990,6 +990,78 @@ void item(int page, int index, int& id, const char*& name) {
     name = it.name;
 }
 } // namespace lgn
+
+// ---- TORSION -----------------------------------------------------------------------------
+// The plan: docs/plans/shapetaker-ports-plan.md, "TORSION". PHONE ONLY (instruments.cpp). Thirty-seven settings on
+// five pages (torsion_rule.hpp), each the module's knob or menu item: OSC (the two lines' pitch and shape, the sync and
+// the sub), WARP (how far the lines are warped and how they touch), CONTOUR (the six stages' levels, where a held key
+// waits and where the release ends), RATES (how fast the stages go, and LOOP) and VOICE (the chorus, the module's
+// VINTAGE and phase reset, OVERSAMPLE and the port's LEVEL). They read as the module's own: DETUNE in cents, TIME and
+// a stage's RATE as times the speed.
+
+namespace trs {
+using namespace torsion;
+
+const char* const kPages[6] = {"MAIN", "OSC", "WARP", "CONTOUR", "RATES", "VOICE"};
+struct Item { int id; const char* name; };
+const Item kOsc[] = {{Octave, "OCTAVE"}, {Tune, "TUNE"}, {Ratio, "RATIO"}, {Detune, "DETUNE"},
+                     {ShapeA, "SHAPE A"}, {ShapeB, "SHAPE B"}, {Sync, "SYNC"}, {Sub, "SUB"}};
+const Item kWarp[] = {{Depth, "TORSION"}, {Symmetry, "SYMMETRY"}, {Feedback, "FEEDBACK"}, {FeedbackFrom, "FB SOURCE"},
+                      {Interaction, "INTERACTION"}, {Relation, "RELATION"}, {KeyTrack, "KEY FOLLOW"}, {Velocity, "VELOCITY"}};
+const Item kContour[] = {{Stage1, "STAGE 1"}, {Stage2, "STAGE 2"}, {Stage3, "STAGE 3"}, {Stage4, "STAGE 4"},
+                         {Stage5, "STAGE 5"}, {Stage6, "STAGE 6"}, {SustainStage, "SUSTAIN"}, {EndStage, "END"}};
+const Item kRates[] = {{Time, "TIME"}, {Rate1, "RATE 1"}, {Rate2, "RATE 2"}, {Rate3, "RATE 3"},
+                       {Rate4, "RATE 4"}, {Rate5, "RATE 5"}, {Rate6, "RATE 6"}, {Loop, "LOOP"}};
+const Item kVoice[] = {{Chorus, "CHORUS"}, {Vintage, "VINTAGE"}, {Phase, "PHASE"}, {Oversample, "OVERSAMPLE"}, {Level, "LEVEL"}};
+struct Page { const Item* items; int count; };
+const Page kPageItems[6] = {{nullptr, 0}, {kOsc, 8}, {kWarp, 8}, {kContour, 8}, {kRates, 8}, {kVoice, 5}};
+static_assert(8 + 8 + 8 + 8 + 5 == kSettings, "every setting is on one page");
+
+// A player's own preset is written over the FIRST preset's sound (as CLAIRAUDIENT's).
+void loadPreset(TrackData& t, int index) {
+    if (const std::vector<int>* own = Presets<Torsion, TrackKind::Torsion>::own(index)) {
+        t.torsion = Torsion::presetPatch(0);
+        for (int id = 0; id < kSettings && id < static_cast<int>(own->size()); ++id) t.torsion.value[id] = settingHeld(id, (*own)[id]);
+    } else {
+        t.torsion = Torsion::presetPatch(index);
+    }
+}
+int* values(TrackData& t) { return t.torsion.value; }
+
+void settingText(int id, int value, char* out, int size) {
+    const std::size_t n = static_cast<std::size_t>(size);
+    switch (id) {
+    case Octave: std::snprintf(out, n, "%+d", value); return;
+    case Tune: std::snprintf(out, n, "%+d CENTS", value); return;
+    case Ratio: std::snprintf(out, n, "%s", ratioName(value)); return;
+    case Detune: std::snprintf(out, n, "%.1f CENTS", static_cast<double>(detuneCents(static_cast<float>(value)))); return;
+    case ShapeA: case ShapeB: std::snprintf(out, n, "%s", shapeName(value)); return;
+    case Sync: std::snprintf(out, n, "%s", syncName(value)); return;
+    case Interaction: std::snprintf(out, n, "%s", interactionName(value)); return;
+    case Relation: std::snprintf(out, n, "%s", relationName(value)); return;
+    case FeedbackFrom: std::snprintf(out, n, "%s", value ? "CLASSIC" : "CLEAN"); return;
+    case KeyTrack: case Velocity: case Loop: case Chorus: case Vintage: std::snprintf(out, n, "%s", value ? "ON" : "OFF"); return;
+    case Phase: std::snprintf(out, n, "%s", value ? "RESET" : "FREE"); return;
+    case SustainStage: case EndStage: std::snprintf(out, n, "STAGE %d", value); return;
+    case Time: std::snprintf(out, n, "%.2fX", static_cast<double>(timeTimes(static_cast<float>(value)))); return;
+    case Rate1: case Rate2: case Rate3: case Rate4: case Rate5: case Rate6:
+        std::snprintf(out, n, "%.2fX", static_cast<double>(rateTimes(static_cast<float>(value))));
+        return;
+    case Oversample: std::snprintf(out, n, "%dX", oversampleOf(value)); return;
+    case Level: std::snprintf(out, n, "%+d DB", value); return;
+    default: std::snprintf(out, n, "%d%%", value); return; // SUB, TORSION, SYMMETRY, FEEDBACK, the stages' levels
+    }
+}
+// No macro is a choice: each reads -100 to +100 about the patch.
+void macroText(int, float v, char* out, int size) { plusMinus(v, out, size); }
+bool envelopePage(int) { return false; }
+int itemCount(int page) { return page >= 1 && page < 6 ? kPageItems[page].count : 0; }
+void item(int page, int index, int& id, const char*& name) {
+    const Item& it = kPageItems[page].items[index];
+    id = it.id;
+    name = it.name;
+}
+} // namespace trs
 } // namespace
 
 const char* const kJaxepBankNote = "1983 BOOKLET, SPEEDS GUESSED";
@@ -1017,7 +1089,8 @@ const std::vector<UserPreset>& userPresets(TrackKind kind) { return userList(kin
 int enginePresets(TrackKind kind) {
     return kind == TrackKind::Jx3p ? Jx3p::presetCount() : kind == TrackKind::Phazed ? Phazed::presetCount() : kind == TrackKind::Fm6 ? fm6::kPresetsListedFirst
          : kind == TrackKind::Physic ? Physic::presetCount() : kind == TrackKind::Acid ? Acid::presetCount() : kind == TrackKind::Cloud ? Cloud::presetCount()
-         : kind == TrackKind::Morph ? Morph::presetCount() : kind == TrackKind::Clairaudient ? Clairaudient::presetCount() : kind == TrackKind::Legion ? Legion::presetCount() : 0;
+         : kind == TrackKind::Morph ? Morph::presetCount() : kind == TrackKind::Clairaudient ? Clairaudient::presetCount() : kind == TrackKind::Legion ? Legion::presetCount()
+         : kind == TrackKind::Torsion ? Torsion::presetCount() : 0;
 }
 
 namespace {
@@ -1062,7 +1135,8 @@ int settingCount(TrackKind kind) {
     return kind == TrackKind::Jx3p ? static_cast<int>(jx3p::kSettings) : kind == TrackKind::Phazed ? static_cast<int>(phazed::kSettings) : kind == TrackKind::Fm6 ? static_cast<int>(fm6::kSettings)
          : kind == TrackKind::Physic ? static_cast<int>(physic::kSettings) : kind == TrackKind::Acid ? static_cast<int>(acid::kSettings)
          : kind == TrackKind::Cloud ? static_cast<int>(cloud::kSettings) : kind == TrackKind::Morph ? static_cast<int>(morph::kSettings)
-         : kind == TrackKind::Clairaudient ? static_cast<int>(clairaudient::kSettings) : kind == TrackKind::Legion ? static_cast<int>(legion::kSettings) : 0;
+         : kind == TrackKind::Clairaudient ? static_cast<int>(clairaudient::kSettings) : kind == TrackKind::Legion ? static_cast<int>(legion::kSettings)
+         : kind == TrackKind::Torsion ? static_cast<int>(torsion::kSettings) : 0;
 }
 int shownSettingCount(TrackKind kind) { return kind == TrackKind::Fm6 ? fm::kShownSettings : settingCount(kind); }
 
@@ -1164,6 +1238,18 @@ const SynthSpec& legionSpec() {
     return spec;
 }
 
+// TORSION's macros are the engine's eight (torsion::Macro): the module's three CV jacks (TORSION, FEEDBACK, and its
+// STAGE RATE CV, which turns TIME), then SYMMETRY, SUB, DETUNE, RATE 1 and STAGE 3; none a choice. Its WiFi page reads
+// every setting as the device does. No roll: Y on MAIN does nothing (a key's own dice are the strike's, takeSeed's).
+const SynthSpec& torsionSpec() {
+    static const SynthSpec spec = {"TORSION", Presets<Torsion, TrackKind::Torsion>::count, Presets<Torsion, TrackKind::Torsion>::name,
+                                   Presets<Torsion, TrackKind::Torsion>::category, trs::loadPreset, trs::values,
+                                   torsion::settingMin, torsion::settingMax, trs::settingText,
+                                   {"TORSION", "FEEDBACK", "TIME", "SYMMETRY", "SUB", "DETUNE", "RATE 1", "STAGE 3"}, trs::macroText,
+                                   6, trs::kPages, trs::itemCount, trs::item, trs::envelopePage, nullptr, true, nullptr, nullptr, nullptr, false, false};
+    return spec;
+}
+
 const std::vector<float>& cloudToneOutline() {
     static std::vector<float> peaks;
     if (peaks.empty()) {
@@ -1180,7 +1266,7 @@ const std::vector<float>& cloudToneOutline() {
 const SynthSpec* specFor(TrackKind kind) {
     return kind == TrackKind::Phazed ? &phazedSpec() : kind == TrackKind::Jx3p ? &jx3pSpec() : kind == TrackKind::Fm6 ? &fm6Spec()
          : kind == TrackKind::Physic ? &physicSpec() : kind == TrackKind::Acid ? &acidSpec() : kind == TrackKind::Cloud ? &cloudSpec() : kind == TrackKind::Morph ? &morphSpec()
-         : kind == TrackKind::Clairaudient ? &clairaudientSpec() : kind == TrackKind::Legion ? &legionSpec() : nullptr;
+         : kind == TrackKind::Clairaudient ? &clairaudientSpec() : kind == TrackKind::Legion ? &legionSpec() : kind == TrackKind::Torsion ? &torsionSpec() : nullptr;
 }
 
 } // namespace apotheca
