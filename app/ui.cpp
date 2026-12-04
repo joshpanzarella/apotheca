@@ -131,7 +131,7 @@ const SDL_Color& tabAccent(View view) {
     case View::Device: return kBrass;
     case View::Effects: return kTeal;
     case View::Mods: return kPurple;
-    case View::Pads: return kTeal;
+    case View::Pads: return kBrass; // (teal until 2026-12-04, when it moved between PTRN and FX: neighbours differ)
     case View::Settings: return kText;
     }
     return kTeal;

@@ -83,7 +83,8 @@ private:
     long long seen_ = 0, lastSound_ = 0, cap_, fade_, quiet_, after_;
 };
 
-enum class View { Song, Pattern, Device, Effects, Mods, Pads, Settings }; // (the order of the tabs; never saved by number)
+enum class View { Song, Pattern, Pads, Effects, Mods, Device, Settings }; // (the order of the tabs; never saved by number. PADS
+                                                                          // and INST swapped places: owner, 2026-12-04)
 
 // Somewhere to record from: a USB microphone or interface. The app gives the
 // session one (main.cpp, through SDL); the tests give it a made-up one.

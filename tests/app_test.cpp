@@ -135,13 +135,13 @@ void testTabs() {
     rig.tap(R2);
     CHECK(rig.view() == View::Song); // ...both ways
     rig.tap(R2, 2);
-    CHECK(rig.view() == View::Device);
+    CHECK(rig.view() == View::Pads); // the PADS tab, right of PTRN (owner, 2026-12-04)
     rig.tap(R2);
     CHECK(rig.view() == View::Effects);
     rig.tap(R2);
     CHECK(rig.view() == View::Mods); // the MOD tab, after FX
     rig.tap(R2);
-    CHECK(rig.view() == View::Pads); // the PADS tab, after MOD
+    CHECK(rig.view() == View::Device); // INST, after MOD
     rig.tap(R2);
     CHECK(rig.view() == View::Settings);
     rig.tap(R2);
@@ -149,21 +149,21 @@ void testTabs() {
     rig.tap(L2);
     CHECK(rig.view() == View::Settings);
     // Not while shaping something: a slip of the finger must not change screens.
-    rig.tap(L2, 4);
+    rig.tap(L2);
     CHECK(rig.view() == View::Device);
     rig.key(A, true);
     rig.tap(L2);
     CHECK(rig.view() == View::Device);
     rig.key(A, false);
-    rig.tap(L2);
+    rig.tap(L2, 4);
     CHECK(rig.view() == View::Pattern);
     // On the drum grid R2 is the next screen AT ONCE, on the press: no waiting
     // to see whether it is being held.
     rig.app.drums().moveCursorTo(3, 5);
     rig.key(R2, true);
-    CHECK(rig.view() == View::Device);
+    CHECK(rig.view() == View::Pads);
     rig.key(R2, false);
-    CHECK(rig.view() == View::Device && rig.app.drums().level(3, 5) == 0.f);
+    CHECK(rig.view() == View::Pads && rig.app.drums().level(3, 5) == 0.f);
     rig.tap(L2);
     // With R1 painting, R2 is not the next screen: it turns the brush random.
     rig.key(R1, true);
@@ -187,12 +187,13 @@ void testTabs() {
     rig.key(Y, false);
     CHECK(rig.view() == View::Pattern);
     // START works on the kit's page and the effects page too.
-    rig.tap(R2);
+    rig.tap(L2, 3); // INST (SONG, SET, INST)
     rig.tap(START);
-    CHECK(rig.project().playing);
-    rig.tap(R2);
+    CHECK(rig.project().playing && rig.view() == View::Device);
+    rig.tap(L2, 2); // FX
     rig.tap(START);
-    CHECK(!rig.project().playing && rig.view() == View::Effects);    rig.tap(R2); // and on the MOD tab
+    CHECK(!rig.project().playing && rig.view() == View::Effects);
+    rig.tap(R2); // and on the MOD tab
     rig.tap(START);
     CHECK(rig.project().playing && rig.view() == View::Mods);
     rig.tap(START);
@@ -1168,7 +1169,7 @@ void testNudgingWithTheOuterShoulderButtons() {
     rig->key(A, false);
     // With A let go they are the tabs again.
     rig->tap(R2);
-    CHECK(rig->view() == View::Device && near(notes.noteHere()->nudge, 0.3f));
+    CHECK(rig->view() == View::Pads && near(notes.noteHere()->nudge, 0.3f));
     rig->tap(L2);
     CHECK(rig->view() == View::Pattern);
     // The engine plays it late: compare with the same note on its line.
@@ -4747,10 +4748,10 @@ void testTheSetupScreen() {
         session.useProgramFolder(folder);
         session.loadSettings(); // nothing kept yet: as built
         CHECK(session.octavesShown() == 2 && near(session.stickSpeed(), stickBefore));
-        // PADS past MOD, SET past PADS; R2 on SET goes round to SONG (G35), L2 back.
+        // INST past MOD, SET past INST (PADS by PTRN since 2026-12-04); R2 on SET goes round to SONG (G35), L2 back.
         session.view = View::Mods;
         rig.tap(R2);
-        CHECK(rig.view() == View::Pads);
+        CHECK(rig.view() == View::Device);
         rig.tap(R2);
         CHECK(rig.view() == View::Settings);
         rig.tap(R2);
@@ -4758,7 +4759,7 @@ void testTheSetupScreen() {
         rig.tap(L2);
         CHECK(rig.view() == View::Settings);
         rig.tap(L2);
-        CHECK(rig.view() == View::Pads);
+        CHECK(rig.view() == View::Device);
         rig.tap(R2);
         CHECK(rig.view() == View::Settings);
         SettingsScreen& setup = rig.app.settings();
@@ -8266,7 +8267,7 @@ void testAPatternHoldsSixtyFourNotes() {
 
 Rig* onPhazed() {
     Rig* rig = onNotes();
-    rig->tap(R2);
+    rig->tap(L2, 3); // INST: SONG, SET, INST (PADS is right of PTRN since 2026-12-04)
     return rig;
 }
 
@@ -9361,7 +9362,7 @@ void testAddingJaxep() {
 void testJaxepsDeviceScreen() {
     std::unique_ptr<Rig> rig(onJaxep());
     rig->tap(A);  // open its pattern
-    rig->tap(R2); // and its device
+    rig->tap(L2, 3); // and its device (SONG, SET, INST)
     SynthScreen& screen = rig->app.jaxep();
     TrackData& track = rig->project().tracks[1];
     CHECK(rig->view() == View::Device && screen.pageCount() == 6);
@@ -9525,7 +9526,7 @@ void testHowJaxepReads() {
     // On the screen: MAIN's PRESET row says it, and does not for the player's own.
     std::unique_ptr<Rig> rig(onJaxep());
     rig->tap(A);
-    rig->tap(R2);
+    rig->tap(L2, 3); // INST
     SynthScreen& screen = rig->app.jaxep();
     CHECK(rig->view() == View::Device && screen.folderNote() == kJaxepBankNote); // (batch 7: a new track is on A1, in BANK A)
     screen.folderNoteAs(kJaxepGuessNote);
@@ -9562,7 +9563,7 @@ void testTheEngineHearsJaxepsSettings() {
     const auto loudness = [](int down) {
         std::unique_ptr<Rig> rig(onJaxep());
         rig->tap(A);
-        rig->tap(R2);
+        rig->tap(L2, 3); // INST
         rig->app.jaxep().goTo(4, 1);
         CHECK(rig->app.jaxep().settingHere() == jx3p::VcaLevel);
         rig->app.session().setSynthSetting(1, jx3p::VcaLevel, 32); // (the gain LEVEL 3.5 gave with the old taper; nowhere near the clip)
@@ -9599,7 +9600,7 @@ void testAPresetKeepsTheTracksOwnValues() {
     rig->frames(1);
     // A built-in preset, picked on the screen.
     rig->tap(A);
-    rig->tap(R2);
+    rig->tap(L2, 3); // INST
     rig->app.jaxep().goTo(0, SynthScreen::kPreset);
     rig->key(A, true);
     rig->tap(UP, builtInPresets(TrackKind::Jx3p)); // all the way round, back to the first
@@ -10467,15 +10468,15 @@ void testASceneOfAnyLength() {
     CHECK(rig.project().sceneSteps(0) == 23);
     // Without SELECT they are the tabs, as ever.
     rig.tap(R2);
-    CHECK(rig.view() == View::Device && rig.project().sceneSteps(0) == 23);
+    CHECK(rig.view() == View::Pads && rig.project().sceneSteps(0) == 23);
     // On every other tab too, and the tab does not turn (gesture audit G03: it was PATTERN's alone, and
     // elsewhere turned the tab). On SONG it is the scene under the cursor: nextscene_test.
     rig.key(SELECT, true);
     rig.tap(R2);
-    CHECK(rig.view() == View::Device && rig.project().sceneSteps(0) == 24);
+    CHECK(rig.view() == View::Pads && rig.project().sceneSteps(0) == 24);
     rig.tap(L2);
     rig.key(SELECT, false);
-    CHECK(rig.view() == View::Device && rig.project().sceneSteps(0) == 23);
+    CHECK(rig.view() == View::Pads && rig.project().sceneSteps(0) == 23);
     session.view = View::Pattern;
     // It plays 23 steps: a kick on step 1 comes round every 23.
     rig.app.drums().setStep(0, 0, 1.f);

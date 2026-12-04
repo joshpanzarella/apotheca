@@ -5,7 +5,7 @@ caption MOD
 run --demo --view song
 # (not recorded: from SONG to the bass track's DEVICE page, on TONE)
 0.4 tap RIGHT
-0.8 tap R2 2 0.3
+0.8 tap L2 2 0.3
 1.6 tap DOWN
 1.9 tap LEFT 2 0.3
 from 2.6
@@ -23,7 +23,7 @@ length 20.4
 8.8 tap A 2 0.7
 11.8 say Let go: TONE keeps moving.
 14.0 say The MOD tab: both MODs.
-14.0 tap R2 2 0.4
+14.0 tap L2 1 0.4
 15.6 tap RIGHT
 16.0 say Hold A, up: DEPTH.
 16.4 tap DOWN 2 0.4

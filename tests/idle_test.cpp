@@ -381,7 +381,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.press(R2), rig.press(R2), rig.press(R2); // FX again
 
     rig.part = "the kit: a drum heard, a catch said";
-    rig.press(L2); // DEVICE: the kit
+    rig.press(R2), rig.press(R2); // INST: the kit (MOD, INST: PADS sits by PTRN since 2026-12-04)
     rig.run(400);
     rig.press(X);
     rig.run(2500);
@@ -574,7 +574,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.run(3000);
     rig.part = "X held on an FX setting: its MOD made and heard while stopped, then let go";
     rig.byHand([&] { s.setEffect(rig.project().track, 0, EffectKind::Filter); });
-    rig.press(R2); // FX
+    rig.press(L2), rig.press(L2); // FX (MOD, FX)
     rig.byHand([&] { rig.app->fx().goTo(0, 1); }); // CUTOFF
     rig.run(200);
     rig.key(X, true);
@@ -606,7 +606,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.press(START);
     rig.run(3000);
     rig.press(L2); // FX
-    rig.press(L2); // DEVICE again
+    rig.press(R2), rig.press(R2); // INST again (MOD, INST)
     rig.run(300);
     // The thin brass mark (batch 6): on a modulated knob's own bar, where it is given now. It moves by
     // itself while the song plays, and goes at Stop.
@@ -618,7 +618,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.press(START);
     rig.run(3000);
     rig.part = "the brass mark on a send's bar while the song plays, and stopped";
-    rig.press(R2); // FX
+    rig.press(L2), rig.press(L2); // FX (MOD, FX)
     rig.byHand([&] { rig.app->fx().goTo(FxScreen::kSendsRow, 0); });
     rig.run(200);
     rig.press(START);
@@ -645,7 +645,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.run(1500);
     rig.press(START);
     rig.run(3000);
-    rig.press(L2); // DEVICE again
+    rig.press(R2), rig.press(R2); // INST again (MOD, INST)
     rig.run(300);
 
     rig.part = "a keyboard's key on the roll";
@@ -656,7 +656,7 @@ void theSession(Rig& rig, const std::string& samples) {
         keys.plugIn();
         for (int i = 0; i < 100 && s.midiKeyboards() == 0; ++i) usleep(5000);
         rig.run(200);
-        rig.press(L2); // PATTERN: the roll of a sampler track with no recording: the key moves the cursor, and sounds nothing
+        rig.press(R2), rig.press(R2), rig.press(R2); // PATTERN (SET, SONG, PTRN): the roll of a sampler track with no recording: the key moves the cursor, and sounds nothing
         rig.byHand([&] {
             s.addTrack(TrackKind::Sampler);
             rig.project().track = rig.project().trackCount() - 1;
@@ -672,7 +672,7 @@ void theSession(Rig& rig, const std::string& samples) {
 
     rig.part = "SETUP: text size, theme, the button test";
     rig.byHand([&] { rig.project().track = 0; });
-    rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2); // SETUP (FX, MOD, PADS, SETUP)
+    rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2); // SETUP (PADS, FX, MOD, INST, SETUP)
     rig.run(300);
     rig.byHand([&] { rig.app->settings().goTo(SettingsScreen::kTextSize); });
     rig.press(RIGHT);
