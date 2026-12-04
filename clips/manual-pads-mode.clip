@@ -1,6 +1,6 @@
 # The interactive manual: PADS' mode and octave. The stick left / right is the mode, up / down the octave.
 title MODE AND OCTAVE
-about The stick right steps the mode, CHORDS to CHORDS 7 to CHORD NOTES; up an octave. Each pad says what it plays.
+about The stick right steps through the pack, eight chords a page, then CHORD NOTES; up an octave. Each pad says what it plays.
 caption PADS: MODE
 run --demo --view pads-chords
 # (before 5.2, not recorded: the song stopped; on SONG the mixer takes the track to +6 DB (the demo has it at -10) and
@@ -14,15 +14,16 @@ run --demo --view pads-chords
 2.7 tap RIGHT 3 0.12
 3.2 hold A 1.0
 3.3 tap UP 6 0.12
-4.4 tap R2 5 0.12
+4.4 tap R2 2 0.12
 from 5.2
 length 13.2
 
 5.4 press A 0.35
-6.0 say The stick right: CHORDS 7.
+6.0 say The stick right: the next eight.
 6.2 stick RIGHT 0.3
 7.0 press A 0.35
-7.8 say Right again: CHORD NOTES.
+7.6 stick RIGHT 0.15
+7.8 say Right past the last page: CHORD NOTES.
 8.0 stick RIGHT 0.3
 8.8 press A 0.35
 9.2 press B 0.35

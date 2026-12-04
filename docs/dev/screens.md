@@ -925,13 +925,16 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   | --- | --- | --- |
   | SONG | purple | where the song is playing: the scenes in time |
   | PTRN | teal | writing: the cursor's colour, as it was |
-  | INST | brass | the knobs, meters and a value changed (the tab read DVICE until 2026-11-28) |
-  | FX | teal | as it was; teal and not brass so INST and FX, side by side, differ |
+  | PADS | brass | a key held: brass is the held cursor's colour (teal until 2026-12-04; see below) |
+  | FX | teal | as it was; teal and not brass so INST and FX, side by side, differed |
   | MOD | purple | automation, what moves by itself |
-  | PADS | teal | playing in: the input family, as PTRN's |
+  | INST | brass | the knobs, meters and a value changed (the tab read DVICE until 2026-11-28) |
   | SET | text | the handheld's own: no musical job, the neutral lettering |
 
-  No two neighbours share one (L2 / R2 go round: SET's text and SONG's purple meet there too). Stop (red) is
+  No two neighbours share one (L2 / R2 go round: SET's text and SONG's purple meet there too). When PADS moved next
+  to PTRN (2026-12-04) it would have made three teals side by side (PTRN, PADS, FX), so PADS alone changed, teal to
+  brass (a held key: the held cursor's colour); the row reads purple, teal, brass, teal, purple, brass, text, the
+  same colours in the same places as before the move. Open to the owner (another colour for PADS is a one-line change). Stop (red) is
   never an accent: it means stop, WRITE, delete. **The cursor is NOT the accent**: it stays teal (brass held)
   on every tab, so "the cursor is teal" holds everywhere; a heading or title in the accent was weighed and
   left out (brass headings would read as "changed", teal ones as the cursor). Every chip's contrast is
@@ -1059,24 +1062,48 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   memory with the program's lettering. `ui_test` looks at the hints bar's
   pixels and `app_test` at the help card's boxes; a check of the text alone
   passed with the bar drawing the key as written.
+- **The tabs' order: SONG, PTRN, PADS, FX, MOD, INST, SET** (owner, 2026-12-04: "can we put the PADS view directly
+  next to the PTRN view (on the right)? basically just swap INST and PADS"). `View`'s order is the tabs' order
+  (`kTabNames`, `kTabTags`, L2 / R2's walk in `App::onButton`, the top bar), and a `View` is never saved by number:
+  not in settings, song files, the designer page or the hot spots (they name tabs by word); `crash::note` logs the
+  number, read by a person. PTRN to PADS is one R2; PTRN to INST is now three presses either way (it was one R2).
+  `modtab_test` pins the order; `app_test` `testTabs` walks it.
 - **PADS' PLAY modes on a synth track** (owner, 2026-12-01: "I think we also need a selection for melodic
   instruments. Chords or single notes. and maybe even notes within the chord or the key"; `app/pad_play.hpp`,
-  `PadsScreen::stick`). NOTES (as PADS always was: the scale's keys up from the octave's C), CHORDS (I ii iii IV V
-  vi vii and I up: triads, closed, root position, the tonic in the octave), CHORDS 7 (the same with the seventh: a
-  step of its own, as cheap as a flag) and CHORD NOTES (the last chord played in CHORDS or CHORDS 7 up the pads:
-  root, 3rd, 5th, 7th, then the next octave; I of the key before any; its root in the octave chosen).
-  - **The stick: LEFT / RIGHT the mode, UP / DOWN the octave, one click a push** (a choice: "choices click once
+  `PadsScreen::stick`). NOTES (as PADS always was: the scale's keys up from the octave's C), CHORDS and CHORD NOTES.
+  - **CHORDS is the song's chord PACK** (owner, 2026-12-04: "can we make it so the chords that show up on the pads
+    are part of the pack that you have selected?"; SET's CHORD PACK, `Session::packIndex`; until then a triad on each
+    degree of the key). Decided, each open to the owner:
+    - **Eight to a page, in the pack's own order and voicing** (its sevenths, ninths, spreads, slash basses: what the
+      pack's writer chose), lowest key first. Pads past the pack's end are silent (`--`, no mark): a pack of 7
+      (Luminous, Moonlit) leaves pad 8 empty, Plain C's 13 leave three on page 2.
+    - **The pages are on the stick's LEFT / RIGHT walk, one click each**: NOTES, CHORDS 1-8, CHORDS 9-16 ...,
+      CHORD NOTES; coming back from CHORD NOTES enters at the last page. No new button: every other one is taken
+      (A B X Y and the D-pad are the pads, L1 / R1 the track, START plays, SEL is whole-song). The head line says
+      the page where there is more than one: `CHORDS 9-16 - Smoke - OCT 4`; one page: `CHORDS - Luminous - OCT 4`.
+      The page is the track's (`TrackFields::padPage`), held to the pack in use (`padPage`), so another pack never
+      shows an empty page.
+    - **The KEY moves them as it moves the roll's Y**: one function, `packChordInKey` (chords.cpp; the roll's
+      `NoteScreen::shapeAt` calls it too), so a pad and Y place the same chord. With a SCALE on the pack sits in the
+      song's KEY (a major pack on a minor scale's relative major: `packShift`), the roots climb from the KEY's tonic
+      in the octave; with SCALE off the pack stays in its own key and its own tonic leads.
+    - **CHORDS 7 is retired**: a pack writes its own sevenths, and the walk is one stop shorter. Its number (2) is
+      kept, never reused, and reads as CHORDS (`padPlayOf`); `padSeventh` went with it.
+    - **No pack chosen is Plain C** (`builtInPack`, always there): C Dm Em F G Am Bdim Cmaj7, then Dm7 Em7 Fmaj7 G7
+      Am7, much what CHORDS and CHORDS 7 played before.
+  - **CHORD NOTES: the chord last played in CHORDS** (its place in the pack, `padChord`; the pack's first before any,
+    or when another pack is shorter), its keys as the pack voices them, lowest first, then round again, each the next
+    key of its name above the one before (so the pads always climb, and a spread voicing does not leap two
+    octaves). Each says its job counted from the root (`padRole`: ROOT, 3RD, 5TH, 7TH, 9TH, 11TH, 13TH, b9...).
+  - **The stick: LEFT / RIGHT the walk above, UP / DOWN the octave, one click a push** (a choice: "choices click once
     per push"), stopping at the ends; the larger axis wins (`ui::stickAxes`). It was the only free control:
     A B X Y and the D-pad are the pads, L1 / R1 the track, L2 / R2 the tabs, START plays, SEL is whole-song,
     L3 is the App's (MASTER). `watchStick` runs every frame from the App, so a push made on another tab and
     still held when PADS comes up is no click. Nothing on drums.
   - **The octave**: OCT 0 to the highest where every pad's every key is on the roll (C0..C8); one kept past it
-    plays at the highest (`padOctave`), and a mode change keeps the octave heard. OCT 4 always fits.
-  - **Chords are built in a scale of seven**: the song's own where it has seven notes; MAJOR PENT in MAJOR, MINOR
-    PENT and BLUES in MINOR (stacking every other note of a pentatonic gives no usable chords); SCALE off takes
-    the KEY as major and the head line says `(SCALE OFF)`. So the KEY is now kept with SCALE off (`scale 3 0`,
-    files.md). Names spell keys as SET does (C C# D Eb E F F# G Ab A Bb B: so harmonic minor's vii is `Abdim7`
-    in A, not G#dim7); a NOTES pad keeps the sharps it always had (`D#4`).
+    plays at the highest (`padOctave`), and a step of the walk keeps the octave heard. A silent pad is no bar. OCT 4
+    always fits but for CHORD NOTES of a pack's widest voicing (Hearth's Em over two octaves, from B), which starts
+    at OCT 3.
   - **Velocity: every key at the pad's one level** (`kPlacedLevel`), as a roll chord plays every key at its own
     one velocity.
   - **Recording writes loose notes** through `Session::padNoteOn`, each key as long as its pad is held, as a USB
@@ -1085,12 +1112,33 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     end on their own let-go, and two pads held together would make two overlapping chord events. Two held pads
     that share a key strike it once, and its NoteOff (and its recorded length) waits for the last of them
     (`PadsScreen::sounding`).
-  - **Not an edit**: mode, octave and last chord are a playing aid, kept with the song (`TrackFields::padPlay`,
-    `padOctave`, `padChord`, `padSeventh`; `padplay` in files.md) and never a step of undo (undo puts back
+  - **Not an edit**: mode, octave, page and last chord are a playing aid, kept with the song (`TrackFields::padPlay`,
+    `padOctave`, `padChord`, `padPage`; `padplay` in files.md) and never a step of undo (undo puts back
     patterns and sounds, not these), as mutes are.
-  - **The screen**: the head line under the top bar (`padHeadLine`: `CHORDS - C MAJOR - OCT 4`; the font has no
-    middle dot, so a hyphen); a chord pad its name medium and its keys small under it; a CHORD NOTES pad its key
-    and its role (ROOT, 3RD, 5TH, 7TH). The hints say `pads 1-4`, `5-8`, `track`, `STICK mode / octave`: "chords
-    1-4" put the bar 4 pixels over. `pad_test` (pitches in every mode for several keys and scales, the octave
-    ends, the stick, recording, shared keys, drums, the fit at LARGE and XL, the file, undo); stills `pads`,
-    `pads-chords`, `pads-chords7`, `pads-scaleoff`, `pads-chordnotes`, `pads-drums`.
+  - **The screen**: the head line under the top bar (`padHeadLine`: `CHORDS 1-8 - Smoke - OCT 4`; the font has no
+    middle dot, so a hyphen); a chord pad its name medium and its keys small under it (a name too wide for the pad
+    at XL in the small letters; keys too many to fit across, `6 NOTES`); a CHORD NOTES pad its key and its role.
+    The hints say `track`, `hold: record`, `STICK mode / octave`. `pad_test` (pitches in every mode for several
+    keys, scales and packs, every shipped pack's every chord against `packChordInKey`, the pages, the octave ends,
+    the stick's walk, recording, shared keys, drums, the fit at LARGE and XL with Smoke, Elegy and Afterglow, the
+    file, undo, the symbols); stills `pads`, `pads-chords` (Smoke), `pads-page2`, `pads-scaleoff`,
+    `pads-chordnotes` (Smoke's Cmaj9), `pads-drums`.
+  - **Melodic pads wear alchemical symbols** (owner, 2026-12-04: "when they are notes (not drums) can we make them
+    random alchemical symbols rather than the drum style icons?"; `app/alchemy.hpp`). The forty named signs of the
+    owner's Shapetaker plugin (`src/graphics/drawing.cpp` there), drawn again from their shapes with the house's own
+    drawing: no Rack or NanoVG code. Drum pads keep their own eight marks. Decided, open to the owner:
+    - **"Random" is a shuffle of the forty seeded by the track's number** (`padSymbol(track, slot)`), read at the
+      pad's slot: the pad in NOTES and CHORD NOTES, the chord's place in the pack in CHORDS (so a chord keeps its
+      symbol, and the next page brings eight others). The same every frame and after a reload; never one twice on a
+      page; another track, another set. Not the song's name (a rename would change them) nor the clock.
+    - **Colour and size**: the row's colour as the drum marks (purple on A B X Y, brass on the D-pad, the ground's
+      when held), from the theme's names; reaching 13% of the pad's height from its middle (25 pixels at 1x), strokes
+      2.6 wide: three pixels along an axis at 1x, so a symbol reads at the handheld's pad size.
+    - **At 1x a symbol is rows of pixels** (every pixel whose middle is within half a stroke of a stroke), worked
+      out once a symbol and size and kept; then a handful of `fillRects`. **Above 1x every stroke is one
+      `smooth::polyline` and every dot a `smooth::disc`** at the real pixels (ios.md: nothing pixelated).
+    - The plugin's Yin Yang joins its two half circles with a stray line; here the S is drawn whole. Every other
+      symbol is its numbers as drawn there.
+    - Checked: dark, LATTE (light) and XL stills; `pad_test` `testPadSymbols` holds the shuffle, every symbol's
+      pixels and box, no two alike, and what the screen draws against `alchemy::pixelsAt1x`. Not seen on the
+      handheld or a phone.

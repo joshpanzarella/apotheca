@@ -36,12 +36,14 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   songs-and-undo.md "The FILL"). Its bar is the cell's eighth, written as a hidden bar is (`bar 8`). Never
   made: no line, so a song without one is written as it always was. A program from before skips the line
   and plays the cell's own bars (it never plays a short cell's eighth). Dropped on a cell of eight bars.
-- **PADS' mode is a `padplay MODE OCTAVE CHORD SEVENTH` line on a synth track** (2026-12-01; screens.md "PADS'
-  PLAY modes"): MODE 0 NOTES, 1 CHORDS, 2 CHORDS 7, 3 CHORD NOTES (appended, never reordered; one a later program
-  knows reads as NOTES), OCTAVE 0..8 (4 as built), CHORD the degree last played in CHORDS (-1 none, 0..6),
-  SEVENTH 0 or 1. Left out when all four are a new track's, so an old song is written as before and opens in
-  NOTES at OCT 4; a missing number is a new track's; a drum track's line is not read. **`scale KEY 0` is now
-  written when the KEY is not C with SCALE off** (PADS builds its chords in that key); left out in C, as before.
+- **PADS' mode is a `padplay MODE OCTAVE CHORD 0 PAGE` line on a synth track** (2026-12-01, the page 2026-12-04;
+  screens.md "PADS' PLAY modes"): MODE 0 NOTES, 1 CHORDS, 2 CHORDS 7 (retired 2026-12-04: read as CHORDS, never
+  written), 3 CHORD NOTES (appended, never reordered; one a later program knows reads as NOTES), OCTAVE 0..8 (4 as
+  built), CHORD the place in the song's pack of the chord last played in CHORDS (-1 none, 0..127; it was the degree,
+  0..6, which in Plain C is the same chord), the fourth number CHORDS 7's old SEVENTH (written 0, never read), PAGE
+  CHORDS' page (0..255, held to the pack when played). Left out when all are a new track's, so an old song is
+  written as before and opens in NOTES at OCT 4; a missing number is a new track's; a drum track's line is not read. **`scale KEY 0` is now
+  written when the KEY is not C with SCALE off** (PADS built its chords in that key until 2026-12-04, when they became the pack's; kept: the KEY is the song's); left out in C, as before.
 - **A song file is read with Windows line ends too**: `parseSong` takes a
   trailing `\r` off each line (a name ending in one was refused, and every
   recording dropped); `renameRecordings` reads lines the same way and writes
