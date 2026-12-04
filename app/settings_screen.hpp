@@ -49,12 +49,12 @@ class SettingsScreen : public Screen {
 public:
     // The rows, in the order they stand, under five headings (owner, 2026-11-17: "enough rows now"):
     //   SONG      TEMPO, CHORD PACK, KEY, SCALE, TRACK NAME, BOUNCE   (kept in the song, or about it)
-    //   PLAYING   CLICK, COUNT IN, MUTES, RECORD
+    //   PLAYING   CLICK, COUNT IN, MUTES, RECORD, QUANTIZE
     //   LOOK      TEXT SIZE, THEME, PIANO ROLL
     //   HANDHELD  VOLUME, BRIGHTNESS, STICK LIGHT, LIGHT COLOUR, RING LEVEL, STICK SPEED, TURBO
     //   SETUP     WIFI PAGE, NETWORK, HOTSPOT (our own firmware only: wifi.hpp), BUTTONS, CONTROLS
     // The numbers are kept nowhere (a setting is kept by its word in settings.txt): the order is free.
-    enum Row { kTempo, kPack, kKey, kScale, kTrackName, kBounce, kClick, kCountIn, kMutes, kMidi, kTextSize, kTheme, kOctaves,
+    enum Row { kTempo, kPack, kKey, kScale, kTrackName, kBounce, kClick, kCountIn, kMutes, kMidi, kQuantize, kTextSize, kTheme, kOctaves,
                kVolume, kBrightness, kLight, kLightColour, kRingLevel, kStick, kTurbo, kWifi, kNetwork, kHotspot, kTest, kControls, kRows };
     enum Group { kSong, kPlaying, kLook, kHandheld, kSetup, kGroups };
     static constexpr int groupOf(int row) { return row < kClick ? kSong : row < kTextSize ? kPlaying : row < kVolume ? kLook : row < kWifi ? kHandheld : kSetup; }

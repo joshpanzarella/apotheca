@@ -6092,6 +6092,8 @@ void testEverySettingHasAnIcon() {
     for (int k = 1; k < kEffectKinds; ++k)
         for (int p = 0; p < effectInfo(static_cast<EffectKind>(k)).params; ++p) check(effectInfo(static_cast<EffectKind>(k)).paramNames[p], effectInfo(static_cast<EffectKind>(k)).name);
     check("LEVEL", "a bus");
+    check("QUANTIZE", "the SET page"); // (recording's QUANTIZE, record_quantize.hpp: a drawing of its own)
+    CHECK(iconFor("QUANTIZE") != iconFor("STEPS"));
     CHECK(names > 300);
     // The rules read a name's last word first: "LFO DEPTH" is a depth, "AMP DECAY" a decay, and digits are passed over.
     CHECK(iconFor("LFO DEPTH") == iconFor("DEPTH") && iconFor("AMP DECAY") == iconFor("DECAY") && iconFor("RATE 2") == iconFor("RATE"));
