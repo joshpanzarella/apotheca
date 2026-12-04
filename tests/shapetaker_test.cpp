@@ -1531,11 +1531,13 @@ static void testLegionLevel() {
     CHECK(loudest > 0.4f); // (not made quieter than the need)
 }
 
-// 1X IS THE MODULE: a key at 1X, ATTACK 0 and SUSTAIN 100, is the module's voice (the owner's code, the same seed)
-// times the envelope's level and kOutputGain, sample for sample (tools/shapetaker_compare/legion.sh: EQUAL to the
-// module's own source). Held here against the core, once the envelope is at its top.
+// 1X IS THE MODULE, BUT FOR THE DC BLOCKER: a key at 1X, ATTACK 0 and SUSTAIN 100, is the module's voice (the
+// owner's code, the same seed) through the port's DC blocker (kDcBlockHz, owner 2026-12-04), times the envelope's
+// level and kOutputGain, sample for sample (tools/shapetaker_compare/legion.sh: EQUAL to the module's own source
+// with that blocker). Held here against the core, once the envelope is at its top. Setup 4 is FEEDBACK 100 with
+// HIGHPASS off, where the blocker has the most to do.
 static void testLegion1XIsTheCore() {
-    for (int setup = 0; setup < 4; ++setup) {
+    for (int setup = 0; setup < 5; ++setup) {
         auto s = legionSynth();
         using namespace legion;
         s->setSetting(Oversample, 0), s->setSetting(Attack, 0), s->setSetting(Sustain, 100);
@@ -1544,6 +1546,7 @@ static void testLegion1XIsTheCore() {
         if (setup == 1) s->setSetting(Drift, 70), in.drift = 0.7f;
         if (setup == 2) s->setSetting(Coupling, 40), s->setSetting(Feedback, 30), in.coupling = 0.4f, in.feedback = 0.3f;
         if (setup == 3) s->setSetting(Lock, 1), s->setSetting(Highpass, 0), in.lock = true;
+        if (setup == 4) s->setSetting(Feedback, 100), s->setSetting(Highpass, 0), in.feedback = 1.f;
         const std::uint32_t seed = 0xBEEF + static_cast<std::uint32_t>(setup);
         std::vector<float> l, r;
         renderBlocks(*s, l, r, 9600, 0); // (the settings slid in, in silence: 0.2 s)
@@ -1551,20 +1554,115 @@ static void testLegion1XIsTheCore() {
         renderBlocks(*s, l, r, 9600, 0);
         std::unique_ptr<lgc::DetuneTable> table(new lgc::DetuneTable);
         lgc::EngineSettings es;
-        es.sampleRate = 48000.f, es.sampleTime = 1.f / 48000.f, es.highpass = setup != 3;
+        es.sampleRate = 48000.f, es.sampleTime = 1.f / 48000.f, es.highpass = setup < 3;
         std::unique_ptr<lgc::Voice> v(new lgc::Voice);
         v->reset(seed);
         in.pitchHz = lgc::kC4Hz * std::pow(2.f, octavesOf(57, 0.f, 0.f));
+        const float coeff = dcBlockCoeff(48000.f);
+        float inL = 0.f, outL = 0.f, inR = 0.f, outR = 0.f;
         double worst = 0.0;
         for (std::size_t i = 0; i < l.size(); ++i) {
             const auto out = v->process(in, es, *table);
+            const float bl = apotheca::shapetaker::processDCBlock(out.left, inL, outL, coeff);
+            const float br = apotheca::shapetaker::processDCBlock(out.right, inR, outR, coeff);
             if (i < 4800) continue; // (the envelope at its top by then)
-            worst = std::max(worst, std::fabs(static_cast<double>(l[i]) - static_cast<double>(out.left) * kOutputGain));
-            worst = std::max(worst, std::fabs(static_cast<double>(r[i]) - static_cast<double>(out.right) * kOutputGain));
+            worst = std::max(worst, std::fabs(static_cast<double>(l[i]) - static_cast<double>(bl) * kOutputGain));
+            worst = std::max(worst, std::fabs(static_cast<double>(r[i]) - static_cast<double>(br) * kOutputGain));
         }
         if (gMeasure) std::printf("LEGION 1X against the core, setup %d: worst %.3g\n", setup, worst);
         CHECK(worst < 1e-6);
     }
+}
+
+// THE DC BLOCKER (owner, 2026-12-04). FEEDBACK 100 with HIGHPASS off leaves DC in the module's own voice (-33 dBFS
+// here, -31 in the plan's measure); the port's blocker takes it out at every OVERSAMPLE: the mean of one key held
+// (C2 and C4, seconds 1 to 3) stays under -50 dBFS (measured -61 to -79: what is left is the 2 s window cutting
+// the wave, not DC), and from 0.3 s to 1.3 s under -50 too (the blocker settles in the same time at every rate:
+// its coefficient is the working rate's). And it leaves the bass: one saw's fundamental at 30.9 Hz and 49 Hz is
+// within 0.05 dB of the module's voice with no blocker (measured -0.02 and -0.01), at every OVERSAMPLE.
+static double toneAt(const std::vector<float>& x, std::size_t from, std::size_t n, double hz) {
+    double re = 0.0, im = 0.0;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double w = 0.5 - 0.5 * std::cos(6.283185307179586 * static_cast<double>(i) / static_cast<double>(n));
+        const double a = 6.283185307179586 * hz * static_cast<double>(from + i) / 48000.0;
+        re += w * x[from + i] * std::cos(a), im += w * x[from + i] * std::sin(a);
+    }
+    return std::sqrt(re * re + im * im);
+}
+static void testLegionDcBlocked() {
+    double worstHeld = -999.0, worstEarly = -999.0, worstTone = 0.0;
+    for (int os = 0; os < 4; ++os) {
+        for (int note : {36, 60}) {
+            auto s = legionSynth();
+            s->setSetting(legion::Oversample, os), s->setSetting(legion::Feedback, 100), s->setSetting(legion::Highpass, 0);
+            s->setSetting(legion::Attack, 0), s->setSetting(legion::Sustain, 100);
+            s->noteSeed(7), s->noteOn(note, 1.f);
+            std::vector<float> l, r;
+            renderBlocks(*s, l, r, 48000 * 3, 0);
+            const auto meanDb = [&](std::size_t a, std::size_t b) {
+                double m = 0.0;
+                for (std::size_t i = a; i < b; ++i) m += l[i] + r[i];
+                return 20.0 * std::log10(std::fabs(m) / (2.0 * static_cast<double>(b - a)) + 1e-12);
+            };
+            worstHeld = std::max(worstHeld, meanDb(48000, 48000 * 3));
+            worstEarly = std::max(worstEarly, meanDb(14400, 14400 + 48000));
+        }
+        // The low end: one saw (DETUNE 0, MIX 0), no highpass, no feedback, against the module's voice unblocked.
+        for (int note : {23, 31}) {
+            auto s = legionSynth();
+            s->setSetting(legion::Oversample, os), s->setSetting(legion::Highpass, 0), s->setSetting(legion::Detune, 0), s->setSetting(legion::Mix, 0);
+            s->setSetting(legion::Attack, 0), s->setSetting(legion::Sustain, 100);
+            std::vector<float> l, r;
+            renderBlocks(*s, l, r, 9600, 0); // (the settings slid in, in silence)
+            s->noteSeed(9), s->noteOn(note, 1.f);
+            renderBlocks(*s, l, r, 48000 * 4, 0);
+            std::unique_ptr<lgc::DetuneTable> table(new lgc::DetuneTable);
+            lgc::EngineSettings es;
+            es.sampleRate = 48000.f, es.sampleTime = 1.f / 48000.f, es.highpass = false;
+            std::unique_ptr<lgc::Voice> v(new lgc::Voice);
+            v->reset(9);
+            lgc::VoiceInput in;
+            in.detune = 0.f, in.mix = 0.f, in.width = 0.8f;
+            in.pitchHz = lgc::kC4Hz * std::pow(2.f, legion::octavesOf(note, 0.f, 0.f));
+            std::vector<float> m(l.size());
+            for (float& x : m) x = v->process(in, es, *table).left * legion::kOutputGain;
+            const double hz = static_cast<double>(in.pitchHz);
+            const double db = 20.0 * std::log10(toneAt(l, 48000, 48000 * 3, hz) / toneAt(m, 48000, 48000 * 3, hz));
+            if (gMeasure) std::printf("LEGION %dX, %.1f Hz: %+.4f dB against the module unblocked\n", 1 << os, hz, db);
+            worstTone = std::max(worstTone, std::fabs(db));
+        }
+    }
+    if (gMeasure)
+        std::printf("LEGION DC, FEEDBACK 100 HIGHPASS off: held %.1f dBFS, 0.3 to 1.3 s %.1f; low end within %.3f dB\n", worstHeld,
+                    worstEarly, worstTone);
+    CHECK(worstHeld < -50.0 && worstEarly < -50.0);
+    CHECK(worstTone < 0.05);
+}
+
+// A key on a slot that had gone quiet starts as fresh as on a new synth, its DC blocker too: the same to the bit as
+// a synth that was silent all that time (FEEDBACK 100, HIGHPASS off: the blocker full of the old key's offset). A key
+// struck again on its own slot keeps it.
+static void testLegionFreshSlot() {
+    auto a = legionSynth(), b = legionSynth();
+    for (Legion* s : {a.get(), b.get()})
+        s->setSetting(legion::Oversample, 0), s->setSetting(legion::Feedback, 100), s->setSetting(legion::Highpass, 0), s->setSetting(legion::Release, 0);
+    std::vector<float> la, ra, lb, rb;
+    a->noteSeed(3), a->noteOn(57, 1.f);
+    renderBlocks(*a, la, ra, 24000, 0), renderBlocks(*b, lb, rb, 24000, 0);
+    a->noteOff(57);
+    renderBlocks(*a, la, ra, 9600, 0), renderBlocks(*b, lb, rb, 9600, 0);
+    CHECK(a->keysSounding() == 0);
+    a->noteSeed(4), a->noteOn(64, 1.f), b->noteSeed(4), b->noteOn(64, 1.f);
+    renderBlocks(*a, la, ra, 9600, 0), renderBlocks(*b, lb, rb, 9600, 0);
+    CHECK(la == lb && ra == rb);
+    // And a key struck again on its own slot (START FREE: its saws run on) keeps its blocker, as it keeps its saws:
+    // the same to the bit as the key left alone (ATTACK 0, SUSTAIN 100: the envelope stays at its top). Emptied, it
+    // would let the offset through again for 80 ms.
+    for (Legion* s : {a.get(), b.get()}) s->setSetting(legion::Start, legion::kStartFree), s->setSetting(legion::Attack, 0), s->setSetting(legion::Sustain, 100);
+    renderBlocks(*a, la, ra, 9600, 0), renderBlocks(*b, lb, rb, 9600, 0);
+    a->noteSeed(5), a->noteOn(64, 1.f);
+    renderBlocks(*a, la, ra, 9600, 0), renderBlocks(*b, lb, rb, 9600, 0);
+    CHECK(a->keysSounding() == 1 && la == lb && ra == rb);
 }
 
 // OVERSAMPLE: one saw at C6 (HIGHPASS off: nothing but the saw) aliases less at each step up; and the tone of the
@@ -1610,7 +1708,7 @@ static void testLegionSum() {
     renderBlocks(*s, l2, r2, 24000, 0);
     Sum sum;
     sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
-    static const std::uint64_t kSum = 0xc7e6b468892f6e7full; // --print (2026-12-03, the port as first made)
+    static const std::uint64_t kSum = 0x25329c619c385906ull; // --print (remade 2026-12-04: the DC blocker on each key, owner)
     if (gPrint) std::printf("LEGION sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
     else if (sameMaths()) CHECK(sum.h == kSum);
     else std::printf("(another maths library: LEGION's sum not compared)\n");
@@ -1725,6 +1823,8 @@ int main(int argc, char** argv) {
         {"testLegionEngine", testLegionEngine},
         {"testLegionLevel", testLegionLevel},
         {"testLegion1XIsTheCore", testLegion1XIsTheCore},
+        {"testLegionDcBlocked", testLegionDcBlocked},
+        {"testLegionFreshSlot", testLegionFreshSlot},
         {"testLegionOversample", testLegionOversample},
         {"testLegionSum", testLegionSum},
         {"testLegionLevelSetting", testLegionLevelSetting},

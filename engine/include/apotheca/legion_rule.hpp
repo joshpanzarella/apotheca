@@ -12,8 +12,9 @@
 //                     SCATTER), SCATTER (every strike scrambles them, the module's crossfade), ALIGN (every
 //                     strike starts all seven at zero, the module's aligned scatter, a hard sync)
 //   LOCK              the module's LOCK gate, held or not
-//   OVERSAMPLE        the module has none (1X is the module); 2X and up work the saws at that rate and bring
-//                     them down through the house's half-band filters: cleaner tops, more work
+//   OVERSAMPLE        the module has none (1X is the module, but for the DC blocker below); 2X and up work the
+//                     saws at that rate and bring them down through the house's half-band filters: cleaner tops,
+//                     more work
 //   the envelope      ATTACK, DECAY, SUSTAIN, RELEASE (the module has none: a VCA does it in Rack), and LEVEL
 
 #include <cmath>
@@ -109,6 +110,12 @@ constexpr double kFadeSeconds = 0.005;  // a stolen key, and every key at allNot
 constexpr float kOutputGain = 0.025f;
 constexpr float kKnobSeconds = 0.010f; // SELF: a knob turned (a setting, a macro) slides in over about this
 constexpr float kC4Hz = 261.6256f;     // the module's 0 V
+// SELF (owner, 2026-12-04): a DC blocker on each key's saws, the module's own kind (Shapetaker's processDCBlock, a
+// one-pole highpass) at CLAIRAUDIENT's 2 Hz (its fix 3). The module has none: FEEDBACK 100 with HIGHPASS off left DC
+// at -31 dBFS. It runs at the working rate, before the key's envelope (legion.cpp says why), so 1X is the module's
+// voice through this blocker, times the envelope and the gain. `rate` is the working rate (48 kHz x OVERSAMPLE).
+constexpr float kDcBlockHz = 2.f;
+inline float dcBlockCoeff(float rate) { return 1.f - (2.f * 3.14159265358979f * kDcBlockHz / rate); }
 // A key's pitch in octaves from C4 (MIDI 60), as the module's V/OCT plus FREQ.
 inline float octavesOf(double key, float octave, float tuneCents) {
     return static_cast<float>((key - 60.0) / 12.0) + octave + tuneCents / 1200.f;

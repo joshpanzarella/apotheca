@@ -12,8 +12,12 @@
 //               EQUAL to the bit (the same code)
 //   instrument  the LEGION instrument (one key, its envelope at once, LEVEL 0) against the module's voice
 //               driven as the module's process() drives it (V/OCT, the knobs), times the same envelope and
-//               gain. At 1X: equal to the bit. At 2X and up: the third-octave bands, which differ only where
-//               the module's own aliasing was (the top) or the half-bands' fall (above 19 kHz).
+//               gain. At 1X: equal to the bit, once the port's one departure is put on the module's voice too:
+//               the DC blocker (owner, 2026-12-04; kDcBlockHz in legion_rule.hpp), the module's own kind at 2 Hz,
+//               on the voice before the envelope. Each 1X case is also told against the bare module, judged by
+//               its bands below 16 kHz (as 2X and up): that is what the blocker changes, and only that.
+//               At 2X and up: against the bare module, the third-octave bands, which differ only where the
+//               module's own aliasing was (the top) or the half-bands' fall (above 19 kHz).
 // For each case: apart (the difference's RMS over the module's, dB), most (the largest single sample's
 // difference), and the third-octave bands' largest difference below and above 16 kHz (as compare.cpp).
 
@@ -28,7 +32,9 @@
 
 #include "apotheca/envelope.hpp"
 #include "apotheca/legion.hpp"
+#include "apotheca/legion_rule.hpp"
 #include "shapetaker/legion_core.hpp" // the port's (apotheca::shapetaker::legion)
+#include "shapetaker/osc_helper.hpp"  // processDCBlock: the port's blocker, put on the module's voice at 1X
 
 namespace {
 
@@ -94,8 +100,9 @@ struct Diff {
         if (keep) port.push_back(got), module.push_back(want);
     }
 };
-// `equal`: the case must be the same to the bit.
-void report(const char* what, const Diff& d, bool equal, bool chaos = false) {
+// `equal`: the case must be the same to the bit. `told`: the bands are told, not judged, and why (a word).
+void report(const char* what, const Diff& d, bool equal, bool chaos = false, const char* told = nullptr) {
+    if (told) chaos = true;
     const double apart = 10.0 * std::log10((d.err + 1e-30) / (d.ref + 1e-30));
     std::vector<double> centres;
     const std::vector<double> p = bandPowers(d.port, centres), m = bandPowers(d.module, centres);
@@ -113,7 +120,7 @@ void report(const char* what, const Diff& d, bool equal, bool chaos = false) {
     const bool ok = equal ? d.err == 0.0 : (chaos || low <= kAllowedDb);
     if (!ok) ++failures;
     std::printf("%-44s apart %7.1f dB  most %.3g  bands <16k %.2f dB, 16-20k %.2f dB  %s\n", what, apart, d.most, low, high,
-                ok ? (d.err == 0.0 ? "EQUAL" : (chaos ? "chaos" : "ok")) : "FAIL");
+                ok ? (d.err == 0.0 ? "EQUAL" : (chaos ? (told ? told : "chaos") : "ok")) : "FAIL");
 }
 
 struct Case {
@@ -123,6 +130,9 @@ struct Case {
     bool lock, highpass;
     bool chaos = false; // FEEDBACK this high is chaos: worked at another rate it is another take (the module's own
                         // at 96 kHz parts from its own at 48 kHz the same way), so its bands are told, not judged
+    bool dc = false;    // the module leaves DC here: against the bare module at 1X the lowest bands (25 and 31 Hz,
+                        // 46 to 54 dB down) are that DC leaking through the window, which the port's blocker takes out
+                        // (-3.3 and -0.2 dB there, 0.01 dB from 40 Hz up), so they are told, not judged
 };
 const Case kCases[] = {
     {"as it comes, C4", 60, 0.62f, 0.55f, 0.8f, 0.f, 0.f, 0.f, false, true},
@@ -136,6 +146,8 @@ const Case kCases[] = {
     {"FEEDBACK 60", 45, 0.4f, 0.55f, 0.8f, 0.f, 0.f, 0.6f, false, true},
     {"FEEDBACK 100, COUPLING +30 (chaos)", 57, 0.55f, 0.55f, 0.8f, 0.f, 0.3f, 1.f, false, true, true},
     {"everything: DRIFT 50 COUPLING 40 FEEDBACK 50", 64, 0.7f, 0.6f, 0.9f, 0.5f, 0.4f, 0.5f, false, true},
+    // Where the module leaves DC (-31 dBFS) and the port's blocker takes it out (owner, 2026-12-04).
+    {"FEEDBACK 100, no highpass (the DC)", 36, 0.62f, 0.55f, 0.8f, 0.f, 0.f, 1.f, false, false, true, true},
 };
 
 template <typename Voice, typename Input, typename Settings, typename Table>
@@ -202,17 +214,31 @@ void instrumentCase(const Case& c, int os) {
     shape.setFrom(30.f, 50.f, 100.f, 30.f, 48000.f);
     apotheca::envelope::Envelope env;
     env.on();
-    Diff d;
+    const float coeff = dcBlockCoeff(48000.f);
+    float inL = 0.f, outL = 0.f, inR = 0.f, outR = 0.f;
+    Diff d, bare;
     for (long i = 0; i < frames; ++i) {
         float pl, pr, ml, mr;
         s.render(&pl, &pr, 1);
         drive<shapetaker::legion::Voice, shapetaker::legion::VoiceInput>(mv, c, ms, mt, hz, ml, mr);
         const float level = env.next(shape) * 0.9f;
-        d.see(pl, ml * level * kOutputGain, true), d.see(pr, mr * level * kOutputGain, false);
+        const float bl = apotheca::shapetaker::processDCBlock(ml, inL, outL, coeff);
+        const float br = apotheca::shapetaker::processDCBlock(mr, inR, outR, coeff);
+        if (os == 0) d.see(pl, bl * level * kOutputGain, true), d.see(pr, br * level * kOutputGain, false);
+        else d.see(pl, ml * level * kOutputGain, true), d.see(pr, mr * level * kOutputGain, false);
+        bare.see(pl, ml * level * kOutputGain, true), bare.see(pr, mr * level * kOutputGain, false);
     }
     char what[96];
+    if (os == 0) {
+        std::snprintf(what, sizeof what, "1X + the blocker: %s", c.name);
+        report(what, d, true);
+        std::snprintf(what, sizeof what, "1X, bare module: %s", c.name);
+        // (No chaos at 1X: the blocker is after the voice and feeds nothing back. Only the DC case is told.)
+        report(what, bare, false, false, c.dc ? "DC out" : nullptr);
+        return;
+    }
     std::snprintf(what, sizeof what, "%dX: %s", 1 << os, c.name);
-    report(what, d, os == 0, c.chaos);
+    report(what, d, false, c.chaos);
 }
 
 } // namespace
