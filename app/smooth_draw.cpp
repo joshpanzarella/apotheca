@@ -155,6 +155,16 @@ void disc(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour) {
     put(r);
 }
 
+float dotX(float x) {
+    const float s = scaled::gPlace.scale;
+    return (std::floor(realX(x)) + 0.5f - static_cast<float>(scaled::gPlace.x)) / s;
+}
+float dotY(float y) {
+    const float s = scaled::gPlace.scale;
+    return (std::floor(realY(y)) + 0.5f - static_cast<float>(scaled::gPlace.y)) / s;
+}
+void dot(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour) { disc(r, dotX(cx), dotY(cy), radius, colour); }
+
 namespace {
 // The outline of a box with round corners, `offset` real pixels out from its edge (in, below 0), as points round it
 // (clockwise on the screen). A corner whose radius comes to nothing is a sharp corner, its points all at it.

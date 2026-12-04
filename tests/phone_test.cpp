@@ -36,6 +36,7 @@
 #include "phone_layout.hpp"
 #include "platform.hpp"
 #include "redraw.hpp"
+#include "screen_texture.hpp"
 #include "side_panel.hpp"
 #include "smooth_draw.hpp"
 #include "../app/stills.hpp" // (tests/ has a stills.hpp of its own: the list of views)
@@ -785,6 +786,354 @@ void testPanelRedraw(const std::string& folder) {
 }
 
 
+// ---- the screen's own texture and the glass (screen_texture.hpp: batch H6) -----------------------------------------
+// The glass's sums: the shade in from the left and top edges, the diagonal sheen, laid as one see-through colour.
+SDL_Color unpackRgb(Uint32 p) { return {static_cast<Uint8>(p >> 16), static_cast<Uint8>(p >> 8), static_cast<Uint8>(p), 255}; }
+// What plain alpha blending makes of `over` (ARGB, not premultiplied) laid on `under`.
+SDL_Color laid(SDL_Color under, Uint32 over) {
+    const float a = static_cast<float>(over >> 24) / 255.f;
+    const SDL_Color o = unpackRgb(over);
+    const auto one = [&](Uint8 u, Uint8 c) { return static_cast<Uint8>(u * (1.f - a) + c * a + 0.5f); };
+    return {one(under.r, o.r), one(under.g, o.g), one(under.b, o.b), 255};
+}
+bool nearRgb(SDL_Color a, SDL_Color b, int by) { return std::abs(a.r - b.r) <= by && std::abs(a.g - b.g) <= by && std::abs(a.b - b.b) <= by; }
+
+void testGlass() {
+    const int w = 1600, h = 1200;
+    const float s = 2.5f;
+    // The shade: at the left edge (the middle of the screen's height, past the top's reach) kShadeLeft; 1/e of it 14
+    // real pixels in (5.6 logical); nothing to speak of past 100. The top's the same, 10 real.
+    CHECK(std::fabs(glass::at(0.f, 600.f, w, h, s).shade - glass::kShadeLeft) < 1e-4f);
+    CHECK(std::fabs(glass::at(14.f, 600.f, w, h, s).shade - glass::kShadeLeft / 2.7182818f) < 1e-4f);
+    CHECK(std::fabs(glass::at(800.f, 0.f, w, h, s).shade - glass::kShadeTop) < 1e-4f);
+    CHECK(std::fabs(glass::at(800.f, 10.f, w, h, s).shade - glass::kShadeTop / 2.7182818f) < 1e-4f);
+    CHECK(std::fabs(glass::at(7.f, 5.f, w, h, s).shade - (glass::kShadeLeft / std::sqrt(2.7182818f) + glass::kShadeTop / std::sqrt(2.7182818f))) < 1e-4f);
+    CHECK(glass::at(120.f, 120.f, w, h, s).shade < 0.0005f);
+    CHECK(glass::at(1599.f, 1199.f, w, h, s).shade < 1e-6f);
+    // At another scale the shade's reach goes with it (in logical pixels).
+    CHECK(std::fabs(glass::at(5.6f * 2.f, 600.f, 1280, 960, 2.f).shade - glass::kShadeLeft / 2.7182818f) < 1e-4f);
+    // The sheen: kSheen on its line (u 0.9 + v 0.6 = 0.35), half of it kSheenHalf / 2 off it, none past kSheenHalf.
+    const float u0 = 0.35f / 0.9f; // (v = 0)
+    CHECK(std::fabs(glass::at(u0 * w, 0.f, w, h, s).sheen - glass::kSheen) < 1e-5f);
+    const float v0 = 0.35f / 0.6f; // (u = 0)
+    CHECK(std::fabs(glass::at(0.f, v0 * h, w, h, s).sheen - glass::kSheen) < 1e-5f);
+    CHECK(std::fabs(glass::at((u0 + 0.09f / 0.9f) * w, 0.f, w, h, s).sheen - glass::kSheen / 2.f) < 1e-5f);
+    CHECK(std::fabs(glass::at((u0 - 0.09f / 0.9f) * w, 0.f, w, h, s).sheen - glass::kSheen / 2.f) < 1e-5f);
+    CHECK(glass::at((u0 + 0.19f / 0.9f) * w, 0.f, w, h, s).sheen == 0.f);
+    CHECK(glass::at(800.f, 900.f, w, h, s).sheen == 0.f); // (the lower right: clear glass)
+    CHECK(glass::at(1600.f, 0.f, w, h, s).sheen == 0.f);
+    // Baked: laid over any colour, it is the shade toward the darkest name and then the sheen toward the lightest.
+    for (int theme : {static_cast<int>(kThemeBrown), static_cast<int>(kThemeLatte)}) {
+        ui::useTheme(theme);
+        const bool bgDark = ui::kBg.r + ui::kBg.g + ui::kBg.b < ui::kText.r + ui::kText.g + ui::kText.b;
+        const SDL_Color dark = bgDark ? ui::kBg : ui::kText, light = bgDark ? ui::kText : ui::kBg;
+        std::vector<Uint32> g(static_cast<std::size_t>(w) * h);
+        glass::bake(g.data(), w, w, h, s);
+        const int places[][2] = {{0, 600}, {3, 2}, {13, 400}, {622, 0}, {300, 300}, {0, 699}, {40, 40}, {1000, 1000}, {1599, 1199}};
+        for (const SDL_Color under : {SDL_Color{0, 0, 0, 255}, SDL_Color{255, 255, 255, 255}, SDL_Color{40, 120, 200, 255}, ui::kTeal})
+            for (const auto& p : places) {
+                const glass::Cover c = glass::at(p[0] + 0.5f, p[1] + 0.5f, w, h, s);
+                const auto toward = [](Uint8 from, Uint8 to, float k) { return from + (to - from) * k; };
+                const float r = toward(static_cast<Uint8>(std::lround(toward(under.r, dark.r, c.shade))), light.r, c.sheen);
+                const float gg = toward(static_cast<Uint8>(std::lround(toward(under.g, dark.g, c.shade))), light.g, c.sheen);
+                const float b = toward(static_cast<Uint8>(std::lround(toward(under.b, dark.b, c.shade))), light.b, c.sheen);
+                const SDL_Color want = {static_cast<Uint8>(std::lround(r)), static_cast<Uint8>(std::lround(gg)), static_cast<Uint8>(std::lround(b)), 255};
+                const SDL_Color got = laid(under, g[p[1] * w + p[0]]);
+                if (!nearRgb(got, want, 2)) std::printf("    the glass at %d, %d over %d %d %d: %d %d %d, want %d %d %d\n", p[0], p[1], under.r, under.g, under.b, got.r, got.g, got.b, want.r, want.g, want.b);
+                CHECK(nearRgb(got, want, 2));
+            }
+        CHECK(g[1000 * w + 1000] == 0u); // clear glass: nothing over it at all
+        CHECK((g[600 * w] >> 24) == static_cast<Uint32>(std::lround(255.f * (1.f - (1.f - glass::at(0.5f, 600.5f, w, h, s).shade) * (1.f - glass::at(0.5f, 600.5f, w, h, s).sheen)))));
+    }
+    { // The colour exactly (to a byte), on a pair of names far from black, where the shade and the sheen meet.
+        ui::useTheme(kThemeBrown);
+        ui::gTheme.bg = {200, 190, 180, 255}, ui::gTheme.text = {255, 250, 240, 255}; // (the darkest is bg here)
+        std::vector<Uint32> g(static_cast<std::size_t>(w) * h);
+        glass::bake(g.data(), w, w, h, s);
+        int checked = 0;
+        for (int y = 400; y < 900; y += 50) {
+            const glass::Cover c = glass::at(0.5f, y + 0.5f, w, h, s);
+            if (c.sheen <= 0.f) continue;
+            const float e = c.shade, sh = c.sheen, a = 1.f - (1.f - e) * (1.f - sh);
+            const float want = (200.f * e * (1.f - sh) + 255.f * sh) / a;
+            const Uint32 p = g[static_cast<std::size_t>(y) * w];
+            CHECK(std::abs(static_cast<int>((p >> 16) & 255) - static_cast<int>(std::lround(want))) <= 1);
+            CHECK(std::abs(static_cast<int>(p >> 24) - static_cast<int>(std::lround(a * 255.f))) <= 1);
+            ++checked;
+        }
+        CHECK(checked >= 3);
+    }
+    ui::useTheme(kThemeBrown);
+}
+
+// A phone frame drawn with the screen through its own texture, against the same drawn straight.
+void testScreenTexture(const std::string& folder) {
+    Rig rig(folder + "/screen-texture", "song");
+    for (int i = 0; i < 20; ++i) rig.pass();
+    const CanvasFrame f = phoneFrame();
+    SidePanel panel;
+    panel.update(rig.app->session(), rig.clock);
+    int screens = 0; // the screen drawn: how many times
+    const auto drawWith = [&](const Surface& s, bool fresh) {
+        drawFrame(s.r, *s.fonts, *rig.app, f, panel, [&] { ++screens, rig.app->draw(s.r, *s.fonts); }, fresh);
+    };
+    { // the handheld's frame, and any frame that is not the phone's: nothing of it made, drawn or copied
+        Surface hand(640, 480), plain(640, 480);
+        ScreenTexture st(hand.r);
+        gScreenTexture = &st;
+        const unsigned long into = ScreenTexture::drawnInto(), copied = ScreenTexture::copied(), baked = ScreenTexture::glassBaked(), straight = ScreenTexture::drawnStraight();
+        // (asked not to draw the screen: the handheld draws it all the same)
+        drawFrame(hand.r, *hand.fonts, *rig.app, handheldFrame(), panel, [&] { ++screens, rig.app->draw(hand.r, *hand.fonts); }, false);
+        CHECK(screens == 1);
+        int calls = 0;
+        CHECK(!st.draw(handheldFrame(), nullptr, true, [&] { ++calls; }));
+        CanvasFrame noPanel = phoneFrame();
+        noPanel.panel = false;
+        CHECK(!st.draw(noPanel, nullptr, true, [&] { ++calls; }));
+        CanvasFrame flat = phoneFrame();
+        flat.scale = 1.f;
+        CHECK(!st.draw(flat, nullptr, true, [&] { ++calls; }));
+        CHECK(calls == 0);
+        gScreenTexture = nullptr;
+        rig.app->draw(plain.r, *plain.fonts);
+        CHECK(hand.part(0, 0, 640, 480) == plain.part(0, 0, 640, 480));
+        CHECK(ScreenTexture::drawnInto() == into && ScreenTexture::copied() == copied && ScreenTexture::glassBaked() == baked && ScreenTexture::drawnStraight() == straight);
+    }
+    Surface straight(f.canvasW, f.canvasH, f.scale), through(f.canvasW, f.canvasH, f.scale);
+    faceplate::Faceplate plateA(straight.r), plateB(through.r);
+    ScreenTexture st(through.r);
+    // Without the glass, through the texture is the picture drawn straight, every pixel of the canvas.
+    st.useGlass(false);
+    gFaceplate = &plateA;
+    drawWith(straight, true);
+    gFaceplate = &plateB, gScreenTexture = &st;
+    unsigned long into = ScreenTexture::drawnInto(), copied = ScreenTexture::copied();
+    drawWith(through, true);
+    CHECK(ScreenTexture::drawnInto() == into + 1 && ScreenTexture::copied() == copied + 1);
+    CHECK(st.holds());
+    CHECK(through.part(0, 0, f.canvasW, f.canvasH) == straight.part(0, 0, f.canvasW, f.canvasH));
+    // The same without a faceplate (the theme's background under it).
+    gFaceplate = nullptr, gScreenTexture = nullptr;
+    drawWith(straight, true);
+    gScreenTexture = &st;
+    drawWith(through, true);
+    CHECK(through.part(0, 0, f.canvasW, f.canvasH) == straight.part(0, 0, f.canvasW, f.canvasH));
+    // A screen that draws only part of its room (none does now; a belt): what shows through is what lay under it on
+    // the canvas, the faceplate's leather, as when drawn straight.
+    {
+        const auto partly = [&](const Surface& s) {
+            drawFrame(s.r, *s.fonts, *rig.app, f, panel, [&] { ui::fill(s.r, 100, 100, 200, 120, ui::kTeal); }, true);
+        };
+        gFaceplate = &plateA, gScreenTexture = nullptr;
+        partly(straight);
+        gFaceplate = &plateB, gScreenTexture = &st;
+        partly(through);
+        CHECK(through.part(0, 0, f.canvasW, f.canvasH) == straight.part(0, 0, f.canvasW, f.canvasH));
+    }
+    // With the glass: the screen's every pixel is the straight one with the glass laid on it; the rest untouched.
+    st.useGlass(true);
+    CHECK(!st.holds()); // (made again)
+    gFaceplate = &plateA, gScreenTexture = nullptr;
+    drawWith(straight, true);
+    gFaceplate = &plateB, gScreenTexture = &st;
+    const unsigned long baked = ScreenTexture::glassBaked();
+    drawWith(through, true);
+    CHECK(ScreenTexture::glassBaked() == baked + 1);
+    std::vector<Uint32> g(1600u * 1200u);
+    glass::bake(g.data(), 1600, 1600, 1200, f.scale);
+    int off = 0, shaded = 0;
+    for (int y = 0; y < 1200; ++y)
+        for (int x = 0; x < 1600; ++x) {
+            const SDL_Color want = laid(pixel(straight, f.screenX + x, f.screenY + y), g[y * 1600 + x]);
+            const SDL_Color got = pixel(through, f.screenX + x, f.screenY + y);
+            if (!nearRgb(got, want, 3) && off < 5)
+                std::printf("    the glass at %d, %d: %d %d %d, want %d %d %d (straight %08x, glass %08x)\n", x, y, got.r, got.g, got.b, want.r, want.g, want.b, straight.at(f.screenX + x, f.screenY + y), g[y * 1600 + x]);
+            off += nearRgb(got, want, 3) ? 0 : 1; // (3: the software renderer blends by 256ths, not 255ths: up to 3 low on a bright pixel)
+            shaded += got.r != pixel(straight, f.screenX + x, f.screenY + y).r ? 1 : 0;
+        }
+    CHECK(off == 0);
+    CHECK(shaded > 20000); // (the left and top edges and the sheen's band)
+    const auto outside = [&](const Surface& s) {
+        std::vector<Uint32> out = s.part(0, 0, f.screenX, f.canvasH);
+        const std::vector<Uint32> right = s.part(f.screenX + 1600, 0, f.canvasW - f.screenX - 1600, f.canvasH);
+        out.insert(out.end(), right.begin(), right.end());
+        const std::vector<Uint32> top = s.part(f.screenX, 0, 1600, f.screenY), foot = s.part(f.screenX, f.screenY + 1200, 1600, f.canvasH - f.screenY - 1200);
+        out.insert(out.end(), top.begin(), top.end());
+        out.insert(out.end(), foot.begin(), foot.end());
+        return out;
+    };
+    CHECK(outside(through) == outside(straight));
+    // Not drawn again (only the panel moved): the screen is copied as it was, the picture the same.
+    const std::vector<Uint32> was = through.part(0, 0, f.canvasW, f.canvasH);
+    screens = 0;
+    into = ScreenTexture::drawnInto(), copied = ScreenTexture::copied();
+    through.clear(0xff123456u);
+    drawWith(through, false);
+    CHECK(screens == 0 && ScreenTexture::drawnInto() == into && ScreenTexture::copied() == copied + 1);
+    CHECK(through.part(0, 0, f.canvasW, f.canvasH) == was);
+    // ...even when what the screen shows has changed meanwhile: the texture holds the LAST picture drawn (the redraw
+    // asks for a fresh one when the screen changed: Redraw::screenWanted).
+    ButtonEvent e;
+    rig.input.touchKey(Button::Right, true, e), rig.app->onButton(e, rig.input);
+    rig.input.touchKey(Button::Right, false, e), rig.app->onButton(e, rig.input);
+    rig.pass();
+    drawWith(through, false);
+    {
+        std::vector<Uint32> screenWas, screenNow = through.part(f.screenX, f.screenY, 1600, 1200);
+        for (int y = 0; y < 1200; ++y)
+            for (int x = 0; x < 1600; ++x) screenWas.push_back(was[(f.screenY + y) * f.canvasW + f.screenX + x]);
+        CHECK(screenNow == screenWas);
+        drawWith(through, true); // asked: drawn, and it shows the cursor moved
+        CHECK(through.part(f.screenX, f.screenY, 1600, 1200) != screenWas);
+    }
+    // Forgotten (the renderer lost its textures), a new theme, another size: drawn again though not asked.
+    screens = 0;
+    st.forget();
+    drawWith(through, false);
+    CHECK(screens == 1);
+    drawWith(through, false);
+    CHECK(screens == 1);
+    rig.app->session().setTheme(kThemeLatte);
+    ui::useTheme(kThemeLatte);
+    drawWith(through, false);
+    CHECK(screens == 2 && ScreenTexture::glassBaked() == baked + 3); // (forgotten: baked again; a new theme: again)
+    { // LATTE: the left edge's shade goes toward text (its darkest), and a pixel there is the glass over the straight one
+        gFaceplate = &plateA, gScreenTexture = nullptr;
+        drawWith(straight, true);
+        gFaceplate = &plateB, gScreenTexture = &st;
+        drawWith(through, true);
+        glass::bake(g.data(), 1600, 1600, 1200, f.scale);
+        const SDL_Color dark = ui::kText;
+        const Uint32 edge = g[1100 * 1600]; // (low on the left edge: no sheen there)
+        CHECK(nearRgb(unpackRgb(edge), dark, 3));
+        CHECK(nearRgb(pixel(through, f.screenX, f.screenY + 1100), laid(pixel(straight, f.screenX, f.screenY + 1100), edge), 2));
+    }
+    rig.app->session().setTheme(kThemeBrown);
+    ui::useTheme(kThemeBrown);
+    drawWith(through, false);
+    CHECK(screens == 5);
+    CanvasFrame small = phoneFrameFor(2556, 1179, true); // (a 16: 2.25, a smaller screen)
+    Surface other(small.canvasW, small.canvasH, small.scale);
+    ScreenTexture st2(other.r);
+    gScreenTexture = &st2, gFaceplate = nullptr;
+    drawFrame(other.r, *other.fonts, *rig.app, small, panel, [&] { ++screens, rig.app->draw(other.r, *other.fonts); }, false);
+    CHECK(screens == 6 && st2.holds());
+    gScreenTexture = nullptr, gFaceplate = nullptr;
+}
+
+// The redraw's rule for the screen (Redraw::screenWanted): the panel's own stirs leave the screen as it was; anything
+// else, and its "after", "margin" and "first", draw it.
+void testScreenWanted(const std::string& folder) {
+    Rig rig(folder + "/screen-wanted", "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    rig.app->project().track = 2;
+    const CanvasFrame f = phoneFrame();
+    SidePanel panel;
+    Redraw redraw(300);
+    redraw.watchPanel(&panel, f.panelW, f.panelH);
+    const auto pass = [&](bool stirred) {
+        rig.pass();
+        panel.update(rig.app->session(), rig.clock);
+        return redraw.wanted(*rig.app, rig.input, stirred, rig.clock);
+    };
+    CHECK(pass(false) && redraw.screenWanted() && (redraw.screenWhy() & kStirFirst));
+    for (int i = 0; i < 40; ++i) pass(false);
+    CHECK(!pass(false) && !redraw.screenWanted()); // (at rest)
+    const auto hit = [&] {
+        Command c;
+        c.type = Command::Trigger, c.track = 0, c.a = 0, c.value = 1.f;
+        rig.engine->send(c);
+    };
+    hit();
+    int panelAlone = 0, both = 0;
+    for (int i = 0; i < 30; ++i) {
+        const bool wanted = pass(false);
+        CHECK(!redraw.screenWanted() || wanted); // (never the screen without the frame)
+        if (wanted && !redraw.screenWanted()) ++panelAlone;
+        if (redraw.screenWanted()) ++both;
+    }
+    CHECK(panelAlone >= 25 && both == 0); // the meter alone: the frame drawn, the screen kept
+    hit();
+    for (int i = 0; i < 3; ++i) pass(false);
+    CHECK(pass(true) && redraw.screenWanted() && (redraw.screenWhy() & kStirEvent)); // an event: the screen too
+    CHECK(pass(false) && redraw.screenWanted() && (redraw.screenWhy() & kStirAfter) && !(redraw.screenWhy() & kStirEvent));
+    CHECK(pass(false) && redraw.screenWanted() && redraw.screenWhy() == kStirMargin); // within the margin
+    int margin = 2;
+    while (pass(false) && redraw.screenWanted() && margin < 100) ++margin;
+    CHECK(margin >= 17 && margin <= 20); // 300 ms of 16 ms passes
+    CHECK(redraw.why() & (kStirPanel | kStirMargin)); // (the meter's fall, or the margin it left: the frame drawn, the screen not)
+    CHECK(!redraw.screenWanted());
+    redraw.forget();
+    CHECK(pass(false) && (redraw.screenWhy() & kStirFirst));
+    // A cap travelling by itself (a level set as a button would, no event): the panel's motion alone keeps the screen.
+    for (int i = 0; i < 150; ++i) pass(false); // (the meter and the margin gone)
+    rig.app->session().setMix(0, kMixLeastDb, rig.app->session().mixPan(0));
+    int motionAlone = 0;
+    for (int i = 0; i < 20; ++i)
+        if (pass(false) && (redraw.why() & kStirMotion) && !redraw.screenWanted()) ++motionAlone;
+    CHECK(motionAlone >= 5);
+    // Without a panel (the handheld) the screen's answer is the frame's.
+    Redraw alone(300);
+    for (int i = 0; i < 60; ++i) {
+        if (i == 20) hit();
+        const bool w = alone.wanted(*rig.app, rig.input, i == 30, rig.clock + i * 16);
+        CHECK(w == alone.screenWanted() && alone.why() == alone.screenWhy());
+    }
+}
+
+// The redraw's rule held to the picture with the screen kept in its texture (as panelSession does for the panel): a
+// drum hit by hand (only the panel's meter moves), then a press (the screen moves). Each pass drawn as main.cpp draws
+// it (the screen fresh only when screenWanted) is the whole canvas drawn afresh, pixel for pixel.
+bool keptSession(const std::string& folder, unsigned ignored, int* kept) {
+    Rig rig(folder, "song");
+    for (int i = 0; i < 10; ++i) rig.pass();
+    rig.app->project().track = 2;
+    const CanvasFrame f = phoneFrame();
+    SidePanel panel;
+    Redraw redraw(0);
+    redraw.ignore(ignored);
+    redraw.watchPanel(&panel, f.panelW, f.panelH);
+    Surface canvas(f.canvasW, f.canvasH, f.scale), fresh(f.canvasW, f.canvasH, f.scale);
+    faceplate::Faceplate plateA(canvas.r), plateB(fresh.r);
+    ScreenTexture stA(canvas.r), stB(fresh.r);
+    bool fine = true;
+    *kept = 0;
+    for (int i = 0; i < 64 && fine; ++i) { // (stops at the first wrong picture)
+        if (i == 8 || i == 36) {
+            Command hit;
+            hit.type = Command::Trigger, hit.track = 0, hit.a = 0, hit.value = 1.f;
+            rig.engine->send(hit);
+        }
+        bool stirred = false;
+        if (i == 20 || i == 48) { // RIGHT on SONG: the cursor moves (on the screen alone)
+            ButtonEvent e;
+            rig.input.touchKey(Button::Right, true, e), rig.app->onButton(e, rig.input);
+            rig.input.touchKey(Button::Right, false, e), rig.app->onButton(e, rig.input);
+            stirred = true;
+        }
+        rig.pass();
+        panel.update(rig.app->session(), rig.clock);
+        if (!redraw.wanted(*rig.app, rig.input, stirred, rig.clock)) continue;
+        if (!redraw.screenWanted()) ++*kept;
+        gFaceplate = &plateA, gScreenTexture = &stA;
+        drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); }, redraw.screenWanted());
+        gFaceplate = &plateB, gScreenTexture = &stB;
+        drawFrame(fresh.r, *fresh.fonts, *rig.app, f, panel, [&] { rig.app->draw(fresh.r, *fresh.fonts); }, true);
+        if (canvas.part(0, 0, f.canvasW, f.canvasH) != fresh.part(0, 0, f.canvasW, f.canvasH)) fine = false;
+    }
+    gFaceplate = nullptr, gScreenTexture = nullptr;
+    return fine;
+}
+
+void testScreenKept(const std::string& folder) {
+    int kept = 0;
+    CHECK(keptSession(folder + "/kept", 0, &kept));
+    CHECK(kept > 20); // the meter's fall drawn with the screen kept
+    std::printf("  the screen kept on %d frames of the panel's session\n", kept);
+    int kept2 = 0; // without the press's reason the screen is kept when it moved: a wrong picture
+    CHECK(!keptSession(folder + "/kept-without", kStirEvent, &kept2));
+}
+
 // ---- touch: synthetic fingers (and the desk's mouse) on the panel -----------------------------------
 // A finger event at a LOGICAL point of the panel, through SDL's own event as the program gets it.
 struct Finger {
@@ -1159,6 +1508,21 @@ void measure(const std::string& folder) {
     Surface hand(640, 480);
     const double one = time([&] { rig.app->draw(hand.r, *hand.fonts); });
     std::printf("  a frame on this desk (software drawing): the screen %.2f ms at 1x, %.2f ms at 2.5x; the panel %.2f ms; its readouts %.4f ms\n", one, screen, side, read);
+    // A whole phone frame as main.cpp draws it (the faceplate, the screen, the glass, the panel): the screen drawn into
+    // its texture, and the screen kept there, only the panel drawn (batch H6).
+    faceplate::Faceplate plate(canvas.r);
+    ScreenTexture kept(canvas.r);
+    gFaceplate = &plate, gScreenTexture = &kept;
+    const auto frameOf = [&](bool fresh) { drawFrame(canvas.r, *canvas.fonts, *rig.app, f, panel, [&] { rig.app->draw(canvas.r, *canvas.fonts); }, fresh); };
+    frameOf(true); // (baked first)
+    const double drawnFrame = time([&] { frameOf(true); });
+    const double keptFrame = time([&] { frameOf(false); });
+    gFaceplate = nullptr, gScreenTexture = nullptr;
+    // ...and straight, as before H6 (the faceplate, the screen onto the canvas, the panel).
+    gFaceplate = &plate;
+    const double straightFrame = time([&] { frameOf(true); });
+    gFaceplate = nullptr;
+    std::printf("  a whole phone frame: %.2f ms the screen drawn straight (before H6), %.2f ms drawn into its texture with the glass, %.2f ms the screen kept (the panel alone moved)\n", straightFrame, drawnFrame, keptFrame);
 }
 
 } // namespace
@@ -1572,6 +1936,10 @@ int main(int argc, char** argv) {
     testFaceplateColours();
     testFaceplateDrawn(folder);
     testPanelRedraw(folder);
+    testGlass();
+    testScreenTexture(folder);
+    testScreenWanted(folder);
+    testScreenKept(folder);
     testFaders(folder);
     testMotion(folder);
     testLaneDrawing(folder);

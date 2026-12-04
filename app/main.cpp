@@ -95,6 +95,7 @@
 #include "power_off.hpp"
 #include "redraw.hpp"
 #include "faceplate.hpp"
+#include "screen_texture.hpp"
 #include "side_panel.hpp"
 #include "pass_wait.hpp"
 #include "bench_run.hpp"
@@ -463,6 +464,10 @@ int main(int argc, char** argv) {
     // texture the first time a frame with a panel is drawn above scale 1. Never on the handheld. It goes with the renderer.
     std::unique_ptr<faceplate::Faceplate> plate(new faceplate::Faceplate(renderer));
     gFaceplate = plate.get();
+    // The phone's screen in a texture of its own, the glass over it (screen_texture.hpp, batch H6): drawn again only when
+    // the screen's redraw wants it, so the panel moves on its own. Never on the handheld. It goes with the renderer.
+    std::unique_ptr<ScreenTexture> screenTexture(new ScreenTexture(renderer));
+    gScreenTexture = screenTexture.get();
 
     // ---- the controls ----------------------------------------------------------------
     // What the device has, for the log: a start that hears no buttons leaves
@@ -716,7 +721,9 @@ int main(int argc, char** argv) {
     SidePanel panel; // the phone's (layout B): drawn beside the screen, and its meters stir the redraw
     panel.listenTo(audio.master);
     if (frame.panel) redraw.watchPanel(&panel, frame.panelW, frame.panelH);
-    const auto drawApp = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { app.draw(renderer, fonts); }); };
+    // (`screenFresh` false: only the panel moved, so the phone's screen is copied from its own texture: Redraw::screenWanted.)
+    const auto drawAppAs = [&](bool screenFresh) { drawFrame(renderer, fonts, app, frame, panel, [&] { app.draw(renderer, fonts); }, screenFresh); };
+    const auto drawApp = [&] { drawAppAs(true); };
     const auto drawLearner = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { learner.draw(renderer, fonts); }); };
     int fingerPasses = 0; // --finger: the passes since it went down
     Uint32 fingerAt = 0;  // ...and when
@@ -768,7 +775,7 @@ int main(int argc, char** argv) {
         while (wait.next(event)) { // (what came during the rest first, then SDL's own)
             if (event.type != SDL_JOYAXISMOTION && event.type != SDL_CONTROLLERAXISMOTION) stirred = true;
             if (life.handle(event)) continue; // (the phone's audio session: a call, the headphones out)
-            if (event.type == SDL_RENDER_TARGETS_RESET || event.type == SDL_RENDER_DEVICE_RESET) gFaceplate->forget(), redraw.forget(); // (baked again)
+            if (event.type == SDL_RENDER_TARGETS_RESET || event.type == SDL_RENDER_DEVICE_RESET) gFaceplate->forget(), gScreenTexture->forget(), redraw.forget(); // (baked again)
             if (event.type == SDL_QUIT) running = false;
             // The phone turned round: the island changes side, so the screen and the panel swap (phone_layout.hpp).
             if (platform::kPhone && event.type == SDL_DISPLAYEVENT && event.display.event == SDL_DISPLAYEVENT_ORIENTATION) {
@@ -916,7 +923,7 @@ int main(int argc, char** argv) {
         ui::useTheme(app.session().theme()); // (App::draw does the same; the setup draws without it)
         if (learning) drawLearner(); // (always at LARGE: it asks for the fixed set itself)
         const auto drawStart = std::chrono::steady_clock::now();
-        if (!learning && draw) drawApp();
+        if (!learning && draw) drawAppAs(redraw.screenWanted() || smoke || shot || everyFrame); // (a still is drawn whole)
         drawMs = !learning && draw ? std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - drawStart).count() : 0.0;
         if ((smoke || shot) && stillFrom != 0 && stillClock - stillFrom >= static_cast<Uint32>(stillMs < 0 ? 0 : stillMs)) running = false;
         if (!running && texts) {
@@ -1011,6 +1018,7 @@ int main(int argc, char** argv) {
     fixedFonts.unload();
     gKnobArt = nullptr, knobArt.reset();
     gFaceplate = nullptr, plate.reset();
+    gScreenTexture = nullptr, screenTexture.reset();
     SDL_DestroyRenderer(renderer);
     if (memory) SDL_FreeSurface(memory);
     SDL_DestroyWindow(window);

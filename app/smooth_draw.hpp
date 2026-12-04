@@ -21,6 +21,14 @@ void arc(SDL_Renderer* r, float cx, float cy, float inner, float outer, float fr
 void stroke(SDL_Renderer* r, float x0, float y0, float x1, float y1, float width, SDL_Color colour);
 // A round dot.
 void disc(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour);
+// A small round mark of a row (SONG's drum dots): a disc whose middle is put on the middle of the real pixel the
+// point falls in, so every mark of the row is the same picture, the same width and symmetric. A disc of a few
+// pixels at the point's own fraction is drawn differently at each place: one 6 pixels wide, the next 7, each
+// blurred to its own side (the SONG cell dots of batch 8 read as smeared that way).
+void dot(SDL_Renderer* r, float cx, float cy, float radius, SDL_Color colour);
+// Where dot() puts a logical point: the logical number of the middle of the real pixel it falls in.
+float dotX(float x);
+float dotY(float y);
 
 // A box with round corners (`radius`, logical; held to half its shorter side), filled, its edge feathered.
 void roundRect(SDL_Renderer* r, float x, float y, float w, float h, float radius, SDL_Color colour);

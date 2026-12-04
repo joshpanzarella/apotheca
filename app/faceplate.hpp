@@ -85,6 +85,8 @@ public:
     // The renderer lost its textures (SDL_RENDER_TARGETS_RESET): baked again on the next draw.
     void forget() { materialKey_.clear(), wordsKey_.clear(); }
     bool legendsBaked() const { return legendsBaked_; }
+    // What it last drew from (the canvas's size): what lies under the screen (screen_texture.hpp). Null before a draw.
+    SDL_Texture* texture() const { return legendsBaked_ ? texture_ : material_; }
 
 private:
     SDL_Renderer* r_;

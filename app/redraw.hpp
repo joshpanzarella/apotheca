@@ -104,6 +104,13 @@ public:
     void forget() { first_ = true; }
     // Why the last pass was drawn (0: it was not).
     unsigned why() const { return why_; }
+    // The phone (batch H6): whether the last pass must draw the SCREEN again, or only the panel beside it. The same
+    // rule as wanted(), its "after", "margin" and "first" included, with the panel's own stirs (kPanelOnly: its meters
+    // and its moving parts, which the screen does not show) left out. Never true when wanted() was false; without a
+    // panel, always what wanted() was. The screen kept is copied from its own texture (screen_texture.hpp).
+    static constexpr unsigned kPanelOnly = kStirPanel | kStirMotion;
+    bool screenWanted() const { return screenWhy_ != 0; }
+    unsigned screenWhy() const { return screenWhy_; }
     // The stirs of the last pass, without "after", "margin" and "first".
     unsigned stirs() const { return before_; }
     // For the tests: these stirs count for nothing (one taken away, to see the picture go wrong).
@@ -116,6 +123,8 @@ private:
     unsigned why_ = 0;
     bool first_ = true;
     Uint32 stirredAt_ = 0;
+    unsigned screenBefore_ = 0, screenWhy_ = 0; // the same, for the screen alone (screenWanted)
+    Uint32 screenStirredAt_ = 0;
     Readouts shown_, now_;
     const SidePanel* panel_ = nullptr;
     int panelW_ = 0, panelH_ = 0;
