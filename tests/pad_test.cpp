@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "apotheca/engine.hpp"
+#include "alchemy.hpp"
 #include "app.hpp"
 #include "canvas.hpp"
 #include "pad_play.hpp"
@@ -443,14 +444,132 @@ void testPadsDrawsAWholeScreen() {
     CHECK(same);
 }
 
-// ---- PLAY modes (pad_play.hpp; owner, 2026-12-01) ----------------------------------------------------------
+// Melodic pads wear alchemical symbols (owner, 2026-12-04): the track's own shuffle of the forty, the same every frame
+// and every run, never one twice on a page; drawn exactly as alchemy.cpp's rows say, in the row's colour (the ground's
+// when held). A page further on in CHORDS brings others. Drum pads keep their own marks.
+void testPadSymbols() {
+    for (int track = 0; track < kNumTracks; ++track) {
+        bool seen[alchemy::kSymbols] = {};
+        for (int slot = 0; slot < alchemy::kSymbols; ++slot) {
+            const int id = alchemy::padSymbol(track, slot);
+            CHECK(id >= 0 && id < alchemy::kSymbols && id == alchemy::padSymbol(track, slot));
+            if (id >= 0 && id < alchemy::kSymbols) {
+                CHECK(!seen[id]);
+                seen[id] = true;
+            }
+            CHECK(alchemy::padSymbol(track, slot + alchemy::kSymbols) == id);
+        }
+    }
+    int differ = 0;
+    for (int slot = 0; slot < 8; ++slot) differ += alchemy::padSymbol(0, slot) != alchemy::padSymbol(1, slot) ? 1 : 0;
+    CHECK(differ >= 6); // two tracks, two sets
+    // Each of the forty draws, inside its reach, at the pads' size; no two alike (Fire and Water are one turned over).
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    const int radius = 25;
+    std::vector<std::vector<Uint32>> looks;
+    for (int id = 0; id < alchemy::kSymbols; ++id) {
+        SDL_Rect box = {};
+        const int pixels = alchemy::pixelsAt1x(id, radius, &box);
+        CHECK(pixels >= 60);
+        CHECK(box.x >= -34 && box.y >= -34 && box.x + box.w <= 34 && box.y + box.h <= 34);
+        CHECK(box.w >= 12 && box.h >= 12);
+        CHECK(alchemy::name(id)[0] != 0);
+        canvas.clear();
+        alchemy::draw(canvas.r, id, 100.f, 100.f, static_cast<float>(radius), ui::kText);
+        looks.push_back(canvas.part(64, 64, 72, 72));
+        int drawn = 0;
+        for (Uint32 px : looks.back()) drawn += px == Canvas::colour(ui::kText) ? 1 : 0;
+        CHECK(drawn == pixels); // all of it inside the box, as many as said
+    }
+    for (std::size_t i = 0; i < looks.size(); ++i)
+        for (std::size_t j = i + 1; j < looks.size(); ++j) CHECK(looks[i] != looks[j]);
+    // The strokes are kStrokeW wide at 1x (a line along an axis three pixels), not a thin hair: over the forty, the
+    // pixels drawn are over four times the boxes' sides (measured 4.6; strokes three-fifths as wide, 2.7).
+    long all = 0, sides = 0;
+    for (int id = 0; id < alchemy::kSymbols; ++id) {
+        SDL_Rect box = {};
+        all += alchemy::pixelsAt1x(id, radius, &box);
+        sides += box.w + box.h;
+    }
+    CHECK(all >= sides * 4);
+    CHECK(alchemy::pixelsAt1x(-1, radius) == 0 && alchemy::pixelsAt1x(alchemy::kSymbols, radius) == 0 && alchemy::name(alchemy::kSymbols)[0] == 0);
+    // On the screen.
+    const auto inMark = [&](PadsScreen& pads, int pad, SDL_Color c) {
+        const SDL_Rect rc = pads.padRect(pad);
+        int n = 0;
+        for (int y = rc.y + 1; y < rc.y + static_cast<int>(rc.h * 0.55f) - 8; ++y)
+            for (int x = rc.x + 1; x < rc.x + rc.w - 1; ++x) n += canvas.is(x, y, c) ? 1 : 0;
+        return n;
+    };
+    const auto markOf = [&](PadsScreen& pads, int pad) {
+        const SDL_Rect rc = pads.padRect(pad);
+        return canvas.part(rc.x, rc.y, rc.w, static_cast<int>(rc.h * 0.55f) - 8);
+    };
+    Rig rig(TrackKind::Phazed);
+    rig.session().setScale(0, kScaleMajor);
+    rig.app.session().view = View::Pads;
+    rig.project().tracks[1].padPlay = kPadChords;
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    PadsScreen& pads = rig.app.pads();
+    const int r1x = static_cast<int>(std::lround(pads.padRect(0).h * 0.13f));
+    for (int pad : {0, 3, 4, 6})
+        CHECK(inMark(pads, pad, pad < 4 ? ui::kPurple : ui::kBrass) == alchemy::pixelsAt1x(alchemy::padSymbol(1, pad), r1x));
+    const std::vector<Uint32> first = markOf(pads, 0);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    CHECK(markOf(pads, 0) == first); // the same from frame to frame
+    rig.project().tracks[1].padPage = 1;
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    CHECK(markOf(pads, 0) != first); // the second page: the pack's ninth chord's
+    CHECK(inMark(pads, 0, ui::kPurple) == alchemy::pixelsAt1x(alchemy::padSymbol(1, 8), r1x));
+    CHECK(inMark(pads, 7, ui::kBrass) == 0); // past the pack's end: silent, no mark
+    // Held: the ground's colour on teal.
+    rig.project().tracks[1].padPage = 0;
+    rig.key(B, true);
+    rig.frames(1);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    CHECK(inMark(pads, 0, ui::kBg) == alchemy::pixelsAt1x(alchemy::padSymbol(1, 0), r1x));
+    rig.key(B, false);
+    rig.frames(1);
+    // NOTES: the same symbols, pad by pad.
+    rig.project().tracks[1].padPlay = kPadNotes;
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    CHECK(markOf(pads, 0) == first);
+    // Drums: their own marks (pad 1's filled disc), never a symbol.
+    Rig drums(TrackKind::Drums);
+    drums.app.session().view = View::Pads;
+    drums.frames(1);
+    canvas.clear();
+    drums.app.draw(canvas.r, *canvas.fonts);
+    PadsScreen& kit = drums.app.pads();
+    const SDL_Rect rc = kit.padRect(0);
+    CHECK(canvas.is(rc.x + rc.w / 2, rc.y + static_cast<int>(rc.h * 0.3f), ui::kPurple));
+    CHECK(inMark(kit, 0, ui::kPurple) != alchemy::pixelsAt1x(alchemy::padSymbol(1, 0), r1x));
+}
+
+// ---- PLAY modes (pad_play.hpp; owner, 2026-12-01; CHORDS from the song's pack, 2026-12-04) --------------------------
 
 namespace {
 
-PadSetup setupOf(int key, int kind, int play, int octave = kPadOctaveAsBuilt, int chord = -1, bool seventh = false) {
+PadSetup setupOf(int key, int kind, int play, int octave = kPadOctaveAsBuilt, int chord = -1, int page = 0, const ChordPack* pack = nullptr) {
     PadSetup s;
-    s.key = key, s.kind = kind, s.play = play, s.octave = octave, s.chord = chord, s.seventh = seventh;
+    s.key = key, s.kind = kind, s.play = play, s.octave = octave, s.chord = chord, s.page = page, s.pack = pack;
     return s;
+}
+
+const ChordPack& shipped(const char* name) {
+    for (const ChordPack& p : shippedPacks())
+        if (p.name == name) return p;
+    std::printf("    no shipped pack %s\n", name);
+    ++failures;
+    return builtInPack();
 }
 
 // The pad plays exactly these keys, lowest first, under this name.
@@ -493,84 +612,154 @@ void testPadPlayNotes() {
     CHECK(padSound(setupOf(0, kScaleMajor, kPadNotes), -1).count == 0);
 }
 
-// CHORDS and CHORDS 7: a chord on each degree, closed, root position, the tonic in the octave; pad 8 is I up.
+// CHORDS: the song's pack, eight to a page, in its order and voicing, moved into the KEY as the roll's Y is; the
+// pads past its end silent. No pack chosen: the built-in Plain C (13 chords: two pages).
 void testPadPlayChords() {
     eightAre(setupOf(0, kScaleMajor, kPadChords), {{{60, 64, 67}, "C"}, {{62, 65, 69}, "Dm"}, {{64, 67, 71}, "Em"}, {{65, 69, 72}, "F"},
-                                                  {{67, 71, 74}, "G"}, {{69, 72, 76}, "Am"}, {{71, 74, 77}, "Bdim"}, {{72, 76, 79}, "C"}});
-    eightAre(setupOf(0, kScaleMajor, kPadChords7), {{{60, 64, 67, 71}, "Cmaj7"}, {{62, 65, 69, 72}, "Dm7"}, {{64, 67, 71, 74}, "Em7"}, {{65, 69, 72, 76}, "Fmaj7"},
-                                                   {{67, 71, 74, 77}, "G7"}, {{69, 72, 76, 79}, "Am7"}, {{71, 74, 77, 81}, "Bm7b5"}, {{72, 76, 79, 83}, "Cmaj7"}});
-    // A minor: the tonic A4.
-    eightAre(setupOf(9, kScaleMinor, kPadChords), {{{69, 72, 76}, "Am"}, {{71, 74, 77}, "Bdim"}, {{72, 76, 79}, "C"}, {{74, 77, 81}, "Dm"},
-                                                  {{76, 79, 83}, "Em"}, {{77, 81, 84}, "F"}, {{79, 83, 86}, "G"}, {{81, 84, 88}, "Am"}});
-    // Harmonic minor: the augmented III, the major V, the diminished seventh (spelled as SET spells keys: Ab).
-    eightAre(setupOf(9, kScaleHarmonicMinor, kPadChords7), {{{69, 72, 76, 80}, "AmMaj7"}, {{71, 74, 77, 81}, "Bm7b5"}, {{72, 76, 80, 83}, "Cmaj7#5"}, {{74, 77, 81, 84}, "Dm7"},
-                                                           {{76, 80, 83, 86}, "E7"}, {{77, 81, 84, 88}, "Fmaj7"}, {{80, 83, 86, 89}, "Abdim7"}, {{81, 84, 88, 92}, "AmMaj7"}});
-    CHECK(plays(padSound(setupOf(9, kScaleHarmonicMinor, kPadChords), 2), {72, 76, 80}, "Caug"));
-    // DORIAN on D: its own degrees.
-    CHECK(plays(padSound(setupOf(2, kScaleDorian, kPadChords), 0), {62, 65, 69}, "Dm"));
-    CHECK(plays(padSound(setupOf(2, kScaleDorian, kPadChords), 3), {67, 71, 74}, "G"));
-    // SCALE off: the KEY as a major key (Eb).
-    eightAre(setupOf(3, kScaleOff, kPadChords), {{{63, 67, 70}, "Eb"}, {{65, 68, 72}, "Fm"}, {{67, 70, 74}, "Gm"}, {{68, 72, 75}, "Ab"},
-                                                {{70, 74, 77}, "Bb"}, {{72, 75, 79}, "Cm"}, {{74, 77, 80}, "Ddim"}, {{75, 79, 82}, "Eb"}});
-    // The scales of five and six: MAJOR PENT in MAJOR, MINOR PENT and BLUES in MINOR.
-    CHECK(padChordScale(kScaleOff) == kScaleMajor && padChordScale(kScaleMajorPent) == kScaleMajor);
-    CHECK(padChordScale(kScaleMinorPent) == kScaleMinor && padChordScale(kScaleBlues) == kScaleMinor);
-    CHECK(padChordScale(kScaleLocrian) == kScaleLocrian && padChordScale(kScaleHarmonicMinor) == kScaleHarmonicMinor);
-    CHECK(plays(padSound(setupOf(9, kScaleBlues, kPadChords), 2), {72, 76, 79}, "C"));
-    CHECK(plays(padSound(setupOf(7, kScaleMajorPent, kPadChords), 1), {69, 72, 76}, "Am"));
-    CHECK(plays(padSound(setupOf(0, kScaleMajor, kPadChords, 2), 4), {43, 47, 50}, "G")); // OCT 2
-    CHECK(padChord(0, kScaleMajor, 8, false, 4).count == 0 && padChord(0, kScaleMajor, -1, false, 4).count == 0);
+                                                  {{67, 71, 74}, "G"}, {{69, 72, 76}, "Am"}, {{71, 74, 77}, "Bdim"}, {{60, 64, 67, 71}, "Cmaj7"}});
+    const PadSetup second = setupOf(0, kScaleMajor, kPadChords, 4, -1, 1);
+    CHECK(plays(padSound(second, 0), {62, 65, 69, 72}, "Dm7") && plays(padSound(second, 3), {67, 71, 74, 77}, "G7"));
+    CHECK(plays(padSound(second, 4), {69, 72, 76, 79}, "Am7"));
+    for (int pad = 5; pad < 8; ++pad) CHECK(padSound(second, pad).count == 0); // past the pack's thirteen
+    CHECK(padPages(second) == 2 && padPage(second) == 1);
+    CHECK(padPage(setupOf(0, kScaleMajor, kPadChords, 4, -1, 9)) == 1 && padPage(setupOf(0, kScaleMajor, kPadChords, 4, -1, -2)) == 0); // held to the pack
+    CHECK(plays(padSound(setupOf(0, kScaleMajor, kPadChords, 4, -1, 9), 0), {62, 65, 69, 72}, "Dm7"));
+    // A MINOR: the pack (major) sits on the relative major, so its chords keep their names; the roots climb from A.
+    CHECK(plays(padSound(setupOf(9, kScaleMinor, kPadChords), 5), {69, 72, 76}, "Am"));
+    CHECK(plays(padSound(setupOf(9, kScaleMinor, kPadChords), 0), {72, 76, 79}, "C"));
+    CHECK(plays(padSound(setupOf(9, kScaleMinor, kPadChords), 6), {71, 74, 77}, "Bdim"));
+    // D MAJOR: moved up a tone, names and all (spelled as the packs spell keys).
+    eightAre(setupOf(2, kScaleMajor, kPadChords), {{{62, 66, 69}, "D"}, {{64, 67, 71}, "Em"}, {{66, 69, 73}, "F#m"}, {{67, 71, 74}, "G"},
+                                                  {{69, 73, 76}, "A"}, {{71, 74, 78}, "Bm"}, {{73, 76, 79}, "C#dim"}, {{62, 66, 69, 73}, "Dmaj7"}});
+    // SCALE off: the pack in its own key, whatever the KEY (as Y's chord on the roll).
+    CHECK(plays(padSound(setupOf(3, kScaleOff, kPadChords), 0), {60, 64, 67}, "C"));
+    CHECK(plays(padSound(setupOf(3, kScaleOff, kPadChords), 6), {71, 74, 77}, "Bdim"));
+    // OCT 2.
+    CHECK(plays(padSound(setupOf(0, kScaleMajor, kPadChords, 2), 4), {43, 47, 50}, "G"));
+    // A shipped pack: Smoke's 23 chords are three pages, the last of seven; its voicings as written (Cmaj9's ninth,
+    // the 6/9 spread over two octaves), lowest first.
+    const ChordPack& smoke = shipped("Smoke");
+    CHECK(smoke.chords.size() == 23);
+    const PadSetup s0 = setupOf(0, kScaleMajor, kPadChords, 4, -1, 0, &smoke), s2 = setupOf(0, kScaleMajor, kPadChords, 4, -1, 2, &smoke);
+    CHECK(padPages(s0) == 3);
+    CHECK(plays(padSound(s0, 1), {60, 64, 67, 71, 74}, smoke.chords[1].name));
+    CHECK(plays(padSound(s0, 2), {60, 64, 69, 74, 79}, smoke.chords[2].name));
+    CHECK(plays(padSound(s0, 3), {61, 64, 67, 70}, smoke.chords[3].name)); // C#dim7: a root off the scale
+    CHECK(plays(padSound(s2, 6), {71, 74, 77, 81}, smoke.chords[22].name)); // Bm7b5, the last
+    CHECK(padSound(s2, 7).count == 0);
+    // Every shipped pack, every chord, in C major: the pack's own names and keys (its root from C4 up, its notes in
+    // the order of pitch), as the roll's chord would be built from the same shape.
+    for (const ChordPack& pack : shippedPacks()) {
+        const int count = static_cast<int>(pack.chords.size());
+        for (int i = 0; i < count; ++i) {
+            const PadSetup setup = setupOf(0, kScaleMajor, kPadChords, 4, -1, i / kPadsAPage, &pack);
+            const PadSound sound = padSound(setup, i % kPadsAPage);
+            const ChordShape shape = packChordInKey(pack, i, 0, kScaleMajor);
+            CHECK(sound.count == shape.count && std::string(sound.name) == shape.name && sound.root == 60 + shape.rootKey);
+            bool rising = true, all = true;
+            for (int k = 1; k < sound.count; ++k) rising = rising && sound.pitches[k] > sound.pitches[k - 1];
+            for (int k = 0; k < shape.count; ++k) {
+                bool found = false;
+                for (int j = 0; j < sound.count; ++j) found = found || sound.pitches[j] == sound.root + shape.intervals[k];
+                all = all && found;
+            }
+            CHECK(rising && all);
+        }
+    }
+    CHECK(padChord(second, -1, 4).count == 0 && padChord(second, 13, 4).count == 0 && padChord(second, 12, 4).count == 4);
 }
 
-// CHORD NOTES: the chord last played in CHORDS up the pads (root, 3rd, 5th, 7th, then the next octave); I before any.
+// CHORD NOTES: the chord last played in CHORDS up the pads (lowest first, then all of them again an octave, or as
+// many as the chord spans, up); the pack's first before any.
 void testPadPlayChordNotes() {
     eightAre(setupOf(0, kScaleMajor, kPadChordNotes), {{{60}, "C4"}, {{64}, "E4"}, {{67}, "G4"}, {{72}, "C5"}, {{76}, "E5"}, {{79}, "G5"}, {{84}, "C6"}, {{88}, "E6"}});
     eightAre(setupOf(0, kScaleMajor, kPadChordNotes, 4, 5), {{{69}, "A4"}, {{72}, "C5"}, {{76}, "E5"}, {{81}, "A5"}, {{84}, "C6"}, {{88}, "E6"}, {{93}, "A6"}, {{96}, "C7"}});
-    eightAre(setupOf(0, kScaleMajor, kPadChordNotes, 3, 4, true), {{{55}, "G3"}, {{59}, "B3"}, {{62}, "D4"}, {{65}, "F4"}, {{67}, "G4"}, {{71}, "B4"}, {{74}, "D5"}, {{77}, "F5"}});
+    eightAre(setupOf(0, kScaleMajor, kPadChordNotes, 3, 7), {{{48}, "C3"}, {{52}, "E3"}, {{55}, "G3"}, {{59}, "B3"}, {{60}, "C4"}, {{64}, "E4"}, {{67}, "G4"}, {{71}, "B4"}});
     const char* roles[8] = {"ROOT", "3RD", "5TH", "7TH", "ROOT", "3RD", "5TH", "7TH"};
-    for (int pad = 0; pad < 8; ++pad) CHECK(std::string(padSound(setupOf(0, kScaleMajor, kPadChordNotes, 3, 4, true), pad).role) == roles[pad]);
+    for (int pad = 0; pad < 8; ++pad) CHECK(std::string(padSound(setupOf(0, kScaleMajor, kPadChordNotes, 3, 7), pad).role) == roles[pad]);
     CHECK(std::string(padSound(setupOf(0, kScaleMajor, kPadChordNotes), 3).role) == "ROOT"); // a triad: the 4th pad is the root again
-    // The chord follows the key: the same degree in A minor is F.
-    CHECK(plays(padSound(setupOf(9, kScaleMinor, kPadChordNotes, 4, 5), 0), {65}, "F4"));
-    CHECK(std::string(padChord(9, kScaleMinor, 5, false, 4).name) == "F");
-    // A root that lands on the next octave's C (V of F major) starts in the octave chosen: C4, not C5.
+    // A chord past the pack's end (another pack chosen since): its first.
+    CHECK(plays(padSound(setupOf(0, kScaleMajor, kPadChordNotes, 4, 40), 0), {60}, "C4"));
+    // Smoke's Cmaj9: five keys spanning a ninth, so the second round is two octaves up; its ninth said.
+    const ChordPack& smoke = shipped("Smoke");
+    eightAre(setupOf(0, kScaleMajor, kPadChordNotes, 3, 1, 0, &smoke), {{{48}, "C3"}, {{52}, "E3"}, {{55}, "G3"}, {{59}, "B3"}, {{62}, "D4"}, {{72}, "C5"}, {{76}, "E5"}, {{79}, "G5"}});
+    const char* ninth[8] = {"ROOT", "3RD", "5TH", "7TH", "9TH", "ROOT", "3RD", "5TH"};
+    for (int pad = 0; pad < 8; ++pad) CHECK(std::string(padSound(setupOf(0, kScaleMajor, kPadChordNotes, 3, 1, 0, &smoke), pad).role) == ninth[pad]);
+    // The chord follows the key: Am in A minor, from A4.
+    CHECK(plays(padSound(setupOf(9, kScaleMinor, kPadChordNotes, 4, 5), 0), {69}, "A4"));
+    // A root that lands on the next octave's C (G of the pack, moved to F major: C) starts in the octave chosen: C4.
     CHECK(plays(padSound(setupOf(5, kScaleMajor, kPadChordNotes, 4, 4), 0), {60}, "C4"));
+    CHECK(std::string(padSound(setupOf(5, kScaleMajor, kPadChordNotes, 4, 4), 2).role) == "5TH");
+    // The roles by the distance from the root.
+    CHECK(std::string(padRole(0)) == "ROOT" && std::string(padRole(3)) == "3RD" && std::string(padRole(4)) == "3RD" && std::string(padRole(10)) == "7TH");
+    CHECK(std::string(padRole(14)) == "9TH" && std::string(padRole(17)) == "11TH" && std::string(padRole(21)) == "13TH" && std::string(padRole(13)) == "b9");
+    CHECK(std::string(padRole(-5)) == "5TH" && std::string(padRole(-12)) == "ROOT" && std::string(padRole(12)) == "8VE" && std::string(padRole(6)) == "b5");
+}
+
+// A pack's own odd voicings (a hand-made pack): keys written out of order are played lowest first; CHORD NOTES' first
+// round is the voicing as written, even past an octave's gap, and later rounds climb to the next key of each name
+// (an octave doubled in the voicing climbs an octave, never stands still). A pack's index goes round it.
+void testPadsOddVoicings() {
+    ChordPack pack;
+    pack.name = "Odd";
+    ChordShape wide;
+    std::snprintf(wide.name, sizeof wide.name, "C/wide");
+    wide.rootKey = 0, wide.count = 3, wide.intervals[0] = 19, wide.intervals[1] = 0, wide.intervals[2] = 4;
+    ChordShape eights;
+    std::snprintf(eights.name, sizeof eights.name, "C5/8");
+    eights.rootKey = 0, eights.count = 3, eights.intervals[0] = 0, eights.intervals[1] = 7, eights.intervals[2] = 12;
+    pack.chords = {wide, eights};
+    const PadSound chord = padSound(setupOf(0, kScaleMajor, kPadChords, 4, -1, 0, &pack), 0);
+    CHECK(chord.count == 3 && chord.pitches[0] == 60 && chord.pitches[1] == 64 && chord.pitches[2] == 79);
+    eightAre(setupOf(0, kScaleMajor, kPadChordNotes, 4, 0, 0, &pack), {{{60}, "C4"}, {{64}, "E4"}, {{79}, "G5"}, {{84}, "C6"}, {{88}, "E6"}, {{91}, "G6"}, {{96}, "C7"}, {{100}, "E7"}});
+    eightAre(setupOf(0, kScaleMajor, kPadChordNotes, 3, 1, 0, &pack), {{{48}, "C3"}, {{55}, "G3"}, {{60}, "C4"}, {{72}, "C5"}, {{79}, "G5"}, {{84}, "C6"}, {{96}, "C7"}, {{103}, "G7"}});
+    CHECK(std::string(padSound(setupOf(0, kScaleMajor, kPadChordNotes, 3, 1, 0, &pack), 2).role) == "8VE");
+    CHECK(std::string(packChordInKey(pack, 2, 0, kScaleMajor).name) == "C/wide");
+    CHECK(std::string(packChordInKey(pack, -1, 0, kScaleMajor).name) == "C5/8");
+    CHECK(packChordInKey(ChordPack(), 0, 0, kScaleMajor).count == 0);
 }
 
 // The octave: from OCT 0 up to the highest where every pad's every key is on the roll (C0..C8), whatever the mode,
-// key and scale. One kept past it (another mode, another key) plays at the highest.
+// key, scale and pack. One kept past it (another mode, another key) plays at the highest. A silent pad is no bar.
 void testPadPlayOctaves() {
-    CHECK(padOctaveMost(setupOf(0, kScaleOff, kPadNotes)) == 7);         // 96..103; at 8, 108..115
-    CHECK(padOctaveMost(setupOf(0, kScaleMajor, kPadNotes)) == 7);       // 96..108: its last on C8 itself
-    CHECK(padOctaveMost(setupOf(0, kScaleMajor, kPadChords7)) == 6);     // 84..107
-    CHECK(padOctaveMost(setupOf(11, kScaleMajor, kPadChords7)) == 5);    // B: higher keys come down sooner
-    for (int key : {0, 4, 9, 11})
-        for (int kind : {kScaleOff, kScaleMajor, kScaleMinor, kScaleMinorPent, kScaleBlues, kScaleHarmonicMinor})
-            for (int play = 0; play < kPadPlays; ++play)
-                for (int seventh = 0; seventh < 2; ++seventh) {
-                    PadSetup s = setupOf(key, kind, play, 0, 6, seventh != 0);
-                    const int most = padOctaveMost(s);
-                    CHECK(most >= 4); // room to move: OCT 4, as built, always fits (CHORD NOTES' triad spans 28 keys)
-                    if (most < 4) std::printf("    key %d scale %d play %d seventh %d: OCT %d at most\n", key, kind, play, seventh, most);
-                    for (int octave = kPadOctaveLowest; octave <= kPadOctaveHighest; ++octave) {
-                        s.octave = octave;
-                        bool fits = true;
-                        for (int pad = 0; pad < 8; ++pad) {
-                            const PadSound sound = padSound(s, pad);
-                            fits = fits && sound.count > 0;
-                            for (int k = 0; k < sound.count; ++k) fits = fits && sound.pitches[k] >= kRollLowest && sound.pitches[k] <= kRollHighest;
+    CHECK(padOctaveMost(setupOf(0, kScaleOff, kPadNotes)) == 7);           // 96..103; at 8, 108..115
+    CHECK(padOctaveMost(setupOf(0, kScaleMajor, kPadNotes)) == 7);         // 96..108: its last on C8 itself
+    CHECK(padOctaveMost(setupOf(0, kScaleMajor, kPadChords)) == 6);        // Bdim's F at 101
+    CHECK(padOctaveMost(setupOf(11, kScaleMajor, kPadChords)) == 5);       // B: A#dim's E at 88 + 12
+    CHECK(padOctaveMost(setupOf(0, kScaleMajor, kPadChords, 4, -1, 1)) == 6); // the second page, three pads silent
+    std::vector<const ChordPack*> packs{nullptr};
+    for (const ChordPack& p : shippedPacks()) packs.push_back(&p);
+    for (const ChordPack* pack : packs)
+        for (int key : {0, 4, 9, 11})
+            for (int kind : {kScaleOff, kScaleMajor, kScaleMinor, kScaleMinorPent, kScaleHarmonicMinor})
+                for (int play = 0; play < kPadPlays; ++play)
+                    for (int page = 0; page < 3; ++page) {
+                        PadSetup s = setupOf(key, kind, play, 0, 6, page, pack);
+                        const int most = padOctaveMost(s);
+                        // Room to move: OCT 4, as built, always fits; but CHORD NOTES of a pack's widest voicing (Hearth's
+                        // Em over two octaves, six keys, from B) climbs past C8 there, and starts at OCT 3.
+                        CHECK(most >= (play == kPadChordNotes && pack ? 3 : 4));
+                        if (most < 3) std::printf("    %s key %d scale %d play %d page %d: OCT %d at most\n", s.chords().name.c_str(), key, kind, play, page, most);
+                        for (int octave = kPadOctaveLowest; octave <= kPadOctaveHighest; ++octave) {
+                            s.octave = octave;
+                            bool fits = true;
+                            int sounding = 0;
+                            for (int pad = 0; pad < 8; ++pad) {
+                                const PadSound sound = padSound(s, pad);
+                                sounding += sound.count > 0 ? 1 : 0;
+                                for (int k = 0; k < sound.count; ++k) fits = fits && sound.pitches[k] >= kRollLowest && sound.pitches[k] <= kRollHighest;
+                            }
+                            CHECK(fits && sounding > 0);
+                            CHECK(padOctave(s) == (octave > most ? most : octave));
                         }
-                        CHECK(fits);
-                        CHECK(padOctave(s) == (octave > most ? most : octave));
                     }
-                }
     PadSetup low = setupOf(0, kScaleOff, kPadNotes, -3);
     CHECK(padOctave(low) == kPadOctaveLowest);
     CHECK(plays(padSound(setupOf(0, kScaleOff, kPadNotes, 0), 0), {12}, "C0"));
     CHECK(plays(padSound(setupOf(0, kScaleMajor, kPadNotes, 9), 7), {108}, "C8")); // kept at 9: played at 7
 }
 
-// The head line: the mode, the key (the chord, in CHORD NOTES) and the octave heard.
+// The head line: the mode (CHORDS' page where the pack has more than one), the key, the pack or the chord, the octave.
 void testPadPlayHeadLine() {
     const auto head = [](const PadSetup& s) {
         char text[64];
@@ -579,21 +768,23 @@ void testPadPlayHeadLine() {
     };
     CHECK(head(setupOf(0, kScaleOff, kPadNotes)) == "NOTES - CHROMATIC - OCT 4");
     CHECK(head(setupOf(0, kScaleMajor, kPadNotes, 3)) == "NOTES - C MAJOR - OCT 3");
-    CHECK(head(setupOf(0, kScaleMajor, kPadChords)) == "CHORDS - C MAJOR - OCT 4");
-    CHECK(head(setupOf(9, kScaleHarmonicMinor, kPadChords7)) == "CHORDS 7 - A HARMONIC MINOR - OCT 4");
-    CHECK(head(setupOf(3, kScaleOff, kPadChords)) == "CHORDS - Eb MAJOR (SCALE OFF) - OCT 4");
-    CHECK(head(setupOf(9, kScaleMinorPent, kPadChords)) == "CHORDS - A MINOR - OCT 4");
+    CHECK(head(setupOf(0, kScaleMajor, kPadChords)) == "CHORDS 1-8 - Plain C - OCT 4");
+    CHECK(head(setupOf(0, kScaleMajor, kPadChords, 4, -1, 1)) == "CHORDS 9-13 - Plain C - OCT 4");
+    CHECK(head(setupOf(0, kScaleMajor, kPadChords7)) == "CHORDS 1-8 - Plain C - OCT 4"); // (CHORDS 7, retired: CHORDS)
+    CHECK(head(setupOf(9, kScaleMinor, kPadChords, 4, -1, 2, &shipped("Smoke"))) == "CHORDS 17-23 - Smoke - OCT 4");
+    CHECK(head(setupOf(9, kScaleMinor, kPadChords, 4, -1, 0, &shipped("Luminous"))) == "CHORDS - Luminous - OCT 4"); // one page
     CHECK(head(setupOf(0, kScaleMajor, kPadChordNotes)) == "CHORD NOTES - C - OCT 4");
-    CHECK(head(setupOf(0, kScaleMajor, kPadChordNotes, 3, 5, true)) == "CHORD NOTES - Am7 - OCT 3");
-    CHECK(head(setupOf(0, kScaleMajor, kPadChords7, 8)) == "CHORDS 7 - C MAJOR - OCT 6"); // the octave heard
+    CHECK(head(setupOf(0, kScaleMajor, kPadChordNotes, 3, 8)) == "CHORD NOTES - Dm7 - OCT 3");
+    CHECK(head(setupOf(0, kScaleMajor, kPadChords, 8)) == "CHORDS 1-8 - Plain C - OCT 6"); // the octave heard
     CHECK(head(setupOf(0, kScaleMajor, 9)) == "NOTES - C MAJOR - OCT 4");                   // a later program's mode
     CHECK(std::string(padPlayName(kPadChordNotes)) == "CHORD NOTES" && std::string(padPlayName(-1)) == "NOTES");
     CHECK(padPlayOf(kPadPlays) == kPadNotes && padPlayOf(kPadChordNotes) == kPadChordNotes && padPlayOf(-1) == kPadNotes);
+    CHECK(padPlayOf(kPadChords7) == kPadChords && padPlayOf(kPadChords) == kPadChords);
     CHECK(std::string(padPlayName(kPadPlays)) == "NOTES");
 }
 
-// The stick on PADS: LEFT / RIGHT the mode, UP / DOWN the octave, once a push however long it is held, stopping at the
-// ends. A push already made when the tab comes up is no click. On drums it does nothing.
+// The stick on PADS: LEFT / RIGHT walk NOTES, CHORDS' pages and CHORD NOTES, UP / DOWN the octave, once a push however
+// long it is held, stopping at the ends. A push already made when the tab comes up is no click. On drums: nothing.
 void testPadsStickSteps() {
     Rig rig(TrackKind::Phazed);
     rig.app.session().view = View::Pads;
@@ -606,16 +797,17 @@ void testPadsStickSteps() {
         rig.frames(1);
     };
     push(STICK_RIGHT, 30); // held half a second: one click
-    CHECK(t.padPlay == kPadChords);
-    push(STICK_RIGHT, 1);
-    CHECK(t.padPlay == kPadChords7);
+    CHECK(t.padPlay == kPadChords && t.padPage == 0);
+    push(STICK_RIGHT, 1); // Plain C's second page
+    CHECK(t.padPlay == kPadChords && t.padPage == 1);
     push(STICK_RIGHT, 1);
     CHECK(t.padPlay == kPadChordNotes);
     push(STICK_RIGHT, 1); // the end: it stops
     CHECK(t.padPlay == kPadChordNotes);
-    push(STICK_LEFT, 30);
-    CHECK(t.padPlay == kPadChords7);
+    push(STICK_LEFT, 30); // back in at the last page
+    CHECK(t.padPlay == kPadChords && t.padPage == 1);
     push(STICK_LEFT, 1);
+    CHECK(t.padPlay == kPadChords && t.padPage == 0);
     push(STICK_LEFT, 1);
     push(STICK_LEFT, 1);
     CHECK(t.padPlay == kPadNotes);
@@ -629,10 +821,11 @@ void testPadsStickSteps() {
     for (int i = 0; i < 12; ++i) push(STICK_UP, 1);
     CHECK(t.padOctave == 7); // chromatic NOTES: the highest that fits
     CHECK(rig.app.pads().padPitch(0) == 96);
-    // A mode where that is too high: the octave heard is the one kept.
+    // A mode where that is too high: it plays at its highest, and the next step keeps the octave heard.
     push(STICK_RIGHT, 1);
+    CHECK(t.padPlay == kPadChords && t.padPage == 0 && t.padOctave == 7 && rig.app.pads().padPitch(0) == 84);
     push(STICK_RIGHT, 1);
-    CHECK(t.padPlay == kPadChords7 && t.padOctave == 6);
+    CHECK(t.padPlay == kPadChords && t.padPage == 1 && t.padOctave == 6);
     // Pushed on another tab and still pushed when PADS comes up: no click until it has been back to the middle.
     rig.app.session().view = View::Song;
     rig.frames(2);
@@ -640,11 +833,11 @@ void testPadsStickSteps() {
     rig.frames(2);
     rig.app.session().view = View::Pads;
     rig.frames(10);
-    CHECK(t.padPlay == kPadChords7);
+    CHECK(t.padPlay == kPadChords && t.padPage == 1);
     rig.key(STICK_LEFT, false);
     rig.frames(1);
     push(STICK_LEFT, 1);
-    CHECK(t.padPlay == kPadChords);
+    CHECK(t.padPlay == kPadChords && t.padPage == 0);
     // A sideways push that drifts up is the mode alone.
     rig.key(STICK_RIGHT, true);
     rig.key(STICK_UP, true);
@@ -652,7 +845,20 @@ void testPadsStickSteps() {
     rig.key(STICK_UP, false);
     rig.key(STICK_RIGHT, false);
     rig.frames(1);
-    CHECK(t.padPlay == kPadChords7 && t.padOctave == 6);
+    CHECK(t.padPlay == kPadChords && t.padPage == 1 && t.padOctave == 6);
+    // A pack of one page (Luminous): CHORDS is one stop.
+    for (std::size_t i = 0; i < rig.session().packs.size(); ++i)
+        if (rig.session().packs[i].name == "Luminous") rig.session().choosePack(static_cast<int>(i));
+    CHECK(rig.session().packs[static_cast<std::size_t>(rig.session().packIndex())].name == "Luminous");
+    push(STICK_RIGHT, 1);
+    CHECK(t.padPlay == kPadChordNotes);
+    push(STICK_LEFT, 1);
+    CHECK(t.padPlay == kPadChords && t.padPage == 0);
+    // A page kept past a smaller pack's end plays its last, and the walk goes on from there.
+    rig.session().choosePack(0); // Plain C
+    t.padPage = 7;
+    push(STICK_LEFT, 1);
+    CHECK(t.padPlay == kPadChords && t.padPage == 0);
     // Drums: nothing.
     Rig drums(TrackKind::Drums);
     drums.app.session().view = View::Pads;
@@ -668,7 +874,7 @@ void testPadsStickSteps() {
 }
 
 // A chord pad, armed and playing: its keys written as loose notes on the step, as a keyboard's chord; the chord is
-// the one CHORD NOTES then spreads. CHORDS 7 remembers the seventh.
+// the one CHORD NOTES then spreads (its place in the pack, the page counted).
 void testPadsChordRecords() {
     Rig rig(TrackKind::Phazed);
     rig.session().setScale(0, kScaleMajor);
@@ -686,20 +892,51 @@ void testPadsChordRecords() {
         for (int slot : {a, c, e}) CHECK(rig.notes().notes[slot].length == 1.f && rig.notes().notes[slot].velocity == kPlacedLevel);
     }
     for (int i = 0; i < kMaxChords; ++i) CHECK(rig.notes().chords[i].velocity == 0.f); // loose notes, not a chord event
-    CHECK(rig.project().tracks[1].padChord == 5 && rig.project().tracks[1].padSeventh == 0);
+    CHECK(rig.project().tracks[1].padChord == 5);
     rig.project().tracks[1].padPlay = kPadChordNotes;
     CHECK(rig.app.pads().padPitch(0) == 69 && rig.app.pads().padPitch(1) == 72 && rig.app.pads().padPitch(3) == 81);
-    rig.project().tracks[1].padPlay = kPadChords7;
-    rig.tap(DOWN); // pad 7: Bm7b5
-    CHECK(rig.project().tracks[1].padChord == 6 && rig.project().tracks[1].padSeventh == 1);
-    rig.tap(LEFT); // pad 8: I up: the chord is I
-    CHECK(rig.project().tracks[1].padChord == 0);
+    rig.project().tracks[1].padPlay = kPadChords, rig.project().tracks[1].padPage = 1;
+    rig.tap(UP); // pad 5 of the second page: the pack's 13th, Am7
+    CHECK(rig.project().tracks[1].padChord == 12);
+    const int used = rig.notes().used();
+    rig.tap(DOWN); // pad 7 of the second page: past the pack's end, silent
+    CHECK(rig.project().tracks[1].padChord == 12 && rig.notes().used() == used);
     rig.project().tracks[1].padPlay = kPadChordNotes;
-    CHECK(rig.app.pads().padPitch(3) == 71); // Cmaj7's 7th
+    CHECK(rig.app.pads().padPitch(3) == 67 + 12); // Am7's 7th, G5
     // NOTES and CHORD NOTES pads leave the chord as it is.
     rig.tap(B);
-    CHECK(rig.project().tracks[1].padChord == 0 && rig.project().tracks[1].padSeventh == 1);
+    CHECK(rig.project().tracks[1].padChord == 12);
+    rig.project().tracks[1].padPlay = kPadNotes;
+    rig.tap(B);
+    CHECK(rig.project().tracks[1].padChord == 12);
     CHECK(rig.app.pads().heldCount() == 0);
+}
+
+// The song's pack, as SET chooses it: the pads play its chords at once (Smoke's maj9 on pad 2), and the roll's Y in hand
+// and the pad are one chord.
+void testPadsFollowThePack() {
+    Rig rig(TrackKind::Phazed);
+    rig.session().setScale(2, kScaleMajor); // D major: Smoke moved up a tone
+    rig.app.session().view = View::Pads;
+    rig.project().tracks[1].padPlay = kPadChords;
+    rig.frames(1);
+    CHECK(std::string(rig.app.pads().padSoundOf(0).name) == "D");
+    int smoke = -1;
+    for (std::size_t i = 0; i < rig.session().packs.size(); ++i)
+        if (rig.session().packs[i].name == "Smoke") smoke = static_cast<int>(i);
+    CHECK(smoke > 0);
+    rig.session().choosePack(smoke);
+    const PadSound pad = rig.app.pads().padSoundOf(1);
+    const ChordShape shape = packChordInKey(rig.session().packs[static_cast<std::size_t>(smoke)], 1, 2, kScaleMajor);
+    CHECK(std::string(pad.name) == shape.name && std::string(pad.name) == "Dmaj9");
+    CHECK(plays(pad, {62, 66, 69, 73, 76}, "Dmaj9"));
+    // Played, the keys sound and are written as the roll's chord's would be: the same notes.
+    rig.arm();
+    rig.play();
+    rig.frames(3);
+    rig.tap(Y);
+    for (int k : {62, 66, 69, 73, 76}) CHECK(findNote(rig.notes(), k) >= 0);
+    CHECK(rig.project().tracks[1].padChord == 1);
 }
 
 // Two chord pads that share keys, held together: a shared key is struck once and ends only when the last pad holding
@@ -784,15 +1021,18 @@ void testPadsHeadFitsAtXl() {
         CHECK(canvas.ok);
         if (!canvas.ok) return;
         CHECK(canvas.fonts->load(canvas.r, loadFontFile(), size));
-        struct Case { int key, kind, play, chord; bool seventh; };
-        const Case cases[] = {{0, kScaleOff, kPadNotes, -1, false}, {0, kScaleMajor, kPadChords, -1, false}, {9, kScaleHarmonicMinor, kPadChords7, -1, false},
-                              {3, kScaleOff, kPadChords, -1, false}, {9, kScaleHarmonicMinor, kPadChords7, 2, true}, {1, kScaleHarmonicMinor, kPadChordNotes, 6, true},
-                              {6, kScaleHarmonicMinor, kPadChords7, -1, false}};
+        struct Case { int key, kind, play, chord, page; const char* pack; };
+        const Case cases[] = {{0, kScaleOff, kPadNotes, -1, 0, ""}, {0, kScaleMajor, kPadChords, -1, 0, ""}, {6, kScaleHarmonicMinor, kPadChords, -1, 1, ""},
+                              {3, kScaleMinor, kPadChords, -1, 0, "Smoke"}, {3, kScaleMinor, kPadChords, -1, 1, "Smoke"}, {3, kScaleMinor, kPadChords, -1, 2, "Smoke"},
+                              {6, kScaleHarmonicMinor, kPadChords, -1, 1, "Elegy"}, {6, kScaleOff, kPadChords, -1, 2, "Elegy"},
+                              {1, kScaleHarmonicMinor, kPadChordNotes, 15, 0, "Smoke"}, {6, kScaleDorian, kPadChords, -1, 1, "Afterglow"}};
         for (const Case& k : cases) {
             Rig rig(TrackKind::Phazed);
             rig.session().setScale(k.key, k.kind);
+            for (std::size_t i = 0; i < rig.session().packs.size(); ++i)
+                if (rig.session().packs[i].name == k.pack) rig.session().choosePack(static_cast<int>(i));
             TrackData& t = rig.project().tracks[1];
-            t.padPlay = static_cast<std::uint8_t>(k.play), t.padChord = static_cast<std::int8_t>(k.chord), t.padSeventh = k.seventh;
+            t.padPlay = static_cast<std::uint8_t>(k.play), t.padChord = static_cast<std::int8_t>(k.chord), t.padPage = static_cast<std::uint8_t>(k.page);
             rig.app.session().view = View::Pads;
             rig.arm();
             rig.frames(1);
@@ -834,16 +1074,17 @@ void testPadsHeadFitsAtXl() {
     }
 }
 
-// Kept with the song: `padplay MODE OCTAVE CHORD SEVENTH`, left out at a new track's; an old song opens in NOTES at
-// OCT 4; numbers held to their limits; a drum track's never read. A KEY with SCALE off is kept too (`scale 3 0`).
+// Kept with the song: `padplay MODE OCTAVE CHORD 0 PAGE`, left out at a new track's; an old song opens in NOTES at
+// OCT 4; numbers held to their limits; a drum track's never read; the fourth (CHORDS 7's SEVENTH) written 0 and never
+// read, and a line of four (from before the pages) on the first page. A KEY with SCALE off is kept too (`scale 3 0`).
 void testPadPlaySongFile() {
     std::unique_ptr<Project> p(new Project);
     CHECK(parseSong("apotheca-song 1\ntrack drums\nscene 1\ntrack phazed\nscene 1\n", *p));
-    CHECK(p->tracks[1].padPlay == kPadNotes && p->tracks[1].padOctave == kPadOctaveAsBuilt && p->tracks[1].padChord == -1 && p->tracks[1].padSeventh == 0);
+    CHECK(p->tracks[1].padPlay == kPadNotes && p->tracks[1].padOctave == kPadOctaveAsBuilt && p->tracks[1].padChord == -1 && p->tracks[1].padPage == 0);
     CHECK(songText(*p).find("padplay") == std::string::npos);
-    p->tracks[1].padPlay = kPadChordNotes, p->tracks[1].padOctave = 3, p->tracks[1].padChord = 5, p->tracks[1].padSeventh = 1;
+    p->tracks[1].padPlay = kPadChordNotes, p->tracks[1].padOctave = 3, p->tracks[1].padChord = 21, p->tracks[1].padPage = 2;
     const std::string text = songText(*p);
-    CHECK(text.find("padplay 3 3 5 1\n") != std::string::npos);
+    CHECK(text.find("padplay 3 3 21 0 2\n") != std::string::npos);
     std::unique_ptr<Project> q(new Project);
     CHECK(parseSong(text, *q));
     CHECK(q->tracks[1].sameFields(p->tracks[1]));
@@ -856,17 +1097,20 @@ void testPadPlaySongFile() {
         if (field == 0) t.padPlay = kPadChords;
         if (field == 1) t.padOctave = 5;
         if (field == 2) t.padChord = 0;
-        if (field == 3) t.padSeventh = 1;
+        if (field == 3) t.padPage = 1;
         std::unique_ptr<Project> back(new Project);
         CHECK(parseSong(songText(*one), *back));
         CHECK(back->tracks[0].sameFields(t));
     }
-    // Held to their limits; a mode nobody knows is NOTES; a short line keeps the rest a new track's; drums never.
-    CHECK(parseSong("apotheca-song 1\ntrack phazed\npadplay 9 99 40 7\ntrack fm6\npadplay 2\ntrack drums\npadplay 1 3 2 1\ntrack phazed\npadplay -5 -9 -9 -1\n", *q));
-    CHECK(q->tracks[0].padPlay == kPadNotes && q->tracks[0].padOctave == kPadOctaveHighest && q->tracks[0].padChord == 6 && q->tracks[0].padSeventh == 1);
-    CHECK(q->tracks[1].padPlay == kPadChords7 && q->tracks[1].padOctave == kPadOctaveAsBuilt && q->tracks[1].padChord == -1 && q->tracks[1].padSeventh == 0);
-    CHECK(q->tracks[2].padPlay == kPadNotes && q->tracks[2].padOctave == kPadOctaveAsBuilt && q->tracks[2].padChord == -1);
-    CHECK(q->tracks[3].padPlay == kPadNotes && q->tracks[3].padOctave == kPadOctaveLowest && q->tracks[3].padChord == -1 && q->tracks[3].padSeventh == 0);
+    // Held to their limits; a mode nobody knows is NOTES, CHORDS 7 is CHORDS; a short line keeps the rest a new
+    // track's; drums never.
+    CHECK(parseSong("apotheca-song 1\ntrack phazed\npadplay 9 99 400 7 999\ntrack fm6\npadplay 2\ntrack drums\npadplay 1 3 2 1 1\ntrack phazed\npadplay -5 -9 -9 -1 -4\n"
+                    "track phazed\npadplay 2 4 6 1\n", *q));
+    CHECK(q->tracks[0].padPlay == kPadNotes && q->tracks[0].padOctave == kPadOctaveHighest && q->tracks[0].padChord == 127 && q->tracks[0].padPage == 255);
+    CHECK(q->tracks[1].padPlay == kPadChords && q->tracks[1].padOctave == kPadOctaveAsBuilt && q->tracks[1].padChord == -1 && q->tracks[1].padPage == 0);
+    CHECK(q->tracks[2].padPlay == kPadNotes && q->tracks[2].padOctave == kPadOctaveAsBuilt && q->tracks[2].padChord == -1 && q->tracks[2].padPage == 0);
+    CHECK(q->tracks[3].padPlay == kPadNotes && q->tracks[3].padOctave == kPadOctaveLowest && q->tracks[3].padChord == -1 && q->tracks[3].padPage == 0);
+    CHECK(q->tracks[4].padPlay == kPadChords && q->tracks[4].padOctave == 4 && q->tracks[4].padChord == 6 && q->tracks[4].padPage == 0);
     CHECK(songText(*q).find("padplay 1 3") == std::string::npos); // (the drum track's: not written)
     // The KEY with SCALE off.
     std::unique_ptr<Project> k(new Project);
@@ -1172,13 +1416,16 @@ int main() {
     testControllerPadsReleaseHidden();
     testControllerPadsHintsFit();
     testPadsDrawsAWholeScreen();
+    testPadSymbols();
     testPadPlayNotes();
     testPadPlayChords();
     testPadPlayChordNotes();
+    testPadsOddVoicings();
     testPadPlayOctaves();
     testPadPlayHeadLine();
     testPadsStickSteps();
     testPadsChordRecords();
+    testPadsFollowThePack();
     testPadsSharedKeys();
     testPadsDrumsUnaffected();
     testPadsHeadFitsAtXl();

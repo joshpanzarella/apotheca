@@ -28,6 +28,7 @@
 #include "project.hpp"
 #include "auto_lane.hpp"
 #include "tap_tempo.hpp"
+#include "loading.hpp"
 
 namespace apotheca {
 
@@ -83,7 +84,8 @@ private:
     long long seen_ = 0, lastSound_ = 0, cap_, fade_, quiet_, after_;
 };
 
-enum class View { Song, Pattern, Device, Effects, Mods, Pads, Settings }; // (the order of the tabs; never saved by number)
+enum class View { Song, Pattern, Pads, Effects, Mods, Device, Settings }; // (the order of the tabs; never saved by number. PADS
+                                                                          // and INST swapped places: owner, 2026-12-04)
 
 // Somewhere to record from: a USB microphone or interface. The app gives the
 // session one (main.cpp, through SDL); the tests give it a made-up one.
@@ -510,6 +512,7 @@ public:
     bool normalizeSampler(int track);   // GAIN so what is played peaks at kNormalDb. False: silence (or no EDIT)
     bool trimSamplerSilence(int track); // START and END at the first and last sound. False: silence (or no EDIT)
     bool stretching() const;  // some lane is still waiting for its fitted version
+    bool stretchingBesidesReads() const; // ...not counting a recording being read (its own stir: kStirLoading)
     void finishStretching();  // wait for them all. For tests, and before leaving.
 
     // ---- files over WiFi -------------------------------------------------------------
@@ -1463,7 +1466,15 @@ private:
     // Recording ON THE NEAREST STEP (owner, 2026-12-02: "it doesn't start on the one for the next measure"): a hit or
     // a key played in the first half of a step is written on it; in the second half, on the step after, written
     // once that step has begun (so the engine does not play it a second time on the way: it was heard as played).
-    bool forNextStep() const;
+    // ACROSS A COUNT IN's END the same (owner, 2026-12-04: "it never registers directly on the 1"): a press in the
+    // count's last half step is the song's step 1. Judged by where the engine is at the press (readPlayhead
+    // again first), never the frame's copy, which can be a step, or the whole count, behind.
+    enum Lands { kLandsNowhere = -1, kLandsNow = 0, kLandsNext = 1 };
+    Lands pressLands();
+    // Where playing is, read again from the engine into project.playStep and the rest, and where_: one
+    // consistent snapshot (update's, once a frame; and a live press's own).
+    void readPlayhead();
+    Engine::Where where_;
     void writeDrumHit(int track, int lane, float velocity);
     void writeNoteOn(int track, int pitch, float velocity);
     void writePending(); // once a frame: what waits for its step, written once the step has begun (or let go if stopped)
@@ -1626,10 +1637,17 @@ private:
         std::atomic<bool> dropped{false}; // handed off: no longer wanted (the thread stops after its file)
         std::atomic<bool> done{false};
         std::atomic<int> filesDone{0}; // read so far, for LOADING's count (attempted: one unreadable counts too)
+        Uint32 began = 0;              // the App's clock when it was asked for (the mark waits kLoadingAfterMs)
+        const std::atomic<bool>* held = nullptr; // (holdLoads: it waits before it lands while this is so)
         int filesTotal = 0;            // ...of this many (set before the thread starts; the app thread reads it)
         std::thread thread;
     };
     std::unique_ptr<LoadJob> loadJob_;
+    std::atomic<bool> holdLoads_{false}; // (holdLoads)
+    Loading marked_;                     // the load waiting for its mark to be drawn (loadWithMark)
+    std::function<void()> markedLoad_;
+    double trackLoadMs(const TrackData& track, const TrackData* was, std::vector<std::string>& names, bool& listed) const;
+    mutable bool markDrawn_ = false;     // ...and its mark has been drawn: it may run
     std::vector<std::unique_ptr<LoadJob>> leftLoads_;
     void startLoadJob(int track, const std::string& name, ZonePlan plan);
     void collectLoadJob(bool wait);
@@ -1678,6 +1696,34 @@ public:
         return true;
     }
     std::size_t loadsLeftRunning() const { return leftLoads_.size(); } // (for tests)
+    // THE LOADING MARK (loading.hpp; screens.md, "The loading mark"). That read as a wait: since it began, and the
+    // files read of the files to read (since 0: none for this track).
+    Loading trackLoad(int track) const;
+    // For the tests and the stills: a read is held back before it lands, until let go (so a wait can be looked at).
+    void holdLoads(bool hold) { holdLoads_.store(hold); }
+    // A load that holds the screen's thread (a song opened): no frame can be drawn while it runs, so where it is
+    // guessed long enough to be seen (`markWorth`: the desk's guess in ms) the mark is drawn first and the load is
+    // run on the next pass (App::update calls runMarkedLoad first thing; App::draw draws `markedLoad`). Otherwise it
+    // is run at once. One at a time: one asked while another waits runs that one first.
+    void loadWithMark(const char* what, double deskMs, std::function<void()> load);
+    const Loading& markedLoad() const { return marked_; }
+    bool runMarkedLoad();                                     // true: one was waiting, its mark was drawn, and it is done
+    void markDrawn() const { markDrawn_ = marked_.waiting(); } // (App::draw: the picture with the mark is on the screen)
+    void pretendMarkedLoad(const Loading& l) { marked_ = l, markedLoad_ = nullptr; } // (a still: shown, never run)
+    static constexpr double kMarkHandheldTimes = 20.0;     // the handheld is 13 to 20 times slower (measured.md): the worst
+    static bool markWorth(double deskMs) { return deskMs * kMarkHandheldTimes >= kLoadingAfterMs; }
+    // What opening a song holds the screen's thread for, as a guess in ms on the desk (measured, loading_test
+    // --measure): its recordings read (from their headers: the bytes on the card) and its DRUM SYNTH voices made on
+    // this thread (drumsynth::work), over what any song costs. A song that will not read: 0.
+    double songLoadMs(const std::string& name) const;
+    double revLoadMs(int rev) const; // ...a rev of the song open
+    double projectLoadMs(const Project& song) const;
+    double kitLoadMs(int track, const TrackData& kit) const; // ...a kit put on the track (the lanes it changes)
+    // A kit of the list, or a folder as a kit, as loadKit / loadFolderKit would put it on (false: none such).
+    bool kitData(int index, TrackData& kit);
+    bool folderKitData(const std::string& folder, TrackData& kit) const;
+    bool runMarkedLoadNow() { markDrawn_ = markedLoad_ != nullptr; return runMarkedLoad(); } // (its mark drawn or not)
+    void dropMarkedLoad() { marked_ = Loading(), markedLoad_ = nullptr, markDrawn_ = false; } // (called off: never run)
 private:
     float steadyTempo_ = 0.f;  // the tempo, once it has stopped moving
     float seenTempo_ = 0.f;

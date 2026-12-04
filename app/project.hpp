@@ -351,13 +351,14 @@ struct TrackFields {
     bool frozen = false;             // FROZEN: it plays its frozen file, not its instrument (frozenFile, below)
     std::uint8_t glideFrom = 0;      // GLIDE FROM, a synth track's: which key of the moment before its glides come from
                                      // (kFromTop, kFromPaired, kFromNearest, kFromRandom: apotheca/glide_rule.hpp)
-    // PADS on a synth track (pad_play.hpp): its PLAY mode (kPadNotes...), the octave the pads start in (OCT 4: C4), and
-    // the chord CHORD NOTES spreads (the degree last played in CHORDS, 0..6, -1 none yet; padSeventh: in CHORDS 7). A
-    // playing aid, not an edit: kept with the song (`padplay`), never a step of undo.
+    // PADS on a synth track (pad_play.hpp): its PLAY mode (kPadNotes...), the octave the pads start in (OCT 4: C4), the
+    // chord CHORD NOTES spreads (the place in the song's pack of the chord last played in CHORDS, -1 none yet) and CHORDS'
+    // page (eight of the pack's chords a page). A playing aid, not an edit: kept with the song (`padplay`), never a step
+    // of undo. (padSeventh, CHORDS 7's, went with it on 2026-12-04.)
     std::uint8_t padPlay = 0;
     std::int8_t padOctave = 4;
     std::int8_t padChord = -1;
-    std::uint8_t padSeventh = 0;
+    std::uint8_t padPage = 0;
     ModSettings mods[kModsPerTrack]; // MOD 1 and MOD 2: the track's, not a scene's (apotheca/mod_rule.hpp). One that is OFF is
                                      // blank, and one whose target does not fit the track is OFF (mods.hpp); set by Session::setMod
     float laneLevel[kDrumLanes]; // each drum's volume

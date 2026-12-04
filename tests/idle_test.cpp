@@ -381,7 +381,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.press(R2), rig.press(R2), rig.press(R2); // FX again
 
     rig.part = "the kit: a drum heard, a catch said";
-    rig.press(L2); // DEVICE: the kit
+    rig.press(R2), rig.press(R2); // INST: the kit (MOD, INST: PADS sits by PTRN since 2026-12-04)
     rig.run(400);
     rig.press(X);
     rig.run(2500);
@@ -514,6 +514,19 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.run(2000);
     CHECK(!s.trackLoading(rig.project().track) && s.trackSound(rig.project().track).zones == 2);
 
+    // THE LOADING MARK (loading.hpp): a read held back, so it lasts; its mark comes by itself after kLoadingAfterMs,
+    // its piece runs along the bar, and it lands with no button held.
+    rig.part = "the loading mark: a read held back, then landing";
+    rig.byHand([&] {
+        s.holdLoads(true);
+        s.setTrackSample(rig.project().track, "long");
+    });
+    rig.run(1500);
+    CHECK(s.trackLoading(rig.project().track));
+    s.holdLoads(false); // (not by hand: nothing on the screen changes until it lands)
+    rig.run(1000);
+    CHECK(!s.trackLoading(rig.project().track));
+
     // CLOUD (granular-plan.md): MAIN's picture has a tick at each grain sounding, which move by
     // themselves while a key sounds and go when it ends. At LEVEL 0 nothing is heard, so SIGNAL
     // stands still and only the grains (the readout) say the picture moved.
@@ -574,7 +587,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.run(3000);
     rig.part = "X held on an FX setting: its MOD made and heard while stopped, then let go";
     rig.byHand([&] { s.setEffect(rig.project().track, 0, EffectKind::Filter); });
-    rig.press(R2); // FX
+    rig.press(L2), rig.press(L2); // FX (MOD, FX)
     rig.byHand([&] { rig.app->fx().goTo(0, 1); }); // CUTOFF
     rig.run(200);
     rig.key(X, true);
@@ -606,7 +619,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.press(START);
     rig.run(3000);
     rig.press(L2); // FX
-    rig.press(L2); // DEVICE again
+    rig.press(R2), rig.press(R2); // INST again (MOD, INST)
     rig.run(300);
     // The thin brass mark (batch 6): on a modulated knob's own bar, where it is given now. It moves by
     // itself while the song plays, and goes at Stop.
@@ -618,7 +631,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.press(START);
     rig.run(3000);
     rig.part = "the brass mark on a send's bar while the song plays, and stopped";
-    rig.press(R2); // FX
+    rig.press(L2), rig.press(L2); // FX (MOD, FX)
     rig.byHand([&] { rig.app->fx().goTo(FxScreen::kSendsRow, 0); });
     rig.run(200);
     rig.press(START);
@@ -645,7 +658,7 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.run(1500);
     rig.press(START);
     rig.run(3000);
-    rig.press(L2); // DEVICE again
+    rig.press(R2), rig.press(R2); // INST again (MOD, INST)
     rig.run(300);
 
     rig.part = "a keyboard's key on the roll";
@@ -656,7 +669,7 @@ void theSession(Rig& rig, const std::string& samples) {
         keys.plugIn();
         for (int i = 0; i < 100 && s.midiKeyboards() == 0; ++i) usleep(5000);
         rig.run(200);
-        rig.press(L2); // PATTERN: the roll of a sampler track with no recording: the key moves the cursor, and sounds nothing
+        rig.press(R2), rig.press(R2), rig.press(R2); // PATTERN (SET, SONG, PTRN): the roll of a sampler track with no recording: the key moves the cursor, and sounds nothing
         rig.byHand([&] {
             s.addTrack(TrackKind::Sampler);
             rig.project().track = rig.project().trackCount() - 1;
@@ -672,7 +685,7 @@ void theSession(Rig& rig, const std::string& samples) {
 
     rig.part = "SETUP: text size, theme, the button test";
     rig.byHand([&] { rig.project().track = 0; });
-    rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2); // SETUP (FX, MOD, PADS, SETUP)
+    rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2), rig.press(R2); // SETUP (PADS, FX, MOD, INST, SETUP)
     rig.run(300);
     rig.byHand([&] { rig.app->settings().goTo(SettingsScreen::kTextSize); });
     rig.press(RIGHT);
@@ -879,7 +892,7 @@ int main(int argc, char** argv) {
         const Reason reasons[] = {{kStirEvent, 1}, {kStirHeld, 1}, {kStirStick, 1}, {kStirPlaying, 1}, {kStirPlace, 1}, {kStirScope, 1}, {kStirFitting, 1},
                                   {kStirMeters, 2}, {kStirMidi, 2}, {kStirVolume, 2}, {kStirSaid, 2}, {kStirPanicNote, 2}, {kStirScreenSaid, 2},
                                   {kStirUpdateSaid, 3}, {kStirRecording, 3}, {kStirBouncing, 4}, {kStirWifi, 5},
-                                  {kStirPlayhead, 4}, {kStirPicker, 4}, {kStirButtonTest, 6}, {kStirAfter, 6}, {kStirLoad, 5}, {kStirGrains, 5}};
+                                  {kStirPlayhead, 4}, {kStirPicker, 4}, {kStirButtonTest, 6}, {kStirAfter, 6}, {kStirLoad, 5}, {kStirGrains, 5}, {kStirLoading, 6}};
         // A reason that was never the only one on a pass changes nothing when taken away: it is not
         // run again, and is said as surviving. The others are run, and must fail.
         for (const Reason& r : reasons) {

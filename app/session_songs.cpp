@@ -21,6 +21,7 @@
 #include "song_file.hpp"
 #include "stretch.hpp"
 #include "synth_spec.hpp"
+#include "apotheca/drum_synth.hpp"
 
 namespace apotheca {
 
@@ -138,6 +139,108 @@ bool Session::newSong() {
     applyProject();
     resendFrozen(); // its frozen files heard again (a song opened plays them)
     return true;
+}
+
+// ---- THE LOADING MARK for a load that holds this thread (loading.hpp; screens.md, "The loading mark") ----------
+
+void Session::loadWithMark(const char* what, double deskMs, std::function<void()> load) {
+    runMarkedLoadNow(); // (one at a time: the one waiting goes first)
+    if (!markWorth(deskMs)) {
+        load();
+        return;
+    }
+    marked_ = Loading();
+    marked_.what = what;
+    marked_.since = now_ != 0 ? now_ : 1;
+    markedLoad_ = std::move(load); // (markDrawn_ is false: runMarkedLoadNow above left it so)
+}
+
+bool Session::runMarkedLoad() {
+    if (!markedLoad_ || !markDrawn_) return false; // (not before the picture with its mark is on the screen)
+    std::function<void()> load = std::move(markedLoad_);
+    markedLoad_ = nullptr;
+    marked_ = Loading();
+    markDrawn_ = false;
+    load();
+    return true;
+}
+
+// What a song holds this thread for when it is opened (sendSong and resendFrozen), in desk ms: measured by
+// `loading_test --measure` (2026-12-04, measured.md), a guess, never a promise. The recordings by their bytes on the
+// card (a multisample's other notes too: multisampleOf reads them on this thread), the DRUM SYNTH voices small
+// enough to be made here by their work (drumsynth::work: a larger one goes to the helper thread), a frozen track's file.
+namespace {
+constexpr double kSongMs = 1.0;              // any song: told to the engine, its kits' built-in drums
+constexpr double kReadMsPerMb = 4.6;         // a recording read, outlined and handed over, a MB of its file (a drum lane's, the dearest)
+constexpr double kVoiceMsPerWork = 2.5e-6;   // a DRUM SYNTH voice made, outlined and handed over, a unit of drumsynth::work
+} // namespace
+
+// One track's part (`was`: the track as it is now, for a kit put on: a lane whose sound is the same is not made
+// again, putKit). `names`: the samples folder's list, asked for once (a multisample's notes).
+double Session::trackLoadMs(const TrackData& track, const TrackData* was, std::vector<std::string>& names, bool& listed) const {
+    double ms = 0.0, bytes = 0.0;
+    const auto add = [&](const std::string& name) {
+        WavSize file;
+        if (!name.empty() && recordingSize(name, file)) bytes += static_cast<double>(file.readBytes);
+    };
+    if (!was && track.frozen && !track.frozenFile.empty()) {
+        WavSize file;
+        if (!sampleFolder_.empty() && wavSize(sampleFolder_ + "/" + track.frozenFile + ".wav", file)) bytes += static_cast<double>(file.readBytes);
+    }
+    if (track.kind == TrackKind::Drums || was) {
+        for (int lane = 0; lane < kDrumLanes; ++lane) {
+            const drumsynth::Voice& voice = track.laneSynth[lane];
+            if (was && (voice.on() ? was->laneSynth[lane] == voice : !was->laneSynth[lane].on() && std::strcmp(was->laneSample[lane], track.laneSample[lane]) == 0))
+                continue; // (the same sound: putKit leaves it)
+            if (voice.on()) {
+                const double work = drumsynth::work(voice, kSampleRate);
+                if (work <= drumsynth::kWorkInAFrame) ms += work * kVoiceMsPerWork;
+            } else {
+                add(track.laneSample[lane]);
+            }
+        }
+    } else if (holdsRecording(track.kind) && track.sample[0]) {
+        if (track.kind != TrackKind::Sampler) {
+            add(track.sample);
+        } else {
+            if (!listed) names = sampleNames(), listed = true;
+            const ZonePlan plan = planMultisample(names, track.sample);
+            bool picked = false;
+            for (const std::vector<ZoneCandidate>& layers : plan.notes)
+                for (const ZoneCandidate& c : layers) add(c.name), picked = picked || c.name == track.sample;
+            if (!picked) add(track.sample);
+        }
+    }
+    return ms + bytes / (1024.0 * 1024.0) * kReadMsPerMb;
+}
+
+double Session::projectLoadMs(const Project& song) const {
+    double ms = kSongMs;
+    std::vector<std::string> names;
+    bool listed = false;
+    for (int t = 0; t < song.trackCount(); ++t) ms += trackLoadMs(song.tracks[t], nullptr, names, listed);
+    return ms;
+}
+
+double Session::kitLoadMs(int track, const TrackData& kit) const {
+    if (track < 0 || track >= kNumTracks) return 0.0;
+    std::vector<std::string> names;
+    bool listed = false;
+    return trackLoadMs(kit, &project.tracks[track], names, listed);
+}
+
+double Session::songLoadMs(const std::string& name) const {
+    std::string text;
+    std::unique_ptr<Project> song(new Project);
+    if (folder_.empty() || !readTextFile(pathOf(name), text) || !parseSong(text, *song)) return 0.0;
+    return projectLoadMs(*song);
+}
+
+double Session::revLoadMs(int rev) const {
+    std::string text;
+    std::unique_ptr<Project> song(new Project);
+    if (folder_.empty() || !readTextFile(revPath(rev), text) || !parseSong(text, *song)) return 0.0;
+    return projectLoadMs(*song);
 }
 
 bool Session::openSong(const std::string& name) {

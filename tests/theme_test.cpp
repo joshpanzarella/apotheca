@@ -876,13 +876,13 @@ int runViews(const char* program, const char* only) {
 // top bar's lit tab and the line along its foot are the tab's accent, one of the theme's own ten, in every theme;
 // which is which is pinned here (docs/dev/screens.md), and no two neighbouring tabs share one.
 void testEachTabHasItsAccent() {
-    const View views[7] = {View::Song, View::Pattern, View::Device, View::Effects, View::Mods, View::Pads, View::Settings};
+    const View views[7] = {View::Song, View::Pattern, View::Pads, View::Effects, View::Mods, View::Device, View::Settings}; // the tab order (2026-12-04)
     Canvas& c = canvas();
     std::unique_ptr<Project> project(new Project);
     for (int t = 0; t < kThemes; ++t) {
         ui::useTheme(t);
         const Theme& th = kThemeTable[t];
-        const SDL_Color want[7] = {th.purple, th.teal, th.brass, th.teal, th.purple, th.teal, th.text};
+        const SDL_Color want[7] = {th.purple, th.teal, th.brass, th.teal, th.purple, th.brass, th.text}; // PADS brass, INST brass
         int litWas = -1;
         for (int v = 0; v < 7; ++v) {
             CHECK(same(ui::tabAccent(views[v]), want[v]));

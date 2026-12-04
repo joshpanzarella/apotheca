@@ -676,12 +676,13 @@ void putTrack(std::string& out, const TrackData& track) {
         put(out, "mix %.0f", track.mixDb);
         put(out, " %.0f\n", track.mixPan);
     }
-    // padplay MODE OCTAVE CHORD SEVENTH: PADS on a synth track (pad_play.hpp). Left out as a new track's (NOTES, OCT 4, no chord).
-    if (isSynth(track.kind) && (track.padPlay != 0 || track.padOctave != kPadOctaveAsBuilt || track.padChord != -1 || track.padSeventh != 0)) {
+    // padplay MODE OCTAVE CHORD 0 PAGE: PADS on a synth track (pad_play.hpp). Left out as a new track's (NOTES, OCT 4, no
+    // chord, the first page). The fourth number was CHORDS 7's SEVENTH (retired 2026-12-04): written 0, never read.
+    if (isSynth(track.kind) && (track.padPlay != 0 || track.padOctave != kPadOctaveAsBuilt || track.padChord != -1 || track.padPage != 0)) {
         put(out, "padplay %.0f", track.padPlay);
         put(out, " %.0f", track.padOctave);
         put(out, " %.0f", track.padChord);
-        put(out, " %.0f\n", track.padSeventh);
+        put(out, " 0 %.0f\n", track.padPage);
     }
     out += soundText(track.kind, track.effects, track.send, track.glideFrom, track.mods);
     if (track.kind == TrackKind::Drums) {
@@ -1147,15 +1148,15 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
         } else if (word == "muted") {
             track->muted = true;
         } else if (word == "padplay" && isSynth(track->kind)) {
-            double play = 0, octave = kPadOctaveAsBuilt, chord = -1, seventh = 0;
+            double play = 0, octave = kPadOctaveAsBuilt, chord = -1, retired = 0, page = 0;
             if (!(in >> play)) continue;
             if (!(in >> octave)) octave = kPadOctaveAsBuilt; // (each as a new track's where it is missing)
             if (!(in >> chord)) chord = -1;
-            if (!(in >> seventh)) seventh = 0;
+            if (!(in >> retired) || !(in >> page)) page = 0; // (the fourth: CHORDS 7's SEVENTH, retired)
             track->padPlay = static_cast<std::uint8_t>(padPlayOf(wholeIn(play, -1, 255)));
             track->padOctave = static_cast<std::int8_t>(wholeIn(octave, kPadOctaveLowest, kPadOctaveHighest));
-            track->padChord = static_cast<std::int8_t>(wholeIn(chord, -1, 6));
-            track->padSeventh = wholeIn(seventh, 0, 1) != 0 ? 1 : 0;
+            track->padChord = static_cast<std::int8_t>(wholeIn(chord, -1, 127));
+            track->padPage = static_cast<std::uint8_t>(wholeIn(page, 0, 255));
         } else if (word == "divide") {
             double rate = 1;
             if (in >> rate) track->divide = divSnap(static_cast<float>(rate));

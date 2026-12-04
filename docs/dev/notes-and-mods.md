@@ -165,6 +165,13 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     gesture, the strip off the drawn screen, the dice, the song file, undo,
     swap, break, drag, scenes). `chordfx_test testStrum testArpeggio` runs
     just those.
+- **The pads' CHORDS are the song's pack, moved into the KEY by the roll's own rule** (owner, 2026-12-04: "can we
+  make it so the chords that show up on the pads are part of the pack that you have selected?"). `packChordInKey`
+  (chords.cpp) is the one place a pack's chord meets SCALE LOCK: the roll's `NoteScreen::shapeAt` (Y in hand) and
+  PADS' `padChord` both call it, so a pad plays the chord Y would place, name and keys (`pad_test`
+  `testPadsFollowThePack`). The pads keep the pack's voicing as written, root from the KEY's tonic up in the octave
+  chosen; the roll's Y puts the root nearest the cursor and adds its INVERSION. Pages, CHORDS 7's end and CHORD
+  NOTES: screens.md "PADS' PLAY modes".
 - **The roll has the drum grid's TEMPO stop** (owner, 2026-11-28: "you can only get to the TEMPO from the drum
   sequence. it isn't possible to get to it the same way from the piano roll and that is a bit confusing").
   **Up from step 1 of bar 1 is TEMPO** (it was BARS at once), exactly the drum grid's column. (BARS was then up
@@ -342,7 +349,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   2026-11-15): its word purple and underlined (`ModScreen::otherTarget`; an OFF MOD is blank, so
   it marks nothing). X held on that knob still reaches MOD 1 only. `modtab_test`
   `testTheOtherModsTargetIsMarked`.
-- **The MOD tab is the sixth tab, after FX** (batch 5, 2026-11-15; owner: "keep going", the
+- **The MOD tab comes after FX** (fifth since 2026-12-04, when PADS moved before FX and INST after MOD; batch 5, 2026-11-15; owner: "keep going", the
   plan's calls at their recommended answers; `app/mod_screen.hpp`, `View::Mods`,
   `tests/modtab_test.cpp`). Laid out as FX: four lines (MOD 1, its STEPS, MOD 2, its STEPS),
   the line picked large at the right. A MOD's rows: TARGET, SHAPE (SINE ... DRIFT then STEPPER,
@@ -352,7 +359,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   knob's first, call C), B with A held, another track or another screen calls it off. Only
   `pickLineTargets` (through `modTargetFits`) says what is offered. Everything goes through
   `Session::setMod`, so undo needs nothing here.
-  - **The top bar's tabs read SONG, PTRN, INST, FX, MOD, SET, 5 pixels either side of each word**
+  - **The top bar's tabs read SONG, PTRN, PADS, FX, MOD, INST, SET (the order since 2026-12-04), 5 pixels either side of each word**
     (owner, 2026-11-18; `ui::kTabPad`; it was PATTERN and DEVICE at 3; **DVICE became INST**, the instrument,
     owner 2026-11-28, so a player sees a kit is picked there; one list, `ui::kTabNames`, which `modtab_test`
     reads too). INST is narrower than DVICE, so the room below only grew (the numbers here are DVICE's). The screen's words have 182

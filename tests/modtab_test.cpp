@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <strings.h>
 #include <memory>
 #include <vector>
 
@@ -126,15 +127,19 @@ void testTheTabAndTheTopBar() {
     rig.tap(R2);
     CHECK(rig.session().view == View::Mods);
     rig.tap(R2);
-    CHECK(rig.session().view == View::Pads);
+    CHECK(rig.session().view == View::Device); // INST after MOD (owner, 2026-12-04: PADS and INST swapped)
     rig.tap(R2);
     CHECK(rig.session().view == View::Settings);
     rig.tap(L2);
-    CHECK(rig.session().view == View::Pads);
+    CHECK(rig.session().view == View::Device);
     rig.tap(L2);
     CHECK(rig.session().view == View::Mods);
     rig.tap(L2);
     CHECK(rig.session().view == View::Effects);
+    rig.tap(L2);
+    CHECK(rig.session().view == View::Pads); // PADS right of PTRN
+    rig.tap(L2);
+    CHECK(rig.session().view == View::Pattern);
 
     // Seven tabs in the top bar, at LARGE: the bar is a tight row, the same at every TEXT SIZE (textviews holds
     // that for every still). The tabs and the chips end where the screen's words begin, and those words keep room.
@@ -143,6 +148,11 @@ void testTheTabAndTheTopBar() {
     // The instrument's tab reads INST (owner, 2026-11-28; it was DVICE), and every tab keeps its word.
     CHECK(std::strcmp(tabs[static_cast<int>(View::Device)], "INST") == 0);
     CHECK(std::strcmp(tabs[static_cast<int>(View::Pattern)], "PTRN") == 0 && std::strcmp(tabs[static_cast<int>(View::Pads)], "PADS") == 0 && std::strcmp(tabs[static_cast<int>(View::Settings)], "SET") == 0);
+    // The order, left to right (owner, 2026-12-04: "put the PADS view directly next to the PTRN view (on the right)").
+    const char* const order[7] = {"SONG", "PTRN", "PADS", "FX", "MOD", "INST", "SET"};
+    for (int i = 0; i < 7; ++i) CHECK(std::strcmp(tabs[i], order[i]) == 0);
+    CHECK(static_cast<int>(View::Pads) == static_cast<int>(View::Pattern) + 1 && static_cast<int>(View::Device) + 1 == static_cast<int>(View::Settings));
+    for (int i = 0; i < 7; ++i) CHECK(std::strncmp(ui::kTabTags[i], "tab.", 4) == 0 && strcasecmp(ui::kTabTags[i] + 4, tabs[i]) == 0);
     for (int v = 0; v <= static_cast<int>(View::Settings); ++v) {
         c.clear();
         const ui::TopBar bar = ui::topBar(c.r, *c.fonts, static_cast<View>(v), "", rig.project());

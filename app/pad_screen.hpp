@@ -53,6 +53,7 @@ public:
     int heldCount() const;                    // pads sounding now (the tests')
 
 private:
+    PadSetup setupOf(const TrackFields& track) const; // its pads, with the song's chord pack
     void pressPad(int pad, Button b);
     void releasePad(int slot, Uint32 nowMs);
     bool sounding(int track, int pitch, int except) const; // a key another held pad of `track` still holds

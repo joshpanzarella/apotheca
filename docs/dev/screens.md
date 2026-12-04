@@ -396,6 +396,80 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     renderer, dummy sound): 1.1 s of CPU, against 5.8 s drawing every frame. A pass's drawing in
     the test's software renderer: 1.8 to 2.4 ms by screen; deciding whether to draw: 0.001 ms.
     **Not measured on the handheld**, where the renderer and the present are its own.
+- **THE LOADING MARK: one mark wherever the player waits** (owner, 2026-12-04: "I think we need something to indicate
+  that a song is loading. in fact, it might be good to make something that is semi-universal to indicate loading";
+  `app/loading.hpp`, `ui::loadingMark` / `ui::loadingBox` in ui.cpp, `tests/loading_test.cpp`). Built by Claude from
+  that brief; **not seen on the handheld**.
+  - **The look**: the word LOADING (and what, where it helps: LOADING SONG, LOADING KIT), small, in `kText`; at the
+    right, where it is known, how far (`3/8`, `kDim`); under the words a bar 8 high in `kLine`. Where the files read
+    of the files to read are known (`Loading::done` / `total`, 2 or more) it fills in `kTeal` as far as the load has
+    got; where not, a fifth of it (`kLoadingPieceParts`) runs across and back in `kLoadingSweepMs` (1.4 s), so the
+    wait is seen to be alive. Rectangles and letters only, in the theme's names: the same on a light theme, and at XL
+    the words are held at LARGE where they would not fit (`Fonts::within`). **On the phone the bar's ends are at the
+    real pixels** (`fillSpan`: a piece moving by a fraction of a 1x pixel is drawn there, not stepped); at scale 1 it
+    is the plain fill, as every other bar. No new colour, no new shape: it is the volume box's look.
+  - **Where**: `ui::loadingBox` puts it in its own box in the volume's place above the bar (260 x 46, `kPanel` and
+    `kLine`), for a wait with no picture of its own (a song opened, a kit put on). Where a wait has a picture's room
+    of its own (the sampler's picture, the list of recordings' preview box), `ui::loadingMark` draws the words and
+    the bar there, centred, `kLoadingMarkH` (27) tall.
+  - **The API**: a wait is a `Loading` (`what`, `done`, `total`, `since` on the App's clock).
+    - **A wait in the background** (a recording read off the thread: `Session::trackLoad(track)`) is drawn only once
+      `loadingDue` (it has gone on `kLoadingAfterMs`, 250 ms), so a fast read never flickers; before that its room is
+      empty. Whatever shows one says so to the redraw: `Session::stirring` gives **`kStirLoading`** while a read is
+      under way (it was `kStirFitting` until 2026-12-04: `stretchingBesidesReads` now leaves the read out of FITTING).
+    - **A load that holds the screen's thread** cannot wait for a delay: no frame is drawn while it runs. **So it is
+      drawn first and run on the next pass**: `Session::loadWithMark(what, deskMs, load)`. Where `markWorth(deskMs)`
+      (the desk's guess times `kMarkHandheldTimes`, 20, the slow end of measured.md's 13 to 20, reaches 250 ms) the
+      load waits in `markedLoad()`; `App::draw` draws `loadingBox` and calls `markDrawn()`; the next `App::update`
+      runs it first thing (`runMarkedLoad`, which does nothing before the mark is drawn). Otherwise it runs at once,
+      as before. One at a time: another asked meanwhile runs the waiting one first (`runMarkedLoadNow`); a step that
+      works out where it goes from what is on now (a kit step) runs it first too; B with A held on the kit calls it
+      off (`dropMarkedLoad`). The guess is `songLoadMs` / `revLoadMs` / `projectLoadMs` / `kitLoadMs`
+      (session_songs.cpp): each recording by its file's bytes (`kReadMsPerMb`, 4.6 ms a MB on the desk: a drum
+      lane's read, outline and shape, the dearest), a multisample's every note, a frozen track's file, each DRUM SYNTH
+      voice small enough to be made on this thread by its work (`kVoiceMsPerWork`), plus 1 ms for any song. A kit
+      counts only the lanes it changes (putKit leaves the rest). The guess itself is 0.03 to 0.3 ms (it reads and
+      parses the song file once more).
+    - Why not move the song's load off the thread: `sendSong` reads every recording, outlines and shapes it, makes
+      the voices and sends the engine thousands of commands on the app thread, and the screens read `LaneSound`s as it
+      goes; taking that off the thread is a rework of the Session (which the rules allow: no `Effect` would be held
+      in a slot, only recordings read), not a mark. A frame first gives the player the word at once for a fraction of
+      the work. **The cost: a long load lands one pass later (16 ms) than before.**
+  - **Where it is used** (2026-12-04; desk times from `loading_test --measure`, the handheld 13 to 20 times them,
+    measured.md):
+
+    | Wait | Thread | Desk | Handheld (x13 to 20) | Mark |
+    | --- | --- | --- | --- | --- |
+    | A song opened from the list, a rev opened (eight 20 s drum recordings / stereo) | screen's | 71 to 74 / 94 to 110 ms | 0.9 to 1.5 / 1.2 to 2.2 s | LOADING SONG, drawn first |
+    | A song of twelve drum tracks on built-in kits (DRUM SYNTH voices) | screen's | 30 ms | 0.4 to 0.6 s | LOADING SONG |
+    | A song with a 12-note stereo multisample on a sampler | screen's | 24 to 30 ms | 0.3 to 0.6 s | LOADING SONG |
+    | A song with no recordings / short ones | screen's | 1.0 / 1.1 to 1.5 ms | 13 to 30 ms | none: opens at once |
+    | A folder of 8 x 20 s put on as a kit (hold A on KIT + a direction) | screen's | 66 to 76 ms | 0.9 to 1.5 s | LOADING KIT, drawn first |
+    | A track deleted, copied or given another instrument in a song of long recordings (`sendSong`: every recording read again) | screen's | 69 ms | 0.9 to 1.4 s | LOADING, drawn first |
+    | The sampler's recording or set read (12 notes x 5 s stereo / one 20 s file) | its own | 38 to 76 / 12 to 20 ms | 0.5 to 1.5 / 0.16 to 0.4 s, plus the card | in the picture and the list's preview, after 250 ms, with its count |
+    | A kit preset put on / a drum track added | screen's | 1.3 / 0.7 ms | 17 to 33 / 9 to 15 ms | none (never long) |
+    | A DRUM SYNTH voice too big for a frame (helper thread) | its own | 4.7 ms at most | 60 to 80 ms | none: under 250 ms; MAKING IT... stays |
+    | MORPH's own table (OWN) | its own | 39 ms | 0.5 to 0.8 s | none: it plays ANALOG meanwhile and says OWN: MAKING THE TABLE |
+    | MORPH's sixteen built-in tables, at the program's start | its own | 65 to 78 ms (176 on a loaded desk) | 0.85 to 1.6 s | none: made from the start; only a MORPH track added or MAIN drawn in the first seconds waits |
+    | A FIT, a lane's hits found | its own | | | none: the lane plays what it had; FITTING stays |
+    | BACK UP / RESTORE, a bounce, a freeze | WiFi's, their own | | | none: each has its own line already (SENDING BACKUP 40%, the BOUNCE row) |
+    | The last song at the program's start (`useSongFolder` in main.cpp) | screen's | as a song opened | | **not marked**: before the first frame; the start's own wait |
+
+  - **A new wait uses it**: a load in the background gives a `Loading` and draws `loadingMark` when `loadingDue`, its
+    stir in `Session::stirring` (`kStirLoading`) or the screen's; a load on the screen's thread goes through
+    `loadWithMark` with a guess measured on the desk (a `loading_test --measure` row). Never other words for a wait.
+  - Tests: `loading_test` (the words, the wait, the piece across and back, the box drawn in BROWN and LATTE at LARGE
+    and XL, the guess part by part, a long song and a rev drawn first and opened the next pass, a short one at once,
+    a long folder kit and its put-back, a track copied and deleted in a long song, one at a time, a read stirring
+    LOADING not FITTING); `sample_test` (`testPreviewColumnSaysLoading`, `testSamplerScreenSaysLoadingWhileASetReads`:
+    nothing before 250 ms, the bar after, full for a set read whole, the piece moving for one file); `idle_test`'s
+    part "the loading mark: a read held back, then landing" (`Session::holdLoads` holds a read before it lands, for
+    the tests and the stills). Stills `loading` (LOADING SONG over the list of songs, pretended:
+    `Session::pretendMarkedLoad`) and `loading-sampler` (with `--samples`: the first recording's read held back).
+  - **Mutants**: 34 on the new code, 33 killed (four after tests were added: a count past its total kept inside the
+    bar, the bar's rows in the box, a kit put on over the same kit guessed at 0, a voice for the helper thread not
+    counted); one showed a redundant line (`markDrawn_ = false` in `loadWithMark`: `runMarkedLoadNow` above it
+    already leaves it false), now gone.
 - **The help card: every row one shape, chip | JOB | how** (owner, 2026-12-01: "function capitalized and then
   description... something that makes it look cleaner"). The button's chip (the bar's own: `keyWidth`/`drawKey`),
   the JOB in one or two words, upper case, in `kTeal` (the cursor's colour), then how, short, lower case, in `kDim`;
@@ -925,13 +999,16 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   | --- | --- | --- |
   | SONG | purple | where the song is playing: the scenes in time |
   | PTRN | teal | writing: the cursor's colour, as it was |
-  | INST | brass | the knobs, meters and a value changed (the tab read DVICE until 2026-11-28) |
-  | FX | teal | as it was; teal and not brass so INST and FX, side by side, differ |
+  | PADS | brass | a key held: brass is the held cursor's colour (teal until 2026-12-04; see below) |
+  | FX | teal | as it was; teal and not brass so INST and FX, side by side, differed |
   | MOD | purple | automation, what moves by itself |
-  | PADS | teal | playing in: the input family, as PTRN's |
+  | INST | brass | the knobs, meters and a value changed (the tab read DVICE until 2026-11-28) |
   | SET | text | the handheld's own: no musical job, the neutral lettering |
 
-  No two neighbours share one (L2 / R2 go round: SET's text and SONG's purple meet there too). Stop (red) is
+  No two neighbours share one (L2 / R2 go round: SET's text and SONG's purple meet there too). When PADS moved next
+  to PTRN (2026-12-04) it would have made three teals side by side (PTRN, PADS, FX), so PADS alone changed, teal to
+  brass (a held key: the held cursor's colour); the row reads purple, teal, brass, teal, purple, brass, text, the
+  same colours in the same places as before the move. Open to the owner (another colour for PADS is a one-line change). Stop (red) is
   never an accent: it means stop, WRITE, delete. **The cursor is NOT the accent**: it stays teal (brass held)
   on every tab, so "the cursor is teal" holds everywhere; a heading or title in the accent was weighed and
   left out (brass headings would read as "changed", teal ones as the cursor). Every chip's contrast is
@@ -981,6 +1058,25 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   its sample. The Play is counted as taken when it ARRIVES (`playsTaken_`), so a count called off
   by Stop still agrees with the app's count of Plays (AT END STOP). Anything new that starts the
   song goes through `startPlaying`; anything that stops it calls the count off (`stopPlaying`, Panic).
+- **A press aimed at the 1 after a COUNT IN lands on the 1** (owner, 2026-12-04: "when I press a button for a note
+  to hit on the 1 it always misses. it never registers directly on the 1"; `tests/countin_test.cpp`). **The cause
+  was two things.** (1) Live recording (`padNoteOn`, `padDrumHit`: the PADS tab, X on the roll and the grid, a USB
+  keyboard) gave up on any press while `project.playStep` was -1, and it is -1 for the whole count: a press a
+  little early, in the count's last moments, was never written. (2) A press was judged by the FRAME's copy of the
+  step (read at the last `update`, a pass ago, 16 ms on the desk and more on the handheld) and the engine's live
+  `playPart`. A press just after the 1 found the copy still in the count (-1: lost) or, at a loop's wrap, still on
+  the bar's last step with a small part: written on step 16 of the bar before, a step early. Mid-bar the same
+  mismatch put a press just after a step began on the step before it. **The rule now:** a press is judged by
+  where the engine is AT the press (`Session::pressLands` calls `readPlayhead` first, the same snapshot `update`
+  takes), and the step and how far into it come in ONE atomic read (`Engine::where`, `where_`: part, step + 1 and
+  the count's steps left + 1 packed in 32 bits), so they cannot disagree. **The nearest step, across the count's
+  end too:** in a step's first half, on it; in its second half, the next; in the count's LAST half step, the song's
+  step 1 (pending with step -1, written by `writePending` once the song's first step has begun; `writePending`
+  keeps what waits while playing with no step yet, and lets it go only at a stop). Earlier in the count, nothing
+  (no step of the song is nearer). So **a press may be up to half a step early (62 ms at 120 BPM) or up to half a
+  step late and still land on the 1**, for 1 and 2 bars of count and at every wrap. Not changed: the output
+  latency (the click is heard a sound block after the engine plays it, so a press aimed at the heard click comes
+  that much late; it is inside the half step at the handheld's block size, not measured on it).
 - **BRIGHTNESS and STICK LIGHT are the program's only where the system says so**
   (2026-11-17, `app/lights.hpp`, `docs/plans/lights-plan.md`, `tests/lights_test.cpp`):
   `APOTHECA_OWNS_SCREEN=1` and `APOTHECA_STICK_LIGHT=/dev/ttyS2`, set by our
@@ -1059,24 +1155,48 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   memory with the program's lettering. `ui_test` looks at the hints bar's
   pixels and `app_test` at the help card's boxes; a check of the text alone
   passed with the bar drawing the key as written.
+- **The tabs' order: SONG, PTRN, PADS, FX, MOD, INST, SET** (owner, 2026-12-04: "can we put the PADS view directly
+  next to the PTRN view (on the right)? basically just swap INST and PADS"). `View`'s order is the tabs' order
+  (`kTabNames`, `kTabTags`, L2 / R2's walk in `App::onButton`, the top bar), and a `View` is never saved by number:
+  not in settings, song files, the designer page or the hot spots (they name tabs by word); `crash::note` logs the
+  number, read by a person. PTRN to PADS is one R2; PTRN to INST is now three presses either way (it was one R2).
+  `modtab_test` pins the order; `app_test` `testTabs` walks it.
 - **PADS' PLAY modes on a synth track** (owner, 2026-12-01: "I think we also need a selection for melodic
   instruments. Chords or single notes. and maybe even notes within the chord or the key"; `app/pad_play.hpp`,
-  `PadsScreen::stick`). NOTES (as PADS always was: the scale's keys up from the octave's C), CHORDS (I ii iii IV V
-  vi vii and I up: triads, closed, root position, the tonic in the octave), CHORDS 7 (the same with the seventh: a
-  step of its own, as cheap as a flag) and CHORD NOTES (the last chord played in CHORDS or CHORDS 7 up the pads:
-  root, 3rd, 5th, 7th, then the next octave; I of the key before any; its root in the octave chosen).
-  - **The stick: LEFT / RIGHT the mode, UP / DOWN the octave, one click a push** (a choice: "choices click once
+  `PadsScreen::stick`). NOTES (as PADS always was: the scale's keys up from the octave's C), CHORDS and CHORD NOTES.
+  - **CHORDS is the song's chord PACK** (owner, 2026-12-04: "can we make it so the chords that show up on the pads
+    are part of the pack that you have selected?"; SET's CHORD PACK, `Session::packIndex`; until then a triad on each
+    degree of the key). Decided, each open to the owner:
+    - **Eight to a page, in the pack's own order and voicing** (its sevenths, ninths, spreads, slash basses: what the
+      pack's writer chose), lowest key first. Pads past the pack's end are silent (`--`, no mark): a pack of 7
+      (Luminous, Moonlit) leaves pad 8 empty, Plain C's 13 leave three on page 2.
+    - **The pages are on the stick's LEFT / RIGHT walk, one click each**: NOTES, CHORDS 1-8, CHORDS 9-16 ...,
+      CHORD NOTES; coming back from CHORD NOTES enters at the last page. No new button: every other one is taken
+      (A B X Y and the D-pad are the pads, L1 / R1 the track, START plays, SEL is whole-song). The head line says
+      the page where there is more than one: `CHORDS 9-16 - Smoke - OCT 4`; one page: `CHORDS - Luminous - OCT 4`.
+      The page is the track's (`TrackFields::padPage`), held to the pack in use (`padPage`), so another pack never
+      shows an empty page.
+    - **The KEY moves them as it moves the roll's Y**: one function, `packChordInKey` (chords.cpp; the roll's
+      `NoteScreen::shapeAt` calls it too), so a pad and Y place the same chord. With a SCALE on the pack sits in the
+      song's KEY (a major pack on a minor scale's relative major: `packShift`), the roots climb from the KEY's tonic
+      in the octave; with SCALE off the pack stays in its own key and its own tonic leads.
+    - **CHORDS 7 is retired**: a pack writes its own sevenths, and the walk is one stop shorter. Its number (2) is
+      kept, never reused, and reads as CHORDS (`padPlayOf`); `padSeventh` went with it.
+    - **No pack chosen is Plain C** (`builtInPack`, always there): C Dm Em F G Am Bdim Cmaj7, then Dm7 Em7 Fmaj7 G7
+      Am7, much what CHORDS and CHORDS 7 played before.
+  - **CHORD NOTES: the chord last played in CHORDS** (its place in the pack, `padChord`; the pack's first before any,
+    or when another pack is shorter), its keys as the pack voices them, lowest first, then round again, each the next
+    key of its name above the one before (so the pads always climb, and a spread voicing does not leap two
+    octaves). Each says its job counted from the root (`padRole`: ROOT, 3RD, 5TH, 7TH, 9TH, 11TH, 13TH, b9...).
+  - **The stick: LEFT / RIGHT the walk above, UP / DOWN the octave, one click a push** (a choice: "choices click once
     per push"), stopping at the ends; the larger axis wins (`ui::stickAxes`). It was the only free control:
     A B X Y and the D-pad are the pads, L1 / R1 the track, L2 / R2 the tabs, START plays, SEL is whole-song,
     L3 is the App's (MASTER). `watchStick` runs every frame from the App, so a push made on another tab and
     still held when PADS comes up is no click. Nothing on drums.
   - **The octave**: OCT 0 to the highest where every pad's every key is on the roll (C0..C8); one kept past it
-    plays at the highest (`padOctave`), and a mode change keeps the octave heard. OCT 4 always fits.
-  - **Chords are built in a scale of seven**: the song's own where it has seven notes; MAJOR PENT in MAJOR, MINOR
-    PENT and BLUES in MINOR (stacking every other note of a pentatonic gives no usable chords); SCALE off takes
-    the KEY as major and the head line says `(SCALE OFF)`. So the KEY is now kept with SCALE off (`scale 3 0`,
-    files.md). Names spell keys as SET does (C C# D Eb E F F# G Ab A Bb B: so harmonic minor's vii is `Abdim7`
-    in A, not G#dim7); a NOTES pad keeps the sharps it always had (`D#4`).
+    plays at the highest (`padOctave`), and a step of the walk keeps the octave heard. A silent pad is no bar. OCT 4
+    always fits but for CHORD NOTES of a pack's widest voicing (Hearth's Em over two octaves, from B), which starts
+    at OCT 3.
   - **Velocity: every key at the pad's one level** (`kPlacedLevel`), as a roll chord plays every key at its own
     one velocity.
   - **Recording writes loose notes** through `Session::padNoteOn`, each key as long as its pad is held, as a USB
@@ -1085,12 +1205,33 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     end on their own let-go, and two pads held together would make two overlapping chord events. Two held pads
     that share a key strike it once, and its NoteOff (and its recorded length) waits for the last of them
     (`PadsScreen::sounding`).
-  - **Not an edit**: mode, octave and last chord are a playing aid, kept with the song (`TrackFields::padPlay`,
-    `padOctave`, `padChord`, `padSeventh`; `padplay` in files.md) and never a step of undo (undo puts back
+  - **Not an edit**: mode, octave, page and last chord are a playing aid, kept with the song (`TrackFields::padPlay`,
+    `padOctave`, `padChord`, `padPage`; `padplay` in files.md) and never a step of undo (undo puts back
     patterns and sounds, not these), as mutes are.
-  - **The screen**: the head line under the top bar (`padHeadLine`: `CHORDS - C MAJOR - OCT 4`; the font has no
-    middle dot, so a hyphen); a chord pad its name medium and its keys small under it; a CHORD NOTES pad its key
-    and its role (ROOT, 3RD, 5TH, 7TH). The hints say `pads 1-4`, `5-8`, `track`, `STICK mode / octave`: "chords
-    1-4" put the bar 4 pixels over. `pad_test` (pitches in every mode for several keys and scales, the octave
-    ends, the stick, recording, shared keys, drums, the fit at LARGE and XL, the file, undo); stills `pads`,
-    `pads-chords`, `pads-chords7`, `pads-scaleoff`, `pads-chordnotes`, `pads-drums`.
+  - **The screen**: the head line under the top bar (`padHeadLine`: `CHORDS 1-8 - Smoke - OCT 4`; the font has no
+    middle dot, so a hyphen); a chord pad its name medium and its keys small under it (a name too wide for the pad
+    at XL in the small letters; keys too many to fit across, `6 NOTES`); a CHORD NOTES pad its key and its role.
+    The hints say `track`, `hold: record`, `STICK mode / octave`. `pad_test` (pitches in every mode for several
+    keys, scales and packs, every shipped pack's every chord against `packChordInKey`, the pages, the octave ends,
+    the stick's walk, recording, shared keys, drums, the fit at LARGE and XL with Smoke, Elegy and Afterglow, the
+    file, undo, the symbols); stills `pads`, `pads-chords` (Smoke), `pads-page2`, `pads-scaleoff`,
+    `pads-chordnotes` (Smoke's Cmaj9), `pads-drums`.
+  - **Melodic pads wear alchemical symbols** (owner, 2026-12-04: "when they are notes (not drums) can we make them
+    random alchemical symbols rather than the drum style icons?"; `app/alchemy.hpp`). The forty named signs of the
+    owner's Shapetaker plugin (`src/graphics/drawing.cpp` there), drawn again from their shapes with the house's own
+    drawing: no Rack or NanoVG code. Drum pads keep their own eight marks. Decided, open to the owner:
+    - **"Random" is a shuffle of the forty seeded by the track's number** (`padSymbol(track, slot)`), read at the
+      pad's slot: the pad in NOTES and CHORD NOTES, the chord's place in the pack in CHORDS (so a chord keeps its
+      symbol, and the next page brings eight others). The same every frame and after a reload; never one twice on a
+      page; another track, another set. Not the song's name (a rename would change them) nor the clock.
+    - **Colour and size**: the row's colour as the drum marks (purple on A B X Y, brass on the D-pad, the ground's
+      when held), from the theme's names; reaching 13% of the pad's height from its middle (25 pixels at 1x), strokes
+      2.6 wide: three pixels along an axis at 1x, so a symbol reads at the handheld's pad size.
+    - **At 1x a symbol is rows of pixels** (every pixel whose middle is within half a stroke of a stroke), worked
+      out once a symbol and size and kept; then a handful of `fillRects`. **Above 1x every stroke is one
+      `smooth::polyline` and every dot a `smooth::disc`** at the real pixels (ios.md: nothing pixelated).
+    - The plugin's Yin Yang joins its two half circles with a stray line; here the S is drawn whole. Every other
+      symbol is its numbers as drawn there.
+    - Checked: dark, LATTE (light) and XL stills; `pad_test` `testPadSymbols` holds the shuffle, every symbol's
+      pixels and box, no two alike, and what the screen draws against `alchemy::pixelsAt1x`. Not seen on the
+      handheld or a phone.

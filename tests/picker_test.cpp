@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <functional>
 #include <cstdio>
@@ -1322,8 +1323,8 @@ void testTheRest() {
     rig.tap(Y, 2);
     rig.tap(B);
     CHECK(!list.typing() && list.isOpen());
-    rig.tap(SDLK_2); // (and with no name being typed they are the tabs, as ever)
-    CHECK(session.view == View::Effects);
+    rig.tap(SDLK_2); // (and with no name being typed they are the tabs, as ever: INST, then SET)
+    CHECK(session.view == View::Settings);
     rig.tap(SDLK_1);
     CHECK(session.view == View::Device);
 
@@ -1628,7 +1629,13 @@ struct SRig {
     Session& session() { return app.session(); }
     std::string sample() { return app.project().tracks[1].sample; }
     void loaded() {
-        for (int n = 0; n < 600 && session().trackLoading(1); ++n) frames(1);
+        // By the clock, not by a count of frames: a frame here does not wait, and a busy desk took longer to
+        // read a set's twelve files than 600 frames took to run (picker failed so, now and then, in a full run).
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        while (session().trackLoading(1) && std::chrono::steady_clock::now() < until) {
+            frames(1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
     }
     bool goTo(Kind kind, const std::string& name) {
         tap(L1, 20);

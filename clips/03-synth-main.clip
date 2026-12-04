@@ -5,7 +5,7 @@ caption SYNTH: MACROS
 run --demo --view song
 # (before 2.4, not recorded: from SONG to track 3's DEVICE page)
 0.4 tap RIGHT 2 0.3
-1.2 tap R2 2 0.3
+1.2 tap L2 2 0.3
 from 2.4
 length 19.0
 

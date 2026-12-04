@@ -9,30 +9,6 @@ namespace apotheca {
 
 namespace {
 
-// The seven notes of a scale of seven, as semitones above its key.
-void sevenOf(int kind, int steps[7]) {
-    const unsigned mask = scaleMask(kind);
-    int n = 0;
-    for (int s = 0; s < 12 && n < 7; ++s)
-        if (mask & (1u << s)) steps[n++] = s;
-}
-
-// A key at `index` of the scale (any whole number of degrees up from the tonic).
-int degreePitch(int tonic, const int steps[7], int index) { return tonic + steps[index % 7] + 12 * (index / 7); }
-
-// A chord's name from its root and the semitones of its 3rd, 5th and 7th (-1: none).
-void chordName(int root, int third, int fifth, int seventh, char out[16]) {
-    const char* q = "";
-    if (seventh < 0) {
-        q = third == 4 && fifth == 8 ? "aug" : third == 3 && fifth == 6 ? "dim" : third == 3 ? "m" : "";
-    } else if (third == 4) {
-        q = fifth == 8 ? "maj7#5" : seventh == 11 ? "maj7" : "7";
-    } else {
-        q = fifth == 6 ? (seventh == 9 ? "dim7" : "m7b5") : seventh == 11 ? "mMaj7" : "m7";
-    }
-    std::snprintf(out, 16, "%s%s", keyName(root), q);
-}
-
 bool fits(const PadSound& s) {
     for (int i = 0; i < s.count; ++i)
         if (s.pitches[i] < kRollLowest || s.pitches[i] > kRollHighest) return false;
@@ -64,67 +40,95 @@ PadSound soundAt(const PadSetup& setup, int pad, int octave) {
         std::snprintf(out.name, sizeof out.name, "%s%d", sharps[pitch % 12], pitch / 12 - 1);
         return out;
     }
-    if (play == kPadChords || play == kPadChords7) return padChord(setup.key, setup.kind, pad, play == kPadChords7, octave);
-    // CHORD NOTES: the chord's keys up the pads, then the next octave.
-    PadSound chord = padChord(setup.key, setup.kind, setup.chord < 0 ? 0 : setup.chord % 7, setup.seventh, octave);
+    if (play == kPadChords) return padChord(setup, padPage(setup) * kPadsAPage + pad, octave);
+    // CHORD NOTES: the chord's keys up the pads as the pack voices it, lowest first; then round again, each the next key
+    // of its name above the one before (so the pads always climb, and a wide voicing does not leap two octaves).
+    const int count = static_cast<int>(setup.chords().chords.size());
+    PadSound chord = padChord(setup, setup.chord >= 0 && setup.chord < count ? setup.chord : 0, octave);
     if (chord.count == 0) return out;
     // Its root in the octave chosen (OCT 4: C4 to B4), not above the key's tonic: the octave says where it starts.
-    while (chord.pitches[0] >= 12 * (octave + 2))
+    while (chord.pitches[0] >= 12 * (octave + 2)) {
         for (int k = 0; k < chord.count; ++k) chord.pitches[k] -= 12;
-    static const char* const roles[4] = {"ROOT", "3RD", "5TH", "7TH"};
-    const int pitch = chord.pitches[pad % chord.count] + 12 * (pad / chord.count);
+        chord.root -= 12;
+    }
+    int pitch = chord.pitches[0];
+    for (int p = 1; p <= pad; ++p) {
+        const int next = chord.pitches[p % chord.count];
+        if (p < chord.count) pitch = next;
+        else pitch += ((next - pitch) % 12 + 12) % 12 == 0 ? 12 : ((next - pitch) % 12 + 12) % 12;
+    }
     out.count = 1;
     out.pitches[0] = pitch;
     std::snprintf(out.name, sizeof out.name, "%s%d", keyName(pitch), pitch / 12 - 1);
-    std::snprintf(out.role, sizeof out.role, "%s", roles[pad % chord.count]);
+    std::snprintf(out.role, sizeof out.role, "%s", padRole(chord.pitches[pad % chord.count] - chord.root));
     return out;
 }
 
 } // namespace
 
 const char* padPlayName(int play) {
-    static const char* const names[kPadPlays] = {"NOTES", "CHORDS", "CHORDS 7", "CHORD NOTES"};
+    static const char* const names[kPadPlays] = {"NOTES", "CHORDS", "CHORDS", "CHORD NOTES"}; // (2, CHORDS 7, retired: CHORDS)
     return names[padPlayOf(play)];
 }
 
-PadSetup padSetupOf(const Project& project, const TrackFields& track) {
+PadSetup padSetupOf(const Project& project, const TrackFields& track, const ChordPack* pack) {
     PadSetup s;
     s.key = project.scaleKey;
     s.kind = project.scaleKind;
+    s.pack = pack;
     s.play = padPlayOf(track.padPlay);
     s.octave = track.padOctave;
+    s.page = track.padPage;
     s.chord = track.padChord;
-    s.seventh = track.padSeventh != 0;
     return s;
 }
 
-int padChordScale(int kind) {
-    switch (kind) {
-    case kScaleOff:
-    case kScaleMajorPent: return kScaleMajor;
-    case kScaleMinorPent:
-    case kScaleBlues: return kScaleMinor;
-    default: return scaleKindOf(kind);
-    }
+int padPages(const PadSetup& setup) {
+    const int count = static_cast<int>(setup.chords().chords.size());
+    return count <= kPadsAPage ? 1 : (count + kPadsAPage - 1) / kPadsAPage;
 }
 
-PadSound padChord(int key, int kind, int degree, bool seventh, int octave) {
+int padPage(const PadSetup& setup) {
+    const int pages = padPages(setup);
+    return setup.page < 0 ? 0 : setup.page >= pages ? pages - 1 : setup.page;
+}
+
+PadSound padChord(const PadSetup& setup, int index, int octave) {
     PadSound out;
-    if (degree < 0 || degree > 7) return out;
-    int steps[7];
-    sevenOf(padChordScale(kind), steps);
-    const int tonic = 12 * (octave + 1) + ((key % 12) + 12) % 12;
-    out.count = seventh ? 4 : 3;
-    for (int i = 0; i < out.count; ++i) out.pitches[i] = degreePitch(tonic, steps, degree + 2 * i);
-    const int root = out.pitches[0];
-    chordName(root, out.pitches[1] - root, out.pitches[2] - root, seventh ? out.pitches[3] - root : -1, out.name);
+    const ChordPack& pack = setup.chords();
+    if (index < 0 || index >= static_cast<int>(pack.chords.size())) return out;
+    const ChordShape shape = packChordInKey(pack, index, setup.key, setup.kind);
+    if (shape.count <= 0) return out;
+    // The tonic the roots climb from: the song's KEY with a SCALE on (the pack is moved into it); with SCALE off the
+    // pack is in its own key, and its own tonic leads.
+    const int tonicKey = setup.kind == kScaleOff ? ((pack.tonic % 12) + 12) % 12 : ((setup.key % 12) + 12) % 12;
+    const int root = 12 * (octave + 1) + tonicKey + (((shape.rootKey - tonicKey) % 12) + 12) % 12;
+    out.count = shape.count < kChordNotes ? shape.count : kChordNotes;
+    out.root = root;
+    for (int i = 0; i < out.count; ++i) out.pitches[i] = root + shape.intervals[i];
+    for (int i = 1; i < out.count; ++i) // lowest first, whatever order the pack wrote them in
+        for (int j = i; j > 0 && out.pitches[j] < out.pitches[j - 1]; --j) {
+            const int t = out.pitches[j];
+            out.pitches[j] = out.pitches[j - 1], out.pitches[j - 1] = t;
+        }
+    std::snprintf(out.name, sizeof out.name, "%s", shape.name);
     return out;
+}
+
+const char* padRole(int semitones) {
+    static const char* const low[12] = {"ROOT", "b2", "2ND", "3RD", "3RD", "4TH", "b5", "5TH", "#5", "6TH", "7TH", "7TH"};
+    static const char* const high[12] = {"8VE", "b9", "9TH", "#9", "3RD", "11TH", "#11", "5TH", "b13", "13TH", "7TH", "7TH"};
+    if (semitones < 0) return low[((semitones % 12) + 12) % 12]; // a bass under the root (a slash chord's): its key
+    return semitones < 12 ? low[semitones] : high[semitones % 12];
 }
 
 int padOctaveMost(const PadSetup& setup) {
     for (int octave = kPadOctaveHighest; octave > kPadOctaveLowest; --octave) {
         bool all = true;
-        for (int pad = 0; pad < 8 && all; ++pad) all = fits(soundAt(setup, pad, octave));
+        for (int pad = 0; pad < 8 && all; ++pad) {
+            const PadSound s = soundAt(setup, pad, octave);
+            all = s.count == 0 || fits(s); // (a pad past the pack's end is silent at every octave)
+        }
         if (all) return octave;
     }
     return kPadOctaveLowest;
@@ -143,17 +147,24 @@ PadSound padSound(const PadSetup& setup, int pad) {
 
 void padHeadLine(const PadSetup& setup, char* out, int size) {
     const int play = padPlayOf(setup.play), octave = padOctave(setup);
-    char scale[40];
+    char mode[24], what[48];
+    std::snprintf(mode, sizeof mode, "%s", padPlayName(play));
     if (play == kPadNotes) {
-        if (setup.kind == kScaleOff) std::snprintf(scale, sizeof scale, "%s", scaleName(kScaleOff));
-        else std::snprintf(scale, sizeof scale, "%s %s", keyName(setup.key), scaleName(setup.kind));
+        if (setup.kind == kScaleOff) std::snprintf(what, sizeof what, "%s", scaleName(kScaleOff));
+        else std::snprintf(what, sizeof what, "%s %s", keyName(setup.key), scaleName(setup.kind));
     } else if (play == kPadChordNotes) {
-        const PadSound chord = padChord(setup.key, setup.kind, setup.chord < 0 ? 0 : setup.chord % 7, setup.seventh, octave);
-        std::snprintf(scale, sizeof scale, "%s", chord.name);
+        const int count = static_cast<int>(setup.chords().chords.size());
+        const PadSound chord = padChord(setup, setup.chord >= 0 && setup.chord < count ? setup.chord : 0, octave);
+        std::snprintf(what, sizeof what, "%s", chord.name);
     } else {
-        std::snprintf(scale, sizeof scale, "%s %s%s", keyName(setup.key), scaleName(padChordScale(setup.kind)), setup.kind == kScaleOff ? " (SCALE OFF)" : "");
+        const int pages = padPages(setup), page = padPage(setup), count = static_cast<int>(setup.chords().chords.size());
+        if (pages > 1) {
+            const int first = page * kPadsAPage + 1, last = first + kPadsAPage - 1 < count ? first + kPadsAPage - 1 : count;
+            std::snprintf(mode, sizeof mode, "%s %d-%d", padPlayName(play), first, last);
+        }
+        std::snprintf(what, sizeof what, "%s", setup.chords().name.c_str());
     }
-    std::snprintf(out, static_cast<std::size_t>(size), "%s - %s - OCT %d", padPlayName(play), scale, octave);
+    std::snprintf(out, static_cast<std::size_t>(size), "%s - %s - OCT %d", mode, what, octave);
 }
 
 } // namespace apotheca

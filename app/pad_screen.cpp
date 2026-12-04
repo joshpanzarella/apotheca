@@ -1,6 +1,7 @@
 // The PADS screen: the controller as an instrument (pad_screen.hpp).
 
 #include "pad_screen.hpp"
+#include "alchemy.hpp"
 #include "draw_scale.hpp"
 #include "smooth_draw.hpp"
 
@@ -19,6 +20,7 @@ namespace {
 constexpr int kPadsTop = 34, kPadGap = 8, kPadCols = 4, kPadRows = 2; // (64 until 2026-12-02: owner, "a solid amount of blank space above the pads")
 constexpr float kPadLevel = kPlacedLevel; // as loud as X's key (project.hpp)
 constexpr Uint32 kLetGoWindowMs = 100;    // a let-go missed while hidden ends no note (the roll's X)
+constexpr float kSymbolPart = 0.13f;      // a melodic pad's symbol reaches this part of the pad's height from its middle
 
 // The face buttons as a right thumb plays them (owner, 2026-12-02: "for righties, we have to make B the kick, Y the
 // snare, A the closed hat, and X the open hat"): pads 1 to 4 are B, Y, A, X.
@@ -166,7 +168,13 @@ int PadsScreen::heldCount() const {
 }
 
 // What a melodic pad plays: its track's PLAY mode in the song's KEY and SCALE (pad_play.hpp).
-PadSound PadsScreen::padSoundOf(int pad) const { return padSound(padSetupOf(project_, project_.current()), pad); }
+PadSound PadsScreen::padSoundOf(int pad) const { return padSound(setupOf(project_.current()), pad); }
+
+// The track's pads with the song's chord pack (SET's CHORD PACK; the built-in one where the song's is not here).
+PadSetup PadsScreen::setupOf(const TrackFields& track) const {
+    const ChordPack* pack = session_.packs.empty() ? nullptr : &session_.packs[static_cast<std::size_t>(session_.packIndex())];
+    return padSetupOf(project_, track, pack);
+}
 
 int PadsScreen::padPitch(int pad) const {
     const PadSound s = padSoundOf(pad);
@@ -207,11 +215,10 @@ void PadsScreen::pressPad(int pad, Button b) {
     if (!isSynth(track.kind)) return;
     const PadSound sound = padSoundOf(pad);
     if (sound.count == 0) return;
-    // CHORDS: the chord is the one CHORD NOTES spreads, from now on (kept with the song; not an edit).
-    const int play = padPlayOf(track.padPlay);
-    if (play == kPadChords || play == kPadChords7) {
-        track.padChord = static_cast<std::int8_t>(pad % 7);
-        track.padSeventh = play == kPadChords7 ? 1 : 0;
+    // CHORDS: the chord is the one CHORD NOTES spreads, from now on (kept with the song; not an edit): its place in the pack.
+    if (padPlayOf(track.padPlay) == kPadChords) {
+        const int index = padPage(setupOf(track)) * kPadsAPage + pad;
+        track.padChord = static_cast<std::int8_t>(index < 127 ? index : 127);
     }
     Held* slot = nullptr;
     for (Held& h : held_)
@@ -334,13 +341,21 @@ void PadsScreen::stick(const Input& input) {
     TrackData& track = project_.current();
     if (!click || !isSynth(track.kind)) return;
     if (std::fabs(s.x) >= std::fabs(s.y)) {
-        const int to = padPlayOf(track.padPlay) + (s.x > 0.f ? 1 : -1);
-        if (to < 0 || to >= kPadPlays) return;
-        const int octave = padOctave(padSetupOf(project_, track)); // the octave heard stays the octave kept
-        track.padPlay = static_cast<std::uint8_t>(to);
+        // The walk: NOTES, CHORDS' pages one by one (1-8, 9-16 ...: the pack's), CHORD NOTES; stopping at the ends.
+        const PadSetup setup = setupOf(track);
+        const int way = s.x > 0.f ? 1 : -1, play = padPlayOf(track.padPlay), page = padPage(setup), pages = padPages(setup);
+        const int octave = padOctave(setup); // the octave heard stays the octave kept
+        if (play == kPadChords && page + way >= 0 && page + way < pages) {
+            track.padPage = static_cast<std::uint8_t>(page + way);
+        } else {
+            const int to = play == kPadNotes ? (way > 0 ? kPadChords : -1) : play == kPadChords ? (way > 0 ? kPadChordNotes : kPadNotes) : (way > 0 ? -1 : kPadChords);
+            if (to < 0) return;
+            track.padPlay = static_cast<std::uint8_t>(to);
+            if (to == kPadChords) track.padPage = static_cast<std::uint8_t>(way > 0 ? 0 : pages - 1); // in at its near end
+        }
         track.padOctave = static_cast<std::int8_t>(octave);
     } else {
-        PadSetup setup = padSetupOf(project_, track);
+        PadSetup setup = setupOf(track);
         const int to = padOctave(setup) + (s.y < 0.f ? 1 : -1); // (up is negative)
         if (to < kPadOctaveLowest || to > padOctaveMost(setup)) return;
         track.padOctave = static_cast<std::int8_t>(to);
@@ -396,7 +411,7 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         float headEnd = 8.f;
         if (isSynth(track.kind)) {
             char headNow[64];
-            padHeadLine(padSetupOf(project_, track), headNow, sizeof headNow);
+            padHeadLine(setupOf(track), headNow, sizeof headNow);
             headEnd += fonts.small.width(headNow);
         }
         if (x > headEnd + 14.f) fonts.small.draw(r, x, lineY, where, undoTake ? kBrass : kDim);
@@ -409,7 +424,7 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         fill(r, x, y, static_cast<int>(static_cast<float>(w) * hold), 2, kText);
     }
     // On a synth track, what the pads play: the PLAY mode, the key (or the chord CHORD NOTES spreads) and the octave.
-    const PadSetup setup = padSetupOf(project_, track);
+    const PadSetup setup = setupOf(track);
     if (melodic) {
         char head[64];
         padHeadLine(setup, head, sizeof head);
@@ -424,9 +439,17 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         const bool silent = track.kind == TrackKind::None || (!drums && !melodic) || (!drums && sound.count == 0);
         if (held) fill(r, rc.x, rc.y, rc.w, rc.h, kTeal);
         else box(r, rc.x, rc.y, rc.w, rc.h, silent ? kBg : kPanel2, kLine);
-        // The pad's mark, above its words: the top row purple, the D-pad's brass; the ground's colour when held.
+        // The pad's mark, above its words: the top row purple, the D-pad's brass; the ground's colour when held. A drum
+        // pad's is its own shape; a melodic pad's an alchemical symbol (owner, 2026-12-04), the track's "random" one for
+        // that pad (in CHORDS, for that chord of the pack: a page further on brings others).
         const float cx = rc.x + rc.w / 2.f, markSize = static_cast<float>(rc.h) * 0.2f, markY = rc.y + rc.h * 0.3f;
-        if (!silent) padMark(r, pad, cx, markY, markSize, held ? kBg : (pad < kPadCols ? kPurple : kBrass), held ? kTeal : kPanel2);
+        const SDL_Color markColour = held ? kBg : (pad < kPadCols ? kPurple : kBrass);
+        if (!silent && melodic) {
+            const int slot = padPlayOf(setup.play) == kPadChords ? padPage(setup) * kPadsAPage + pad : pad;
+            alchemy::draw(r, alchemy::padSymbol(project_.track, slot), cx, markY, static_cast<float>(rc.h) * kSymbolPart, markColour);
+        } else if (!silent) {
+            padMark(r, pad, cx, markY, markSize, markColour, held ? kTeal : kPanel2);
+        }
         const float wordsY = rc.y + rc.h * 0.55f - 6.f;
         if (drums) {
             std::snprintf(text, sizeof text, "%d", pad + 1);
@@ -435,7 +458,9 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         } else if (!silent) {
             // A key's name ("C4"), or a chord's ("Am") with its keys small under it ("A C E"), or under a key of CHORD
             // NOTES which one of the chord it is ("3RD").
-            fonts.medium.drawCentered(r, cx, wordsY, sound.name, held ? kBg : kText);
+            // (A pack's long name, Ebmaj7#11, at XL: the small letters where the medium would not fit the pad.)
+            const Font& nameFont = fonts.medium.width(sound.name) <= static_cast<float>(rc.w - 8) ? fonts.medium : fonts.small;
+            nameFont.drawCentered(r, cx, wordsY, sound.name, held ? kBg : kText);
             char under[40] = {};
             if (sound.count > 1) {
                 for (int k = 0; k < sound.count; ++k) {
@@ -445,6 +470,8 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
             } else {
                 std::snprintf(under, sizeof under, "%s", sound.role);
             }
+            // A pack's chord of five or six keys may not fit its keys across the pad: then how many notes it has.
+            if (sound.count > 1 && fonts.small.width(under) > static_cast<float>(rc.w - 8)) std::snprintf(under, sizeof under, "%d NOTES", sound.count);
             if (under[0]) fonts.small.drawCentered(r, cx, wordsY + 32.f, under, held ? kBg : kDim);
         } else {
             fonts.small.drawCentered(r, rc.x + rc.w / 2.f, rc.y + 8.f, "--", kDim);

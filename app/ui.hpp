@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "apotheca/engine.hpp"
+#include "loading.hpp"
 #include "session.hpp"
 #include "text.hpp"
 
@@ -201,8 +202,10 @@ SDL_Color faded(SDL_Color c, int alpha);
 constexpr float kTabPad = 4.f; // either side of a tab's word in the top bar (5 while six tabs; seven pay a pixel a side so the words keep their room)
 // The seven tabs' words, in View's order. PTRN: owner, 2026-11-18, to give the tabs their room. INST, the instrument
 // (owner, 2026-11-28: it read DVICE, shortened from DEVICE, and a player did not see a kit is picked there).
-constexpr const char* kTabNames[7] = {"SONG", "PTRN", "INST", "FX", "MOD", "PADS", "SET"};
-constexpr const char* kTabTags[7] = {"tab.song", "tab.ptrn", "tab.inst", "tab.fx", "tab.mod", "tab.pads", "tab.set"}; // each tab's hot spot
+// PADS next to PTRN, INST after MOD (owner, 2026-12-04: "can we put the PADS view directly next to the PTRN view (on the
+// right)? basically just swap INST and PADS").
+constexpr const char* kTabNames[7] = {"SONG", "PTRN", "PADS", "FX", "MOD", "INST", "SET"};
+constexpr const char* kTabTags[7] = {"tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set"}; // each tab's hot spot
 struct TopBar { float tempoNumberRight, tempoRight, wordsX = 0.f, wordsRoom = 0.f, wordsWidth = 0.f; }; // wordsX / wordsRoom: where the screen's own words start, and the room they had; wordsWidth: how wide they drew
 TopBar topBar(SDL_Renderer* r, const Fonts& fonts, View view, const char* context, const Project& project);
 // The cursor on the top bar's tempo (the drum grid's and the roll's TEMPO stop, up from the top of the grid): its box
@@ -217,8 +220,9 @@ constexpr float kTempoPerSecond = 90.f;
 // the screens"): one of the theme's own names, worn by the top bar only, in two places: the lit tab, and the
 // line along the bar's foot. Chosen by the colour's job (ui.hpp's Theme): purple, where the song plays and
 // what moves by itself, for SONG and MOD; teal, the writing cursor, for PTRN and FX; brass, the knobs and
-// meters, for INST; text, the handheld's own, for SET. Neighbouring tabs never share one. A screen's
-// cursor stays teal (brass held) on every tab: the accent never stands for the cursor.
+// meters, for INST, and a held key for PADS (2026-12-04: teal before it moved between the two teals); text, the
+// handheld's own, for SET. Neighbouring tabs never share one. A screen's cursor stays teal (brass held) on every
+// tab: the accent never stands for the cursor.
 const SDL_Color& tabAccent(View view);
 
 // A line that runs across a recording's picture while it is heard. It is
@@ -258,6 +262,19 @@ void drawPlayhead(SDL_Renderer* r, const Playhead& head, Uint32 nowMs, int x, in
 // the line's colour outside it, with a purple mark at each. `lit`, if given, is the height to draw a
 // lit point at in place of its peak (a lane's GAIN and fades), 0..1 like the peaks.
 void wavePicture(SDL_Renderer* r, const std::vector<float>& peaks, int x, int y, int w, int h, float start, float end, const std::vector<float>* lit = nullptr);
+// THE LOADING MARK (loading.hpp; screens.md, "The loading mark"): LOADING and what, how far at the right where
+// known ("3/8"), and under the words the bar (kLoadingMarkH tall in all, `w` wide from `x`, the words' top at `y`).
+// Rectangles and letters only, so it is the same at every scale (the bar's ends at the real pixels: fillSpan).
+constexpr int kLoadingBarDy = 19, kLoadingBarH = 8, kLoadingMarkH = kLoadingBarDy + kLoadingBarH;
+std::string loadingWords(const Loading& l); // "LOADING SONG"
+void loadingMark(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, const Loading& l, Uint32 nowMs);
+// ...in its own box above the hints bar, where the volume and what is said are shown (a wait with no picture of
+// its own to stand in: a song opened). Drawn whatever `since` says: the caller decides that it is due.
+constexpr int kLoadingBoxW = 260, kLoadingBoxH = 46;
+void loadingBox(SDL_Renderer* r, const Fonts& fonts, const Loading& l, Uint32 nowMs);
+// Where the running piece starts, 0..1 of the room it runs in, `gone` ms into the wait (across and back).
+float loadingPiece(Uint32 gone);
+
 // END's mark, inside a picture `w` wide.
 inline int waveEndMarkX(float end, int w) { const int x = static_cast<int>(end * w) - 2; return x < 0 ? 0 : (x > w - 2 ? w - 2 : x); }
 
