@@ -346,6 +346,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     PLAYING, RECORDING and PICKER are known to be covered by others where it can be shown (`belts`)
     and are not run. `idle_test --quick` is the session alone (about 20 s); `IDLE_PRINT=PART`
     prints each pass's reasons in a part; `--measure` times a pass's drawing on five screens.
+  - **The phone's screen has its own answer** (batch H6, `Redraw::screenWanted`, `docs/dev/ios.md`): the same rule
+    with the side panel's own stirs (`kStirPanel`, `kStirMotion`) left out. A pass that only the panel needs draws the
+    frame with the screen copied from its own texture (`app/screen_texture.hpp`). A new stir is a SCREEN stir unless
+    the screen truly cannot show it; only a panel-only stir goes in `Redraw::kPanelOnly`. `phone_test`'s
+    `testScreenKept` holds it to the picture as idle_test does the screen.
   - The test makes the sound between passes, as the audio thread does while main.cpp waits, and
     holds it up once (`stalled`): a Stop heard three passes late takes the playhead away with no
     button, which only the readouts see.

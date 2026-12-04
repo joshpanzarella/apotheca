@@ -17,6 +17,7 @@
 #include "input.hpp"
 #include "phone_layout.hpp"
 #include "scope_ring.hpp"
+#include "screen_texture.hpp"
 #include "touch_gesture.hpp"
 #include "ui.hpp"
 
@@ -240,8 +241,12 @@ int pressPanelKeys(SidePanel& panel, Input& input, Press press) {
 void drawPanelPart(SDL_Renderer* r, const Fonts& fonts, const App& app, const CanvasFrame& frame, const SidePanel& panel, bool printed = false);
 void clearCanvas(SDL_Renderer* r, const CanvasFrame& frame);
 
+//
+// `screenFresh` (batch H6): false, the screen is not drawn again but copied from its own texture as last drawn
+// (screen_texture.hpp, gScreenTexture: the phone's frame only), when the redraw says only the panel moved
+// (Redraw::screenWanted). Everywhere else, and whenever it is true, the screen is drawn.
 template <class DrawScreen>
-void drawFrame(SDL_Renderer* r, const Fonts& fonts, const App& app, const CanvasFrame& frame, const SidePanel& panel, DrawScreen screen) {
+void drawFrame(SDL_Renderer* r, const Fonts& fonts, const App& app, const CanvasFrame& frame, const SidePanel& panel, DrawScreen screen, bool screenFresh = true) {
     if (!frame.panel && frame.scale == 1.f && frame.screenX == 0 && frame.screenY == 0) {
         screen();
         return;
@@ -249,8 +254,11 @@ void drawFrame(SDL_Renderer* r, const Fonts& fonts, const App& app, const Canvas
     // The phone's faceplate (faceplate.hpp: only with a panel, above scale 1), or the theme's background.
     const bool plate = gFaceplate && gFaceplate->draw(frame, fonts, app);
     if (!plate) clearCanvas(r, frame);
-    scaled::gPlace = frame.screenPlace();
-    screen();
+    // The phone's screen from its own texture, the glass over it (screen_texture.hpp), or drawn straight as before.
+    if (!gScreenTexture || !gScreenTexture->draw(frame, plate ? gFaceplate->texture() : nullptr, screenFresh, screen)) {
+        scaled::gPlace = frame.screenPlace();
+        screen();
+    }
     drawPanelPart(r, fonts, app, frame, panel, plate);
     scaled::gPlace = scaled::Place();
 }
