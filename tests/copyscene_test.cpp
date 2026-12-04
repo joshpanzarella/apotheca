@@ -1360,10 +1360,10 @@ void testEmptyCellBars() {
     rig.app.draw(canvas.r, *canvas.fonts);
     const SDL_Rect c = song.cellBox(1, 0);
     CHECK(c.w > 0);
-    // A faint line where its second bar starts (16 steps a bar, as the roll draws them).
+    // No line where its second bar starts: an empty cell is blank (owner, 2026-12-04).
     const float stepW = static_cast<float>(c.w - 6) / (16.f * rig.project().sceneBars(0));
-    CHECK(canvas.is(c.x + 3 + static_cast<int>(16 * stepW), c.y + c.h / 2, ui::kDim));
-    // ...and none in an empty cell one bar long.
+    CHECK(!canvas.is(c.x + 3 + static_cast<int>(16 * stepW), c.y + c.h / 2, ui::kDim));
+    // ...nor in an empty cell one bar long.
     const SDL_Rect one = song.cellBox(1, 1);
     CHECK(one.w > 0 && !canvas.is(one.x + one.w / 2, one.y + one.h / 2, ui::kDim));
 }

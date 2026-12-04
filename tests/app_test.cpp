@@ -823,6 +823,37 @@ void testTheRollsTempo() {
 
 // ---- cells longer than a bar --------------------------------------------------------------
 
+// An empty cell is blank (owner, 2026-12-04: "make empty cells in the song view blank instead of having those lines
+// randomly there"): in a scene longer than one bar, an empty cell drew a faint line at each bar and a purple one
+// where a shorter cell starts over. Its inside is one colour now; a full cell beside it still draws its bars.
+void testEmptyCellsAreBlank() {
+    Canvas canvas;
+    CHECK(canvas.ok);
+    if (!canvas.ok) return;
+    Rig rig;
+    Fonts& fonts = *canvas.fonts;
+    Session& session = rig.app.session();
+    session.view = View::Song;
+    Project& project = rig.project();
+    while (project.trackCount() < 3 && session.addTrack(TrackKind::Drums)) {} // three, as the demo: the columns' width below
+    CHECK(project.trackCount() == 3);
+    if (project.trackCount() != 3) return;
+    TrackData& full = project.tracks[0];
+    TrackData& empty = project.tracks[1];
+    full.bars[0] = 4; // the scene is four bars long
+    full.drums[0][0].level[0][0] = 0.9f;
+    for (int bar = 0; bar < kMaxBars; ++bar) empty.notes[0][bar] = {}, empty.drums[0][bar] = {};
+    empty.bars[0] = 1; // a one-bar cell in a four-bar scene: it would start over three times
+    CHECK(empty.sceneEmpty(0) && !full.sceneEmpty(0) && project.sceneBars(0) == 4);
+    rig.app.song().moveCursorTo(1, 0); // somewhere else: the cursor's own box is not the question
+    rig.app.draw(canvas.r, fonts);
+    // Three tracks' columns: 72 from the left, 111 wide and one apart; scene 1's row from y 80, 40 high.
+    const auto inside = [&](int t) { return canvas.part(72 + t * 112 + 2, 80 + 2, 111 - 4, 40 - 4); };
+    const std::vector<Uint32> e = inside(1), f = inside(0);
+    CHECK(std::all_of(e.begin(), e.end(), [&](Uint32 c) { return c == e[0]; }));
+    CHECK(!std::all_of(f.begin(), f.end(), [&](Uint32 c) { return c == f[0]; })); // the measure reaches the cells
+}
+
 void testCellsOfSeveralBars() {
     Rig rig;
     Session& session = rig.app.session();
@@ -16365,6 +16396,7 @@ int main(int argc, char** argv) {
     testTheKeysScrollAndStopAtTheEnds();
     testTheRollsTempo();
     testCellsOfSeveralBars();
+    testEmptyCellsAreBlank();
     testStripCountsWithTheGrid();
     testSetShowsBothBuilds();
     testNudgingWithTheOuterShoulderButtons();
