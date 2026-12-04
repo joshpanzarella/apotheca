@@ -75,7 +75,7 @@ handheld core, unmeasured).
 | 5 | Entanglement | 8-operator constellation FM, mutating algorithms | instrument | `constellation.hpp` Rack-free, tested (`make test-entanglement`) | 14: two pages | HEAVY (8 operators a voice, the accurate sine: a guess) | ORBIT (a menu motion) as a setting; MUTATE as a button; algorithms 4 and 8 pinned as they are |
 | 6 | Figura | stereo Z-plane filter: a cube of eight 14-pole filters | FILTER type | `src/figura/` Rack-free, `make test-figura` | 5 knobs + PITCH: X, Y, Z, EMPHASIS fit 4; PITCH and MIX left fixed or a second type | HEAVY (seven sections in series, two sides) | coefficients re-set per `Key`; trims measured at 48 kHz (Apotheca's rate: fine) |
 | 7 | Fatebinder | four-lane breathing LFO from a Euclidean radar | **MOD type** | `src/fatebinder/` Rack-free, `make test-fatebinder` | 8: a MOD's page | LIGHT | four lanes into a MOD that aims at one setting: one lane a MOD, or a MOD with four aims; RATE as 1 V/oct means a tempo division here |
-| 8 | Torsion | dual phase-distortion voice, six-stage contour, sub, feedback, chorus | instrument | `torsion/dsp.hpp` Rack-free; the rest in a 2400-line module | 30: three pages | MEDIUM | overlaps PHAZED (Apotheca's CZ): say why both |
+| 8 | Torsion | dual phase-distortion voice, six-stage contour, sub, feedback, chorus | instrument TORSION (**built**, section 9) | `torsion/dsp.hpp` Rack-free; the rest in a 2400-line module | 37 settings on 5 pages, 8 macros | **MEDIUM, measured** (1.0% a desk core a key at 1X, 2.9% at 4X) | overlaps PHAZED (Apotheca's CZ): section 9 says why both |
 | 9 | Concordance | divide-down paraphonic ensemble, eight registrations | instrument | `ensemble.hpp` Rack-free | 20 + drawbars in a menu: 2 pages | MEDIUM | paraphonic (one clock divided, shared filter/VCA) against Apotheca's keys; migrated old presets mean nothing here |
 | 10 | Tessellation | three synced stereo delays in a circulating network | DELAY type | in the module (127 Rack references); growing per-channel buffers | 25: four settings is tight; a second type, or MODE | MEDIUM | the delay buffers (allocated in prepare here: easier than Rack's growth); kill jacks as buttons |
 | 11 | Chiaroscuro | stereo VCA into a five-topology distortion, sidechain | DRIVE type | `src/dsp/effects.hpp` (Rack) | about 10: TYPE, DRIVE, DIST, MIX fit | LIGHT | the sidechain (DUCK's drum-lane source is the house's answer); the two `fastSin2Pi` signs |
@@ -95,7 +95,7 @@ Nocturne TV (a visualizer: perhaps a side-panel picture later), Utility Panel (a
 
 ### Recommended order
 
-**Next to port: Torsion and Legion** (owner, 2026-12-03), after the quality measurements. LEGION is built (section 8); Torsion is not started.
+**Next to port: Torsion and Legion** (owner, 2026-12-03), after the quality measurements. LEGION is built (section 8), TORSION too (section 9).
 
 1. CLAIRAUDIENT (built) 2. INVOLUTION (built) 3. Legion 4. Reverie 5. Entanglement 6. Figura 7. Fatebinder (the first MOD
 type) 8. Torsion 9. Concordance 10. Tessellation 11. Chiaroscuro 12. Reliquary 13. Incantation 14. Athanor
@@ -674,7 +674,7 @@ double copy of INVOLUTION; `analyze.py` runs every case and prints these tables 
 
 The owner's Legion (a chaotic super saw: seven saws a voice that DRIFT and FEEDBACK pull apart and COUPLING and
 LOCK pull together) as an instrument, PHONE ONLY. **Nobody has heard it**, on the desk, the phone or the handheld.
-Torsion, the other port asked for the same day, is **not started** (below, "What is not done").
+Torsion, the other port asked for the same day, was built the day after (section 9).
 
 ### What it is in Apotheca
 
@@ -863,7 +863,162 @@ at every stop.
 
 ### What is not done
 
-- **Torsion**: not started (time). It overlaps PHAZED; why both, and how they differ, is still to write.
+- **Torsion**: built on 2026-12-04 (section 9).
 - **Nothing heard**; nothing run on the phone or the handheld (Legion is phone only: the handheld never offers it).
 - The synchroscope (the module's screen) is not drawn: MAIN shows the usual page.
 - `app/bench_run.cpp` does not time it (phone only; the handheld's SPEED TEST does not need it).
+
+## 9. Built: TORSION (2026-12-04)
+
+The owner's Torsion (a dual phase-distortion voice: two lines bent by one of five warp shapes, a six-stage contour
+that is both loudness and brightness, a sub, feedback, chorus and vintage) as an instrument, PHONE ONLY. **Nobody has
+heard it**, on the desk, the phone or the handheld.
+
+### What it is in Apotheca
+
+- **The voice is the module's own sums** (`engine/src/shapetaker/torsion_core.hpp`): `src/torsion/dsp.hpp` (Rack-free:
+  phases, sync, the stereo drive, the release test) and the module's free functions and per-channel `process()` body
+  from `src/torsion.cpp` (warp segments, break points, the resonant partial, the contour, sub ducking, feedback and
+  its DC blocker, the interactions, the chorus's Hermite delay lines, vintage drift, hiss and the 9 kHz clock bleed),
+  with the house's helpers for Rack's (`house.hpp`: clamp, crossfade, 2^x, the half-band `Downsampler` for Rack's
+  `Decimator`). eucMod and rescale are one line each. **No Rack code.** What it leaves out: the module's widgets and
+  lights, its CV attenuverters, the trigger-only and free-running contour modes (the GATE is always patched here).
+- **A key is one module channel** (`torsion.cpp`): 8 keys, a ninth steals the oldest let-go key, then the oldest,
+  with a 5 ms fade, and starts on a fresh channel (its chorus emptied, as the module does a dropped channel). A key
+  struck again on its own slot restarts the contour (the module's STAGE TRIG with GATE high). The key's GATE is
+  max(1 V, 10 V x velocity): the module's VELOCITY menu item reads its tenth.
+- **The contour is the amp**: the module has no other envelope, and neither has the port. A key let go walks its
+  release; once silent it runs on 50 ms (`kTailSeconds`: the DC blocker and the chorus) and its slot is let go.
+- **The dice go through `takeSeed`**: each strike's seed rolls the fresh channel's phases (PHASE FREE: the module's
+  phases run on from wherever they were, so here they start where the seed says) and its vintage drift. A key
+  played by hand rolls from its count since `allNotesOff`. The hiss is a fixed table (seed 0x7051), and a key struck
+  into silence starts it and the clock bleed from their tops, so a fresh slot sounds the same whatever played before.
+- **Knobs**: every continuous setting slides over about 10 ms; choices and LEVEL jump; a macro's new value comes in a
+  straight line over the 512-sample tick. The same however the block is cut (every preset).
+- **Sleep**: no key, no work, exact zeros.
+
+**Pages** (37 settings, every one once):
+
+| Page | Settings | Whose |
+| --- | --- | --- |
+| OSC | OCTAVE (-2..2, the module's COARSE), TUNE (cents), RATIO (1:2..3:1), DETUNE (0..20 cents, line B's), SHAPE A, SHAPE B (SINE, RESONANT, DOUBLE, SAW PULSE, PULSE), SYNC (OFF, A > B, B > A), SUB (0..200%) | the module's, but TUNE |
+| WARP | TORSION, SYMMETRY, FEEDBACK, FB SOURCE (CLEAN, CLASSIC), INTERACTION (INDEPENDENT, CROSS MOD, B FOLLOWS A, RING MOD), RELATION (the menu's DCW relationship: PARALLEL, OPPOSED, A ONLY, B ONLY), KEY FOLLOW, VELOCITY | the module's knobs and menu items |
+| CONTOUR | STAGE 1 to 6 (levels), SUSTAIN, END (stages 1..6) | the module's |
+| RATES | TIME (0.25X..4X, the module's STAGE TIME SCALE), RATE 1 to 6 (0.12X..8X), LOOP | the module's |
+| VOICE | CHORUS, VINTAGE (on as it comes), PHASE (FREE, RESET), OVERSAMPLE (1X, 2X, 4X; 4X as it comes), LEVEL | the module's menu, but LEVEL |
+
+**Macros** (none a choice, each takes a MOD): TORSION, FEEDBACK, TIME (the module's three CV jacks, its STAGE RATE CV
+turning TIME), then SYMMETRY, SUB, DETUNE, RATE 1 (how fast the contour opens) and STAGE 3 (where it settles as it
+comes). No roll.
+
+**Presets**: As It Comes (the module as it comes: BASIC), then **the owner's 25 factory presets from the module**
+(`res/presets/`), in its folders: BASS (Wedge, Deep Circle, Growl, Knock, Rubber), BELLS (Bell Tower, Wood, Gamelan,
+Tom, Chime Cycle), KEYS (Tine, Glass Bell, Velvet, Positive, Clav), LEADS (Brass, Reed, Breath, Sync Scream, Octave
+Cross), PADS (Aurora, Resonant Sky, Halo, Cathedral, Slow Torsion). Made from the `.vcvm` files by a script; TIME and
+the RATEs are rounded to the dial's 1% steps (within 1%). `app/presets/torsion.inc` adds none.
+
+**The level**: `kOutputGain` 0.025 (the module's volts to Apotheca's 1.0). Eight keys at velocity 1, struck together,
+every preset, two chords: loudest 0.693 through the engine, in Tom (0.03 was 0.832: over the master's 0.8 bend).
+
+**Why both, TORSION and PHAZED** (both phase distortion): PHAZED is a whole classic CZ voice (eight-step envelopes
+for pitch, brightness and loudness apart, the CZ's waveform pairs and its own presets). TORSION is the owner's
+module: one six-stage contour for brightness and loudness together (rates and levels per stage, LOOP), five warp
+shapes with SYMMETRY, a sub with ducking, feedback, cross and ring modulation, a chorus and vintage, and the owner's
+25 presets. They overlap in kind, not in sound or in how they are played; and TORSION is phone only.
+
+### How faithful (tools/shapetaker_compare/torsion.sh, 2026-12-04)
+
+`torsion.sh SHAPETAKER RACK_DSP_HEADER` copies the module struct out of the owner's `src/torsion.cpp` (everything
+before the widgets) with its `torsion/dsp.hpp`, compiles it headless against the fakes, and plays 16 settings (one at velocity 0.4,
+the GATE at 4 V) at 1X, 2X and 4X and every preset at its own OVERSAMPLE beside the port, held 1 s and let go 0.5 s, PHASE RESET (so both
+start at zero). Third-octave bands below 16 kHz are judged within 0.5 dB.
+
+| What | Result |
+| --- | --- |
+| **1X**, 15 settings without vintage | apart **-80 to -155 dB** (the house's 2^x against Rack's; the two settings with sync or LOOP move most), bands within 0.01 dB |
+| 2X and 4X, the same | bands below 16 kHz within **0.01 to 0.46 dB** (16 to 20 kHz: within 0.89) |
+| Every preset, at its own OVERSAMPLE | within; those with VINTAGE on are told as dice (up to 1.14 dB) and run again with VINTAGE off: within 0.17 dB |
+| VINTAGE on | **dice**, not judged: the module's drift and hiss come from Rack's random, the port's from the strike's seed |
+
+`shapetaker_test` holds the rest: **a key is the core's channel to the bit** (`testTorsionIsTheCore`, every preset,
+held and let go), so the compare's figures stand for the instrument.
+
+### Calls taken (the plan left them open; the recommended answer each)
+
+1. Eight keys (the module has 16 channels; Apotheca's synths have eight).
+2. OVERSAMPLE as it comes 4X, the module's.
+3. Velocity is the loudness (as LEGION, CLAIRAUDIENT); the gate is max(1 V, 10 V x velocity), so the module's
+   VELOCITY menu item works as in Rack.
+4. No envelope of the port's: the module's contour is the amp.
+5. TUNE and LEVEL added; the TORSION CV and FEEDBACK CV attenuverters dropped (a macro turns the knob).
+6. The trigger-only and free-running contour modes not ported (a key always has a gate).
+7. PHASE FREE starts a fresh slot where the seed says. The hiss sounds only while a key does (no key, no work).
+8. After the contour is silent a key runs on 50 ms, then its slot is let go.
+9. The owner's 25 presets, not new ones.
+10. Macros TORSION, FEEDBACK, TIME, SYMMETRY, SUB, DETUNE, RATE 1, STAGE 3.
+11. Twelve instruments on the phone: changing a track, the list is wider and one line a row (below).
+
+### Faults found by the tests, fixed
+
+- A slide high in a long range (SUB 160) **hung a thousandth short and slid for good**: the slide's last steps were
+  under the float's grain there. It lands now where a step stops moving it. (LEGION's and CLAIRAUDIENT's slides have
+  the same line; their ranges stop at 100 or less, where it is not reached. Not changed.)
+- A slot fading out for a key still held could be stolen again by the next key, losing it. (LEGION's `freeKey` is the
+  same; not changed there.)
+- The hiss ran on through the fade after `allNotesOff`, so a key after it was not a fresh synth's.
+
+### Cost (this desk, 2026-12-04, under other agents' load)
+
+`shapetaker_test --measure`, eight keys (SUSTAIN on stage 1, TORSION 60), a second of 64-frame blocks, best of five:
+
+| OVERSAMPLE | Eight keys | A key |
+| --- | --- | --- |
+| 1X | 8.2 to 8.4% of a desk core | **1.0%** |
+| 2X | 13.2 to 13.6% | **1.7%** |
+| 4X (as it comes) | 22.4 to 23.5% | **2.8 to 2.9%** |
+
+Between LEGION (0.4, 0.8, 1.7% a key in the same runs) and CLAIRAUDIENT (1.3, 2.2 to 2.6, 3.8 to 4.8%). MEDIUM on
+the phone, as guessed.
+
+### Mutation testing
+
+Mutants are the deliberate faults put into the code one at a time; one the tests do not notice is a gap. **52 tried:
+50 killed, 2 live**, one harmless and one about 100 dB down.
+
+- **The instrument** (`engine/src/torsion.cpp`, `torsion_rule.hpp`; 42 mutants against the 19 `testTorsion*` tests):
+  41 killed. A first pass left five more alive. `testTorsionIsTheCore` now plays velocity 0.6, VELOCITY on, PHASE
+  RESET and a retrigger, which killed four. `testTorsionStealFade` now runs with CHORUS on too ("nothing of the
+  stolen key is left": a stolen 47 and a stolen 48 sound the same after the fade, to the bit), which killed the fifth.
+  - **Lives, harmless**: the 256-sample `settle` taken out. It only sets the decimators' tiniest numbers to zero, for
+    speed. A key is let go 50 ms after it goes quiet anyway.
+- **The core** (`torsion_core.hpp`; 10 mutants, the tests and then the compare against the module): 9 killed.
+  - The tests alone miss three: the SAW PULSE curve, OPPOSED read as PARALLEL, and the velocity floor. The checksum's
+    preset (Aurora) uses none of them, and `testTorsionIsTheCore` compares the port with its own core, so a fault in
+    the core is in both. **The compare catches the first two. The velocity floor lived until the compare gained its
+    velocity-0.4 case**; it is 3.4 dB off there now. So the compare is what holds the core to the module, and it
+    needs the owner's checkout.
+  - **Lives**: each channel's hiss reading its own place in the table (`ch * 977`). Without it, two keys' hiss is
+    the same noise. That hiss is 0.00055 V, about 100 dB down, VINTAGE only. It can't be judged against the module,
+    whose hiss is Rack's random.
+
+### TORSION in the app
+
+`TrackKind::Torsion` appended, its row last in instruments.cpp with `phoneOnly` (word `torsion`, presets
+`NAME.torsion`, TORS in a narrow column). Icons for TORSION (shapes), INTERACTION and RELATION (two waves), STAGE (the
+envelope), LOOP (loop), PHASE (place). Stills `torsion`, `torsion-1` to `-5`, `torsion-long`.
+
+**Twelve rows on the phone**: adding a track, 31 apart with two lines (fits, as eleven). Changing one, 27, too short
+for two lines at LARGE (25 needed in 22): there the list is 600 wide and each row is one line, the name and then what
+it is (`SongScreen::listOneLine`). Seen in the stills, XL too. The handheld still shows nine, unchanged.
+
+`app_test` (with `--clairaudient`): the offer and its order, the sound against a fresh TORSION, the five pages, every
+reading, no roll, undo, a player's preset, the built-in data, the song file, and the hints at every stop.
+`textsize_test` draws every page at every size.
+
+### What is not done
+
+- **Nothing heard**; nothing run on the phone or the handheld (phone only: the handheld never offers it).
+- The module's panel (its contour display, the lit stages) is not drawn: MAIN shows the usual page.
+- `tools/port_quality/` has no `torsion.py`: aliasing is measured only by `testTorsionOversample` (SAW PULSE at C6,
+  TORSION 100: 1X -12.8, 2X -21.2, 4X -28.7 dB, flat), not against a 16X reference.
+- `app/bench_run.cpp` does not time it (phone only).

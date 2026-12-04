@@ -109,6 +109,8 @@ const Rule kRules[] = {
     {"DROPS", "drops"}, {"DRIP", "drip"}, {"SUB", "sub"}, {"ON", "power"}, {"SOURCE", "source"},
     {"OVERSAMPLE", "filter"}, // CLAIRAUDIENT's: what is above the top taken out
     {"HIGHPASS", "high pass"}, {"DRIFT", "wobble"}, {"COUPLING", "two waves"}, {"LOCK", "gate"}, // LEGION's (LOCK was the module's gate)
+    {"TORSION", "shapes"}, {"INTERACTION", "two waves"}, {"RELATION", "two waves"}, {"STAGE", "envelope"}, {"LOOP", "loop"}, // TORSION's
+    {"PHASE", "place"}, // (TORSION's: where the waves start)
     {"LINES", "lines"}, {"ALGORITHM", "lines"}, {"MODE", "lines"},
     {"BLOOM", "bloom"}, {"SHIMMER", "bloom"},
     {"QUANTIZE", "onto the step"}, // the SET page's (recording)

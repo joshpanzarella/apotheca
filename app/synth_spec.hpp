@@ -77,6 +77,7 @@ const SynthSpec& cloudSpec();
 const SynthSpec& morphSpec();
 const SynthSpec& clairaudientSpec(); // phone only (instruments.cpp)
 const SynthSpec& legionSpec();       // phone only
+const SynthSpec& torsionSpec();      // phone only
 // The built-in TONE's outline (Cloud::tone at the engine's rate), 512 loudest points, made once: what
 // CLOUD's picture shows with no recording, on the handheld and on the designer page.
 const std::vector<float>& cloudToneOutline();
