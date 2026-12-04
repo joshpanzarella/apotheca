@@ -981,6 +981,25 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   its sample. The Play is counted as taken when it ARRIVES (`playsTaken_`), so a count called off
   by Stop still agrees with the app's count of Plays (AT END STOP). Anything new that starts the
   song goes through `startPlaying`; anything that stops it calls the count off (`stopPlaying`, Panic).
+- **A press aimed at the 1 after a COUNT IN lands on the 1** (owner, 2026-12-04: "when I press a button for a note
+  to hit on the 1 it always misses. it never registers directly on the 1"; `tests/countin_test.cpp`). **The cause
+  was two things.** (1) Live recording (`padNoteOn`, `padDrumHit`: the PADS tab, X on the roll and the grid, a USB
+  keyboard) gave up on any press while `project.playStep` was -1, and it is -1 for the whole count: a press a
+  little early, in the count's last moments, was never written. (2) A press was judged by the FRAME's copy of the
+  step (read at the last `update`, a pass ago, 16 ms on the desk and more on the handheld) and the engine's live
+  `playPart`. A press just after the 1 found the copy still in the count (-1: lost) or, at a loop's wrap, still on
+  the bar's last step with a small part: written on step 16 of the bar before, a step early. Mid-bar the same
+  mismatch put a press just after a step began on the step before it. **The rule now:** a press is judged by
+  where the engine is AT the press (`Session::pressLands` calls `readPlayhead` first, the same snapshot `update`
+  takes), and the step and how far into it come in ONE atomic read (`Engine::where`, `where_`: part, step + 1 and
+  the count's steps left + 1 packed in 32 bits), so they cannot disagree. **The nearest step, across the count's
+  end too:** in a step's first half, on it; in its second half, the next; in the count's LAST half step, the song's
+  step 1 (pending with step -1, written by `writePending` once the song's first step has begun; `writePending`
+  keeps what waits while playing with no step yet, and lets it go only at a stop). Earlier in the count, nothing
+  (no step of the song is nearer). So **a press may be up to half a step early (62 ms at 120 BPM) or up to half a
+  step late and still land on the 1**, for 1 and 2 bars of count and at every wrap. Not changed: the output
+  latency (the click is heard a sound block after the engine plays it, so a press aimed at the heard click comes
+  that much late; it is inside the half step at the handheld's block size, not measured on it).
 - **BRIGHTNESS and STICK LIGHT are the program's only where the system says so**
   (2026-11-17, `app/lights.hpp`, `docs/plans/lights-plan.md`, `tests/lights_test.cpp`):
   `APOTHECA_OWNS_SCREEN=1` and `APOTHECA_STICK_LIGHT=/dev/ttyS2`, set by our

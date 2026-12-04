@@ -1065,14 +1065,20 @@ void Session::setCountIn(int bars) {
 
 // A pad touched (X on the piano roll or the drum grid): the MIDI record path, shared. Out-of-range
 // pitches and lanes are ignored (MIDI's own events never are, but the screens pass cursor values).
-bool Session::forNextStep() const { return engine.playPart() >= 0.5f; }
+Session::Lands Session::pressLands() {
+    readPlayhead(); // where the engine is NOW: the frame's copy can be a step, or the whole COUNT IN, behind
+    if (project.playStep >= 0) return project.playScene < 0 ? kLandsNowhere : (where_.part >= 0.5f ? kLandsNext : kLandsNow);
+    // Counting in: the count's last half step is nearer the song's step 1 than anything of the count.
+    return where_.countLeft == 0 && where_.part >= 0.5f ? kLandsNext : kLandsNowhere;
+}
 
 void Session::padNoteOn(int pitch, float velocity) {
     if (pitch < 0 || pitch > 127 || !isSynth(project.current().kind)) return;
     if (!midiRecord_ || !project.playing) return;
     if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
-    if (project.playScene < 0 || project.playStep < 0) return;
-    if (forNextStep()) {
+    const Lands lands = pressLands();
+    if (lands == kLandsNowhere) return;
+    if (lands == kLandsNext) { // (pendingStep -1 in a COUNT IN: written on the song's step 1, once it begins)
         Recording& rec = recordingNote_[pitch];
         if (!rec.pending) ++pendingNotes_;
         rec.pending = true, rec.letGo = false;
@@ -1138,8 +1144,9 @@ void Session::padDrumHit(int lane, float velocity) {
     if (lane < 0 || lane >= kDrumLanes || project.current().kind != TrackKind::Drums) return;
     if (!midiRecord_ || !project.playing) return;
     if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
-    if (project.playScene < 0 || project.playStep < 0) return;
-    if (forNextStep()) {
+    const Lands lands = pressLands();
+    if (lands == kLandsNowhere) return;
+    if (lands == kLandsNext) {
         if (pendingHitCount_ < kPendingHits) pendingHits_[pendingHitCount_++] = {project.track, lane, project.playStep, project.playScene, velocity};
         return;
     }
@@ -1159,7 +1166,9 @@ void Session::writeDrumHit(int t, int lane, float velocity) {
 
 void Session::writePending() {
     if (pendingHitCount_ == 0 && pendingNotes_ == 0) return;
-    const bool stopped = !project.playing || project.playStep < 0;
+    // Only a stop lets them go: playing with no step yet is a COUNT IN (or its end, not yet seen), and what was
+    // played in its last half step (step and scene -1) waits for the song's step 1 like any other.
+    const bool stopped = !project.playing;
     int kept = 0;
     for (int i = 0; i < pendingHitCount_; ++i) {
         const PendingHit& hit = pendingHits_[i];

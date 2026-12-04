@@ -1463,7 +1463,15 @@ private:
     // Recording ON THE NEAREST STEP (owner, 2026-12-02: "it doesn't start on the one for the next measure"): a hit or
     // a key played in the first half of a step is written on it; in the second half, on the step after, written
     // once that step has begun (so the engine does not play it a second time on the way: it was heard as played).
-    bool forNextStep() const;
+    // ACROSS A COUNT IN's END the same (owner, 2026-12-04: "it never registers directly on the 1"): a press in the
+    // count's last half step is the song's step 1. Judged by where the engine is at the press (readPlayhead
+    // again first), never the frame's copy, which can be a step, or the whole count, behind.
+    enum Lands { kLandsNowhere = -1, kLandsNow = 0, kLandsNext = 1 };
+    Lands pressLands();
+    // Where playing is, read again from the engine into project.playStep and the rest, and where_: one
+    // consistent snapshot (update's, once a frame; and a live press's own).
+    void readPlayhead();
+    Engine::Where where_;
     void writeDrumHit(int track, int lane, float velocity);
     void writeNoteOn(int track, int pitch, float velocity);
     void writePending(); // once a frame: what waits for its step, written once the step has begun (or let go if stopped)

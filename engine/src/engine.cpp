@@ -1975,6 +1975,7 @@ bool Engine::applySong(const Command& c) {
         heardTrack_ = -1;
         heardMask_ = 0;
         playStep_.store(-1, std::memory_order_relaxed);
+        tellWhere(-1, 0.0, -1);
         tellScene(-1);
         if (gate_ != Gate::Shut) gate_ = Gate::Closing;
         silenced_.store(true, std::memory_order_relaxed);
@@ -2549,6 +2550,7 @@ void Engine::stopPlaying(bool byHand) {
     heardMask_ = 0;
     settleAutomation(); // every automated setting back to where its knob was left
     playStep_.store(-1, std::memory_order_relaxed);
+    tellWhere(-1, 0.0, -1);
     tellScene(-1);
 }
 
@@ -2985,6 +2987,7 @@ void Engine::fireStep() {
     }
     askedFollowing_ = following;
     playStep_.store(nextStep_, std::memory_order_relaxed);
+    tellWhere(nextStep_, 0.0, -1);
     tellScene(scene_);
     playRepeat_.store(repeat_, std::memory_order_relaxed);
     playPass_.store(loopPass_, std::memory_order_relaxed);
@@ -3248,10 +3251,12 @@ void Engine::render(float* interleaved, int frames) {
         }
         if (playing_) {
             untilStep_ -= chunk;
-            const double part = samplesPerStep_ > 0.0 ? 1.0 - untilStep_ / samplesPerStep_ : 0.0;
-            playPart_.store(static_cast<float>(part < 0.0 ? 0.0 : (part > 1.0 ? 1.0 : part)), std::memory_order_relaxed);
+            tellWhere(playStep_.load(std::memory_order_relaxed), samplesPerStep_ > 0.0 ? 1.0 - untilStep_ / samplesPerStep_ : 0.0, -1);
         }
-        if (countSteps_ > 0) untilCount_ -= chunk;
+        if (countSteps_ > 0) {
+            untilCount_ -= chunk;
+            tellWhere(-1, samplesPerStep_ > 0.0 ? 1.0 - untilCount_ / samplesPerStep_ : 0.0, countSteps_ - countAt_);
+        }
         for (Track& track : tracks_) {
             if (track.synth && playing_) {
                 track.keysHeld.each([&](int pitch) {

@@ -1951,7 +1951,8 @@ octave; where the two would meet, the bar is left out.
 
 **Hits and keys go on the nearest step.** One played in the first half of a step is written on that step; one
 in its second half, on the next step (a hit just before the one lands on the one of the next bar, not the last
-step of this one). It sounds when you play it either way.
+step of this one). It sounds when you play it either way. **After a COUNT IN the same:** a hit in the count's last
+half step, aimed at the one, lands on the one.
 
 **A take is one step of undo.** Everything written from the moment the song plays with RECORD on until it stops
 (or RECORD goes off) comes back with **one SEL + B**, however long you paused between hits. Once the song stops

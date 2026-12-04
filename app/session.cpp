@@ -424,17 +424,7 @@ void Session::update(Uint32 nowMs) {
         const std::size_t done = moves_.size() - movesUnheard(heard); // the moves the engine has heard are done with
         if (done > 0) moves_.erase(moves_.begin(), moves_.begin() + static_cast<std::ptrdiff_t>(done));
     }
-    // One consistent snapshot of where playing is, for every screen to draw from: the audio thread
-    // stores step/scene/repeat/bar separately as it advances, so read the step around the rest and
-    // try again while it moved under us (steps are milliseconds apart; this is nanoseconds).
-    for (;;) {
-        const int step = engine.playStep();
-        project.playScene = playScene();
-        project.playRepeat = engine.playRepeat();
-        project.playPass = engine.playPass();
-        project.playBar = engine.playBar();
-        if (engine.playStep() == step) { project.playStep = step; break; }
-    }
+    readPlayhead();
     writePending(); // hits and keys played in a step's second half, for the step that has now begun
     // AT END STOP: the engine has stopped the playing it was last sent, by itself, at the song's end.
     if (project.playing && playsSent_ != 0 && engine.songEnded() == playsSent_) project.playing = false;
@@ -1961,6 +1951,26 @@ void Session::tellScenesMoved(int from, int by) {
 std::size_t Session::movesUnheard(unsigned heard) const {
     const std::size_t unheard = (movesSent_ - heard) % Engine::kMovesHeardRound;
     return unheard < moves_.size() ? unheard : moves_.size();
+}
+
+// One consistent snapshot of where playing is, for every screen to draw from: the audio thread
+// stores step/scene/repeat/bar separately as it advances, so read the step around the rest and
+// try again while it moved under us (steps are milliseconds apart; this is nanoseconds). The step
+// and how far into it come in one read (Engine::where), so they never disagree.
+void Session::readPlayhead() {
+    for (;;) {
+        const int step = engine.where().step;
+        project.playScene = playScene();
+        project.playRepeat = engine.playRepeat();
+        project.playPass = engine.playPass();
+        project.playBar = engine.playBar();
+        const Engine::Where again = engine.where();
+        if (again.step == step) {
+            project.playStep = step;
+            where_ = again;
+            break;
+        }
+    }
 }
 
 int Session::playScene() const {

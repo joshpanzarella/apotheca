@@ -626,8 +626,29 @@ public:
     int playStep() const { return playStep_.load(std::memory_order_relaxed); }   // 0..15, or -1 when stopped
     // How far into the step playing the engine is, 0 (its start) to 1 (the next one's), as of its last chunk: a hit
     // played on the pads or a key is put on the NEAREST step, not the one playing (owner, 2026-12-02: a hit just
-    // before the one landed on the step before it). Any thread.
-    float playPart() const { return playPart_.load(std::memory_order_relaxed); }
+    // before the one landed on the step before it). Any thread. 0 when not playing (a COUNT IN's is where()'s).
+    float playPart() const {
+        const Where w = where();
+        return w.step >= 0 ? w.part : 0.f;
+    }
+    // Where a press made now lands, in ONE read (the step, how far into it, and a COUNT IN's place never disagree):
+    // the step playing (-1: none) and how far into it (0..1); or, counting in, the count's steps still to come
+    // after the one sounding (0: its last, the song's step 1 next) and how far into that one. Live recording
+    // judges a press by this, not by a frame's copy of where playing is, which can be a step (or the whole
+    // count) behind (owner, 2026-12-04: "it never registers directly on the 1"). Any thread.
+    struct Where {
+        int step = -1;      // 0..15, -1: not playing
+        float part = 0.f;   // 0..1 into the step playing, or into the count's step sounding
+        int countLeft = -1; // a COUNT IN under way: its steps after the one sounding; -1: none
+    };
+    Where where() const {
+        const unsigned w = where_.load(std::memory_order_relaxed);
+        Where out;
+        out.part = static_cast<float>(w & 0xffffu) / 65535.f;
+        out.step = static_cast<int>((w >> 16) & 0xffu) - 1;
+        out.countLeft = static_cast<int>(w >> 24) - 1;
+        return out;
+    }
     // 0..15, or -1 when stopped. With it, in one read, how many Command::ScenesMoved the audio
     // thread has taken so far (counted round at kMovesHeardRound): a caller that has sent more
     // knows this scene number is from before the ones still on their way.
@@ -1336,7 +1357,13 @@ private:
         return at;
     }
     std::atomic<int> playStep_{-1};
-    std::atomic<float> playPart_{0.f}; // playPart
+    std::atomic<unsigned> where_{0}; // where(): the part in its low 16 bits, the step + 1 above, the count's steps left + 1 on top
+    void tellWhere(int step, double part, int countLeft) {
+        part = part < 0.0 ? 0.0 : (part > 1.0 ? 1.0 : part);
+        const unsigned p = static_cast<unsigned>(part * 65535.0 + 0.5);
+        where_.store(p | (static_cast<unsigned>(step + 1) & 0xffu) << 16 | (static_cast<unsigned>(countLeft + 1) & 0xffu) << 24,
+                     std::memory_order_relaxed);
+    }
     std::atomic<unsigned> playScene_{0}; // the scene playing + 1 in its low byte, movesHeard_ above it: one read gives both
     unsigned movesHeard_ = 0;            // Command::ScenesMoved taken so far (the audio thread's)
     void tellScene(int scene) { playScene_.store(((movesHeard_ % kMovesHeardRound) << 8) | static_cast<unsigned>(scene + 1), std::memory_order_relaxed); }
