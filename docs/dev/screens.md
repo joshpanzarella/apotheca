@@ -396,6 +396,80 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     renderer, dummy sound): 1.1 s of CPU, against 5.8 s drawing every frame. A pass's drawing in
     the test's software renderer: 1.8 to 2.4 ms by screen; deciding whether to draw: 0.001 ms.
     **Not measured on the handheld**, where the renderer and the present are its own.
+- **THE LOADING MARK: one mark wherever the player waits** (owner, 2026-12-04: "I think we need something to indicate
+  that a song is loading. in fact, it might be good to make something that is semi-universal to indicate loading";
+  `app/loading.hpp`, `ui::loadingMark` / `ui::loadingBox` in ui.cpp, `tests/loading_test.cpp`). Built by Claude from
+  that brief; **not seen on the handheld**.
+  - **The look**: the word LOADING (and what, where it helps: LOADING SONG, LOADING KIT), small, in `kText`; at the
+    right, where it is known, how far (`3/8`, `kDim`); under the words a bar 8 high in `kLine`. Where the files read
+    of the files to read are known (`Loading::done` / `total`, 2 or more) it fills in `kTeal` as far as the load has
+    got; where not, a fifth of it (`kLoadingPieceParts`) runs across and back in `kLoadingSweepMs` (1.4 s), so the
+    wait is seen to be alive. Rectangles and letters only, in the theme's names: the same on a light theme, and at XL
+    the words are held at LARGE where they would not fit (`Fonts::within`). **On the phone the bar's ends are at the
+    real pixels** (`fillSpan`: a piece moving by a fraction of a 1x pixel is drawn there, not stepped); at scale 1 it
+    is the plain fill, as every other bar. No new colour, no new shape: it is the volume box's look.
+  - **Where**: `ui::loadingBox` puts it in its own box in the volume's place above the bar (260 x 46, `kPanel` and
+    `kLine`), for a wait with no picture of its own (a song opened, a kit put on). Where a wait has a picture's room
+    of its own (the sampler's picture, the list of recordings' preview box), `ui::loadingMark` draws the words and
+    the bar there, centred, `kLoadingMarkH` (27) tall.
+  - **The API**: a wait is a `Loading` (`what`, `done`, `total`, `since` on the App's clock).
+    - **A wait in the background** (a recording read off the thread: `Session::trackLoad(track)`) is drawn only once
+      `loadingDue` (it has gone on `kLoadingAfterMs`, 250 ms), so a fast read never flickers; before that its room is
+      empty. Whatever shows one says so to the redraw: `Session::stirring` gives **`kStirLoading`** while a read is
+      under way (it was `kStirFitting` until 2026-12-04: `stretchingBesidesReads` now leaves the read out of FITTING).
+    - **A load that holds the screen's thread** cannot wait for a delay: no frame is drawn while it runs. **So it is
+      drawn first and run on the next pass**: `Session::loadWithMark(what, deskMs, load)`. Where `markWorth(deskMs)`
+      (the desk's guess times `kMarkHandheldTimes`, 20, the slow end of measured.md's 13 to 20, reaches 250 ms) the
+      load waits in `markedLoad()`; `App::draw` draws `loadingBox` and calls `markDrawn()`; the next `App::update`
+      runs it first thing (`runMarkedLoad`, which does nothing before the mark is drawn). Otherwise it runs at once,
+      as before. One at a time: another asked meanwhile runs the waiting one first (`runMarkedLoadNow`); a step that
+      works out where it goes from what is on now (a kit step) runs it first too; B with A held on the kit calls it
+      off (`dropMarkedLoad`). The guess is `songLoadMs` / `revLoadMs` / `projectLoadMs` / `kitLoadMs`
+      (session_songs.cpp): each recording by its file's bytes (`kReadMsPerMb`, 4.6 ms a MB on the desk: a drum
+      lane's read, outline and shape, the dearest), a multisample's every note, a frozen track's file, each DRUM SYNTH
+      voice small enough to be made on this thread by its work (`kVoiceMsPerWork`), plus 1 ms for any song. A kit
+      counts only the lanes it changes (putKit leaves the rest). The guess itself is 0.03 to 0.3 ms (it reads and
+      parses the song file once more).
+    - Why not move the song's load off the thread: `sendSong` reads every recording, outlines and shapes it, makes
+      the voices and sends the engine thousands of commands on the app thread, and the screens read `LaneSound`s as it
+      goes; taking that off the thread is a rework of the Session (which the rules allow: no `Effect` would be held
+      in a slot, only recordings read), not a mark. A frame first gives the player the word at once for a fraction of
+      the work. **The cost: a long load lands one pass later (16 ms) than before.**
+  - **Where it is used** (2026-12-04; desk times from `loading_test --measure`, the handheld 13 to 20 times them,
+    measured.md):
+
+    | Wait | Thread | Desk | Handheld (x13 to 20) | Mark |
+    | --- | --- | --- | --- | --- |
+    | A song opened from the list, a rev opened (eight 20 s drum recordings / stereo) | screen's | 71 to 74 / 94 to 110 ms | 0.9 to 1.5 / 1.2 to 2.2 s | LOADING SONG, drawn first |
+    | A song of twelve drum tracks on built-in kits (DRUM SYNTH voices) | screen's | 30 ms | 0.4 to 0.6 s | LOADING SONG |
+    | A song with a 12-note stereo multisample on a sampler | screen's | 24 to 30 ms | 0.3 to 0.6 s | LOADING SONG |
+    | A song with no recordings / short ones | screen's | 1.0 / 1.1 to 1.5 ms | 13 to 30 ms | none: opens at once |
+    | A folder of 8 x 20 s put on as a kit (hold A on KIT + a direction) | screen's | 66 to 76 ms | 0.9 to 1.5 s | LOADING KIT, drawn first |
+    | A track deleted, copied or given another instrument in a song of long recordings (`sendSong`: every recording read again) | screen's | 69 ms | 0.9 to 1.4 s | LOADING, drawn first |
+    | The sampler's recording or set read (12 notes x 5 s stereo / one 20 s file) | its own | 38 to 76 / 12 to 20 ms | 0.5 to 1.5 / 0.16 to 0.4 s, plus the card | in the picture and the list's preview, after 250 ms, with its count |
+    | A kit preset put on / a drum track added | screen's | 1.3 / 0.7 ms | 17 to 33 / 9 to 15 ms | none (never long) |
+    | A DRUM SYNTH voice too big for a frame (helper thread) | its own | 4.7 ms at most | 60 to 80 ms | none: under 250 ms; MAKING IT... stays |
+    | MORPH's own table (OWN) | its own | 39 ms | 0.5 to 0.8 s | none: it plays ANALOG meanwhile and says OWN: MAKING THE TABLE |
+    | MORPH's sixteen built-in tables, at the program's start | its own | 65 to 78 ms (176 on a loaded desk) | 0.85 to 1.6 s | none: made from the start; only a MORPH track added or MAIN drawn in the first seconds waits |
+    | A FIT, a lane's hits found | its own | | | none: the lane plays what it had; FITTING stays |
+    | BACK UP / RESTORE, a bounce, a freeze | WiFi's, their own | | | none: each has its own line already (SENDING BACKUP 40%, the BOUNCE row) |
+    | The last song at the program's start (`useSongFolder` in main.cpp) | screen's | as a song opened | | **not marked**: before the first frame; the start's own wait |
+
+  - **A new wait uses it**: a load in the background gives a `Loading` and draws `loadingMark` when `loadingDue`, its
+    stir in `Session::stirring` (`kStirLoading`) or the screen's; a load on the screen's thread goes through
+    `loadWithMark` with a guess measured on the desk (a `loading_test --measure` row). Never other words for a wait.
+  - Tests: `loading_test` (the words, the wait, the piece across and back, the box drawn in BROWN and LATTE at LARGE
+    and XL, the guess part by part, a long song and a rev drawn first and opened the next pass, a short one at once,
+    a long folder kit and its put-back, a track copied and deleted in a long song, one at a time, a read stirring
+    LOADING not FITTING); `sample_test` (`testPreviewColumnSaysLoading`, `testSamplerScreenSaysLoadingWhileASetReads`:
+    nothing before 250 ms, the bar after, full for a set read whole, the piece moving for one file); `idle_test`'s
+    part "the loading mark: a read held back, then landing" (`Session::holdLoads` holds a read before it lands, for
+    the tests and the stills). Stills `loading` (LOADING SONG over the list of songs, pretended:
+    `Session::pretendMarkedLoad`) and `loading-sampler` (with `--samples`: the first recording's read held back).
+  - **Mutants**: 34 on the new code, 33 killed (four after tests were added: a count past its total kept inside the
+    bar, the bar's rows in the box, a kit put on over the same kit guessed at 0, a voice for the helper thread not
+    counted); one showed a redundant line (`markDrawn_ = false` in `loadWithMark`: `runMarkedLoadNow` above it
+    already leaves it false), now gone.
 - **The help card: every row one shape, chip | JOB | how** (owner, 2026-12-01: "function capitalized and then
   description... something that makes it look cleaner"). The button's chip (the bar's own: `keyWidth`/`drawKey`),
   the JOB in one or two words, upper case, in `kTeal` (the cursor's colour), then how, short, lower case, in `kDim`;

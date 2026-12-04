@@ -584,12 +584,15 @@ void SongScreen::listButton(const ButtonEvent& event, const Input& input) {
             for (std::size_t i = 0; i < songs_.size(); ++i)
                 if (songs_[i] == renamed) listCursor_ = static_cast<int>(i) + 1;
         } else if (b == Button::A) {
-            if (session_.openRev(revs_[static_cast<std::size_t>(revCursor_ - kRevsFirst)])) {
+            // THE LOADING MARK: a rev with long recordings is drawn LOADING SONG first, and opened on the next pass.
+            const int rev = revs_[static_cast<std::size_t>(revCursor_ - kRevsFirst)];
+            session_.loadWithMark("SONG", session_.revLoadMs(rev), [this, rev] {
+                if (!session_.openRev(rev)) return;
                 listing_ = revsOpen_ = false;
                 scene_ = column_ = top_ = 0;
                 cellCopied_ = false; // another song: its cells are gone with the old one
                 cellCopy_.has = false;
-            }
+            });
         }
         return;
     }
@@ -610,12 +613,22 @@ void SongScreen::listButton(const ButtonEvent& event, const Input& input) {
         }
         // Not made or not opened (the song open could not be saved: said; or the file would not
         // read): the list stays, and so does the song.
-        const bool went = listCursor_ == 0 ? session_.newSong() : session_.openSong(songs_[static_cast<std::size_t>(listCursor_ - 1)]);
-        if (!went) return;
-        listing_ = false;
-        scene_ = column_ = top_ = 0; // a different song: start at its top
-        cellCopied_ = false;         // ...and its copied cell is gone with the old one
-        cellCopy_.has = false;
+        const auto went = [this] {
+            listing_ = false;
+            scene_ = column_ = top_ = 0; // a different song: start at its top
+            cellCopied_ = false;         // ...and its copied cell is gone with the old one
+            cellCopy_.has = false;
+        };
+        if (listCursor_ == 0) {
+            if (session_.newSong()) went(); // (a new song reads nothing: never long)
+            return;
+        }
+        // THE LOADING MARK: a song with long recordings (or many voices to make) is drawn LOADING SONG first, and
+        // opened on the next pass (Session::loadWithMark); a short one at once, as before.
+        const std::string name = songs_[static_cast<std::size_t>(listCursor_ - 1)];
+        session_.loadWithMark("SONG", session_.songLoadMs(name), [this, name, went] {
+            if (session_.openSong(name)) went();
+        });
     }
     return;
 }
@@ -638,7 +651,11 @@ void SongScreen::choosingButton(const ButtonEvent& event, const Input& input) {
     if (b == Button::A) {
         choosing_ = false;
         if (changing_ >= 0) {
-            session_.setTrackKind(changing_, offeredInstrument(choice_).kind); // another instrument for a track that is there
+            // Another instrument for a track that is there. The song goes to the engine again, every recording read
+            // again: THE LOADING MARK first where that is long (Session::loadWithMark).
+            const int track = changing_;
+            const TrackKind kind = offeredInstrument(choice_).kind;
+            session_.loadWithMark("", session_.projectLoadMs(project_), [this, track, kind] { session_.setTrackKind(track, kind); });
         } else if (session_.addTrack(offeredInstrument(choice_).kind)) {
             moveCursorTo(scene_, project_.trackCount() - 1); // onto the new track
         }
@@ -719,16 +736,20 @@ bool SongScreen::headButton(const ButtonEvent& event, const Input& input) {
             dupArmed_ = true;
         } else if (dupArmed_) {
             dupArmed_ = false;
-            const int made = session_.duplicateTrack(column_);
-            char text[48];
-            if (made >= 0) {
-                std::snprintf(text, sizeof text, "TRACK %d: COPY OF %d", made + 1, made);
-                moveCursorTo(scene_, made);
-                onHead_ = true;
-            } else {
-                std::snprintf(text, sizeof text, "NO ROOM: %d TRACKS", kNumTracks);
-            }
-            session_.say(text);
+            // (The song goes to the engine again, every recording read again: THE LOADING MARK first where that is long.)
+            const int column = column_;
+            session_.loadWithMark("", session_.projectLoadMs(project_), [this, column] {
+                const int made = session_.duplicateTrack(column);
+                char text[48];
+                if (made >= 0) {
+                    std::snprintf(text, sizeof text, "TRACK %d: COPY OF %d", made + 1, made);
+                    moveCursorTo(scene_, made);
+                    onHead_ = true;
+                } else {
+                    std::snprintf(text, sizeof text, "NO ROOM: %d TRACKS", kNumTracks);
+                }
+                session_.say(text);
+            });
         }
         return true;
     }
@@ -931,7 +952,11 @@ void SongScreen::update(const Input& input, Uint32 nowMs) {
         if (held >= kTrackHoldMs) {
             trackHold_ = false;
             trackHoldPart_ = 0.f;
-            if (session_.removeTrack(column_)) moveCursorTo(scene_, column_ >= project_.trackCount() ? project_.trackCount() - 1 : column_);
+            // (The song goes to the engine again, every recording read again: THE LOADING MARK first where that is long.)
+            const int column = column_;
+            session_.loadWithMark("", session_.projectLoadMs(project_), [this, column] {
+                if (session_.removeTrack(column)) moveCursorTo(scene_, column >= project_.trackCount() ? project_.trackCount() - 1 : column);
+            });
         }
     }
     // B kept held on a repeat count: the box fills red, and at half a second (G29) the whole scene is emptied.

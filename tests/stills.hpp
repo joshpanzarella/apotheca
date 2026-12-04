@@ -54,7 +54,7 @@ inline const char* const kViews[] = {
     "clairaudient", "clairaudient-1", "clairaudient-2", "clairaudient-3", "clairaudient-4", "clairaudient-long", "add-track-phone", "change-instrument-phone",
     "legion", "legion-1", "legion-2", "legion-3", "legion-long",
     "morph", "morph-b", "morph-1", "morph-2", "morph-3", "morph-4", "morph-5", "morph-6", "morph-keys", "morph-long", "morph-sounding", "morph-own", "morph-own-source", "morph-own-none",
-    "next-scene", "next-scene-notes", "next-scene-full", "scenes", "scenes-end", "scenes-full", "scenes-grid", "scenes-roll", "scenes-playing", "copy-bar", "copy-bar-notes", "copy-bar-refused", "fill", "fill-roll", "fill-eight", "fill-playing", "volume", "setup-lights", "setup-light", "setup-light-colour", "setup-turbo", "setup-wifi", "song-copy-track", "song-track-colours", "song-track-colours-12", "brightness", "update-ready", "update-ready-drums", "update-accepted", "nomenu", "help-nomenu", "kit-old", "rest-presses",
+    "next-scene", "next-scene-notes", "next-scene-full", "scenes", "scenes-end", "scenes-full", "scenes-grid", "scenes-roll", "scenes-playing", "copy-bar", "copy-bar-notes", "copy-bar-refused", "fill", "fill-roll", "fill-eight", "fill-playing", "volume", "loading", "loading-sampler", "setup-lights", "setup-light", "setup-light-colour", "setup-turbo", "setup-wifi", "song-copy-track", "song-track-colours", "song-track-colours-12", "brightness", "update-ready", "update-ready-drums", "update-accepted", "nomenu", "help-nomenu", "kit-old", "rest-presses",
     "", " --dice", " --paint", " --paint-random", " --on-name", " --on-tempo", " --hold-a", " --hold-y",
     "help --no-menu", "song --no-menu", "setup --no-menu",
 };

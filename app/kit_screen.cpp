@@ -260,6 +260,7 @@ void KitScreen::openPicker(bool bySource) {
 // list) UP is the first; the ends stop. After the kits, the samples folders as kits (batch S1: loadFolderKit),
 // as they were when A went down (`folders_`).
 void KitScreen::stepKit(int by) {
+    session_.runMarkedLoadNow(); // (a step still waiting for its mark: put on first, so this one steps on from it)
     if (session_.sampleFiles() != foldersSeen_) { // the card changed mid-hold (WiFi): step through what is there now
         foldersSeen_ = session_.sampleFiles();
         folders_ = session_.kitFolders();
@@ -271,8 +272,16 @@ void KitScreen::stepKit(int by) {
         if (folders_[static_cast<std::size_t>(i)] == folder) now = kits + i;
     const int to = now < 0 ? (by > 0 ? 0 : -1) : now + by;
     if (to < 0 || to >= kits + folders) return; // (the ends stop)
-    if (to < kits ? !session_.loadKit(project_.track, to) : !session_.loadFolderKit(project_.track, folders_[static_cast<std::size_t>(to - kits)])) return;
-    if (!project_.playing) hear(false); // (heard: its first lane, where the stop is reached from)
+    // THE LOADING MARK: a kit of long recordings (a folder's: 8 x 20 s is about 70 ms on the desk, a second or more on
+    // the handheld) is drawn LOADING KIT first and put on the next pass (Session::loadWithMark); a short one at once.
+    const int track = project_.track;
+    const std::string picked = to < kits ? std::string() : folders_[static_cast<std::size_t>(to - kits)];
+    std::unique_ptr<TrackData> kit(new TrackData);
+    if (to < kits ? !session_.kitData(to, *kit) : !session_.folderKitData(picked, *kit)) return;
+    session_.loadWithMark("KIT", session_.kitLoadMs(track, *kit), [this, track, to, kits, picked] {
+        if (to < kits ? !session_.loadKit(track, to) : !session_.loadFolderKit(track, picked)) return;
+        if (!project_.playing && project_.track == track) hear(false); // (heard: its first lane, where the stop is reached from)
+    });
 }
 
 // B with A held on SOUND or the KIT stop (gesture audit G12): the track's sound as it was when A went down,
@@ -281,6 +290,7 @@ void KitScreen::stepKit(int by) {
 // The stick still pushed then waits until it comes back to the middle (as a MOD let go): it was stepping the
 // sounds, and would move the cursor off the stop at once.
 void KitScreen::putBack(const Input& input) {
+    session_.dropMarkedLoad(); // (a kit step still waiting for its mark: called off, never put on)
     if (session_.putSoundBack(project_.track) && !project_.playing) hear();
     holding_ = false;
     repeating_ = Button::None;

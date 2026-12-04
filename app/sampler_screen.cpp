@@ -261,7 +261,7 @@ void SamplerScreen::openPicker() {
     jobs.sounding = [this] { return session_.hearingOn(this) && head_.at(lastMs_) >= 0.f; }; // (its line still running: not ended by itself)
     jobs.playhead = [this] { return &head_; };
     jobs.sound = [this, track] { return &session_.trackSound(track); };
-    jobs.loading = [this, track] { return session_.trackLoading(track); };
+    jobs.loading = [this, track] { return session_.trackLoad(track); };
     jobs.remove = [this](const std::string& name) { return session_.deleteSample(name); };
     jobs.move = [this](const std::string& from, const std::string& to) { return session_.moveSample(from, to); };
     jobs.makeFolder = [this](const std::string& name) { return session_.makeSampleFolder(name); };
@@ -585,13 +585,12 @@ void SamplerScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     } else if (!t.sample[0]) {
         fonts.small.draw(r, sx + 7.f, wordsY, "Hold A and push up to pick a recording, or press Y to catch the last bar played.", kDim);
     } else if (session_.trackLoading(project_.track)) {
-        // Its set being read off the thread: LOADING and how far, not the old sound's picture (a
-        // multisample folder is seconds on a card: without it the controls read as frozen).
-        int done = 0, total = 0;
-        session_.trackLoadCount(project_.track, done, total);
-        if (total > 1) std::snprintf(text, sizeof text, "LOADING %d/%d", done, total);
-        else std::snprintf(text, sizeof text, "LOADING");
-        fonts.within(&Fonts::small, text, sw - 14.f).drawCentered(r, sx + sw / 2.f, wordsY, text, kDim);
+        // Its set being read off the thread: THE LOADING MARK and how far, not the old sound's picture (a
+        // multisample folder is seconds on a card: without it the controls read as frozen). Nothing for the first
+        // kLoadingAfterMs, so a fast read never flickers.
+        const Loading l = session_.trackLoad(project_.track);
+        const int mw = kLoadingBoxW - 24;
+        if (loadingDue(l, lastMs_)) loadingMark(r, fonts, sx + (sw - mw) / 2, kWaveY + (kWaveH - kLoadingMarkH) / 2, mw, l, lastMs_);
     } else if (!sound.peaks.empty()) {
         const int wx = sx + 7, wy = kWaveY, ww = sw - 14, wh = kWaveH;
         wavePicture(r, sound.peaks, wx, wy, ww, wh, static_cast<float>(t.sampler[sampler::Start]) / 100.f, endPart(t)); // what a note plays, lit

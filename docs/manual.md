@@ -236,8 +236,9 @@ list with its count (12 NOTES, or 12 NOTES, 3 LAYERS where notes have layers,
 and MULTISAMPLE beside it under the cursor). A on the folder picks the set
 whole, played from its note nearest middle C; RIGHT goes in, to pick one
 file (it plays as part of the set: PART OF 12 NOTES). A set reads in the
-background: the picture says LOADING 5/17 until it lands, and the track
-plays what it had meanwhile.
+background: after a quarter of a second the picture shows LOADING, 5/17 and
+a bar that fills until it lands (a single recording's bar has a piece running
+along it), and the track plays what it had meanwhile.
 
 **Velocity layers**: several recordings of one note, played soft to hard.
 A harder note plays a harder recording. The layer is read from a word in the
@@ -2448,6 +2449,10 @@ to again.
 - **Nothing to save.** The song is written to its file a couple of seconds
   after any change, and again on the way out.
 - **The last song open comes back** at the next start.
+- **LOADING SONG**: a song with long recordings takes a moment to open (on
+  the handheld a second or two for eight 20-second drums). A box above the
+  bar says LOADING SONG while it opens. A short song opens at once, with no box.
+  Putting on a folder of long recordings as a kit says LOADING KIT the same way.
 - **New songs name themselves** with two words ("brass moth"), so nothing has
   to be typed on a D-pad.
 - **Files** live in a `songs` folder beside the program, one `.song` text

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "apotheca/engine.hpp"
+#include "loading.hpp"
 #include "session.hpp"
 #include "text.hpp"
 
@@ -258,6 +259,19 @@ void drawPlayhead(SDL_Renderer* r, const Playhead& head, Uint32 nowMs, int x, in
 // the line's colour outside it, with a purple mark at each. `lit`, if given, is the height to draw a
 // lit point at in place of its peak (a lane's GAIN and fades), 0..1 like the peaks.
 void wavePicture(SDL_Renderer* r, const std::vector<float>& peaks, int x, int y, int w, int h, float start, float end, const std::vector<float>* lit = nullptr);
+// THE LOADING MARK (loading.hpp; screens.md, "The loading mark"): LOADING and what, how far at the right where
+// known ("3/8"), and under the words the bar (kLoadingMarkH tall in all, `w` wide from `x`, the words' top at `y`).
+// Rectangles and letters only, so it is the same at every scale (the bar's ends at the real pixels: fillSpan).
+constexpr int kLoadingBarDy = 19, kLoadingBarH = 8, kLoadingMarkH = kLoadingBarDy + kLoadingBarH;
+std::string loadingWords(const Loading& l); // "LOADING SONG"
+void loadingMark(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, const Loading& l, Uint32 nowMs);
+// ...in its own box above the hints bar, where the volume and what is said are shown (a wait with no picture of
+// its own to stand in: a song opened). Drawn whatever `since` says: the caller decides that it is due.
+constexpr int kLoadingBoxW = 260, kLoadingBoxH = 46;
+void loadingBox(SDL_Renderer* r, const Fonts& fonts, const Loading& l, Uint32 nowMs);
+// Where the running piece starts, 0..1 of the room it runs in, `gone` ms into the wait (across and back).
+float loadingPiece(Uint32 gone);
+
 // END's mark, inside a picture `w` wide.
 inline int waveEndMarkX(float end, int w) { const int x = static_cast<int>(end * w) - 2; return x < 0 ? 0 : (x > w - 2 ? w - 2 : x); }
 

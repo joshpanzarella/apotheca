@@ -136,11 +136,15 @@ bool Session::putKit(int track, const TrackData& kit) {
     return true;
 }
 
-bool Session::loadKit(int track, int index) {
+bool Session::kitData(int index, TrackData& kit) {
     const std::vector<Kit>& all = kits();
     if (index < 0 || index >= static_cast<int>(all.size())) return false;
+    return readKit(all[static_cast<std::size_t>(index)].text, kit);
+}
+
+bool Session::loadKit(int track, int index) {
     std::unique_ptr<TrackData> kit(new TrackData);
-    return readKit(all[static_cast<std::size_t>(index)].text, *kit) && putKit(track, *kit);
+    return kitData(index, *kit) && putKit(track, *kit);
 }
 
 std::string Session::saveKit(int track) {
@@ -244,19 +248,25 @@ std::vector<std::string> Session::kitFolders() const {
     return folders;
 }
 
-bool Session::loadFolderKit(int track, const std::string& folder) {
-    if (track < 0 || track >= kNumTracks || project.tracks[track].kind != TrackKind::Drums || folder.empty()) return false;
+bool Session::folderKitData(const std::string& folder, TrackData& kit) const {
+    if (folder.empty()) return false;
     std::vector<std::string> here;
     for (const std::string& name : sampleNames())
         if (sampleFolderOf(name) == folder) here.push_back(name); // (in name order: wavNames sorts each folder's)
     if (here.empty()) return false;
     std::string lanes[kDrumLanes];
     folderKitLanes(here, lanes);
-    std::unique_ptr<TrackData> kit(new TrackData); // (every lane field at a new track's)
     for (int lane = 0; lane < kDrumLanes; ++lane) {
-        std::snprintf(kit->laneSample[lane], sizeof kit->laneSample[lane], "%s", lanes[lane].c_str());
-        kit->laneChoke[lane] = static_cast<std::uint8_t>((lane == 2 || lane == 3) && folderKitHat(lanes[lane]) ? 1 : kChokeNone);
+        std::snprintf(kit.laneSample[lane], sizeof kit.laneSample[lane], "%s", lanes[lane].c_str());
+        kit.laneChoke[lane] = static_cast<std::uint8_t>((lane == 2 || lane == 3) && folderKitHat(lanes[lane]) ? 1 : kChokeNone);
     }
+    return true;
+}
+
+bool Session::loadFolderKit(int track, const std::string& folder) {
+    if (track < 0 || track >= kNumTracks || project.tracks[track].kind != TrackKind::Drums || folder.empty()) return false;
+    std::unique_ptr<TrackData> kit(new TrackData); // (every lane field at a new track's)
+    if (!folderKitData(folder, *kit)) return false;
     if (!putKit(track, *kit)) return false;
     folderKits_[track] = {folder, kitText(project.tracks[track])};
     return true;
