@@ -4,9 +4,9 @@ about A stereo recording on a drum lane plays in stereo. In its EDIT, up from th
 caption STEREO
 run --demo --view kit --samples $STEREO
 # (not recorded: on SONG, X solos the drum track; back to the kit)
-0.3 tap L2 2 0.3
+0.3 tap R2 2 0.3
 1.0 tap X
-1.4 tap R2 2 0.3
+1.4 tap L2 2 0.3
 from 2.2
 length 20.0
 

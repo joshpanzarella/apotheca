@@ -13,7 +13,7 @@ import os
 import subprocess
 import sys
 
-TABS = ["SONG", "PTRN", "INST", "FX", "MOD", "PADS", "SET"]  # app/ui.hpp's kTabNames, in order
+TABS = ["SONG", "PTRN", "PADS", "FX", "MOD", "INST", "SET"]  # app/ui.hpp's kTabNames, in order
 STILLS = "/apotheca/manual"  # where the site serves them (public/apotheca/manual)
 
 

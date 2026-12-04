@@ -800,26 +800,30 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         pushKey(SDLK_x, true);  // hold A on TONE
         tapKey(SDLK_UP, 6);     // and turn it up
     } else if (std::strcmp(view, "pads") == 0 || std::strncmp(view, "pads-", 5) == 0) {
-        // The PADS tab (pad_play.hpp). pads: track 2 (Strings & Pads) in NOTES, C MAJOR. pads-chords: CHORDS in C
-        // MAJOR. pads-chords7: CHORDS 7 in A HARMONIC MINOR (its widest names, Cmaj7#5 and AmMaj7). pads-scaleoff:
-        // CHORDS with SCALE off in Eb (the KEY taken as major, said: the longest head line). pads-chordnotes: CHORD
-        // NOTES after Am7 was played in CHORDS 7, OCT 3. pads-drums: the kit (no mode). Recording on: RECORD ON.
+        // The PADS tab (pad_play.hpp). pads: track 2 (Strings & Pads) in NOTES, C MAJOR. pads-chords: CHORDS, the Smoke
+        // pack (23 chords, its widest names) in C MAJOR, 1-8. pads-page2: its 9-16 in A MINOR. pads-scaleoff: CHORDS
+        // with SCALE off (the pack in its own key, C). pads-chordnotes: CHORD NOTES after Cmaj9 (Smoke's second) was
+        // played, OCT 3 (its 9TH). pads-drums: the kit (no mode). Recording on: RECORD ON. Every view but pads-drums
+        // and pads (NOTES) has Smoke chosen.
         Session& s = app.session();
         const bool drums = std::strcmp(view, "pads-drums") == 0;
         app.project().track = drums ? 0 : 2;
         s.view = View::Pads;
         s.setMidiRecording(true);
         TrackData& t = app.project().tracks[2];
-        if (std::strcmp(view, "pads-chords7") == 0) {
-            s.setScale(9, kScaleHarmonicMinor);
-            t.padPlay = kPadChords7;
+        if (std::strcmp(view, "pads") != 0 && !drums)
+            for (std::size_t i = 0; i < s.packs.size(); ++i)
+                if (s.packs[i].name == "Smoke") s.choosePack(static_cast<int>(i));
+        if (std::strcmp(view, "pads-page2") == 0) {
+            s.setScale(9, kScaleMinor);
+            t.padPlay = kPadChords, t.padPage = 1;
         } else if (std::strcmp(view, "pads-scaleoff") == 0) {
             s.setScale(3, kScaleOff);
             t.padPlay = kPadChords;
         } else {
             s.setScale(0, kScaleMajor);
             if (std::strcmp(view, "pads-chords") == 0) t.padPlay = kPadChords;
-            if (std::strcmp(view, "pads-chordnotes") == 0) t.padPlay = kPadChordNotes, t.padChord = 5, t.padSeventh = 1, t.padOctave = 3;
+            if (std::strcmp(view, "pads-chordnotes") == 0) t.padPlay = kPadChordNotes, t.padChord = 1, t.padOctave = 3;
         }
     } else if (std::strcmp(view, "mod") == 0 || std::strncmp(view, "mod-", 4) == 0) {
         // The MOD tab. A Phazed track with an LFO (TRIANGLE, +40%, 1/2, PHASE 1/4) on TONE and a STEPPER (8 long,

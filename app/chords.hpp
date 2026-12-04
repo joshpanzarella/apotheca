@@ -79,6 +79,10 @@ bool readPackFacts(const std::string& json, PackFacts& facts); // false: not JSO
 // chord's bass). Any other name (a roman numeral) is left as it is. TRANSPOSE and SCALE use it.
 void transposeChordName(char name[16], int by);
 
+// SCALE LOCK (scales.hpp): the pack's chord `index` (round the pack), moved into the song's KEY and SCALE when a SCALE
+// is on (packShift), its name with it. What Y places on the roll and what a PADS pad plays in CHORDS (2026-12-04).
+ChordShape packChordInKey(const ChordPack& pack, int index, int key, int kind);
+
 // A chord from a shape, with its root on the key nearest to `nearPitch`.
 ChordEvent makeChord(const ChordShape& shape, int nearPitch, int step, float length, float velocity, int inversion);
 

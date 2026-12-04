@@ -178,10 +178,11 @@ hold A + left / right on FIT), mutes, names, a recording
 deleted from the card and a track deleted or given another instrument are
 not. The song keeps playing while you undo.
 
-**L2 and R2** walk along the screens: SONG, PATTERN, INST, FX, MOD, SET,
-**round the ends**: L2 on SONG is SET, R2 on SET is SONG.
+**L2 and R2** walk along the screens: SONG, PATTERN, PADS, FX, MOD, INST, SET,
+**round the ends**: L2 on SONG is SET, R2 on SET is SONG. PADS sits right of
+PATTERN, so the pads are one R2 from the grid.
 **SONG opens with its cursor on the cell you are working on.** Move it, and
-the next L2 or R2 takes the cell it is on to PATTERN, INST, FX and MOD, from
+the next L2 or R2 takes the cell it is on to PATTERN, PADS, FX, MOD and INST, from
 its first bar, as a tap of A on it does (brought back to the cell you were
 working on, that cell keeps its bar). Leave it alone, or leave it on a track's
 head, REPEATS, + TRACK or MASTER, and nothing changes. So a trip to mute or solo
@@ -1938,12 +1939,14 @@ MIDI device it sees.
 
 ## PADS: playing on the device
 
-The PADS tab (past MOD, before SET) is the controller as an instrument, for
+The PADS tab (right of PATTERN: one R2 from the grid) is the controller as an instrument, for
 playing right on the device where there is no keyboard. Eight pads: B Y A X
 on the top row (as a right thumb plays them: on a drum track B the kick, Y the snare, A the closed hat, X the open hat), the D-pad's Up Right Down Left
-below. Each pad has its own mark (a dot, a ring, diamonds, a triangle, a square, bars, a star), purple on the top
-row and brass below, so you find a pad by its shape as well as its words. The button that plays each pad is on
-it as a chip in the same colour.
+below. On a drum track each pad has its own mark (a dot, a ring, diamonds, a triangle, a square, bars, a star); on a
+synth track each wears an **alchemical symbol** (Sol, Luna, Mercury ... forty of them), the track's own: the same
+every time you open the song, never two alike on one page, and in CHORDS each chord keeps its symbol. The marks are
+purple on the top row and brass below, so you find a pad by its shape as well as its words. The button that plays
+each pad is on it as a chip in the same colour.
 
 **The line under the top bar** says, at the right, **RECORD** (with a red dot) or PLAY ONLY. While the song plays
 the dot beats with it, lit on each beat, and **BAR 2/4** beside it says which bar of the cell your pads are
@@ -1965,28 +1968,29 @@ keyboard: a take is a take, whatever played it.)
   each hit is written into the cell that is playing, on the step it was
   played in.
 - **A synth track plays what its PLAY mode says.** The line under the top
-  bar names the mode, the key and the octave (`CHORDS - C MAJOR - OCT 4`);
+  bar names the mode, the key or the chord pack, and the octave (`CHORDS 1-8 - Smoke - OCT 4`);
   each pad shows what it plays. **Push the stick left / right to change the
-  mode, up / down to change the octave**: one step a push, however long you
-  hold it, stopping at the ends.
+  mode (and CHORDS' page), up / down to change the octave**: one step a push, however long you
+  hold it, stopping at the ends. Left to right: NOTES, CHORDS 1-8, CHORDS 9-16 (as many pages as the pack
+  has), CHORD NOTES.
 
   | Mode | Each pad plays | In C major, OCT 4, pads 1 to 8 |
   | --- | --- | --- |
   | NOTES | a key of the song's scale (every semitone when SCALE is off) | C4 D4 E4 F4 G4 A4 B4 C5 |
-  | CHORDS | a chord on each degree of the key | C Dm Em F G Am Bdim C (an octave up) |
-  | CHORDS 7 | the same with the seventh | Cmaj7 Dm7 Em7 Fmaj7 G7 Am7 Bm7b5 Cmaj7 |
-  | CHORD NOTES | the notes of the last chord you played in CHORDS, up the pads (root, 3rd, 5th, 7th if it has one, then the next octave); I of the key until you have played one | after Am: A4 C5 E5 A5 C6 E6 A6 C7 |
+  | CHORDS | **a chord of the song's CHORD PACK** (SET), eight to a page, in the pack's order | the built-in pack: C Dm Em F G Am Bdim Cmaj7, then Dm7 Em7 Fmaj7 G7 Am7 |
+  | CHORD NOTES | the notes of the last chord you played in CHORDS, up the pads (lowest first, then round again higher); the pack's first until you have played one | after Am: A4 C5 E5 A5 C6 E6 A6 C7 |
 
-  - Chords are three or four notes close together, the lowest note the
-    chord's own. A chord pad shows its name (`Am`) with its notes small
-    under it, joined by dashes (`A-C-E`); a CHORD NOTES pad says which note of the chord it is (`3RD`).
-  - Chords follow the song's KEY and SCALE (SET). A scale of five or six notes
-    builds them in its parent: MAJOR PENT in MAJOR, MINOR PENT and BLUES in
-    MINOR. **With SCALE off, the chords are in the KEY as a major key**, and
-    the line says `(SCALE OFF)`.
+  - **CHORDS plays your pack**: change CHORD PACK on SET and the pads change with it. Each chord is
+    voiced as the pack writes it (sevenths, ninths, spread chords), lowest note first. With a SCALE on, the pack
+    is moved into the song's KEY just as Y's chord on the piano roll is, so a pad and Y give the same chord; with
+    SCALE off the pack stays in its own key. A pack of more than eight chords has more pages; pads past its last
+    chord are empty. (CHORDS 7 went on 2026-12-04: the packs write their own sevenths. A song saved in CHORDS 7
+    opens in CHORDS.)
+  - A chord pad shows its name (`Am`) with its notes small under it, joined by dashes (`A-C-E`; a chord with too
+    many to fit says how many, `6 NOTES`); a CHORD NOTES pad says which note of the chord it is (`3RD`, `9TH`).
   - The octave goes as high as every pad still fits on the piano roll. A
     mode that cannot go as high plays at its highest.
-  - Each track keeps its own mode, octave and last chord, with the song.
+  - Each track keeps its own mode, octave, page and last chord, with the song.
     Changing them is not an edit: SEL + B does not undo it.
   - A note is as long as it is held, in whole steps, as a MIDI key's is. **A
     chord pad records its notes as separate notes**, all on the step it was

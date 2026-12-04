@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "json.hpp"
+#include "scales.hpp"
 #include "song_file.hpp"
 
 namespace apotheca {
@@ -268,6 +269,18 @@ bool readPackFacts(const std::string& json, PackFacts& facts) {
     if (made.chords.empty()) return false;
     facts = made;
     return true;
+}
+
+ChordShape packChordInKey(const ChordPack& pack, int index, int key, int kind) {
+    if (pack.chords.empty()) return ChordShape();
+    const int n = static_cast<int>(pack.chords.size());
+    ChordShape shape = pack.chords[static_cast<std::size_t>(((index % n) + n) % n)];
+    const int by = packShift(pack.tonic, pack.minor, key, kind);
+    if (by != 0) {
+        shape.rootKey = ((shape.rootKey + by) % 12 + 12) % 12;
+        transposeChordName(shape.name, by);
+    }
+    return shape;
 }
 
 ChordEvent makeChord(const ChordShape& shape, int nearPitch, int step, float length, float velocity, int inversion) {

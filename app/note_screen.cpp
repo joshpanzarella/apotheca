@@ -583,16 +583,7 @@ int NoteScreen::nextKey(int from, int way) const {
     return from;
 }
 
-ChordShape NoteScreen::shapeAt(int index) const {
-    const ChordPack& p = pack();
-    ChordShape shape = p.chords[static_cast<std::size_t>(index) % p.chords.size()];
-    const int by = packShift(p.tonic, p.minor, project_.scaleKey, project_.scaleKind);
-    if (by != 0) {
-        shape.rootKey = ((shape.rootKey + by) % 12 + 12) % 12;
-        transposeChordName(shape.name, by);
-    }
-    return shape;
-}
+ChordShape NoteScreen::shapeAt(int index) const { return packChordInKey(pack(), index, project_.scaleKey, project_.scaleKind); }
 
 void NoteScreen::moveCursor(Button direction) {
     if (onTempo_ || onBars_) {

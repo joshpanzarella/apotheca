@@ -36,7 +36,7 @@ inline const char* const kViews[] = {
     "fx-kind-bloom", "fx-kind-bloom --hold-a", "fx-kind-bloom-1", "fx-kind-shimmer", "fx-kind-shimmer --hold-a", "fx-kind-shimmer-1",
     "fx-family-1 --hold-a", "fx-family-2 --hold-a", "fx-family-3 --hold-a", "fx-family-4 --hold-a", "fx-family-5 --hold-a", "fx-family-6 --hold-a", "fx-family-7 --hold-a",
     "fx-deleting", "fx-trying", "fx-mod-held", "fx-mod-stepper", "fx-mod-new", "fx-mod-full", "fx-sends-mod-held", "fx-modded", "fx-mix", "fx-master-mix", "fx-mix-mod-held",
-    "pads", "pads-chords", "pads-chords7", "pads-scaleoff", "pads-chordnotes", "pads-drums",
+    "pads", "pads-chords", "pads-page2", "pads-scaleoff", "pads-chordnotes", "pads-drums",
     "mod", "mod-lfo", "mod-steps", "mod-depth", "mod-mixer", "mod-target", "mod-target --hold-a", "mod-off", "mod-drums", "mod-drums --hold-a", "mod-deleting", "mod-12", "mod-free",
     "auto-lane", "auto-lane-drawing", "auto-lane-deleting", "auto-lane-fx", "auto-lane-choice", "auto-lane-master", "auto-lane-level", "mixer-auto", "fx-master-auto",
     "device-mod-held", "device-mod-stepper", "device-mod-new", "device-mod-full", "device-mod-deleting", "device-modded", "device-mod-free", "change-instrument", "song-deleting", "song-head", "song-marks", "song-marks-12", "song-mixer", "song-mixer-master", "song-mixer-12", "song-mixer-master-12", "song-end-loop", "song-end-stop",

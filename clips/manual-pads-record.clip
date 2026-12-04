@@ -9,7 +9,7 @@ run --demo --view pads-chords
 0.7 tap UP 8 0.08
 1.5 hold A 1.1
 1.6 tap UP 16 0.06
-4.4 tap R2 5 0.12
+4.4 tap R2 2 0.12
 from 5.2
 length 13.5
 
