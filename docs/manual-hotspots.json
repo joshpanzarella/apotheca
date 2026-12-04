@@ -186,16 +186,16 @@
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "pads.face", "pads.dpad", "pads.record", "pads.mode", "hints", "hints.help"],
      "about": "The buttons as an instrument: eight pads, to play chords, notes or the drums right on the handheld, and record them."},
     {"id": "set", "view": "setup-scale", "title": "SET", "tab": "SET", "group": "SET",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "set.build", "set.tempo", "set.chord-pack", "set.key", "set.scale", "set.track-name", "set.bounce", "set.click", "set.count-in", "set.mutes", "set.record", "set.text-size", "hints", "hints.help"],
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "set.build", "set.tempo", "set.chord-pack", "set.key", "set.scale", "set.track-name", "set.bounce", "set.click", "set.count-in", "set.mutes", "set.record", "set.quantize", "hints", "hints.help"],
      "about": "The song's settings and how it plays: TEMPO, KEY, SCALE, BOUNCE, CLICK, RECORD. A row at a time; L1 and R1 jump a heading."},
     {"id": "set-handheld", "view": "setup-turbo", "title": "HANDHELD", "tab": "SET", "group": "SET",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "set.build", "set.record", "set.text-size", "set.theme", "set.piano-roll", "set.volume", "set.brightness", "set.stick-light", "set.light-colour", "set.ring-level", "set.stick-speed", "set.turbo", "hints", "hints.help"],
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "set.build", "set.quantize", "set.text-size", "set.theme", "set.piano-roll", "set.volume", "set.brightness", "set.stick-light", "set.light-colour", "set.ring-level", "set.stick-speed", "set.turbo", "hints", "hints.help"],
      "about": "Further down SET: the look and the handheld itself. Some rows show only on Apotheca's own system for the handheld."},
     {"id": "set-wifi", "view": "setup-wifi", "title": "SETUP", "tab": "SET", "group": "SET",
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "set.build", "set.volume", "set.brightness", "set.stick-light", "set.light-colour", "set.ring-level", "set.stick-speed", "set.turbo", "set.wifi-page", "set.network", "set.hotspot", "set.buttons", "set.controls", "hints", "hints.help"],
      "about": "The last rows: the WiFi page, the network and the hotspot, the button test, and setting the controls up again. Some show only on Apotheca's own system."},
     {"id": "set-bounce", "view": "bounce", "title": "BOUNCING", "tab": "SET", "group": "SET",
-     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "set.build", "set.tempo", "set.chord-pack", "set.key", "set.scale", "set.track-name", "set.bounce", "set.click", "set.count-in", "set.mutes", "set.record", "set.text-size", "hints", "hints.help"],
+     "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "set.build", "set.tempo", "set.chord-pack", "set.key", "set.scale", "set.track-name", "set.bounce", "set.click", "set.count-in", "set.mutes", "set.record", "set.quantize", "hints", "hints.help"],
      "about": "BOUNCE at work: the song written out as a WAV file, WORKING and how far."},
     {"id": "help", "view": "help", "title": "HELP", "tab": "PTRN", "group": "HELP", "section": "HELP",
      "parts": ["topbar.l2", "tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set", "topbar.r2", "topbar.play", "topbar.tempo", "topbar.playing", "topbar.words", "help.every", "help.sel", "help.foot"],
@@ -831,6 +831,13 @@
       "buttons": [{"key": "LEFT RIGHT", "does": "OFF / ON"}, {"key": "B", "does": "back to its usual"}, {"key": "HLD-START", "does": "on the PADS tab: the same"}],
       "tip": "It was USB KEYBOARD until build 1153.",
       "manual": "#setup-the-set-tab", "clip": "manual-set-record"
+    },
+    "set.quantize": {
+      "title": "QUANTIZE", "shows": "QUANTIZE",
+      "overview": "How far what you record is pulled onto its step: 100% right on it, 75%, 50%, 25%, or OFF as you played it.",
+      "buttons": [{"key": "LEFT RIGHT", "does": "OFF to 100%"}, {"key": "B", "does": "back to its usual"}],
+      "tip": "It still goes on the nearest step; below 100% it keeps part of how early or late it was.",
+      "manual": "#setup-the-set-tab"
     },
     "set.text-size": {
       "title": "TEXT SIZE", "shows": "TEXT SIZE",

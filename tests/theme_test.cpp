@@ -333,8 +333,8 @@ void testTheRow() {
     Session& session = rig.session();
     session.view = View::Settings;
     S& setup = rig.app.settings();
-    // After TEXT SIZE, under LOOK. (Twenty-five rows; BRIGHTNESS, STICK LIGHT, LIGHT COLOUR, RING LEVEL and TURBO show only on our own firmware, NETWORK and HOTSPOT only joined: eighteen here.)
-    CHECK(S::kRows == 25 && setup.places() == 18 && S::kTheme == S::kTextSize + 1 && S::kOctaves == S::kTheme + 1 && S::kRowsShown == 12 && S::groupOf(S::kTheme) == S::kLook);
+    // After TEXT SIZE, under LOOK. (Twenty-six rows; BRIGHTNESS, STICK LIGHT, LIGHT COLOUR, RING LEVEL and TURBO show only on our own firmware, NETWORK and HOTSPOT only joined: nineteen here.)
+    CHECK(S::kRows == 26 && setup.places() == 19 && S::kTheme == S::kTextSize + 1 && S::kOctaves == S::kTheme + 1 && S::kRowsShown == 12 && S::groupOf(S::kTheme) == S::kLook);
     setup.goTo(S::kTextSize);
     rig.tap(DOWN);
     CHECK(setup.cursorRow() == S::kTheme && session.theme() == kThemeBrown);
@@ -381,7 +381,7 @@ void testTheRow() {
     setup.goTo(S::kTempo);
     CHECK(setup.firstShown() == 0 && setup.shown(S::kTempo) && !setup.shown(S::kControls));
     rig.draw();
-    CHECK(rig.drewText("TEMPO") && !rig.drewText("CONTROLS") && rig.drewText("TEXT SIZE") && !rig.drewText("VOLUME"));
+    CHECK(rig.drewText("TEMPO") && !rig.drewText("CONTROLS") && rig.drewText("QUANTIZE") && !rig.drewText("TEXT SIZE") && !rig.drewText("VOLUME"));
     int firstWas = 0;
     for (int place = 1; place < setup.places(); ++place) {
         rig.tap(DOWN);
@@ -414,8 +414,9 @@ void testTheRow() {
     rig.tap(DOWN); // ...and back
     CHECK(setup.cursorRow() == S::kTempo && setup.firstShown() == 0);
     // The headings: SONG over the first row; PLAYING and LOOK each over its group's first row, a gap before it.
+    // (LOOK is the first one out of sight since QUANTIZE, 2026-12-04: the page's first screen ends at it.)
     rig.draw();
-    CHECK(rig.drewText("PLAYING") && rig.drewText("LOOK") && !rig.drewText("SETUP") && !rig.drewText("HANDHELD"));
+    CHECK(rig.drewText("PLAYING") && !rig.drewText("LOOK") && !rig.drewText("SETUP") && !rig.drewText("HANDHELD"));
     CHECK(setup.headsGroup(setup.placeOf(S::kClick)) && setup.headsGroup(setup.placeOf(S::kTextSize)) && setup.headsGroup(setup.placeOf(S::kVolume)) &&
           setup.headsGroup(setup.placeOf(S::kWifi)) && !setup.headsGroup(0) && !setup.headsGroup(setup.placeOf(S::kCountIn)));
     CHECK(setup.rowNowY(S::kClick) == setup.rowNowY(S::kBounce) + S::kRowH + S::kHeadingGap && setup.rowNowY(S::kPack) == setup.rowNowY(S::kTempo) + S::kRowH);
@@ -427,8 +428,8 @@ void testTheRow() {
             for (int x = static_cast<int>(x0); x < static_cast<int>(x0) + 12; ++x) lit += canvas().is(x, yy, ui::kDim) ? 1 : 0;
         return lit;
     };
-    CHECK(setup.shown(S::kTextSize) && !setup.shown(S::kTheme)); // (eleven in view with two headings among them)
-    CHECK(arrowAfter("LOOK", setup.rowNowY(S::kTextSize) - S::kHeadingUp) >= 9 && arrowAfter("SONG", S::kHeadingY) == 0 && arrowAfter("PLAYING", setup.rowNowY(S::kClick) - S::kHeadingUp) == 0);
+    CHECK(setup.shown(S::kQuantize) && !setup.shown(S::kTextSize)); // (eleven in view with two headings among them)
+    CHECK(arrowAfter("PLAYING", setup.rowNowY(S::kClick) - S::kHeadingUp) >= 9 && arrowAfter("SONG", S::kHeadingY) == 0);
     setup.goTo(S::kControls);
     rig.draw();
     const char* top = S::groupName(S::groupOf(setup.rowAt(setup.firstShown())));

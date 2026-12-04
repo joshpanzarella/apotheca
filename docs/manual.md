@@ -649,7 +649,7 @@ help card, the WiFi page, and the first line of `apotheca.log`): `BUILD 979`
 and the day it was built. The number goes up by one with every build.
 
 The rows stand under five headings: **SONG** (TEMPO, CHORD PACK, KEY, SCALE,
-TRACK NAME, BOUNCE), **PLAYING** (CLICK, COUNT IN, MUTES, RECORD), **LOOK** (TEXT
+TRACK NAME, BOUNCE), **PLAYING** (CLICK, COUNT IN, MUTES, RECORD, QUANTIZE), **LOOK** (TEXT
 SIZE, THEME, PIANO ROLL), **HANDHELD** (VOLUME, BRIGHTNESS, STICK LIGHT, LIGHT
 COLOUR, RING LEVEL, STICK SPEED, TURBO) and **SETUP** (WIFI PAGE, NETWORK, HOTSPOT, BUTTONS, CONTROLS). The page moves
 a row at a time; a small arrow after a heading says there are rows out of sight
@@ -678,6 +678,7 @@ track's name is typed L1 and R1 are the keys'.
 | THEME | The colours: BROWN, DRACULA, NORD, GRUVBOX, TOKYO, MONOKAI, SOLARIZED, GITHUB, LATTE or ONE, kept for next time | |
 | PIANO ROLL SHOWS | 1, 2 or 3 octaves | |
 | RECORD | OFF, or ON: while the song plays, what you play is written: the PADS tab, X on the piano roll or the drum grid, a USB keyboard. **Hold START on the PADS tab** turns it on or off too. (It was USB KEYBOARD until 2026-12-01) | |
+| QUANTIZE | How far what you record is pulled onto its step: **100%** (as it starts: right on the step), 75%, 50%, 25% or **OFF** (as you played it). Every hit and key still goes on its nearest step; below 100% it keeps part of how early or late you were, as its nudge (at 50%, half of it). For the pads, X on the grids and a USB keyboard alike. Kept for next time | |
 | CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with RECORD ON). It is never in a bounce, and CATCH never takes it | |
 | COUNT IN | OFF, 1 BAR or 2 BARS: **only before a recording**. With RECORD ON, START clicks one or two bars first (the box above the bar counts down the beats) and the song starts after it. START again calls it off. **A plain listen never counts in**: RECORD OFF, START plays at once. A take from the PADS tab's held START turns RECORD off again at its stop, so the next START just plays | |
 | MUTES | AT ONCE, or NEXT BAR: a mute or a solo pressed while the song plays lands on the next bar line. Until then its M or S is drawn hollow on the track's head and the track sounds as it did. Stop lands it at once; pressing it back before the line calls it off | |
@@ -688,7 +689,7 @@ track's name is typed L1 and R1 are the keys'.
 | CONTROLS | | Hold a second: set the controls up again |
 
 **B on a row under PLAYING, LOOK or HANDHELD puts it back to its usual
-value** (CLICK OFF, COUNT IN OFF, MUTES AT ONCE, RECORD OFF, TEXT
+value** (CLICK OFF, COUNT IN OFF, MUTES AT ONCE, RECORD OFF, QUANTIZE 100%, TEXT
 SIZE LARGE, THEME BROWN, PIANO ROLL 2 octaves, VOLUME 100%, BRIGHTNESS and
 RING LEVEL 70%, STICK LIGHT ON, LIGHT COLOUR THEME, STICK SPEED 75%, TURBO OFF). B does
 nothing on the SONG rows.
@@ -1958,6 +1959,10 @@ octave; where the two would meet, the bar is left out.
 in its second half, on the next step (a hit just before the one lands on the one of the next bar, not the last
 step of this one). It sounds when you play it either way. **After a COUNT IN the same:** a hit in the count's last
 half step, aimed at the one, lands on the one.
+
+**QUANTIZE (SET) says how exactly.** At 100%, as it starts, a hit or a key is written right on its step. Below
+that it keeps part of how early or late it was, as the step's nudge: a hit a third of a step late at 50% sits a
+sixth of a step late; at OFF it sits where you played it. It goes on the same step at every setting.
 
 **A take is one step of undo.** Everything written from the moment the song plays with RECORD on until it stops
 (or RECORD goes off) comes back with **one SEL + B**, however long you paused between hits. Once the song stops

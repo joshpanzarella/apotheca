@@ -756,9 +756,9 @@ void testTheRow() {
     session.view = View::Settings;
     S& setup = rig.app.settings();
     // Among the handheld's rows, after STICK SPEED; thirteen rows now, THEME after it (tests/theme_test.cpp).
-    // (Under LOOK since the page's headings: after RECORD, the last of PLAYING.)
-    CHECK(S::kRows == 25 && S::kTextSize == S::kMidi + 1 && S::kTheme == S::kTextSize + 1 && S::kOctaves == S::kTheme + 1 && S::groupOf(S::kTextSize) == S::kLook);
-    setup.goTo(S::kMidi);
+    // (Under LOOK since the page's headings: after QUANTIZE, the last of PLAYING, since 2026-12-04.)
+    CHECK(S::kRows == 26 && S::kTextSize == S::kQuantize + 1 && S::kTheme == S::kTextSize + 1 && S::kOctaves == S::kTheme + 1 && S::groupOf(S::kTextSize) == S::kLook);
+    setup.goTo(S::kQuantize);
     rig.tap(DOWN);
     CHECK(setup.cursorRow() == S::kTextSize && session.textSize() == kTextLarge);
     // A choice: one click a push, and it has ends.

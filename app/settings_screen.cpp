@@ -213,6 +213,7 @@ void SettingsScreen::change(int by) {
     case kClick: session_.setClick(session_.click() + by); break; // (a choice with ends)
     case kCountIn: session_.setCountIn(session_.countIn() + by); break; // (a choice with ends)
     case kMutes: session_.setMutes(session_.mutes() + by); break;
+    case kQuantize: session_.setQuantize(session_.quantize() + kQuantizeStep * by); break; // (a choice with ends: OFF to 100%)
     default: break;
     }
 }
@@ -228,6 +229,7 @@ void SettingsScreen::usual() {
     case kCountIn: session_.setCountIn(0); break;
     case kMutes: session_.setMutes(Session::kMutesAtOnce); break;
     case kMidi: session_.setMidiRecording(false); break;
+    case kQuantize: session_.setQuantize(kQuantizeAsBuilt); break;
     case kTextSize: session_.setTextSize(Session::kTextSizeAsBuilt); break;
     case kTheme: session_.setTheme(Session::kThemeAsBuilt); break;
     case kOctaves: session_.setOctavesShown(Session::kOctavesAsBuilt); break;
@@ -631,7 +633,7 @@ void SettingsScreen::drawButtonTest(SDL_Renderer* r, const Fonts& fonts) const {
 // One row of the page: its name, its value, what is said of it, a bar, and the cursor.
 void SettingsScreen::drawRow(SDL_Renderer* r, const Fonts& fonts, int row, int y) const {
     char text[96];
-    const char* names[kRows] = {"TEMPO", "CHORD PACK", "KEY", "SCALE", "TRACK NAME", "BOUNCE", "CLICK", "COUNT IN", "MUTES", "RECORD", "TEXT SIZE", "THEME", "PIANO ROLL",
+    const char* names[kRows] = {"TEMPO", "CHORD PACK", "KEY", "SCALE", "TRACK NAME", "BOUNCE", "CLICK", "COUNT IN", "MUTES", "RECORD", "QUANTIZE", "TEXT SIZE", "THEME", "PIANO ROLL",
                                 "VOLUME", "BRIGHTNESS", "STICK LIGHT", "LIGHT COLOUR", "RING LEVEL", "STICK SPEED", "TURBO", "WIFI PAGE", "NETWORK", "HOTSPOT", "BUTTONS", "CONTROLS"};
     const int rowH = kRowH, w = kRowW; // (twelve rows shown: 34 a row, as it was with eleven, would run into the hints bar)
     const bool here = row == row_;
@@ -643,7 +645,7 @@ void SettingsScreen::drawRow(SDL_Renderer* r, const Fonts& fonts, int row, int y
     box(r, kRowX, y, w, rowH - 6, kPanel, kLine);
     // (The row, for the interactive manual's hot spots: ui.hpp's tag; docs/manual-hotspots.json has their words.)
     static const char* const ids[kRows] = {"set.tempo", "set.chord-pack", "set.key", "set.scale", "set.track-name", "set.bounce", "set.click", "set.count-in",
-                                           "set.mutes", "set.record", "set.text-size", "set.theme", "set.piano-roll", "set.volume", "set.brightness",
+                                           "set.mutes", "set.record", "set.quantize", "set.text-size", "set.theme", "set.piano-roll", "set.volume", "set.brightness",
                                            "set.stick-light", "set.light-colour", "set.ring-level", "set.stick-speed", "set.turbo", "set.wifi-page",
                                            "set.network", "set.hotspot", "set.buttons", "set.controls"};
     tag(ids[row], kRowX, y, w, rowH - 6);
@@ -820,6 +822,12 @@ void SettingsScreen::rowValue(int row, char (&text)[96], char (&said)[96], const
     case kMutes:
         std::snprintf(text, sizeof text, "%s", session_.mutes() == Session::kMutesNextBar ? "NEXT BAR" : "AT ONCE");
         note = "mute and solo while playing";
+        break;
+    case kQuantize:
+        // How far what is recorded is pulled onto its step (record_quantize.hpp).
+        if (session_.quantize() == 0) std::snprintf(text, sizeof text, "OFF");
+        else std::snprintf(text, sizeof text, "%d%%", session_.quantize());
+        note = session_.quantize() == 0 ? "recorded as played" : session_.quantize() == 100 ? "recorded right on the step" : "recorded part way to the step";
         break;
     case kWifi:
         if (session_.transferOn()) std::snprintf(text, sizeof text, "ON   %s", session_.transferAddress().c_str());

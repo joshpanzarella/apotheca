@@ -1077,6 +1077,22 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   step late and still land on the 1**, for 1 and 2 bars of count and at every wrap. Not changed: the output
   latency (the click is heard a sound block after the engine plays it, so a press aimed at the heard click comes
   that much late; it is inside the half step at the handheld's block size, not measured on it).
+- **QUANTIZE: the step is chosen as at 100%, then part of the press's distance from it is kept as its nudge**
+  (owner, 2026-12-04: "quantize on by default, the player can change how strict it is, and turn it off"; one setting
+  for the whole handheld, OFF / 25 / 50 / 75 / 100%, the usual 100%, `quantize` in settings.txt, written only when not
+  100%; `app/record_quantize.hpp`, `tests/countin_test.cpp`). `pressLands` picks the nearest step exactly as before
+  and hands back `pressNudge(from, Q, late)`: `from` is where the press was from that step (part, or part - 1 when it
+  lands on the next: across a COUNT IN's end too), `late` is **one sound block (`kPressLateSeconds`, 384 frames, 8
+  ms; 0.064 of a step at 120 BPM) taken back off the press's place for the NUDGE ONLY** (the player plays to what
+  they hear, a block or so after the engine made it), and nudge = (from - late) x (1 - Q), held to -0.5..0.5. **The
+  block is a guess from the buffer's size, not measured on the handheld**, and the pass between a press and its
+  being read (up to 16 ms) is not taken back. The step is never moved by it, so **100% is what it was to the bit**:
+  a note's nudge 0, and a drum hit's nudge LEFT AS IT WAS (a hit played over one nudged by hand keeps the hand's
+  nudge, as recording always did; below 100% the press's own replaces it). A press that waits for its step
+  (`PendingHit`, `Recording::nudge`) carries its nudge. A late nudge is always smaller than how far into the step
+  the press was, so the engine never plays the written hit a second time in the step it was heard in; an early one
+  is written after its step has begun, as before. The USB keyboard records through `padNoteOn` / `padDrumHit`
+  (`hearMidi`), so it is quantized the same.
 - **BRIGHTNESS and STICK LIGHT are the program's only where the system says so**
   (2026-11-17, `app/lights.hpp`, `docs/plans/lights-plan.md`, `tests/lights_test.cpp`):
   `APOTHECA_OWNS_SCREEN=1` and `APOTHECA_STICK_LIGHT=/dev/ttyS2`, set by our

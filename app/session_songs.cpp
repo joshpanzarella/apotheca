@@ -444,7 +444,8 @@ std::string Session::settingsText() const {
                                                         (lightColour_ != kLightTheme ? "lightcolour " + std::to_string(lightColour_) + "\n" : "") +
                                                         (mutes_ != kMutesAtOnce ? "mutes " + std::to_string(mutes_) + "\n" : "") +
                                                         (ringLevel_ != kBrightUsual ? "ringlevel " + std::to_string(ringLevel_) + "\n" : "") +
-                                                        (turboOn_ ? "turbo 1\n" : "");
+                                                        (turboOn_ ? "turbo 1\n" : "") +
+                                                        (quantize_ != kQuantizeAsBuilt ? "quantize " + std::to_string(quantize_) + "\n" : "");
 }
 
 void Session::setBrightness(int percent) {
@@ -549,6 +550,7 @@ void Session::applySettings(const std::string& text) {
         if (name == "lightcolour" && value >= 0 && value < kLightColours) setLightColour(value); // (none: THEME)
         if (name == "ringlevel" && value >= kBrightLeast && value <= kBrightMost) setRingLevel(value); // (none: 70, as the screen)
         if (name == "turbo" && (value == 0 || value == 1)) setTurbo(value == 1); // (none: OFF)
+        if (name == "quantize" && value >= 0 && value <= 100 && value % kQuantizeStep == 0) setQuantize(value); // (none: 100%)
     }
 }
 

@@ -29,6 +29,7 @@
 #include "auto_lane.hpp"
 #include "tap_tempo.hpp"
 #include "loading.hpp"
+#include "record_quantize.hpp"
 
 namespace apotheca {
 
@@ -1004,6 +1005,10 @@ public:
     void setCountIn(int bars);
     bool clickWanted() const { return click_ == kClickOn || (click_ == kClickRecording && midiRecord_ && project.playing); }
     bool countsIn() const { return countIn_ > 0 && midiRecord_; } // START counts in first
+    // QUANTIZE (owner, 2026-12-04; record_quantize.hpp): how far a live press is pulled onto its step, in percent:
+    // 0 (OFF), 25, 50, 75 or 100 (the usual). The handheld's own (settings.txt). A choice with ends.
+    int quantize() const { return quantize_; }
+    void setQuantize(int percent);
     // The PADS tab's held START: RECORD for one take, off again at the stop (so a plain START after it listens).
     void recordTake();
     bool takeOnly() const { return takeOnly_; }
@@ -1443,6 +1448,7 @@ private:
     std::string pretendAddress_;
     int click_ = kClickOff;
     int countIn_ = 0;
+    int quantize_ = kQuantizeAsBuilt;
     bool takeOnly_ = false; // RECORD is a held START's take: off at the stop, and never saved on
     int sentClick_ = -1; // what the engine was last told (SetClick); -1: nothing yet
     int midiKey_ = -1;
@@ -1455,11 +1461,11 @@ private:
         // Played in the second half of a step: written on the next, once it begins (writePending).
         bool pending = false, letGo = false;
         int pendingStep = 0, pendingScene = 0;
-        float velocity = 0.f;
+        float velocity = 0.f, nudge = 0.f; // (nudge: QUANTIZE's, kept for the step it waits for)
     };
     Recording recordingNote_[128];
     // A drum hit played in the second half of a step, for the next (as a note's pending).
-    struct PendingHit { int track = 0, lane = 0, step = 0, scene = 0; float velocity = 0.f; };
+    struct PendingHit { int track = 0, lane = 0, step = 0, scene = 0; float velocity = 0.f, nudge = 0.f; };
     static constexpr int kPendingHits = 16;
     PendingHit pendingHits_[kPendingHits];
     int pendingHitCount_ = 0, pendingNotes_ = 0;
@@ -1469,14 +1475,15 @@ private:
     // ACROSS A COUNT IN's END the same (owner, 2026-12-04: "it never registers directly on the 1"): a press in the
     // count's last half step is the song's step 1. Judged by where the engine is at the press (readPlayhead
     // again first), never the frame's copy, which can be a step, or the whole count, behind.
+    // `nudge`: what QUANTIZE keeps of how far from that step the press was (record_quantize.hpp); 0 at 100%.
     enum Lands { kLandsNowhere = -1, kLandsNow = 0, kLandsNext = 1 };
-    Lands pressLands();
+    Lands pressLands(float* nudge);
     // Where playing is, read again from the engine into project.playStep and the rest, and where_: one
     // consistent snapshot (update's, once a frame; and a live press's own).
     void readPlayhead();
     Engine::Where where_;
-    void writeDrumHit(int track, int lane, float velocity);
-    void writeNoteOn(int track, int pitch, float velocity);
+    void writeDrumHit(int track, int lane, float velocity, float nudge);
+    void writeNoteOn(int track, int pitch, float velocity, float nudge);
     void writePending(); // once a frame: what waits for its step, written once the step has begun (or let go if stopped)
     static float ui_stickSpeed();
     void keepSettings(); // settings.txt is owed, if what it would say is not what the card has

@@ -1188,6 +1188,11 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         app.session().setClick(Session::kClickRecording);
         app.session().setCountIn(1);
         app.settings().goTo(SettingsScreen::kClick);
+    } else if (std::strcmp(view, "setup-quantize") == 0 || std::strcmp(view, "setup-quantize-off") == 0) {
+        // Recording's QUANTIZE (record_quantize.hpp): the SET page on it, at 50% (or OFF).
+        app.session().view = View::Settings;
+        app.session().setQuantize(view[14] == '-' ? 0 : 50);
+        app.settings().goTo(SettingsScreen::kQuantize);
     } else if (std::strcmp(view, "scale-roll") == 0 || std::strcmp(view, "setup-scale") == 0) {
         // SCALE LOCK (easywins batch 4): D DORIAN; the roll on the demo's synth track (the keys out of it dim),
         // or the SET page on SCALE.

@@ -58,6 +58,7 @@ const Icon kIcons[] = {
     {"bright", S, {{2, {10, 0, 10, 4}}, {2, {10, 10, 10, 14}}, {2, {3, 7, 7, 7}}, {2, {13, 7, 17, 7}}, {5, {8, 5, 12, 5, 12, 9, 8, 9, 8, 5}}}}, // BRIGHT, BRILLIANCE
     {"motor", M, {{5, {0, 7, 4, 4, 8, 7, 12, 4, 19, 7}}, {5, {0, 7, 4, 10, 8, 7, 12, 10, 19, 7}}}}, // MOTOR, TREMOLO
     {"bloom", T, {{4, {0, 13, 6, 6, 12, 2, 19, 1}}, {3, {0, 13, 10, 11, 19, 7}}}},                 // BLOOM, SHIMMER
+    {"onto the step", T, {{2, {1, 13, 1, 6}}, {2, {10, 13, 10, 1}}, {2, {19, 13, 19, 6}}, {2, {3, 5, 8, 5}}, {3, {6, 3, 8, 5, 6, 7}}}}, // QUANTIZE: pulled onto a step's line
 };
 
 const Icon& icon(const char* id) {
@@ -110,6 +111,7 @@ const Rule kRules[] = {
     {"HIGHPASS", "high pass"}, {"DRIFT", "wobble"}, {"COUPLING", "two waves"}, {"LOCK", "gate"}, // LEGION's (LOCK was the module's gate)
     {"LINES", "lines"}, {"ALGORITHM", "lines"}, {"MODE", "lines"},
     {"BLOOM", "bloom"}, {"SHIMMER", "bloom"},
+    {"QUANTIZE", "onto the step"}, // the SET page's (recording)
 };
 
 const Icon* byWord(const char* name, const char* word) {
