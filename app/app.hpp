@@ -46,6 +46,9 @@ public:
     void onButton(const ButtonEvent& event, const Input& input);
     void update(const Input& input, Uint32 nowMs); // once per frame
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const;
+    // The clock alone moved on, with no pass (THE MARK MOVES: a frame drawn in the middle of a marked load, whose
+    // running piece is placed by the time: Session::paintMarkWith).
+    void setClock(Uint32 nowMs) { now_ = nowMs; }
     // What can change the picture with no button, as of the last update(): the Stir bits of
     // redraw.hpp, from the App's own timed things, the Session and the screen up.
     unsigned stirring() const;

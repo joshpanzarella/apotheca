@@ -2971,6 +2971,16 @@ void Session::sendSong() {
             sound = LaneSound();
             sound.version = version;
         }
+    // THE MARK MOVES: every lane and every recording of a track is a step (markStep, in loadLane and loadTrackSample).
+    {
+        int steps = 0;
+        for (int t = 0; t < project.trackCount(); ++t) {
+            const TrackData& track = project.tracks[t];
+            if (track.kind == TrackKind::Drums) steps += kDrumLanes;
+            else if (holdsRecording(track.kind)) ++steps;
+        }
+        markSteps(steps);
+    }
     for (int t = 0; t < project.trackCount(); ++t) {
         const TrackData& track = project.tracks[t];
         if (track.kind == TrackKind::Drums) engine.addDrumTrack(t);

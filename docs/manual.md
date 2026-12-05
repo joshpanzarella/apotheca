@@ -2533,7 +2533,8 @@ to again.
 - **The last song open comes back** at the next start.
 - **LOADING SONG**: a song with long recordings takes a moment to open (on
   the handheld a second or two for eight 20-second drums). A box above the
-  bar says LOADING SONG while it opens. A short song opens at once, with no box.
+  bar says LOADING SONG while it opens, and counts as it goes (5/17, the bar
+  filling), so it never looks stuck. A short song opens at once, with no box.
   Putting on a folder of long recordings as a kit says LOADING KIT the same way.
 - **New songs name themselves** with two words ("brass moth"), so nothing has
   to be typed on a D-pad.

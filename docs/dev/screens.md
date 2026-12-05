@@ -422,7 +422,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
       `loadingDue` (it has gone on `kLoadingAfterMs`, 250 ms), so a fast read never flickers; before that its room is
       empty. Whatever shows one says so to the redraw: `Session::stirring` gives **`kStirLoading`** while a read is
       under way (it was `kStirFitting` until 2026-12-04: `stretchingBesidesReads` now leaves the read out of FITTING).
-    - **A load that holds the screen's thread** cannot wait for a delay: no frame is drawn while it runs. **So it is
+    - **A load that holds the screen's thread** cannot wait for a delay: no pass runs while it runs. **So it is
       drawn first and run on the next pass**: `Session::loadWithMark(what, deskMs, load)`. Where `markWorth(deskMs)`
       (the desk's guess times `kMarkHandheldTimes`, 20, the slow end of measured.md's 13 to 20, reaches 250 ms) the
       load waits in `markedLoad()`; `App::draw` draws `loadingBox` and calls `markDrawn()`; the next `App::update`
@@ -435,6 +435,14 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
       voice small enough to be made on this thread by its work (`kVoiceMsPerWork`), plus 1 ms for any song. A kit
       counts only the lanes it changes (putKit leaves the rest). The guess itself is 0.03 to 0.3 ms (it reads and
       parses the song file once more).
+    - **THE MARK MOVES** (owner, 2026-12-05: "it looks like it draws the loading bar, but there is no movement or
+      anything. it makes it look frozen"). The box stays up while the load runs (`markRunning()`), and the load
+      draws frames of its own: `Session::paintMarkWith(painter, clock)`, given once by main.cpp (set the App's
+      clock, draw, present). `sendSong` counts its steps first (`markSteps`: every drum lane, every track that holds
+      a recording); `markStep()` in `loadLane` and `loadTrackSample` counts one and paints when `kMarkPaintMs` (40 ms)
+      have gone since the last. So a song shows "done/total" and a fill rising; a load with no count (a kit, a rev)
+      still sweeps, as the clock moves in each painted frame. With no painter (tests, stills) nothing is painted.
+      No input is read meanwhile. `loading_test` `testTheMarkMoves`.
     - Why not move the song's load off the thread: `sendSong` reads every recording, outlines and shapes it, makes
       the voices and sends the engine thousands of commands on the app thread, and the screens read `LaneSound`s as it
       goes; taking that off the thread is a rework of the Session (which the rules allow: no `Effect` would be held
