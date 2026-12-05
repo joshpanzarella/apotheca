@@ -1464,7 +1464,7 @@ void testTheSongScreensCursorFollows() {
     rig.nextScene();
     CHECK(song.cursorScene() == 8 && song.topScene() == 1);
     song.moveCursorTo(1, 0);
-    CHECK(song.topScene() == 1);
+    CHECK(song.topScene() == 0); // back up where every row there is to show fits (the song's four and the next): from the top
     rig.undo();
     CHECK(song.cursorScene() == 0 && song.topScene() == 0);
 }

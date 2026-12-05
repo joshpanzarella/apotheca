@@ -921,7 +921,7 @@ void testTheBarReadsWhilePlaying() {
     Rig rig;
     Session& session = rig.session();
     const auto reads = [&](const char* words) {
-        rig.frames(1);
+        rig.frames(50); // (the count's flash gone: testTheBarCountFlashes)
         canvas.clear();
         rig.app.draw(canvas.r, *canvas.fonts);
         scratch.clear();

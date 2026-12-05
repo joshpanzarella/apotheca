@@ -847,8 +847,11 @@ void testEmptyCellsAreBlank() {
     CHECK(empty.sceneEmpty(0) && !full.sceneEmpty(0) && project.sceneBars(0) == 4);
     rig.app.song().moveCursorTo(1, 0); // somewhere else: the cursor's own box is not the question
     rig.app.draw(canvas.r, fonts);
-    // Three tracks' columns: 72 from the left, 111 wide and one apart; scene 1's row from y 80, 40 high.
-    const auto inside = [&](int t) { return canvas.part(72 + t * 112 + 2, 80 + 2, 111 - 4, 40 - 4); };
+    // Scene 1's cells, as the screen lays them out.
+    const auto inside = [&](int t) {
+        const SDL_Rect b = rig.app.song().cellBox(t, 0);
+        return canvas.part(b.x + 2, b.y + 2, b.w - 4, b.h - 4);
+    };
     const std::vector<Uint32> e = inside(1), f = inside(0);
     CHECK(std::all_of(e.begin(), e.end(), [&](Uint32 c) { return c == e[0]; }));
     CHECK(!std::all_of(f.begin(), f.end(), [&](Uint32 c) { return c == f[0]; })); // the measure reaches the cells

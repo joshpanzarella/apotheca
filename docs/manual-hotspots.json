@@ -378,7 +378,7 @@
       "manual": "#song", "clip": "manual-song-heads"
     },
     "song.add-track": {
-      "title": "+ TRACK", "shows": "+ TRACK",
+      "title": "+ TRACK", "shows": "+",
       "overview": "Adds a track: DRUMS, a synth or the SAMPLER, up to twelve.",
       "buttons": [{"key": "A", "does": "add a track"}, {"key": "B", "does": "cancel"}],
       "tip": "Hold L1 on a head and press R1 to copy a whole track instead.",

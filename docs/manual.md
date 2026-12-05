@@ -186,7 +186,7 @@ PATTERN, so the pads are one R2 from the grid.
 the next L2 or R2 takes the cell it is on to PATTERN, PADS, FX, MOD and INST, from
 its first bar, as a tap of A on it does (brought back to the cell you were
 working on, that cell keeps its bar). Leave it alone, or leave it on a track's
-head, REPEATS, + TRACK or MASTER, and nothing changes. So a trip to mute or solo
+head, REPEATS, + or MASTER, and nothing changes. So a trip to mute or solo
 another track (Y or X) on its head leaves your cell; on one of its cells it
 takes that track.
 The bar at the top writes PATTERN as **PTRN**, to give the seven tabs room; this
@@ -203,7 +203,7 @@ quits.
 
 ![The sampler](manual/sampler.png)
 
-A fourth instrument in the + TRACK list. **One recording, played from the
+A fourth instrument in the + list. **One recording, played from the
 keys**: the piano roll and the chord button work on it as on a synth. Middle C
 plays the recording as it was made; an octave up, twice as fast.
 
@@ -989,7 +989,7 @@ You have a loop going and want the next part of the song to start from it.
   OF 1".
 - **On the SONG screen it copies the scene the cursor is on** (a cell or its
   REPEATS box), and the cursor goes onto the copy. On a track's head or
-  + TRACK, it copies the scene being worked on, as elsewhere. In the list of
+  +, it copies the scene being worked on, as elsewhere. In the list of
   songs SELECT + Y saves a rev instead, as Y does there.
 - The scene you are on is copied whole into a **new scene right after it**:
   every track's cell, how long the scene is, how many times it plays, its
@@ -1883,7 +1883,7 @@ core, every stream sounding about 0.7%, the same on OWN; the handheld is about
 ## TORSION (the phone only)
 
 **Two phase-warped waves on a six-stage contour**: the owner's Shapetaker
-module Torsion, ported. **Only the iPhone offers it** (in + TRACK's list,
+module Torsion, ported. **Only the iPhone offers it** (in +'s list,
 last); the handheld never does, but it plays a song that has one.
 
 Each key plays two waves, LINE A and LINE B. Both start as sines. TORSION
@@ -2093,8 +2093,8 @@ The track columns share the width of the screen: with few tracks they are wide.
 | A track | **Hold B for two seconds: delete the whole track.** (A tap of B only empties the cell: when B is let go, or at once if you move or press another button, not A, in its first half second.) After half a second its head starts to fill red and the bar at the bottom says it cannot be undone; let go before it is full and nothing is deleted, the cell neither. **It is the track B went down on: moving the cursor (D-pad or stick) or pressing any other button calls it off.** The tracks after it move down. This cannot be undone, and the last track cannot be deleted. | | | |
 | A repeat count (on the last time round, each cell's FILL plays in the scene's last bar: see "A FILL") | Tap: 1, 2, 4, 8. **R1** copies the whole scene; **R1** on another row pastes it there, on its let go, and **the copy is cleared** (its brass mark too). **R1** on the copied scene clears it without pasting | Up / down: times the scene plays, 1 to 16. Left / right: how many steps the scene's bars have, 16 or fewer (as the D-pad's). One job a push | Back to 1; held half a second, empties the whole scene (one step of undo) | |
 | The song's end (the REPEATS box of the first empty row, just past the last scene) | Switches what the song does at its end: LOOP (a loop arrow) or STOP (a square) | | Back to LOOP | |
-| + TRACK | Pick DRUMS, PHAZED, JAX-EP, SAMPLER, FM-6, PHYSIC, ACID, CLOUD or MORPH | | | |
-| MASTER (the head at the right-hand end, right of + TRACK) | | Its level and pan, as a track's (below) | | |
+| + | Pick DRUMS, PHAZED, JAX-EP, SAMPLER, FM-6, PHYSIC, ACID, CLOUD or MORPH | | | |
+| MASTER (the head at the right-hand end, right of +) | | Its level and pan, as a track's (below) | | |
 
 The song runs to the last scene with anything in it. Then, by its **song end**:
 
@@ -2296,7 +2296,7 @@ In the list:
   `deleted` folder inside `songs`, not destroyed. One deleted under a name
   that is already there is kept beside it as `NAME 2` (then `NAME 3`).
 - **START** plays and stops with the list open, as everywhere: the song, from
-  the cursor's scene. So it does with the list of instruments (A on + TRACK or
+  the cursor's scene. So it does with the list of instruments (A on + or
   on a head) open.
 
 **SELECT + D-pad** sets the tempo from any screen: up / down by 1, left /

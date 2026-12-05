@@ -680,9 +680,11 @@ void testWhatIsDrawn() {
         // Let go: no card; the head is marked. (Seven hints on a head: every one drawn, the help alone left out.)
         draw();
         CHECK(ui::gHintsOver <= 6.f + canvas.fonts->small.width(ui::gHelpHint) && !inkedRight(right, card.y + 6.f, "+2 DB", ui::kBrass) && marked(1));
-        // MASTER: a head of its own at the right-hand end, past + TRACK, the same card.
+        // MASTER: a head of its own at the right-hand end, past "+" (a thin column), the same card; narrower than a
+        // track's (owner, 2026-12-05).
         const SDL_Rect masterHead = song.headRect(kMasterTrack);
-        CHECK(masterHead.x > song.headRect(2).x + 2 * song.headRect(2).w && masterHead.x + masterHead.w <= ui::kScreenW - 4);
+        CHECK(masterHead.x > song.headRect(2).x + song.headRect(2).w + 20 && masterHead.x + masterHead.w <= ui::kScreenW - 4 &&
+              masterHead.w < song.headRect(2).w);
         song.moveCursorTo(0, rig.project().trackCount());
         rig.tap(RIGHT);
         rig.key(A, true);

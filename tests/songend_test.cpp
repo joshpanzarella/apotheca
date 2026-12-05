@@ -730,17 +730,17 @@ void testTheScreenAsDrawn() {
     const auto draw = [&] { rig.frames(1); canvas.clear(); rig.app.draw(canvas.r, *canvas.fonts); };
     rig.project().steps[2] = 5; // (an empty row left cut short: its brass step count is not drawn under the mark)
     const SDL_Rect end = rig.song().repeatBox(2), after = rig.song().repeatBox(3), last = rig.song().repeatBox(1);
-    CHECK(end.w > 0 && after.w > 0);
+    // The end row is the last shown: nothing below it is drawn (owner, 2026-12-05: "you only have to show the next
+    // available row").
+    CHECK(end.w > 0 && after.w == 0);
     draw();
-    const std::vector<Uint32> afterLoop = canvas.part(after.x, after.y, after.w, after.h), lastLoop = canvas.part(last.x, last.y, last.w, last.h);
+    const std::vector<Uint32> lastLoop = canvas.part(last.x, last.y, last.w, last.h);
     const int loopDim = count(end, ui::kDim);
     CHECK(loopDim > 40 && count(end, ui::kBrass) == 0); // the ring and its arrowhead
-    // ...not an x1: the box below says x1 in the same dim, and its pixels are another picture.
-    CHECK(canvas.part(end.x, end.y, end.w, end.h) != afterLoop);
     rig.session().setSongEnd(kSongStop);
     draw();
     CHECK(count(end, ui::kBrass) == 144 && count(end, ui::kDim) == 0); // a 12 x 12 square
-    CHECK(canvas.part(after.x, after.y, after.w, after.h) == afterLoop && canvas.part(last.x, last.y, last.w, last.h) == lastLoop);
+    CHECK(canvas.part(last.x, last.y, last.w, last.h) == lastLoop);
     // A scene put in the end row: its box is a count again, and the mark is a row down.
     rig.project().tracks[0].drums[2][0].level[1][0] = 0.9f;
     draw();

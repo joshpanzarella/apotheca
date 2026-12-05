@@ -264,3 +264,20 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     where reopening moves the cursor (L2 to SET, R2 back to SONG on the cell worked on, L1, R1): from a track's
     head, from REPEATS a page down (the scene, the column and the first scene shown) and from MASTER. Each of
     `putBack`'s five places is now pinned by one of them.
+
+## The layout: "+", MASTER and the rows (owner, 2026-12-05)
+
+"can we win back some real estate on the SONG page by removing the word TRACK from the '+ TRACK'? would be nice to
+make that screen have bigger cells when possible. also you only have to show the next available row", then "that
+master button doesn't have to be so big as well".
+
+- **"+" is a column of its own, 30 wide** (`kAddW`); **MASTER is at most 66** (`kMasterW`, its word fits) and never
+  wider than a track's column. The tracks share what is left (`columnWidth`, `masterWidth`). DELETING fits whole up
+  to five tracks now (four before; `textsize_test` `kLastWholeWord`).
+- **The rows shown** (`rowsShown`): the song's scenes (`Project::sceneCount`, the last in use and those above it),
+  the next free row (where AT END stands), and the cursor's row if it went further. Nothing below. **Fewer than
+  eight are taller**: eight rows' height shared, at most twice a row's (`rowH`: 3 or 4 rows are 88 high, 8 are 44).
+  `keepInView` (every update, and on each cursor move) keeps the cursor in view and leaves no empty rows hanging
+  below the last, so back up where every row fits the list shows from the top.
+- Tests read the boxes (`cellBox`, `repeatBox`, `headRect`), not numbers: `app_test`, `mixer_test`, `songend_test`
+  (the row past the end is no longer drawn), `nextscene_test`.

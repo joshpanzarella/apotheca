@@ -189,7 +189,11 @@ public:
 
 private:
     static constexpr int kRepeatColumn = -1;
-    static constexpr int kVisibleRows = 8;
+    static constexpr int kMostRows = 8;
+    int rowsShown() const;   // the rows there are to show (the song's, the next free one, the cursor's)
+    int visibleRows() const; // ...of them on the screen at once
+    int rowH() const;        // a row's height: fewer rows, taller
+    void keepInView();       // top_ moved to show the cursor, and no empty rows below the last
 
     int addColumn() const { return project_.trackCount() < kNumTracks ? project_.trackCount() : -2; } // -2: no such column
     int lastColumn() const { return project_.trackCount() < kNumTracks ? project_.trackCount() : kNumTracks - 1; }

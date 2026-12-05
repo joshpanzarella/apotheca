@@ -1186,7 +1186,7 @@ void testThePianoRollsRows() {
     rig.session().setOctavesShown(2);
 }
 
-const int kLastWholeWord = 4; // the most tracks whose heads have room for DELETING whole; past it, DEL (5 before MASTER took a column)
+const int kLastWholeWord = 5; // the most tracks whose heads have room for DELETING whole; past it, DEL (5 before MASTER took a column, 4 with it; 5 since "+" and MASTER were made narrow, 2026-12-05)
 
 // B held on a track of SONG: frames go by until its head says what is coming (the words flash).
 void holdUntilItSays(Rig& rig) {
@@ -1233,6 +1233,8 @@ void testTheOtherScreens() {
     const TrackKind kinds[] = {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Sampler, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph,
                                TrackKind::Clairaudient, TrackKind::Legion, TrackKind::Torsion};
     for (int t = 1; t < kNumTracks; ++t) CHECK(session.addTrack(kinds[(t - 1) % 11]));
+    // Seven scenes in use: SONG shows only the rows in use and the next (owner, 2026-12-05), and these are all eight.
+    for (int scene = 1; scene < 7; ++scene) project.tracks[0].drums[scene][0].level[0][0] = 0.9f;
     session.view = View::Song;
     rig.frames(2);
     CHECK(holds(rig, "SONG, twelve tracks") > 12);

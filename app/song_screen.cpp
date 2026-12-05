@@ -37,9 +37,17 @@ const char* const kTrackNames[] = {"(ITS INSTRUMENT)", "DRUMS", "KICK", "SNARE",
 const int kTrackNameCount = static_cast<int>(sizeof kTrackNames / sizeof kTrackNames[0]);
 
 namespace {
+// "+" (the word TRACK went for room, owner 2026-12-05) has a thin column of its own; the tracks and MASTER share the rest.
+// MASTER is a head and no cells: no wider than its word needs (owner, 2026-12-05), and no wider than a track's.
+constexpr int kAddW = 30, kMasterW = 66;
+int columnsRoom(int tracks) { return kScreenW - 8 - kColumnsLeft - (tracks < kNumTracks ? kAddW + 1 : 0); }
+int masterWidth(int tracks) {
+    const int even = columnsRoom(tracks) / (tracks + 1) - 1; // every column the same
+    return even < kMasterW ? even : kMasterW;
+}
 int columnWidth(int tracks) {
-    const int columns = tracks + (tracks < kNumTracks ? 1 : 0) + 1; // (+ 1: MASTER)
-    return (kScreenW - 8 - kColumnsLeft) / (columns < 1 ? 1 : columns) - 1;
+    if (tracks < 1) return masterWidth(tracks);
+    return (columnsRoom(tracks) - masterWidth(tracks) - 1) / tracks - 1;
 }
 
 } // namespace
@@ -52,18 +60,19 @@ void mixPanWords(int pan, char* out, int size) {
 
 int SongScreen::masterX() const {
     const int tracks = project_.trackCount();
-    return kColumnsLeft + (tracks + (addColumn() >= 0 ? 1 : 0)) * (columnWidth(tracks) + 1);
+    return kColumnsLeft + tracks * (columnWidth(tracks) + 1) + (addColumn() >= 0 ? kAddW + 1 : 0);
 }
 
 SDL_Rect SongScreen::headRect(int track) const {
     const int colW = columnWidth(project_.trackCount());
-    return {track == kMasterTrack ? masterX() : kColumnsLeft + track * (colW + 1), kGridTop, colW, kHeadH};
+    if (track == kMasterTrack) return {masterX(), kGridTop, masterWidth(project_.trackCount()), kHeadH};
+    return {kColumnsLeft + track * (colW + 1), kGridTop, colW, kHeadH};
 }
 
 SongScreen::Place SongScreen::mixCard() const {
     const int colW = columnWidth(project_.trackCount());
     const int x = onMaster_ ? masterX() : kColumnsLeft + column_ * (colW + 1);
-    int left = x + colW / 2 - kMixCardW / 2;
+    int left = x + (onMaster_ ? masterWidth(project_.trackCount()) : colW) / 2 - kMixCardW / 2;
     if (left < 4) left = 4;
     if (left + kMixCardW > kScreenW - 4) left = kScreenW - 4 - kMixCardW;
     return {left, kGridTop + kHeadH + 3};
@@ -86,8 +95,7 @@ void SongScreen::moveCursorTo(int scene, int column) {
     onHead_ = onMaster_ = addFromHeads_ = false;
     scene_ = scene < 0 ? 0 : (scene >= kMaxScenes ? kMaxScenes - 1 : scene);
     column_ = column < kRepeatColumn ? kRepeatColumn : (column > lastColumn() ? lastColumn() : column);
-    if (scene_ < top_) top_ = scene_;
-    if (scene_ >= top_ + kVisibleRows) top_ = scene_ - kVisibleRows + 1;
+    keepInView();
 }
 
 void SongScreen::openOnWorkingCell() {
@@ -114,8 +122,7 @@ void SongScreen::scenesMoved(int from, int by) {
     scenePaste_ = movedScene(scenePaste_, from, by);
     if (scene_ < from || scene_ + by < 0 || scene_ + by >= kMaxScenes) return;
     scene_ += by;
-    if (scene_ < top_) top_ = scene_;
-    if (scene_ >= top_ + kVisibleRows) top_ = scene_ - kVisibleRows + 1;
+    keepInView();
 }
 
 void SongScreen::moveCursor(Button direction, bool pressed) {
@@ -917,6 +924,7 @@ void SongScreen::playFromCursor() {
 }
 
 void SongScreen::update(const Input& input, Uint32 nowMs) {
+    keepInView(); // (a scene emptied or filled moves what there is to show)
     // A button let go while another screen was showing (a song opened, a tab turned) never told this
     // screen so. What is held is asked afresh each frame, so nothing can stay "held" by mistake.
     if (!input.held(Button::A)) holding_ = false;
@@ -1083,15 +1091,35 @@ void SongScreen::update(const Input& input, Uint32 nowMs) {
     }
 }
 
+// The rows shown: the song's scenes and the next free row (where AT END stands), and the cursor's row if it went
+// further; nothing past them (owner, 2026-12-05: "you only have to show the next available row"). Up to eight, and
+// fewer rows are taller, up to twice the height: bigger cells.
+int SongScreen::rowsShown() const {
+    int rows = project_.sceneCount() + 1;
+    if (scene_ + 1 > rows) rows = scene_ + 1;
+    return rows > kMaxScenes ? kMaxScenes : rows;
+}
+int SongScreen::visibleRows() const { return rowsShown() < kMostRows ? rowsShown() : kMostRows; }
+int SongScreen::rowH() const {
+    const int h = kMostRows * kRowH / visibleRows();
+    return h > 2 * kRowH ? 2 * kRowH : h;
+}
+void SongScreen::keepInView() {
+    if (scene_ < top_) top_ = scene_;
+    if (scene_ >= top_ + visibleRows()) top_ = scene_ - visibleRows() + 1;
+    const int most = rowsShown() - visibleRows(); // (no empty rows hanging below the last shown)
+    if (top_ > most) top_ = most < 0 ? 0 : most;
+}
+
 SDL_Rect SongScreen::repeatBox(int scene) const {
-    if (scene < top_ || scene >= top_ + kVisibleRows) return SDL_Rect{0, 0, 0, 0};
-    return SDL_Rect{8 + kNumberW, kRowsTop + (scene - top_) * kRowH, kRepeatW - 4, kRowH - 4};
+    if (scene < top_ || scene >= top_ + visibleRows()) return SDL_Rect{0, 0, 0, 0};
+    return SDL_Rect{8 + kNumberW, kRowsTop + (scene - top_) * rowH(), kRepeatW - 4, rowH() - 4};
 }
 
 SDL_Rect SongScreen::cellBox(int track, int scene) const {
-    if (scene < top_ || scene >= top_ + kVisibleRows) return SDL_Rect{0, 0, 0, 0};
+    if (scene < top_ || scene >= top_ + visibleRows()) return SDL_Rect{0, 0, 0, 0};
     const int colW = columnWidth(project_.trackCount());
-    return SDL_Rect{kColumnsLeft + track * (colW + 1), kRowsTop + (scene - top_) * kRowH, colW, kRowH - 4};
+    return SDL_Rect{kColumnsLeft + track * (colW + 1), kRowsTop + (scene - top_) * rowH(), colW, rowH() - 4};
 }
 
 // LOOP: a ring that goes round to an arrowhead (the song goes round to its top). STOP: a square,
@@ -1131,25 +1159,25 @@ void SongScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     drawHeads(r, fonts, colW, cursorColor);
 
     // ---- rows ---------------------------------------------------------------------
-    for (int row = 0; row < kVisibleRows; ++row) {
+    for (int row = 0; row < visibleRows(); ++row) {
         drawSceneRow(r, fonts, row, colW, cursorColor);
     }
     // Where the song ends and comes round.
-    if (songScenes > top_ && songScenes <= top_ + kVisibleRows) {
-        const int y = kRowsTop + (songScenes - top_) * kRowH - 3;
+    if (songScenes > top_ && songScenes <= top_ + visibleRows()) {
+        const int y = kRowsTop + (songScenes - top_) * rowH() - 3;
         fill(r, 8, y, kColumnsLeft + tracks * (colW + 1) - 10, 1, kPurple);
     }
     if (top_ > 0) fonts.small.draw(r, 10.f, kGridTop + 28.f, "^", kDim);
     if (ui::tagging()) {
         // The parts, for the interactive manual's hot spots (ui.hpp's tag; docs/manual-hotspots.json has their words).
-        const int rowsH = kVisibleRows * kRowH - 4;
+        const int rowsH = visibleRows() * rowH() - 4;
         tag("song.heads", kColumnsLeft, kGridTop, tracks * (colW + 1) - 1, kHeadH);
-        if (addColumn() >= 0) tag("song.add-track", kColumnsLeft + tracks * (colW + 1), kGridTop, colW, kHeadH);
-        tag("song.master", masterX(), kGridTop, colW, kHeadH);
+        if (addColumn() >= 0) tag("song.add-track", kColumnsLeft + tracks * (colW + 1), kGridTop, kAddW, kHeadH);
+        tag("song.master", masterX(), kGridTop, masterWidth(tracks), kHeadH);
         tag("song.scenes", 8, kRowsTop, kNumberW - 2, rowsH);
         tag("song.repeats", 8 + kNumberW, kRowsTop, kRepeatW - 4, rowsH);
         const int endRow = songEndRow() - top_;
-        if (songEndRow() >= 0 && endRow >= 0 && endRow < kVisibleRows) tag("song.song-end", 8 + kNumberW, kRowsTop + endRow * kRowH, kRepeatW - 4, kRowH - 4);
+        if (songEndRow() >= 0 && endRow >= 0 && endRow < visibleRows()) tag("song.song-end", 8 + kNumberW, kRowsTop + endRow * rowH(), kRepeatW - 4, rowH() - 4);
         tag("song.cells", kColumnsLeft, kRowsTop, tracks * (colW + 1) - 1, rowsH);
     }
 
@@ -1280,13 +1308,13 @@ void SongScreen::drawHeads(SDL_Renderer* r, const Fonts& fonts, int colW, SDL_Co
     }
     if (addColumn() >= 0) {
         const int x = kColumnsLeft + tracks * (colW + 1);
-        outline(r, x, kGridTop, colW, kHeadH, kLine);
-        fonts.within(&Fonts::small, colW > 60 ? "+ TRACK" : "+", colW - 4.f).drawCentered(r, x + colW / 2.f, kGridTop + 14.f, colW > 60 ? "+ TRACK" : "+", kDim);
-        if (column_ == addColumn() && !onMaster_) outline(r, x - 1, kGridTop - 1, colW + 2, kHeadH + 2, cursorColor, kCursorPx);
+        outline(r, x, kGridTop, kAddW, kHeadH, kLine);
+        fonts.small.drawCentered(r, x + kAddW / 2.f, kGridTop + 14.f, "+", kDim);
+        if (column_ == addColumn() && !onMaster_) outline(r, x - 1, kGridTop - 1, kAddW + 2, kHeadH + 2, cursorColor, kCursorPx);
     }
     {
         // MASTER, at the right-hand end: everything, after the tracks are mixed. A head and no cells.
-        const int x = masterX();
+        const int x = masterX(), colW = masterWidth(tracks); // (its own width)
         box(r, x, kGridTop, colW, kHeadH, kPanel2, kLine);
         if (mixing_ && onMaster_) {
             const int db = session_.mixDb(kMasterTrack);
@@ -1306,7 +1334,7 @@ void SongScreen::drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int 
     const int songScenes = project_.sceneCount();
     const int playScene = project_.playScene, playStep = project_.playStep;
     const int scene = top_ + row;
-    const int y = kRowsTop + row * kRowH;
+    const int y = kRowsTop + row * rowH();
     const bool inSong = scene < songScenes;
     const bool playingHere = scene == playScene;
 
@@ -1315,7 +1343,7 @@ void SongScreen::drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int 
 
     // How many times the scene plays, and how far through it is.
     const int rx = 8 + kNumberW;
-    box(r, rx, y, kRepeatW - 4, kRowH - 4, kBg, inSong ? kLine : kPanel);
+    box(r, rx, y, kRepeatW - 4, rowH() - 4, kBg, inSong ? kLine : kPanel);
     const int repeats = project_.repeats[scene];
     std::snprintf(text, sizeof text, "x%d", repeats);
     const bool odd = project_.sceneSteps(scene) != project_.barStartsAt(scene, project_.sceneBars(scene)); // a scene cut short says how many steps it lasts, under its count
@@ -1323,7 +1351,7 @@ void SongScreen::drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int 
     // A held on its count is setting its steps: it says how many, whatever they are, instead of
     // how far through it is (owner, 2026-11-28: cut to 63 steps while playing, and the row said only x1).
     const bool setting = !end && holding_ && column_ == kRepeatColumn && scene == scene_;
-    if (end) drawSongEnd(r, rx + (kRepeatW - 4) / 2, y + (kRowH - 4) / 2, project_.songEnd, project_.songEnd == kSongStop ? kBrass : kDim);
+    if (end) drawSongEnd(r, rx + (kRepeatW - 4) / 2, y + (rowH() - 4) / 2, project_.songEnd, project_.songEnd == kSongStop ? kBrass : kDim);
     else fonts.small.drawCentered(r, rx + (kRepeatW - 4) / 2.f, y + (playingHere || odd || setting ? 6.f : 15.f), text, inSong ? kText : kDim);
     if (!end && ((odd && !playingHere) || setting)) {
         std::snprintf(text, sizeof text, "%d", project_.sceneSteps(scene));
@@ -1335,18 +1363,18 @@ void SongScreen::drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int 
     if (barTiming && !end) fill(r, rx + kRepeatW - 4 - 6, y + 2, 4, 4, kBrass);
     if (playingHere && !setting) {
         // One block per pass, filling as the bar goes by.
-            sceneProgress(r, rx + 4, y + kRowH - 14, kRepeatW - 12, 6, repeats, project_.roundPlaying(), // (looped too)
+            sceneProgress(r, rx + 4, y + rowH() - 14, kRepeatW - 12, 6, repeats, project_.roundPlaying(), // (looped too)
                       project_.barStartsAt(scene, project_.playBar) + playStep, project_.sceneSteps(scene));
     }
     if (column_ == kRepeatColumn && scene == scene_ && !onMaster_) {
-        if (holding_) fill(r, rx + 1, y + 1, (kRepeatW - 6) * repeats / kMaxRepeats, kRowH - 6, faded(kBrass, 110));
-        outline(r, rx - 1, y - 1, kRepeatW - 2, kRowH - 2, cursorColor, kCursorPx);
+        if (holding_) fill(r, rx + 1, y + 1, (kRepeatW - 6) * repeats / kMaxRepeats, rowH() - 6, faded(kBrass, 110));
+        outline(r, rx - 1, y - 1, kRepeatW - 2, rowH() - 2, cursorColor, kCursorPx);
     }
     if (session_.copiedScene() == scene && !end) // the copied scene
-        outline(r, rx + kCopiedInset, y + kCopiedInset, kRepeatW - 4 - 2 * kCopiedInset, kRowH - 4 - 2 * kCopiedInset, kBrass);
+        outline(r, rx + kCopiedInset, y + kCopiedInset, kRepeatW - 4 - 2 * kCopiedInset, rowH() - 4 - 2 * kCopiedInset, kBrass);
     if (sceneHold_ && scene == scene_ && sceneHoldPart_ > 0.f) { // emptying it: red, as a track being deleted
         const float part = sceneHoldPart_ > 1.f ? 1.f : sceneHoldPart_;
-        fill(r, rx + 1, y + 1, static_cast<int>((kRepeatW - 6) * part), kRowH - 6, faded(kStop, 170));
+        fill(r, rx + 1, y + 1, static_cast<int>((kRepeatW - 6) * part), rowH() - 6, faded(kStop, 170));
     }
 
     for (int t = 0; t < tracks; ++t) {
@@ -1359,8 +1387,8 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
     const TrackData& track = project_.tracks[t];
     const int x = kColumnsLeft + t * (colW + 1);
     const bool empty = track.sceneEmpty(scene);
-    if (empty) outline(r, x, y, colW, kRowH - 4, inSong ? kLine : kPanel);
-    else box(r, x, y, colW, kRowH - 4, kPanel, playingHere ? kPurple : kLine);
+    if (empty) outline(r, x, y, colW, rowH() - 4, inSong ? kLine : kPanel);
+    else box(r, x, y, colW, rowH() - 4, kPanel, playingHere ? kPurple : kLine);
 
     // A small picture of the cell across the whole scene. A cell shorter than
     // the scene goes round, so it is drawn again for each pass, a little
@@ -1383,7 +1411,7 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
         // This pass ends where the cell starts over, or where the scene ends.
         const int passEnd = static_cast<int>(16.f * stepW * std::min(sceneBars, (at / cellBars + 1) * cellBars));
         if (empty) continue; // an empty cell is blank: no bar lines, no starts-over line (owner, 2026-12-04)
-        if (again && bar == 0) fill(r, x + 3 + static_cast<int>(at * kSteps * stepW), y + 3, 1, kRowH - 10, faded(kPurple, 150)); // fainter than the line that shows where it is playing
+        if (again && bar == 0) fill(r, x + 3 + static_cast<int>(at * kSteps * stepW), y + 3, 1, rowH() - 10, faded(kPurple, 150)); // fainter than the line that shows where it is playing
         if (track.kind == TrackKind::Drums) {
             const DrumPattern& p = track.drums[scene][bar];
             for (int lane = 0; lane < kDrumLanes; ++lane)
@@ -1400,7 +1428,7 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
             track.notes[scene][bar].render(notes);
             for (const NoteEvent& n : notes) {
                 if (n.velocity <= 0.f) continue;
-                const int ny = y + 4 + (kRowH - 14) * (high - n.pitch) / span;
+                const int ny = y + 4 + (rowH() - 14) * (high - n.pitch) / span;
                 const int from = static_cast<int>((at * kSteps + n.step) * stepW);
                 int w = static_cast<int>(n.length * stepW) - 1;
                 if (from + w > passEnd) w = passEnd - from; // it runs to the end of the pass at most
@@ -1412,10 +1440,10 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
     // Where the cell has got to: a short one goes round under a long scene.
     if (playingHere && playStep >= 0) {
         const int at = project_.playBar * kSteps + playStep; // 16-coords, as the cell is drawn
-        fill(r, x + 3 + static_cast<int>(at * stepW), y + 2, 2, kRowH - 8, kPurple);
+        fill(r, x + 3 + static_cast<int>(at * stepW), y + 2, 2, rowH() - 8, kPurple);
     }
-    if (cellCopied_ && t == copyTrack_ && scene == copyScene_) outline(r, x + kCopiedInset, y + kCopiedInset, colW - 2 * kCopiedInset, kRowH - 4 - 2 * kCopiedInset, kBrass); // the copied cell
-    if (t == column_ && scene == scene_ && !onHead_ && !onMaster_) outline(r, x - 1, y - 1, colW + 2, kRowH - 2, cursorColor, kCursorPx);
+    if (cellCopied_ && t == copyTrack_ && scene == copyScene_) outline(r, x + kCopiedInset, y + kCopiedInset, colW - 2 * kCopiedInset, rowH() - 4 - 2 * kCopiedInset, kBrass); // the copied cell
+    if (t == column_ && scene == scene_ && !onHead_ && !onMaster_) outline(r, x - 1, y - 1, colW + 2, rowH() - 2, cursorColor, kCursorPx);
 }
 
 // The mixer card: A held on a head.
