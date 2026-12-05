@@ -2177,7 +2177,9 @@ A **cell** (one track in one scene) can be **1, 2, 4 or 8 bars** long.
 - **The repeat count is whole passes of the scene.** A four-bar scene at x2
   is eight bars.
 - On the PATTERN screen the grid shows one bar. Run the cursor off the end
-  of step 16 and you are in the next bar; the top bar says **BAR 2 OF 4**.
+  of step 16 and you are in the next bar; the top bar says **BAR 2 OF 4**
+  (**BAR 2/4** while the song plays, in place of the track's name; it follows
+  every change of the count and the bar, on the drum grid and the roll alike).
   On the drum grid the lane's name is always one left of step 1.
 - **Up from the top is the tempo, and left of it the BARS stop**, as the top
   bar draws them (up from the top lane on the drums, from step 1 of bar 1 on

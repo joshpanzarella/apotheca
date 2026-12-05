@@ -206,6 +206,14 @@ session's comes as an SDL event from `app/ios/ios_platform.mm` and is read in th
 - **SDL2 is pinned** to release 2.32.10 by URL and SHA-256 in `cmake/ios.cmake`. To move it, change both. Built
   without HIDAPI (it would ask for Bluetooth); with Metal (`SDL_HINT_RENDER_DRIVER`), landscape
   (`SDL_HINT_ORIENTATIONS`), the home bar hidden (`SDL_HINT_IOS_HIDE_HOME_INDICATOR` 1).
+- **SDL2 is patched for the UIScene life cycle** (`ios/sdl2-uiscene.patch`, applied by FetchContent's
+  `PATCH_COMMAND`). Xcode's newer SDKs refuse to launch an app without scenes ("UIScene life cycle is required");
+  SDL2 never got them, SDL3 did (commit b46e26e65). The patch backports the part that matters: a scene delegate
+  `SDLUIKitSceneDelegate` that starts the program when the scene connects, windows made on that scene, and the
+  orientation read from the scene, not the status bar. The app's life (background, foreground) still comes from
+  SDL2's UIApplication notifications, which iOS still sends, so nothing arrives twice. `ios/Info.plist.in` names the
+  delegate in `UIApplicationSceneManifest`. Moving SDL means re-making the patch (`diff -ruN a/src b/src`).
+  Checked by CI's Simulator launch only; not yet on a phone.
 - **Every `app/*.cpp` is built**, as `scripts/build-handheld.sh` takes them: a new app file needs no line there.
   `app/ios/` is not in the handheld's glob and not in CMake's Linux list.
 - **No tests run on the phone**. `ctest -R phone` holds the shared parts on the desk.

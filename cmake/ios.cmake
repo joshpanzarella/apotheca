@@ -35,7 +35,11 @@ set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 FetchContent_Declare(SDL2
   URL https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz
   URL_HASH SHA256=5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
-  DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+  # A newer iOS SDK will not launch an app without the UIScene life cycle, which SDL2 never got (SDL3 did).
+  # The patch backports it: ios/sdl2-uiscene.patch, docs/dev/ios.md.
+  # Applied once: a reconfigure finds it already in and leaves it.
+  PATCH_COMMAND sh -c "patch -p1 -R -s -f --dry-run -i '${CMAKE_SOURCE_DIR}/ios/sdl2-uiscene.patch' >/dev/null || patch -p1 -i '${CMAKE_SOURCE_DIR}/ios/sdl2-uiscene.patch'")
 FetchContent_MakeAvailable(SDL2)
 
 # ---- the app ----------------------------------------------------------------------------------------------------

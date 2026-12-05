@@ -1543,9 +1543,10 @@ void PatternScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     char context[96], name[24];
     trackName(project_, project_.track, name, sizeof name);
     // Always: which bar is shown reads at a glance, one bar or eight (or the FILL: DRUMS / FILL / SCENE 1).
-    std::snprintf(context, sizeof context, "%s / %s%s / SCENE %d", name, slicing_ ? "SLICES / " : "", Session::cellBarWords(trk(), project_.scene, project_.bar).c_str(),
-                  project_.scene + 1);
-    const TopBar top = topBar(r, fonts, View::Pattern, context, project_);
+    const std::string barWords = Session::cellBarWords(trk(), project_.scene, project_.bar);
+    std::snprintf(context, sizeof context, "%s / %s%s / SCENE %d", name, slicing_ ? "SLICES / " : "", barWords.c_str(), project_.scene + 1);
+    // Too tight (the song playing): the bar, short, in place of the name.
+    const TopBar top = topBar(r, fonts, View::Pattern, context, project_, barWords.c_str(), Session::cellBarShort(trk(), project_.scene, project_.bar).c_str());
     // The tight rows are always at LARGE, whatever TEXT SIZE is: the tempo's box in the top bar
     // and the strip under the grid, whose fields stand at fixed places with a chip under each.
     const Fonts& tight = fonts.fixed();

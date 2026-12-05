@@ -1147,6 +1147,14 @@ std::string Session::cellBarWords(const TrackData& track, int scene, int bar) {
     return text;
 }
 
+std::string Session::cellBarShort(const TrackData& track, int scene, int bar) {
+    if (scene < 0 || scene >= kMaxScenes) return "";
+    if (bar == kFillSlot && track.fillMade(scene)) return track.fillOn(scene) ? "FILL" : "FILL OFF";
+    char text[32];
+    std::snprintf(text, sizeof text, "BAR %d/%d", bar + 1, track.bars[scene]);
+    return text;
+}
+
 const char* Session::fillKeyHint(const TrackData& track, int scene, int bar) {
     if (scene < 0 || scene >= kMaxScenes || track.bars[scene] >= kMaxBars) return nullptr;
     if (!track.fillMade(scene)) return "make fill";
