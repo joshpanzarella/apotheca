@@ -222,9 +222,8 @@ with nothing typed B leaves and saves nothing; 24 letters at most). On one of
 your own its name is typed in already, so **R1 then B saves over it**. Under a
 name taken it replaces that one, and says REPLACED (SAVED AS for a new one);
 while the name typed is taken, the keys' title says B REPLACES THE PRESET:
-CANNOT BE UNDONE. While a recording waits or runs, R1 stops it instead, here
-as on every box. **L3 (the stick pressed in) records on every box, PRESET too**,
-and stops a recording as R1 does.
+CANNOT BE UNDONE. **L3 (the stick pressed in) records on every box, PRESET too**,
+and stops a recording on every box. R1 does neither: L3 is the one record key.
 A preset is kept as `NAME.sampler` in `presets` beside the program.
 
 **A multisample**: where the files beside the picked one spell notes in
@@ -336,14 +335,14 @@ column. It opens in the folder of the recording that is on, on it.
 | Up / down | The next in the column. A recording goes on **at once**: with the song playing you hear it in the beat; stopped, **half of it plays** (from where it plays from: the sampler's START), and it stops as soon as the cursor moves on. Held: a steady pace, faster after a second and a half, and faster again after three and a half |
 | The stick | Big moves: sixty rows a second as soon as it is pushed, however far (at STICK SPEED 75%; it scales with the setting). Going by that fast, the one you stop on goes on, not each one passed |
 | Left / right | Out to the folder this one is in / into the folder under the cursor |
-| **L1 / R1** | A page up / down. (With nothing at all on the card, R1 records: below) |
+| **L1 / R1** | A page up / down |
 | **Hold R1** | On a recording: **carry it**. Keep R1 down and steer (D-pad, stick, L1) to a folder, or into one; let go and it is there. The top line says where it would go. Let go on a row of SAMPLES that is no folder: out of every folder. **B with R1 held calls it off** |
 | A | On a recording: keep it (one step of SELECT + B, however many you passed on the way). On a folder: into it. On **+ NEW FOLDER**: type its name (A types, Y deletes a letter, **B makes the folder and leaves**, as START does; with nothing typed B leaves and makes none) |
 | B | **A tap**: put back what was there before the list opened, a lane's cut (EDIT's START and END) with it. On a recording or a folder (where holding B deletes), only a quick tap does: held longer than a quarter of a second, or with another button pressed meanwhile, letting go does nothing and the list stays where it is |
 | X | **While it is still playing: it plays on to its end.** Nothing playing: hear it again; **held, it plays until you let go**, or to its end; a tap plays a moment |
 | **Hold B** | For a second: **delete** the recording under the cursor from the handheld (a bad catch, a take not wanted). Lanes that were using it go back to their drum. Or an **empty folder**: one with anything in it is never deleted. Let go before the bar is full and nothing happens |
-| Y / R1 | **With nothing on the card at all** (no recording, no folder), the list says where recordings come from: **Y catches the last bars and R1 records**, as on the page it was opened from. The list closes as a tap of B closes it |
-| L3 (the stick pressed in) | **Records, whatever is on the card**: the list closes as a tap of B closes it, and the recording starts as R1's does on the page it was opened from |
+| Y | **With nothing on the card at all** (no recording, no folder), the list says where recordings come from: **Y catches the last bars and L3 records**, as on the page it was opened from. The list closes as a tap of B closes it |
+| L3 (the stick pressed in) | **Records, whatever is on the card**: the list closes as a tap of B closes it, and the recording starts as it does on the page it was opened from |
 | START | Play / stop, with the list still open |
 
 **Folders.** Folders inside `samples` (kicks, breaks, vocals...), and
@@ -635,11 +634,8 @@ the buttons are let go, any button puts it away (that press does nothing
 else), or it goes by itself after four seconds.
 
 What the shoulder buttons did on the way to all four is put back: the tab, a
-bar, a cell or a scene copied (or a copy cleared) by the R1 among them, and
-**a recording that R1 began** (R1 pressed first on a
-kit lane, the sampler or CLOUD's RECORDING) is called off, and nothing of it is
-kept. A recording that was already running when R1 went down first is ended by
-that R1, as any R1 ends it, and kept. **Name keys that R1 opened on the way**
+bar, a cell or a scene copied (or a copy cleared) by the R1 among them.
+A recording is left as it was (R1 neither starts nor stops one: L3 does). **Name keys that R1 opened on the way**
 (R1 first on PRESET) are closed again, nothing saved; keys that were up
 before the panic stay up with what was typed.
 
@@ -1658,12 +1654,9 @@ track makes a sound at once.
 - **Pick its recording on SOURCE, the first page**: the first stop is
   RECORDING. A opens the list of recordings (the same list as the sampler's:
   folders, a preview as you go, X to hear); **hold A + UP / DOWN** steps to the
-  next one, heard at once (B with A still held: the one you started on). **R1 there records** a new one (as the sampler's
-  R1; elsewhere R1 turns the page). ADVANCED opens on POSITION the first time,
-  and a page turn never lands on RECORDING, so R1 records only once you have
-  moved onto it. **While a take waits or runs, R1 stops it** on any page and
-  any box (but with X held on a macro, R1 is its MOD's, as ever). **L3 (the stick pressed in) records from any page
-  and box**, and stops it again (not while X holds a macro's MOD). **Y on SOURCE is CATCH**: the last bars the
+  next one, heard at once (B with A still held: the one you started on). R1 turns the page, here as on every page.
+  ADVANCED opens on POSITION the first time, and a page turn never lands on RECORDING. **L3 (the stick pressed in)
+  records** a new one from any page and box, and stops it again (not while X holds a macro's MOD). **Y on SOURCE is CATCH**: the last bars the
   song played become this track's recording, as the kit's Catch (hold Y + a direction picks the bars and what;
   SELECT + B puts back the one it had). B in the list leaves the
   recording as it was. "THE BUILT-IN TONE" at the top of the list is none.
@@ -1850,7 +1843,7 @@ is one L1 from OSC.
 | A (a tap) | the list of recordings (MORPH: PICK ITS RECORDING); each one you land on is heard at middle C |
 | Hold A + UP / DOWN | the next or the one before, heard at once when stopped |
 | B with A held | puts back the recording it had when A went down |
-| R1 | RECORD from the input (again to stop). **L3** (the stick pressed in) does the same from any page |
+| L3 (the stick pressed in) | RECORD from the input (again to stop), from any page |
 | Y | CATCH: the last bar the song played (hold Y + LEFT / RIGHT for 1, 2 or 4 bars, + UP / DOWN for the mix or one track) |
 
 Picking a recording puts TABLE A on OWN when neither A nor B is on it, so you
@@ -2640,7 +2633,7 @@ A few things mean one thing everywhere:
 | Hold R1 | On an empty step: paint as you drag. On a note or a chord: carry it anywhere in the cell (B puts it back). On SONG (a tap): copy a cell; R1 on another cell pastes it there, and the copy is cleared |
 | Y | The screen's own job: chance, a chord, a mute, a catch, a roll of the dice. Held on one of FX's lines, up / down moves the effect |
 | L2 / R2 | The tabs, round the ends (L2 on SONG is SET) |
-| **L3** (press the stick in) | **RECORD, wherever there is something to record.** On PADS, the drum grid and the piano roll: from stopped, RECORD for one take and then play (COUNT IN counts you in); playing, RECORD on or off. On a kit's lane, the sampler, CLOUD and MORPH (any page), and the list of recordings: record from the input, again to stop, as R1 does there (R1 still does). Elsewhere (SONG, FX, MOD, SET, another synth) nothing. Only where the controls setup learned it (it asks for it after the stick) |
+| **L3** (press the stick in) | **RECORD, wherever there is something to record.** On PADS, the drum grid and the piano roll: from stopped, RECORD for one take and then play (COUNT IN counts you in); playing, RECORD on or off. On a kit's lane, the sampler, CLOUD and MORPH (any page), and the list of recordings: record from the input, again to stop. **The only record key**: R1 records nothing (owner, 2026-12-05). Elsewhere (SONG, FX, MOD, SET, another synth) nothing. Only where the controls setup learned it (it asks for it after the stick) |
 | SELECT + something | Things about the whole song: undo, tempo, volume, WRITE, the scene's length, the next scene |
 
 A held D-pad runs at one of three speeds on every screen, after a moment's
@@ -3169,11 +3162,10 @@ to catch. The choice stays until you change it (it is not saved with the song).
 - **A catch is a stereo file** (two channels, 16-bit, 48 kHz), left and right as they were heard, always: even one with
   nothing off the middle (both sides the same) stays two channels.
 
-**R1 is Record.** (One channel: the input is taken as one.) With a USB microphone or audio interface plugged into the
-USB-C port: R1 on a lane starts it waiting for sound, so there is no silence
-on the front. R1 again stops it, on any lane or box and on the KIT stop; it
-stops by itself at twenty seconds. **L3 (the stick pressed in) is the same button**: it starts one on a lane and
-stops it anywhere, the KIT stop too. Silence
+**L3 (the stick pressed in) is Record.** (One channel: the input is taken as one.) With a USB microphone or audio
+interface plugged into the USB-C port: L3 on a lane starts it waiting for sound, so there is no silence
+on the front. L3 again stops it, on any lane or box and on the KIT stop; it
+stops by itself at twenty seconds. Silence
 on the end is trimmed, a quiet take is brought up, and it is saved as
 `rec 1.wav`, `rec 2.wav`... in `samples/recorded` and put on the lane. The sampler has the same
 button. Not tried on the handheld yet: it depends on the firmware seeing the

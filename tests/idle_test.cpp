@@ -410,9 +410,9 @@ void theSession(Rig& rig, const std::string& samples) {
 
     rig.part = "the kit: a recording made";
     rig.byHand([&] { s.useAudioInput(&mic); });
-    rig.press(R1); // waiting for sound, then recording
+    rig.press(SDLK_3); // L3: waiting for sound, then recording
     rig.run(1500);
-    rig.press(R1); // stopped: RECORDED AS ...
+    rig.press(SDLK_3); // L3 again: stopped, RECORDED AS ...
     rig.run(3500);
 
     rig.part = "the list of recordings, passed over";

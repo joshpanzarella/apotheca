@@ -1561,7 +1561,7 @@ void testTheKitStopSideways() {
     drawn();
     CHECK(canvas.is(arrowRight, mid, ui::kDim) && !canvas.is(boxX - 1, mid, ui::kTeal)); // off the stop: dim, no outline
     // Lane 1 says UP kit (where up leads to the stop), and fits in every column; lane 2 does not.
-    const ui::Hint lane1[] = {{"HOLD A", "source"}, {"B", "built in"}, {"Y", "catch"}, {"R1", "record"}, {"START", "play"}, {"UP", "kit"}};
+    const ui::Hint lane1[] = {{"HOLD A", "source"}, {"B", "built in"}, {"Y", "catch"}, {"L3", "record"}, {"START", "play"}, {"UP", "kit"}};
     // Every column on lane 1 fits with it: a built-in drum, a recording (L1 slices), a synth voice, stopped and playing.
     for (int source = 0; source < 3; ++source)
         for (bool playing : {false, true}) {

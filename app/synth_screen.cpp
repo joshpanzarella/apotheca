@@ -452,13 +452,6 @@ void SynthScreen::onButton(const ButtonEvent& event, const Input& input) {
         }
         catchKey_.spoil();
     }
-    // CLOUD: while a take waits or runs, R1 stops it from any page and stop, before SAVE on PRESET and a page
-    // turned (gesture audit G34: off RECORDING R1 turned the page and the take ran on). Not while X holds a
-    // macro's MOD: R1 is the MOD's there (its PHASE, LENGTH or SPEED), as the kit's EDIT and VOICE keep theirs.
-    if (b == Button::R1 && event.down && spec_.recording && session_.recordingNow()) {
-        session_.toggleRecording(project_.track, 0);
-        return;
-    }
     // A tap of A on CLOUD's RECORDING: the list of recordings. Held, it turns to the next one.
     if (b == Button::A && onRecording()) {
         if (!event.down && holding_ && !stepped_) openPicker();
@@ -544,8 +537,6 @@ void SynthScreen::onButton(const ButtonEvent& event, const Input& input) {
             setMacro(cursor_ - kFirstMacro, 0.5f);
             session_.setWriting(writing);
         }
-    } else if (b == Button::R1 && onRecording() && !holding_) {
-        record();
     } else if (b == Button::R1 && page_ == 0 && cursor_ == kPreset && !holding_) {
         // Save the sound: the keys come up to name it. On one of the player's own its name is typed in, so
         // R1 then B saves over it.
@@ -559,8 +550,7 @@ void SynthScreen::onButton(const ButtonEvent& event, const Input& input) {
     }
 }
 
-// L3 (owner, 2026-12-05): on an instrument that plays a recording (CLOUD, MORPH), records as R1 does on RECORDING,
-// from any page and stop (A not held) and from the list of recordings; while a take waits or runs it stops it. The
+// L3 (owner, 2026-12-05): on an instrument that plays a recording (CLOUD, MORPH), records, from any page and stop (A not held) and from the list of recordings; while a take waits or runs it stops it. The
 // automation lane and a MOD held with X keep their buttons. Another instrument has nothing to record: nothing.
 void SynthScreen::recordKey() {
     followTrack(); // (as a press: the place is the track's up)
@@ -976,7 +966,7 @@ void SynthScreen::drawMainHints(SDL_Renderer* r, const Fonts& fonts) const {
         if (cursor_ == kAdvanced) hint("A", "open");
         else hint("HOLD A", cursor_ < kFirstMacro ? "change" : "turn");
         if (onMacro()) hint("A", "lane"); // (a tap: the step editor)
-        if (cursor_ == kPreset) hint("R1", spec_.recording && session_.recordingNow() ? "stop" : "save");
+        if (cursor_ == kPreset) hint("R1", "save");
         if (cursor_ == kPreset && onOwnPreset()) hint("HOLD B", "delete this preset");
         if (cursor_ >= kFirstMacro && cursor_ < kAdvanced) hint("B", "back to the middle");
         // (Where the bar has room for it with nothing left out. The help card says it everywhere.)
@@ -1101,13 +1091,13 @@ void SynthScreen::drawAdvancedHints(SDL_Renderer* r, const Fonts& fonts) const {
     } else if (onRecording()) {
         hint("A", "list");
         hint("HOLD A", "next");
-        hint("R1", session_.recordingNow() ? "stop" : "record");
+        hint("L3", session_.recordingNow() ? "stop" : "record");
         hint("Y", "catch");
         hint("B", "main");
     } else {
         hint("HOLD A", "change");
-        if (spec_.recording && session_.recordingNow()) hint("L1", "page"), hint("R1", "stop"); // (R1 stops the take: G34)
-        else hint("L1 R1", "page");
+        hint("L1 R1", "page");
+        if (spec_.recording && session_.recordingNow()) hint("L3", "stop"); // (L3 stops the take from any page: G34)
         hint("B", "main");
         hint("START", project_.playing ? "stop" : "play");
     }

@@ -575,7 +575,7 @@ public:
     void useAudioInput(AudioInput* input) { input_ = input; }
     Rec toggleRecording(int track, int lane); // what it is doing now
     Rec recording() const { return rec_; }
-    void dropRecording(); // a recording under way called off, its take thrown away (the panic: one R1 began on the way)
+    void dropRecording(); // a recording under way called off, its take thrown away (another song, the track changed)
     float recordSeconds() const { return recorder_.seconds(); }
     float recordLevel() const { return recorder_.level(); }
     // What the input has heard, newest last (the phone's SCOPE at INPUT): only while a recording is open (waiting or

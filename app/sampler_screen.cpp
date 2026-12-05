@@ -305,12 +305,6 @@ void SamplerScreen::onButton(const ButtonEvent& event, const Input& input) {
         }
         catchKey_.spoil();
     }
-    // While a take waits or runs, R1 stops it from any stop, before PRESET's SAVE (gesture audit G34: there
-    // R1 opened the name keys and the take ran on).
-    if (b == Button::R1 && event.down && session_.recordingNow()) {
-        session_.toggleRecording(project_.track, 0);
-        return;
-    }
     if (b == Button::A) {
         if (!event.down && holding_ && !stepped_ && stop_ == 0) openPicker(); // a plain tap on SOUND: the list
         if (!event.down && holding_ && !stepped_ && stop_ == kPictureStop) { // ...on the picture: EDIT
@@ -354,15 +348,11 @@ void SamplerScreen::onButton(const ButtonEvent& event, const Input& input) {
         } else setSetting(stopSetting(), sampler::settingDefault(stopSetting()));
     } else if (b == Button::Y && !holding_) {
         catchKey_.down(); // (CATCH on its let go, if nothing was chosen meanwhile)
-    } else if (b == Button::R1 && !holding_) {
-        if (stop_ == kPresetStop) {
-            // Save the sound: the keys come up to name it, on one of the player's own with its name typed in
-            // (R1 then B saves over it).
-            const int now = session_.samplerPresetOf(project_.track);
-            keys_.open(now >= 0 ? session_.samplerPresets()[static_cast<std::size_t>(now)].name : "", kPresetNameLength);
-            return;
-        }
-        record();
+    } else if (b == Button::R1 && !holding_ && stop_ == kPresetStop) {
+        // Save the sound: the keys come up to name it, on one of the player's own with its name typed in
+        // (R1 then B saves over it). (R1 recorded on the other stops until L3 became the only record key.)
+        const int now = session_.samplerPresetOf(project_.track);
+        keys_.open(now >= 0 ? session_.samplerPresets()[static_cast<std::size_t>(now)].name : "", kPresetNameLength);
     } else if (b == Button::L1 && !holding_) {
         const bool on = !project_.tracks[project_.track].samplerChop;
         session_.setSamplerChop(project_.track, on);
@@ -375,8 +365,8 @@ void SamplerScreen::onButton(const ButtonEvent& event, const Input& input) {
     }
 }
 
-// L3 (owner, 2026-12-05): records as R1 does (A not held), and on PRESET too, where R1 saves; from the list of
-// recordings; while a take waits or runs it stops it. EDIT keeps its buttons, as it keeps R1. (The name keys have
+// L3 (owner, 2026-12-05): records (A not held), from any stop and from the list of recordings; while a take waits
+// or runs it stops it. The only record key: R1 is PRESET's SAVE and nothing else here. EDIT keeps its buttons, as it keeps R1. (The name keys have
 // every button: the App never sends L3 then.)
 void SamplerScreen::recordKey() {
     if (picker_.isOpen()) {
@@ -672,7 +662,7 @@ void SamplerScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         const bool own = const_cast<Session&>(session_).samplerPresetOf(project_.track) >= 0;
         if (own) hint("HOLD B", "delete this preset");
         hint("Y", "catch");
-        hint("R1", session_.recordingNow() ? "stop" : "save");
+        hint("R1", "save");
         hint("L1", "chop");
         if (!own) hint("START", project_.playing ? "stop" : "play");
     } else if (stop_ == kPictureStop) {
@@ -680,14 +670,14 @@ void SamplerScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         hint("HOLD A", "loop start");
         hint("B", "default");
         hint("Y", "catch");
-        hint("R1", session_.recordingNow() ? "stop" : "record");
+        hint("L3", session_.recordingNow() ? "stop" : "record");
         hint("START", project_.playing ? "stop" : "play");
     } else {
         // SOUND: a tap of A opens the list of recordings, as the KIT's SOUND (hint audit, 2026-11-28); held it steps them.
         hint(stop_ == 0 ? "A" : "HOLD A", stop_ == 0 ? "pick from list" : "turn");
         hint("B", stop_ == 0 ? "none" : "default");
         hint("Y", "catch");
-        hint("R1", session_.recordingNow() ? "stop" : "record");
+        hint("L3", session_.recordingNow() ? "stop" : "record");
         hint("L1", "chop");
         hint("START", project_.playing ? "stop" : "play");
     }

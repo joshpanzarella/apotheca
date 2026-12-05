@@ -615,8 +615,9 @@ void testTheListByItself() {
 // B is a TAP only where holding it deletes (gesture audit G42): let go within kTapMs with nothing pressed meanwhile, the
 // list closes and what was on before goes back on. Held longer (a delete called off by letting go early), or with
 // another button pressed meanwhile, nothing happens: the list stays, on its row, with what is on. Where holding B does
-// nothing (the first row), B is the tap however it is let go, as it was. With nothing at all on the card, Y and
-// R1 close the list as the tap does, and catch a bar / record, as its words say; anywhere else they are as they were.
+// nothing (the first row), B is the tap however it is let go, as it was. With nothing at all on the card, Y closes
+// the list as the tap does and catches a bar, as its words say (L3 records: recordKey); anywhere else Y is as it was.
+// R1 records nothing anywhere (2026-12-05: L3 is the only record key).
 void testBIsATapAndTheEmptyList() {
     SamplePicker list;
     Input input;
@@ -707,7 +708,8 @@ void testBIsATapAndTheEmptyList() {
     key(B, false);
     CHECK(list.isOpen());
 
-    // Nothing on the card: Y closes the list as the tap does, then catches; R1 the same, then records.
+    // Nothing on the card: Y closes the list as the tap does, then catches; L3 the same, then records. R1 records
+    // nothing.
     used.clear();
     caught = recorded = 0;
     jobs.makeFolder = [&](const std::string&) { return Job::Done; }; // (+ NEW FOLDER: a second row to move to)
@@ -722,9 +724,10 @@ void testBIsATapAndTheEmptyList() {
     key(Y, false);
     list.open({}, {}, "", "TITLE", "FIRST", jobs);
     frames(1);
-    key(R1, true);
+    key(R1, true), key(R1, false);
+    CHECK(list.isOpen() && recorded == 0);
+    CHECK(list.recordKey());
     CHECK(!list.isOpen() && recorded == 1 && caught == 1);
-    key(R1, false);
     // Anything on the card, a recording or only a folder: Y does nothing and R1 pages, as before.
     list.open(names, {}, "take 1", "TITLE", "FIRST", jobs);
     frames(1);
@@ -746,9 +749,10 @@ void testBIsATapAndTheEmptyList() {
     CHECK(list.isOpen() && list.cursor() == 1 && caught == 1 && recorded == 1);
 }
 
-// The kit's list with nothing on the card: its hints say Y catch and R1 record, and they do what the lane's Y and R1
+// The kit's list with nothing on the card: its hints say Y catch and L3 record, and they do what the lane's Y and L3
 // do (nothing played: NOTHING TO CATCH; no input here: NO INPUT FOUND), the list closed. Anywhere else, the page.
 void testTheEmptyListCatchesAndRecords() {
+    const SDL_Keycode L3 = SDLK_3;
     Card card;
     Rig rig(card);
     Canvas canvas, want;
@@ -764,14 +768,14 @@ void testTheEmptyListCatchesAndRecords() {
     };
     rig.tap(A);
     CHECK(rig.list().isOpen() && rig.on(Kind::First, ""));
-    const ui::Hint empty[] = {{"A", "keep it"}, {"B", "as it was"}, {"Y", "catch"}, {"R1", "record"}};
+    const ui::Hint empty[] = {{"A", "keep it"}, {"B", "as it was"}, {"Y", "catch"}, {"L3", "record"}};
     CHECK(barIs(empty, 4) && rig.hintsFit(canvas));
     rig.tap(Y);
     rig.frames(1);
     CHECK(!rig.list().isOpen() && rig.app.kit().said() == "NOTHING TO CATCH: PLAY SOMETHING FIRST");
     rig.tap(A);
     CHECK(rig.list().isOpen());
-    rig.tap(R1);
+    rig.tap(L3);
     rig.frames(1);
     CHECK(!rig.list().isOpen() && rig.app.kit().said().find("NO INPUT FOUND") == 0);
     // The sampler's list (A on SOUND) and CLOUD's (A on RECORDING): the same, each with its own screen's words.
@@ -788,7 +792,7 @@ void testTheEmptyListCatchesAndRecords() {
     CHECK(!sampled.isOpen() && rig.app.sampler().said() == "NOTHING TO CATCH: PLAY SOMETHING FIRST");
     rig.tap(A);
     CHECK(sampled.isOpen());
-    rig.tap(R1);
+    rig.tap(L3);
     rig.frames(1);
     CHECK(!sampled.isOpen() && rig.app.sampler().said().find("NO INPUT FOUND") == 0);
     rig.app.project().track = 2;
@@ -802,7 +806,7 @@ void testTheEmptyListCatchesAndRecords() {
     CHECK(!clouded.isOpen() && rig.app.cloud().said() == "NOTHING TO CATCH: PLAY SOMETHING FIRST");
     rig.tap(A);
     CHECK(clouded.isOpen());
-    rig.tap(R1);
+    rig.tap(L3);
     rig.frames(1);
     CHECK(!clouded.isOpen() && rig.app.cloud().said().find("NO INPUT FOUND") == 0);
     // A recording on the card: the page, as before.

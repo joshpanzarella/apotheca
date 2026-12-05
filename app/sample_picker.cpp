@@ -369,10 +369,10 @@ void SamplePicker::onButton(const ButtonEvent& event, bool playing) {
         return;
     }
     if (event.down && b != Button::B && bHolds_) bDown_ = false; // another button while B is held to delete: its let-go is no tap
-    // Nothing on the card: the list's words say Y catches a bar and R1 records. The list closes as B's tap
-    // closes it, and the screen that opened it does that.
-    if (event.down && nothing() && !r1Down_ && ((b == Button::Y && jobs_.catchBar) || (b == Button::R1 && jobs_.record))) {
-        const std::function<void()> job = b == Button::Y ? jobs_.catchBar : jobs_.record;
+    // Nothing on the card: the list's words say Y catches a bar (and L3 records: recordKey). The list closes as
+    // B's tap closes it, and the screen that opened it does that.
+    if (event.down && nothing() && !r1Down_ && b == Button::Y && jobs_.catchBar) {
+        const std::function<void()> job = jobs_.catchBar;
         putBack();
         job();
         return;
@@ -702,7 +702,7 @@ void SamplePicker::draw(SDL_Renderer* r, const Fonts& fonts) const {
     const int ux = cursorFirst() ? kMidX : kRightX, uw = cursorFirst() ? kMidW : kRightW;
     if (all_.empty() && dirs_.empty()) {
         fonts.small.draw(r, kMidX + 10.f, kRowsY + count() * kRowH + 8.f, "No recordings yet. Send .wav files over the WiFi page,", kDim);
-        fonts.small.draw(r, kMidX + 10.f, kRowsY + count() * kRowH + 24.f, "catch a bar with Y, or record with R1.", kDim);
+        fonts.small.draw(r, kMidX + 10.f, kRowsY + count() * kRowH + 24.f, "catch a bar with Y, or record with L3.", kDim);
     } else if (row && row->kind == Kind::Folder) {
         const FolderSet* set = folderSet(row->name);
         if (set && !cursorFirst()) {
@@ -736,10 +736,10 @@ void SamplePicker::draw(SDL_Renderer* r, const Fonts& fonts) const {
         return;
     }
     // (On a recording L1 / R1's page gives its place to HOLD R1: the bar holds five. With nothing on the card there
-    // is nothing to page through: Y and R1 are what the list's words say.)
+    // is nothing to page through: Y and L3 are what the list's words say.)
     const bool carries = this->carries(row), none = nothing();
     const Hint list[] = {{"A", !row ? nullptr : folder ? (folderSet(row->name) ? "pick it" : "open") : fresh ? "name it" : "keep it"}, {"B", "as it was"}, {flat() ? nullptr : row ? "LEFT / RIGHT" : "LEFT", row ? "out, in" : "out"},
-                         {row && !carries && !(none && jobs_.record) ? "L1 / R1" : nullptr, "page"}, {none && jobs_.catchBar ? "Y" : nullptr, "catch"}, {none && jobs_.record ? "R1" : nullptr, "record"},
+                         {row && !carries && !(none && jobs_.record) ? "L1 / R1" : nullptr, "page"}, {none && jobs_.catchBar ? "Y" : nullptr, "catch"}, {none && jobs_.record ? "L3" : nullptr, "record"},
                          {"HOLD R1", carries ? "carry" : nullptr}, {"HOLD B", recording || (folder && emptyFolder(*row)) ? "delete it" : nullptr}};
     hints(r, fonts, list, 8);
 }
