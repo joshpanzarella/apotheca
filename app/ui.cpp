@@ -82,6 +82,18 @@ SDL_Color faded(SDL_Color c, int alpha) {
     return c;
 }
 
+SDL_Color mixed(SDL_Color a, SDL_Color b, float part) {
+    const auto one = [&](Uint8 x, Uint8 y) { return static_cast<Uint8>(std::lround(x + (static_cast<float>(y) - x) * part)); };
+    return {one(a.r, b.r), one(a.g, b.g), one(a.b, b.b), a.a};
+}
+
+void tintForTab(View view) {
+    const SDL_Color accent = tabAccent(view); // (a copy: the accent is one of gTheme's own)
+    gTheme.line = mixed(gTheme.line, accent, kTintLine);
+    gTheme.panel = mixed(gTheme.panel, accent, kTintPanel);
+    gTheme.panel2 = mixed(gTheme.panel2, accent, kTintPanel);
+}
+
 // ---- THE LOADING MARK (loading.hpp) ------------------------------------------------------------------
 std::string loadingWords(const Loading& l) { return l.what && l.what[0] ? std::string("LOADING ") + l.what : std::string("LOADING"); }
 

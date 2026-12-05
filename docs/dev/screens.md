@@ -1030,6 +1030,22 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (7 or more). Checked in all ten themes by `themeviews` and by `theme_test` `testEachTabHasItsAccent`
   (which accent per tab, the foot across, the lit tab where it should be, neighbours differ); `modtab_test`
   finds each lit tab by its accent. Stills before and after: Brown and Solarized, LARGE and XL.
+- **THE TAB'S TINT and FX's group colours** (owner, 2026-12-05: "I feel like the FX screen does not have enough
+  visual differentiation within the theme. it looks like it's all one color. I would like a little more
+  differentiation throughout the app ... subtle, but more than there is now"). Two things, still no shape, size or
+  place changed:
+  - **Every tab's boxes lean to its accent** (`ui::tintForTab`, called by `App::draw` after `useTheme`): kLine
+    moves `kTintLine` (32%) of the way to the tab's accent, kPanel and kPanel2 `kTintPanel` (6%). One place, so
+    every screen of a tab wears it, the top bar and the dials' tracks included. SET's accent is the lettering, so
+    its boxes go a little lighter (darker on a light theme). The ten names are still the only colours:
+    `mixed()` (ui.hpp, once side_panel's own) makes a colour of two of them.
+  - **FX's three groups each wear a colour** on a 2-pixel edge inside the left of each line (`groupEdge`, kGroupEdgeAlpha
+    190) and on its tag (the dim lettering 55% toward it), and on the pane's heading box while one of its lines is
+    picked: the track's lines teal, the buses' purple (what every track shares), the master's brass. The cursor stays
+    teal on all of them.
+  - `theme_test`'s colour check knows the tints (`drawnOf`: the ten and twelve tinted surfaces);
+    `testTheTabsTint` pins the tint on every tab and the FX edges, in every theme (four mutants caught). The pane's
+    edge and the tags are seen in stills only. **Not seen on the handheld**: desk stills, Brown and Solarized.
 - **The SET page is five groups under headings, and shows as many rows as fit** (owner, 2026-11-17:
   "enough rows now"; `SettingsScreen::Row`, `groupOf`, `groupName`): SONG (TEMPO, CHORD PACK, KEY,
   SCALE, TRACK NAME, BOUNCE), PLAYING (CLICK, COUNT IN, MUTES, RECORD), LOOK (TEXT SIZE, THEME, PIANO
