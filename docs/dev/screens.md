@@ -1187,6 +1187,12 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   while the song plays the scene on screen; never while a button is held or the stick pushed, nor
   `kFollowRestMs` (1.5 s) after, so a bar looked at by hand stays until the playhead next enters a bar.
   The cursor keeps its step.
+  **The bar the song starts in is always shown** (owner, 2026-12-05: "if I am editing the last bar in an 8 bar
+  cell and I press play, I think the view should move to where the playhead is (so the first bar) ... it does it
+  for other bars, just not 1"). START itself is a button held, so the rest above kept bar 1 from being shown and
+  only bar 2 was. Now the first bar entered after the song starts here (or comes into this scene) is shown at once,
+  START held or not; the bars after keep the rest. Back to the last bar: hold L1 + UP (round the ends). The FILL
+  looked at by hand still holds (below). `follow_test` `testTheRule`, `testTheFirstBarOnBothGrids`.
   **A cell's FILL looked at by hand holds the view still** (F2-fill-screens, 2026-11-25: the plan's question 3,
   "Should it hold still on the FILL instead (recommended)?", approved with the plan; the rule's change is
   Claude's, open to the owner). The rule above, quoted: "a bar looked at by hand stays until the playhead next

@@ -3,7 +3,8 @@
 // the view to the next set of steps"). While the song plays the scene on screen, the drum grid (and its
 // slice view) and the piano roll show each bar of the cell as the playhead comes into it; the cursor
 // keeps its step. Never while the player is at the controls: a button held or the stick pushed, and
-// kFollowRestMs after, so a bar looked at by hand stays until the playhead next comes into a bar.
+// kFollowRestMs after, so a bar looked at by hand stays until the playhead next comes into a bar; but the bar
+// the song starts in (or comes into this scene in) is always shown, START pressed or not.
 // One rule for both grids (tests/follow_test.cpp).
 // A cell's FILL looked at by hand holds the view still (fills-ideas.md question 3, the owner approved the plan
 // 2026-11-25; Claude's pick, recorded in docs/dev/screens.md): while the player has put the view on the FILL, it
@@ -30,11 +31,14 @@ public:
             last_ = -1;
             return -1;
         }
-        const bool entered = playingBar != last_;
+        const bool entered = playingBar != last_, starts = last_ < 0;
         last_ = playingBar;
         if (!entered) return -1;
         if (onFill && put_ < 0) return -1; // the FILL, looked at by hand: the view holds still on it
-        if (touched_ && nowMs - touchedMs_ < kFollowRestMs) return -1;
+        // THE FIRST BAR (owner, 2026-12-05: "if I am editing the last bar in an 8 bar cell and I press play, I think
+        // the view should move to where the playhead is"): the bar the song starts in here is shown whatever was
+        // pressed (START itself was, a moment ago); the rest is for the bars after it.
+        if (!starts && touched_ && nowMs - touchedMs_ < kFollowRestMs) return -1;
         put_ = playingBar;
         return playingBar;
     }
