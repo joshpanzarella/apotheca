@@ -1242,11 +1242,16 @@ void testTheOtherScreens() {
     project.tracks[2].muted = true;
     project.tracks[3].solo = true;
     session.setCellBars(1, 0, 4);
+    {
+        NoteEvent& n = project.tracks[1].notes[0][0].notes[0]; // something in it: an EMPTY cell of four bars says 4
+        n.pitch = 60, n.step = 0, n.length = 4.f, n.velocity = 0.8f; // in its middle (owner, 2026-12-05)
+    }
     rig.frames(2);
     holds(rig, "SONG, twelve tracks with long names");
     {
         // Track 4's number on its narrow head (beside the S or M mark) is at LARGE whatever is chosen; the scene's own
-        // number 4 follows the setting. A four-bar cell has no count over its little picture (owner, 2026-11-14).
+        // number 4 follows the setting. A four-bar cell with notes has no count over its little picture (owner,
+        // 2026-11-14).
         int held = 0, follows = 0;
         for (const textfit::Text& t : lastXl.texts)
             if (t.words == "4") (t.cap == screens().at[kTextLarge]->small.capHeight() ? held : follows) += 1;

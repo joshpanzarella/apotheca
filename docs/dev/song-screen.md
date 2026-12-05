@@ -280,3 +280,14 @@ master button doesn't have to be so big as well".
   below the last, so back up where every row fits the list shows from the top.
 - Tests read the boxes (`cellBox`, `repeatBox`, `headRect`), not numbers: `app_test`, `mixer_test`, `songend_test`
   (the row past the end is no longer drawn), `nextscene_test`.
+
+## An empty cell's length (owner, 2026-12-05)
+
+- With an empty cell's bar lines gone (2026-12-04), its length showed nowhere outside the grids: "there is no way to
+  tell how many bars it has unless you click into it". **An empty cell longer than a bar now says it in its middle,
+  dim, in the fixed small lettering**: `2 BARS`, or the number alone where the column is too narrow (twelve tracks).
+- **One bar says nothing** (it is the usual: a "1" in every blank cell would be noise), and **a cell with something
+  in it says nothing** (the corner count hid the notes: owner, 2026-11-14; its picture shows the passes).
+- `SongScreen::drawCell` (it takes the fonts now). `copyscene_test` `testEmptyCellBars`: the words, the count
+  following the length, one bar blank, a full cell blank, twelve tracks the number alone inside its own cell.
+  Three mutants killed (no `> 1`, no `empty`, no narrow fallback).
