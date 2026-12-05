@@ -428,7 +428,7 @@ void Session::update(Uint32 nowMs) {
     writePending(); // hits and keys played in a step's second half, for the step that has now begun
     // AT END STOP: the engine has stopped the playing it was last sent, by itself, at the song's end.
     if (project.playing && playsSent_ != 0 && engine.songEnded() == playsSent_) project.playing = false;
-    if (takeOnly_ && !project.playing) setMidiRecording(false); // a held START's take ends however it stopped (its end, a load)
+    if (takeOnly_ && !project.playing) setMidiRecording(false); // L3's take ends however it stopped (its end, a load)
     syncClick();
     project.silenced = engine.silenced();
     // The screen's brightness and the light round the stick (nothing, where they are not the program's).

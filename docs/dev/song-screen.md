@@ -241,8 +241,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   audit G46, 2026-11-25; `App::showTab`, `SongScreen::openOnWorkingCell`, `movedToCell`). The tabs only changed
   `session.view`, and nothing ever put SONG's cursor on `project.track` / `scene`, so R2 x 3 with the cursor on
   track 5 showed track 2's effects. Now every way the PLAYER opens SONG (L2 / R2, SELECT's tap) puts the cursor
-  on that cell, not moved (`movedThisVisit_`; L3 opens on MASTER, from where a cell is reached only by a move,
-  so it needs nothing of its own).
+  on that cell, not moved (`movedThisVisit_`; L3 opened on MASTER until 2026-12-05, when it became RECORD).
   A direction or the stick on the grid (`moveCursor`) or `moveCursorTo` (a track added, copied or deleted; the
   tests) is a move. A tab off SONG (L2 to SET too, since the tabs go round: SET's TRACK NAME is that track's)
   takes the cursor's cell if the cursor was moved this visit and is on a CELL (not a head, REPEATS, + TRACK or
@@ -250,7 +249,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   bar is kept. **A flag, not "is it where it opened"**: START on another scene's cell makes that scene the one
   worked on (`playFromCursor`), and the cursor brought back to where it opened must still take its cell (a first
   try compared places and showed START's scene). Other ways off SONG are their own: A on a cell, R1 on a head
-  (TRACK NAME, and back), L3 back, the panic.
+  (TRACK NAME, and back), the panic.
   - **Kept**: FX and MOD's L1 / R1 step the track (owner, 2026-11-14): a look at SONG and back keeps the track
     stepped to, since SONG opens on it. **Solo is a tap of X** (owner, 2026-11-15) and Y mutes: on a track's
     HEAD neither moves the edit; **on a CELL of another track the trip is a move**, and R2 then opens that
@@ -264,3 +263,20 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     where reopening moves the cursor (L2 to SET, R2 back to SONG on the cell worked on, L1, R1): from a track's
     head, from REPEATS a page down (the scene, the column and the first scene shown) and from MASTER. Each of
     `putBack`'s five places is now pinned by one of them.
+
+## The layout: "+", MASTER and the rows (owner, 2026-12-05)
+
+"can we win back some real estate on the SONG page by removing the word TRACK from the '+ TRACK'? would be nice to
+make that screen have bigger cells when possible. also you only have to show the next available row", then "that
+master button doesn't have to be so big as well".
+
+- **"+" is a column of its own, 30 wide** (`kAddW`); **MASTER is at most 66** (`kMasterW`, its word fits) and never
+  wider than a track's column. The tracks share what is left (`columnWidth`, `masterWidth`). DELETING fits whole up
+  to five tracks now (four before; `textsize_test` `kLastWholeWord`).
+- **The rows shown** (`rowsShown`): the song's scenes (`Project::sceneCount`, the last in use and those above it),
+  the next free row (where AT END stands), and the cursor's row if it went further. Nothing below. **Fewer than
+  eight are taller**: eight rows' height shared, at most twice a row's (`rowH`: 3 or 4 rows are 88 high, 8 are 44).
+  `keepInView` (every update, and on each cursor move) keeps the cursor in view and leaves no empty rows hanging
+  below the last, so back up where every row fits the list shows from the top.
+- Tests read the boxes (`cellBox`, `repeatBox`, `headRect`), not numbers: `app_test`, `mixer_test`, `songend_test`
+  (the row past the end is no longer drawn), `nextscene_test`.

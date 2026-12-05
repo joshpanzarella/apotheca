@@ -74,6 +74,7 @@ public:
     explicit SamplerScreen(Session& session) : session_(session), project_(session.project) {}
 
     void onButton(const ButtonEvent& event, const Input& input) override;
+    void recordKey() override; // L3: R1's recording, from any stop or the list of recordings
     void update(const Input& input, Uint32 nowMs) override;
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
     unsigned stirring() const override { // (redraw.hpp)

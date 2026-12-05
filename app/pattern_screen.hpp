@@ -1,4 +1,5 @@
 #pragma once
+#include "bar_flash.hpp"
 // The Pattern screen for the drum track: eight lanes by sixteen steps.
 //
 // The handheld has ONE stick. It does two jobs, and which one depends only on
@@ -168,9 +169,10 @@ public:
     explicit PatternScreen(Session& session);
 
     void onButton(const ButtonEvent& event, const Input& input) override;
+    void recordKey() override; // L3: RECORD (what X and a USB keyboard play is written while playing)
     void update(const Input& input, Uint32 nowMs) override; // once per frame
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
-    unsigned stirring() const override { return said()[0] ? kStirScreenSaid : 0u; } // (redraw.hpp)
+    unsigned stirring() const override { return said()[0] || barFlash_.on() ? kStirScreenSaid : 0u; } // (redraw.hpp; the bar count's flash too)
 
     // For the build check and for stills: writes through the same path the
     // buttons use.
@@ -383,6 +385,7 @@ private:
     BarFollow follow_; // the view follows the bar playing (follow_bar.hpp)
     float stickX_ = 0.f, stickY_ = 0.f; // cursor part-moves saved up
     bool stickWasX_ = false, stickWasY_ = false;
+    BarFlash barFlash_; // the bar count's flash in the top bar
 };
 
 } // namespace apotheca

@@ -5,7 +5,7 @@
 // mode says (pad_play.hpp): NOTES (the scale's keys up from the octave's C,
 // semitones where the scale is off), CHORDS and CHORDS 7 (a chord on each
 // degree of the key), CHORD NOTES (the last chord's notes up the pads). What is held sounds;
-// with recording on (SET: RECORD ON, or hold START here) and the song playing
+// with recording on (SET: RECORD ON, or L3 here) and the song playing
 // it is written into the cell that is playing, as a MIDI key's is (a drum hit
 // at once; a note as long as it is held).
 //
@@ -20,7 +20,9 @@
 //                    last, as the FX screen's do)
 //   the stick        on a synth track: LEFT / RIGHT the PLAY mode, UP / DOWN the octave, one a push (a
 //                    choice clicks); each stops at its ends. The track's own, kept with the song, not undone
-//   START            the song plays and stops
+//   START            the song plays and stops, on its press
+//   L3               RECORD (the stick pressed in; owner, 2026-12-05): stopped, RECORD for this take and then
+//                    play, so COUNT IN counts it in; playing, armed or disarmed, playing on (Session::recordKey)
 // SELECT is the App's here, as everywhere (its tap goes to SONG); L2 / R2
 // turn the tabs.
 #include "screen.hpp"
@@ -39,6 +41,7 @@ public:
     explicit PadsScreen(Session& session);
 
     void onButton(const ButtonEvent& event, const Input& input) override;
+    void recordKey() override; // L3: RECORD (on a track with an instrument)
     void update(const Input& input, Uint32 nowMs) override;
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
     void pollReleases(const Input& input, Uint32 nowMs); // held pads let go, on this tab or another
@@ -73,17 +76,6 @@ private:
     Held held_[kPads];
     bool stickPushed_ = false; // the stick is away from the middle (as of this frame: watchStick)
     bool stickClick_ = false;  // ...and it left the middle this frame: one click, if PADS is up
-    // START: a tap plays / stops, on its let-go; held kRecordHoldMs it is RECORD (owner, 2026-12-01 and -02). Stopped, a
-    // hold turns RECORD on and then plays, so COUNT IN counts it in; playing, a hold arms or disarms, playing on.
-public:
-    static constexpr Uint32 kRecordHoldMs = 500; // (as ui::kHoldUndoneMs: the house's half-second hold)
-    float recordHoldPart() const;                 // 0..1 while START is held towards the toggle (its bar); else 0
-private:
-    void watchStart(const Input& input, Uint32 nowMs);
-    bool startDown_ = false;    // START is down, pressed on this tab
-    bool startActed_ = false;   // ...and it was held long enough: RECORD turned
-    bool startTimed_ = false;   // startAt_ is set (the press is seen in onButton, the time in update)
-    Uint32 startAt_ = 0, startNow_ = 0;
 };
 
 } // namespace apotheca

@@ -146,7 +146,7 @@ background:linear-gradient(180deg,#2d251d,#211b15);cursor:pointer;box-shadow:ins
   <button id="roll" class="violet" hidden>Roll a new sound</button>
 </div>
 <div id="said" class="dim">The handheld makes the sound. Turn it up, or plug headphones into it.</div>
-<div id="nothing" class="plate" hidden>The track being worked on has no instrument. On the handheld, go to the SONG screen and move to a PHAZED, JAX-EP, FM-6, PHYSIC, ACID, CLOUD, MORPH, SAMPLER or DRUMS track (or add one with + TRACK).</div>
+<div id="nothing" class="plate" hidden>The track being worked on has no instrument. On the handheld, go to the SONG screen and move to a PHAZED, JAX-EP, FM-6, PHYSIC, ACID, CLOUD, MORPH, SAMPLER or DRUMS track (or add one with +).</div>
 <div class="work" id="work">
   <div id="pinned"></div>
   <div class="tabs" role="tablist" id="tabs"></div>

@@ -319,6 +319,12 @@ void theSession(Rig& rig, const std::string& samples) {
     rig.press(L1);                        // a built-in drum has no slices: it says why
     rig.run(3500);
 
+    rig.part = "the bar count's flash, fading with no button";
+    rig.byHand([&] { rig.session().setCellBars(0, 0, 2); }); // (as L1 + RIGHT would, the buttons left alone after)
+    rig.run(1000);
+    rig.byHand([&] { rig.session().setCellBars(0, 0, 1); });
+    rig.run(1000);
+
     rig.part = "a song played and stopped, a COMP on the track";
     rig.byHand([&] {
         s.setEffect(0, 0, EffectKind::Comp);

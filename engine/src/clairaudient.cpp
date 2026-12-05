@@ -199,7 +199,8 @@ struct Clairaudient::State {
         // The oldest let go, then the oldest.
         for (int pass = 0; pass < 2 && best < 0; ++pass)
             for (int k = 0; k < kKeys; ++k) {
-                if (pass == 0 && keys[k].held) continue;
+                // (a slot fading out for a key still held counts as held: that key is not stolen before it sounds)
+                if (pass == 0 && (keys[k].held || (keys[k].nextNote >= 0 && keys[k].nextHeld))) continue;
                 if (best < 0 || keys[k].struck < keys[best].struck) best = k;
             }
         return best;

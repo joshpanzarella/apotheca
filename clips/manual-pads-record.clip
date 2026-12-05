@@ -1,6 +1,6 @@
-# The interactive manual: PADS' RECORD. Hold START half a second: RECORD on or off; a tap stops.
+# The interactive manual: PADS' RECORD. L3 (the stick pressed in): RECORD on or off; START stops.
 title RECORD
-about Hold START half a second: RECORD on or off, the bar under the word filling. With RECORD on, what you play is written.
+about L3, the stick pressed in: RECORD on or off. With RECORD on, what you play is written.
 caption PADS: RECORD
 run --demo --view pads-chords
 # (before 5.2, not recorded: on SONG the mixer takes the track to +6 DB (the demo has it at -10), so the pads
@@ -13,13 +13,13 @@ run --demo --view pads-chords
 from 5.2
 length 13.5
 
-5.4 say Hold START: PLAY ONLY.
-5.7 hold START 0.8
-7.1 say Hold it again: RECORD.
-7.3 hold START 0.8
+5.4 say L3: PLAY ONLY.
+5.7 tap L3
+7.1 say L3 again: RECORD.
+7.3 tap L3
 8.7 say Play: it is written.
 8.9 press A 0.5
 9.7 press X 0.5
 10.5 press Y 0.5
-11.5 say A tap of START: stop.
+11.5 say START: stop.
 11.9 tap START

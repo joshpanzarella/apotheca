@@ -2207,6 +2207,117 @@ void testR1StopsATakeFromAnyStop() {
     CHECK(session.recording() == Session::Rec::Idle);
 }
 
+// L3 (the stick pressed in) records where R1 does (owner, 2026-12-05: "the stick click to be record wherever there is
+// a record function"), and R1 still does: on a kit's lane, from the list of recordings (full or not), on the
+// sampler's every stop (PRESET too, where R1 saves), on CLOUD's every page. While a take waits or runs it stops it,
+// from the KIT stop too. Not with A held, nor while X holds CLOUD's MOD (every button is the MOD's there).
+void testL3RecordsWhereR1Does() {
+    const SDL_Keycode L3 = SDLK_3;
+    const std::string folder = tempFolder("samples-l3records");
+    Rig rig(folder);
+    Session& session = rig.session();
+    FakeInput input;
+    session.useAudioInput(&input);
+    session.view = View::Device;
+    // The kit: L3 on lane 4 starts it; a sound comes; L3 stops it, and lane 4 has it.
+    KitScreen& kit = rig.app.kit();
+    kit.goTo(3, KitScreen::kSound);
+    rig.frames(2);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Waiting && session.view == View::Device);
+    input.add(tone(0.5f, 0.25f));
+    rig.frames(5);
+    CHECK(session.recording() == Session::Rec::Recording);
+    kit.goTo(5, KitScreen::kChoke);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle && std::string(rig.project().tracks[0].laneSample[3]) == "recorded/rec 1");
+    // A held: nothing (as R1).
+    rig.key(A, true);
+    rig.frames(1);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle);
+    rig.key(A, false);
+    rig.frames(2);
+    // The KIT stop records nothing, but stops a take.
+    kit.goToKit();
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle && kit.onKit());
+    rig.tap(DOWN); // (off the KIT stop: lane 1)
+    CHECK(!kit.onKit());
+    kit.goTo(2, KitScreen::kSound);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Waiting);
+    kit.goToKit();
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle);
+    // The list of recordings, with one on the card (where R1 turns a page): L3 puts the list back and records.
+    rig.tap(DOWN);
+    kit.goTo(2, KitScreen::kSound);
+    rig.frames(2);
+    rig.tap(A);
+    CHECK(kit.picker().isOpen() && kit.picker().under());
+    rig.tap(L3);
+    CHECK(!kit.picker().isOpen() && session.recording() == Session::Rec::Waiting);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle);
+    // The sampler: L3 on SOUND starts and stops it; on PRESET too, and no keys come up (R1 there saves).
+    CHECK(session.addTrack(TrackKind::Sampler));
+    rig.project().track = 1;
+    rig.frames(2);
+    SamplerScreen& sampler = rig.app.sampler();
+    for (int stop : {0, static_cast<int>(SamplerScreen::kPresetStop)}) {
+        sampler.goTo(stop);
+        rig.tap(L3);
+        CHECK(session.recording() == Session::Rec::Waiting && !sampler.typing());
+        rig.tap(L3);
+        CHECK(session.recording() == Session::Rec::Idle && !sampler.typing());
+    }
+    // A held on SOUND: L3 records nothing new, but a take running is stopped (as R1 stops it, A held or not).
+    sampler.goTo(0);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Waiting);
+    rig.key(A, true);
+    rig.frames(1);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle);
+    rig.key(A, false);
+    rig.frames(2);
+    // A synth that plays no recording (PHAZED) has nothing to record: L3 does nothing, an input there or not.
+    CHECK(session.addTrack(TrackKind::Phazed));
+    rig.project().track = 2;
+    session.view = View::Device;
+    rig.frames(2);
+    rig.tap(L3);
+    rig.frames(2);
+    CHECK(session.recording() == Session::Rec::Idle && session.view == View::Device && rig.app.phazed().said().empty()); // (no NOTHING RECORDED)
+    // CLOUD: L3 on MAIN (not its RECORDING stop) starts and stops it; a MOD held with X keeps every button.
+    CHECK(session.addTrack(TrackKind::Cloud));
+    rig.project().track = 3;
+    rig.frames(2);
+    SynthScreen& cloud = rig.app.cloud();
+    cloud.goTo(0, SynthScreen::kFirstMacro);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Waiting && cloud.page() == 0);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle);
+    rig.key(X, true);
+    rig.frames(1);
+    rig.tap(UP); // (the MOD: an LFO)
+    CHECK(cloud.modKnob().held());
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle);
+    rig.key(X, false);
+    rig.frames(1);
+    // R1 still records where it did (its RECORDING stop).
+    cloud.goTo(1, 0);
+    rig.tap(R1);
+    CHECK(session.recording() == Session::Rec::Waiting);
+    rig.tap(L3);
+    CHECK(session.recording() == Session::Rec::Idle);
+}
+
 // B held on a recording in a list of recordings deletes its file for good when the bar is full. L2 / R2 turn the
 // tab without the list seeing a press, and it is not looked at while away: with B still held, back on it, the bar
 // starts again rather than coming back full (the file went at once, the bar never seen filling).
@@ -6378,6 +6489,7 @@ int main(int argc, char** argv) {
     testRecordingOntoACloud();
     testATabCallsOffARecordingsDelete();
     testR1StopsATakeFromAnyStop();
+    testL3RecordsWhereR1Does();
     testBWithAHeldPutsTheSoundBack();
     testAKeptSoundIsForgotten();
     testATapOnFitFitsItsBars();

@@ -1,4 +1,6 @@
 #pragma once
+#include "bar_flash.hpp"
+#include "redraw.hpp"
 // The Pattern screen for a synth track: a piano roll on its side. The keys
 // run across the top, laid out as a keyboard is, two octaves at a time (L1
 // zooms: one, two or three);
@@ -99,7 +101,9 @@ public:
     explicit NoteScreen(Session& session) : session_(session), project_(session.project), tempoExact_(session.project.tempo) {}
 
     void onButton(const ButtonEvent& event, const Input& input) override;
+    void recordKey() override; // L3: RECORD (what X and a USB keyboard play is written while playing)
     void update(const Input& input, Uint32 nowMs) override;
+    unsigned stirring() const override { return barFlash_.on() ? kStirScreenSaid : 0u; } // the bar count's flash (redraw.hpp)
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
     // A note hidden on the screen by a chord, or a longer note, on the same key at the same time. (It is drawn inside the other.)
     bool isUnderAnother(const NoteEvent& note) const;
@@ -345,6 +349,7 @@ private:
     BarFollow follow_; // the view follows the bar playing (follow_bar.hpp)
     float stickX_ = 0.f, stickY_ = 0.f;
     bool stickWasX_ = false, stickWasY_ = false;
+    BarFlash barFlash_; // the bar count's flash in the top bar
 };
 
 } // namespace apotheca
