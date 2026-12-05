@@ -1378,11 +1378,11 @@ void SongScreen::drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int 
     }
 
     for (int t = 0; t < tracks; ++t) {
-        drawCell(r, t, scene, y, colW, cursorColor, inSong, playingHere);
+        drawCell(r, fonts, t, scene, y, colW, cursorColor, inSong, playingHere);
     }
 }
 
-void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SDL_Color cursorColor, bool inSong, bool playingHere) const {
+void SongScreen::drawCell(SDL_Renderer* r, const Fonts& fonts, int t, int scene, int y, int colW, SDL_Color cursorColor, bool inSong, bool playingHere) const {
     const int playStep = project_.playStep;
     const TrackData& track = project_.tracks[t];
     const int x = kColumnsLeft + t * (colW + 1);
@@ -1436,7 +1436,16 @@ void SongScreen::drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SD
             }
         }
     }
-    // (No bar count in the corner: it hid the notes, and the bar lines say it. Owner, 2026-11-14.)
+    // (No bar count in the corner of a cell with something in it: it hid the notes. Owner, 2026-11-14.)
+    // An empty cell longer than a bar says how long, in its middle, dim: with its bar lines gone (2026-12-04)
+    // nothing else did (owner, 2026-12-05). One bar, the usual, says nothing. "2 BARS", or "2" where that is too wide.
+    if (empty && cellBars > 1) {
+        char words[16];
+        const Font& font = fonts.fixed().small;
+        std::snprintf(words, sizeof words, "%d BARS", cellBars);
+        if (font.width(words) > colW - 6.f) std::snprintf(words, sizeof words, "%d", cellBars);
+        font.drawCentered(r, x + colW / 2.f, y + (rowH() - 4 - font.capHeight()) / 2.f, words, kDim);
+    }
     // Where the cell has got to: a short one goes round under a long scene.
     if (playingHere && playStep >= 0) {
         const int at = project_.playBar * kSteps + playStep; // 16-coords, as the cell is drawn

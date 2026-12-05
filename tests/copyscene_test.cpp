@@ -1360,12 +1360,49 @@ void testEmptyCellBars() {
     rig.app.draw(canvas.r, *canvas.fonts);
     const SDL_Rect c = song.cellBox(1, 0);
     CHECK(c.w > 0);
-    // No line where its second bar starts: an empty cell is blank (owner, 2026-12-04).
+    // No line where its second bar starts: an empty cell is blank (owner, 2026-12-04). (Looked for near its top:
+    // the words below are in its middle.)
     const float stepW = static_cast<float>(c.w - 6) / (16.f * rig.project().sceneBars(0));
-    CHECK(!canvas.is(c.x + 3 + static_cast<int>(16 * stepW), c.y + c.h / 2, ui::kDim));
-    // ...nor in an empty cell one bar long.
+    CHECK(!canvas.is(c.x + 3 + static_cast<int>(16 * stepW), c.y + 4, ui::kDim));
+    // It says how long it is, in its middle, dim (owner, 2026-12-05: "there is no way to tell how many bars it has
+    // unless you click into it"): the words "2 BARS" as the fixed small lettering draws them, centred.
+    const auto dimIn = [&](const SDL_Rect& b) {
+        int n = 0;
+        for (int y = b.y + 2; y < b.y + b.h - 2; ++y)
+            for (int x = b.x + 2; x < b.x + b.w - 2; ++x) n += canvas.is(x, y, ui::kDim);
+        return n;
+    };
+    const Font& font = canvas.fonts->fixed().small;
+    CHECK(font.width("2 BARS") <= c.w - 6.f); // (three columns: the words fit)
+    const int words = dimIn(c);
+    CHECK(words > 20);
+    // ...and the count follows the length: eight bars draws other words.
+    rig.track(1).bars[0] = 8;
+    std::vector<Uint32> two = canvas.part(c.x + 2, c.y + 2, c.w - 4, c.h - 4);
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    CHECK(dimIn(c) > 20 && canvas.part(c.x + 2, c.y + 2, c.w - 4, c.h - 4) != two);
+    // An empty cell one bar long, the usual, says nothing: blank.
     const SDL_Rect one = song.cellBox(1, 1);
-    CHECK(one.w > 0 && !canvas.is(one.x + one.w / 2, one.y + one.h / 2, ui::kDim));
+    CHECK(one.w > 0 && dimIn(one) == 0);
+    // A cell with something in it says no count (it hid the notes: owner, 2026-11-14).
+    rig.track(1).bars[0] = 2;
+    NoteEvent& n = rig.track(1).notes[0][0].notes[0];
+    n.pitch = 60, n.step = 0, n.length = 4.f, n.velocity = 0.8f;
+    CHECK(!rig.track(1).sceneEmpty(0));
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    CHECK(dimIn(c) == 0);
+    // Twelve tracks: the columns are too narrow for "8 BARS", so the number alone, inside its own cell (the empty
+    // one-bar cells either side stay blank).
+    while (rig.project().trackCount() < kNumTracks && session.addTrack(TrackKind::Phazed)) {}
+    rig.settle();
+    rig.track(5).bars[0] = 8;
+    canvas.clear();
+    rig.app.draw(canvas.r, *canvas.fonts);
+    const SDL_Rect narrow = song.cellBox(5, 0);
+    CHECK(narrow.w > 0 && font.width("8 BARS") > narrow.w - 6.f && font.width("8") <= narrow.w - 6.f);
+    CHECK(dimIn(narrow) > 5 && dimIn(song.cellBox(4, 0)) == 0 && dimIn(song.cellBox(6, 0)) == 0);
 }
 
 void testTheWordsFit() {

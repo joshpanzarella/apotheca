@@ -216,7 +216,7 @@ private:
     // draw(), in its parts (song_screen.cpp).
     void drawHeads(SDL_Renderer* r, const Fonts& fonts, int colW, SDL_Color cursorColor) const; // the tracks', + TRACK and MASTER
     void drawSceneRow(SDL_Renderer* r, const Fonts& fonts, int row, int colW, SDL_Color cursorColor) const;
-    void drawCell(SDL_Renderer* r, int t, int scene, int y, int colW, SDL_Color cursorColor, bool inSong, bool playingHere) const;
+    void drawCell(SDL_Renderer* r, const Fonts& fonts, int t, int scene, int y, int colW, SDL_Color cursorColor, bool inSong, bool playingHere) const;
     void drawMixCard(SDL_Renderer* r, const Fonts& fonts) const;
     void drawSongList(SDL_Renderer* r, const Fonts& fonts) const;
     void drawRevList(SDL_Renderer* r, const Fonts& fonts, int x, int y, int w, int rowH, int shown, const char* saved) const;
