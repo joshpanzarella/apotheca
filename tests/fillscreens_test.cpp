@@ -912,6 +912,49 @@ void testLoopedRepeatsBlocks() {
     CHECK(top(canvas) == top(scratch) && song(canvas) == song(scratch));
 }
 
+// The bar being worked on reads in the top bar while the song plays, on the drum grid and the roll, and follows
+// L1's count and bar (owner, 2026-12-05: "it doesn't change or show you when you are editing it"). Playing, the
+// words are too long for their room: "BAR 1/2" stands in for the name.
+void testTheBarReadsWhilePlaying() {
+    Canvas canvas, scratch;
+    if (!canvas.ok) return;
+    Rig rig;
+    Session& session = rig.session();
+    const auto reads = [&](const char* words) {
+        rig.frames(1);
+        canvas.clear();
+        rig.app.draw(canvas.r, *canvas.fonts);
+        scratch.clear();
+        const ui::TopBar top = ui::topBar(scratch.r, *scratch.fonts, View::Pattern, words, rig.project(), "(never)", words); // the same room
+        const bool whole = top.wordsWidth == scratch.fonts->fixed().small.width(words); // not cut to "BAR 1/"
+        return whole && canvas.part(0, 0, ui::kScreenW, ui::kTopBarH) == scratch.part(0, 0, ui::kScreenW, ui::kTopBarH);
+    };
+    char name[24];
+    for (int track = 0; track < 2; ++track) {
+        if (track == 1) {
+            CHECK(session.addTrack(TrackKind::Phazed));
+            rig.project().track = 1;
+            rig.frames(2);
+        }
+        session.togglePlay(false);
+        rig.frames(5);
+        CHECK(rig.project().playing);
+        ui::trackName(rig.project(), track, name, sizeof name);
+        CHECK(!reads(name)); // not the name, as it was
+        CHECK(reads("BAR 1/1"));
+        rig.withL1(RIGHT); // two bars
+        CHECK(reads("BAR 1/2"));
+        rig.withL1(DOWN); // the next bar
+        CHECK(reads("BAR 2/2"));
+        rig.withL1(RIGHT); // four
+        CHECK(reads("BAR 2/4"));
+        session.togglePlay(false);
+        rig.frames(3);
+        session.setCellBars(track, 0, 1);
+        rig.project().bar = 0;
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -926,7 +969,7 @@ int main(int argc, char** argv) {
         {"testTheNumbersAndTheShading", testTheNumbersAndTheShading}, {"testThePlayhead", testThePlayhead}, {"testASliceOnTheFill", testASliceOnTheFill},
         {"testNextSceneUndoKeepsTheView", testNextSceneUndoKeepsTheView}, {"testTheBarsField", testTheBarsField},
         {"testNotesRunningIntoTheFill", testNotesRunningIntoTheFill}, {"testNoGlideLinesOnTheFill", testNoGlideLinesOnTheFill},
-        {"testLoopedRepeatsBlocks", testLoopedRepeatsBlocks},
+        {"testLoopedRepeatsBlocks", testLoopedRepeatsBlocks}, {"testTheBarReadsWhilePlaying", testTheBarReadsWhilePlaying},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

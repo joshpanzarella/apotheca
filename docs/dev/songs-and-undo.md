@@ -421,6 +421,13 @@ as a cell's first bar never looks back to its last (`testSliceRuns`).
   FILL OFF, FILL EMPTIED, THE FILL IS ON / OFF / EMPTY, NO FILL HERE, NO FILL ON 8 BARS, NO TRACK HERE;
   each fits the App's box at XL, `fillapp_test` `testTheWords`).
 - `cellBarWords(track, scene, bar)`: **what the top bar reads**: "BAR 2 OF 4", "FILL" (on), "FILL OFF".
+- `cellBarShort`: "BAR 2/4" (FILL, FILL OFF). **The bar outlives the name** (owner, 2026-12-05: "it doesn't change or
+  show you when you are editing it", above all on the roll): while the song plays the words had about 60 pixels, so
+  cutting whole parts left only the track's name ("1 DRUMS", "2 PHA" on the BARS stop) and the bar never showed.
+  `ui::topBar(..., keep, instead)` now puts `instead` (the short bar) in place of the words when the cut would lose
+  `keep`, and the playing readout drops its own "1/2" when the short bar would not fit beside it. The purple
+  "1  1/2" up there is the bar PLAYING, not the one being worked on. The roll's strip on the BARS stop is CELL and
+  BAR alone, as the drum grid's (its LEVEL ran into "1 OF 2"). `fillscreens_test` `testTheBarReadsWhilePlaying`.
 - `Project::cellBarPlaying(track)`: the bar of the cell playing now (`kFillSlot` while the FILL plays;
   -1 stopped), for the playhead and FOLLOW.
 - Each change is ONE step of undo (`beginOwnUndoStep`); one that changes nothing is none.

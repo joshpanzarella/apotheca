@@ -1165,6 +1165,7 @@ public:
     static std::string fillWords(Fill answer);
     // What the grids' top bar names a bar of a cell: "BAR 2 OF 4", or "FILL" (on), or "FILL OFF".
     static std::string cellBarWords(const TrackData& track, int scene, int bar);
+    static std::string cellBarShort(const TrackData& track, int scene, int bar); // BAR 2/4 (FILL, FILL OFF): the top bar's when tight
     // What Y does with L1 held there (the grids' hints): "make fill", "go to fill", "fill off", "fill on"; on a cell
     // of eight bars nothing (it would only say why there is none).
     static const char* fillKeyHint(const TrackData& track, int scene, int bar);

@@ -207,7 +207,10 @@ constexpr float kTabPad = 4.f; // either side of a tab's word in the top bar (5 
 constexpr const char* kTabNames[7] = {"SONG", "PTRN", "PADS", "FX", "MOD", "INST", "SET"};
 constexpr const char* kTabTags[7] = {"tab.song", "tab.ptrn", "tab.pads", "tab.fx", "tab.mod", "tab.inst", "tab.set"}; // each tab's hot spot
 struct TopBar { float tempoNumberRight, tempoRight, wordsX = 0.f, wordsRoom = 0.f, wordsWidth = 0.f; }; // wordsX / wordsRoom: where the screen's own words start, and the room they had; wordsWidth: how wide they drew
-TopBar topBar(SDL_Renderer* r, const Fonts& fonts, View view, const char* context, const Project& project);
+// `keep` / `instead` (PATTERN's grids): when cutting the words would lose `keep` (the bar shown, BAR 2 OF 4), they
+// are `instead` (BAR 2/4) and nothing else, so the bar being worked on reads while the song plays (owner, 2026-12-05).
+TopBar topBar(SDL_Renderer* r, const Fonts& fonts, View view, const char* context, const Project& project,
+              const char* keep = nullptr, const char* instead = nullptr);
 // The cursor on the top bar's tempo (the drum grid's and the roll's TEMPO stop, up from the top of the grid): its box
 // a bar from the slowest to the fastest, filled to `exact` (the stick turns that; the tempo is it rounded), outlined
 // in `cursor`. Drawn over what topBar() drew there.

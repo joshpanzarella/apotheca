@@ -189,7 +189,8 @@ void tempoCursor(SDL_Renderer* r, const Fonts& chosen, const TopBar& top, float 
     tight.small.drawRight(r, top.tempoNumberRight, textY, text, kText);
 }
 
-TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* context, const Project& project) {
+TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* context, const Project& project, const char* keep,
+              const char* instead) {
     const Fonts& fonts = chosen.fixed(); // a tight row: laid out to the pixel, always at LARGE
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     fill(r, 0, 0, kScreenW, kScreenH, kBg);
@@ -297,6 +298,9 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
         // The scene's number, then (in a cell of several bars) which bar of it. Short, to leave the title its room.
         if (bars > 1) std::snprintf(scene, sizeof scene, "%d  %d/%d", project.playScene + 1, project.playBar + 1, bars);
         else std::snprintf(scene, sizeof scene, "%d", project.playScene + 1);
+        // PATTERN's bar words come first: if they would not fit beside the playing bar, the scene's number alone.
+        if (instead && bars > 1 && x + fonts.small.width(instead) > right - w - 7.f - fonts.small.width(scene) - 8.f)
+            std::snprintf(scene, sizeof scene, "%d", project.playScene + 1);
         fonts.small.drawRight(r, right - w - 7.f, textY, scene, kPurple);
         room = right - w - 7.f - fonts.small.width(scene) - 8.f;
         tag("topbar.playing", static_cast<int>(room) + 5, 2, right + 3 - (static_cast<int>(room) + 5), kTopBarH - 4);
@@ -311,6 +315,7 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
         while (cut > shown && cut[-1] == ' ') --cut;
         *cut = 0;
     }
+    if (keep && *keep && instead && !std::strstr(shown, keep)) std::snprintf(shown, sizeof shown, "%s", instead); // the bar, not the name
     for (std::size_t n = std::strlen(shown); n > 0 && x + fonts.small.width(shown) > room; --n) shown[n - 1] = 0;
     fonts.small.draw(r, x, textY, shown, kText);
     bar.wordsX = x;
