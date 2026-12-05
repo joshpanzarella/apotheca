@@ -1074,19 +1074,20 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   - **What is played, written** (`Session::recordKey(song)`): PADS (a track with an instrument), the drum grid (a
     drum track) and the piano roll. Stopped: `recordTake` and then play (PADS plays the song, the grids the scene's
     loop, as each one's START does), so COUNT IN counts it in. Playing: RECORD on or off, playing on.
-  - **Audio from the input**, as R1 does there (`toggleRecording`; **R1 is kept**: the owner did not ask for it to
-    go): a kit's lane (A not held; not the KIT stop, where R1 records nothing either), the sampler's every stop
-    (PRESET too, where R1 saves: L3 has no other job), CLOUD's and MORPH's every page (R1 only on RECORDING), and
-    the list of recordings from any of them, full or not (`SamplePicker::recordKey`: the list put back, then the
-    screen's record job; R1 there records only with nothing on the card). While a take waits or runs L3 stops it
-    wherever R1 does (the KIT stop too). EDIT, VOICE, the automation lane and a MOD held with X keep their buttons.
+  - **Audio from the input** (`toggleRecording`): a kit's lane (A not held; not the KIT stop), the sampler's every
+    stop (PRESET too, where R1 saves), CLOUD's and MORPH's every page, and the list of recordings from any of them,
+    full or not (`SamplePicker::recordKey`: the list put back, then the screen's record job). While a take waits or
+    runs L3 stops it from any of those stops (the KIT stop too). **L3 is the only record key** (owner, 2026-12-05,
+    the same day: "L3 should always be the record. I like the consistency"): R1 recorded on a lane, the sampler,
+    CLOUD's RECORDING and the empty list, and stopped a take anywhere; it does none of that now, and the hints and
+    the recording line say L3. EDIT, VOICE, the automation lane and a MOD held with X keep their buttons.
   - **Nothing** on SONG, FX, MOD, SET, a synth with no recording, an empty track. A USB keyboard writes from any
     screen with RECORD on, but L3 arms it only where X or the pads are a key (the owner listed the screens).
   - **PADS' START plays and stops on its press**: the half-second hold (`kRecordHoldMs`, its bar under RECORD)
     is gone, so nothing waits for a let-go and nothing starts and then stops (the owner's point of 2026-12-02 still
     holds). The hint bar says `L3 record` (`START play/stop`, `L1/R1 track`, `STICK mode / octave`: fits at XL).
   - `pad_test` `testPadsL3Records`, `testL3RecordsOnTheGrids`, `testPadsL3CountsIn`; `sample_test`
-    `testL3RecordsWhereR1Does`; `app_test` `testL3IsNoLongerTheMaster`. **Not tried on the handheld**: whether the
+    `testL3Records`, `testL3StopsATakeFromAnyStop`; `app_test` `testL3IsNoLongerTheMaster`. **Not tried on the handheld**: whether the
     stock firmware passes the stick's click on is still not known (the controls setup's "THE HANDHELD LAST SENT").
 - **A press aimed at the 1 after a COUNT IN lands on the 1** (owner, 2026-12-04: "when I press a button for a note
   to hit on the 1 it always misses. it never registers directly on the 1"; `tests/countin_test.cpp`). **The cause

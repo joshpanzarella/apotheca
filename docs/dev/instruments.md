@@ -294,7 +294,9 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     it** (G34), before SAVE on MAIN's PRESET and before a page turn, **but after a held MOD's buttons**
     (review of A4, 2026-11-25): with X held on a macro R1 is the MOD's PHASE / LENGTH / SPEED, and the
     stop came first and took it (the line is not even refreshed while the MOD holds the screen), as the
-    kit's EDIT and VOICE keep their own R1. `sample_test` `testR1StopsATakeFromAnyStop`.
+    kit's EDIT and VOICE keep their own R1. **Since 2026-12-05 L3 is the only record key** (owner): R1 on
+    RECORDING turns the page as on every page, and starts or stops no take; L3 records from any page and stop.
+    `sample_test` `testL3StopsATakeFromAnyStop`.
   - **The grains are a readout for the redraw** (`Readouts::grains`, `kStirGrains`: the track up's places,
     `App::readouts`); `idle_test` has a part (a CLOUD at LEVEL 0, so SIGNAL stands still and only the
     grains move).

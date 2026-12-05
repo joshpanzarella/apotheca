@@ -253,9 +253,15 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   lane). **The line is one function, `Session::recordingLine`**, and says the limit from
   `Recorder::kMaxSeconds`: all three copies said OF 10 after the limit went to 20. The R1 hint says
   `stop` meanwhile where it named R1's other job. `sample_test` `testR1StopsATakeFromAnyStop`.
-  **L3 (the stick pressed in) is the same record button since 2026-12-05**, R1 kept: on a lane, on the sampler's
-  every stop, on CLOUD's and MORPH's every page and in the list of recordings (`screens.md`, "L3 ... is RECORD").
-- **A panic calls off a recording that R1 began on the way** (gesture audit G25, 2026-11-25;
+  **Since 2026-12-05 L3 (the stick pressed in) is the ONLY record key** (owner: "L3 should always be the record. I
+  like the consistency"): it starts and stops a take on a lane, on the sampler's every stop, on CLOUD's and MORPH's
+  every page and from the list of recordings (`screens.md`, "L3 ... is RECORD"). R1 neither starts nor stops one:
+  on a lane it does nothing, on PRESET it saves, on CLOUD it turns the page, and the line and hints say L3
+  (`L3 TO STOP`, `L3 TO CANCEL`). Everything above about R1 is history. `sample_test`
+  `testL3StopsATakeFromAnyStop`.
+- **(Gone 2026-12-05, with R1's recording: R1 first begins nothing now, so the panic has no take to call off;
+  `recBeforeShoulders_` was removed and `sample_test` `testThePanicLeavesARecordingAlone` holds it.)**
+  **A panic calls off a recording that R1 began on the way** (gesture audit G25, 2026-11-25;
   `App::recBeforeShoulders_`, noted at the first shoulder, as the copies are): R1 first on a kit lane, the
   sampler or CLOUD's RECORDING starts one, which would have replaced the sound when it ended, outside undo.
   `Session::dropRecording` (public now) stops the input and keeps nothing. **Not covered: a recording
@@ -707,6 +713,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     sampler and CLOUD); the list closes as B's tap does first (`putBack`), so what the screen says next
     is seen. "Nothing" is no recording and no folder, exactly when the words are drawn; with anything
     on the card Y and R1 are as they were. The bar says Y catch and R1 record there in place of the page.
+    **Since 2026-12-05 R1 is no record key here either: L3 records (`SamplePicker::recordKey`, full list or
+    empty), and the empty list's words and bar say L3.**
     `picker_test` `testBIsATapAndTheEmptyList`, `testTheEmptyListCatchesAndRecords` (the kit's, the sampler's
     and CLOUD's lists: the bar and what each screen says, review of B4).
   - **It changes the card too** (batch 2, 2026-11-15): `Session::moveSample`,

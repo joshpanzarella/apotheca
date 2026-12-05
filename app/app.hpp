@@ -199,7 +199,6 @@ private:
     // ...and the copies when R1 last went down: a copy or a clear its press made on the way to all four (the bar
     // on the grids, a cell or a scene on SONG) a panic takes back (Session::takeBackBarCopy and the others).
     unsigned barCopiesAtR1_ = 0, sceneCopiesAtR1_ = 0, cellCopiesAtR1_ = 0;
-    Session::Rec recBeforeShoulders_ = Session::Rec::Idle; // ...and a recording: R1 first on a lane or the sampler begins one
     bool typingBeforeShoulders_ = false; // ...and the name keys: R1 first on a synth's or the sampler's PRESET opens them
     void closePresetKeys(); // the name keys of every synth's and the sampler's PRESET, wherever they were opened
     unsigned saidSeen_ = 0; // Session::saidCount() when its line was last taken

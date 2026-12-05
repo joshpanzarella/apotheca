@@ -2077,9 +2077,10 @@ struct FakeInput : AudioInput {
     void add(const std::vector<float>& v) { coming.insert(coming.end(), v.begin(), v.end()); }
 };
 
-// CLOUD records onto its one recording (R1 on SOURCE's RECORDING), says how it goes as the kit
+// CLOUD records onto its one recording (L3, on SOURCE's RECORDING), says how it goes as the kit
 // does, and a missing recording of its is found by its base name (the review, batch 5).
 void testRecordingOntoACloud() {
+    const SDL_Keycode L3 = SDLK_3;
     const std::string folder = tempFolder("samples-cloud");
     Rig rig(folder);
     Session& session = rig.session();
@@ -2093,13 +2094,13 @@ void testRecordingOntoACloud() {
     SynthScreen& screen = rig.app.cloud();
     screen.goTo(1, 0);
     CHECK(screen.onRecording());
-    rig.tap(R1);
+    rig.tap(L3);
     rig.frames(2);
     CHECK(session.recording() == Session::Rec::Waiting && screen.said().find("WAITING") == 0);
     input.add(tone(0.5f, 0.25f));
     rig.frames(5);
     CHECK(session.recording() == Session::Rec::Recording && screen.said().find("RECORDING") == 0);
-    rig.tap(R1);
+    rig.tap(L3);
     rig.frames(2);
     CHECK(session.recording() == Session::Rec::Idle && std::string(track.sample) == "recorded/rec 1" && session.trackSound(1).seconds > 0.4f);
     CHECK(screen.said() == "RECORDED AS \"RECORDED/REC 1\"");
@@ -2125,74 +2126,86 @@ bool hintsFit(Rig& rig) {
     return fit;
 }
 
-// While a take waits or runs, R1 stops it from any stop of a screen that records (gesture audit G34):
-// the kit's other lanes and its KIT stop, the sampler's PRESET (where R1 opened the name keys and the take
-// ran on), CLOUD's settings and MAIN's PRESET (where R1 turned the page or opened the keys). The line says
-// the real limit, twenty seconds (it said OF 10).
-void testR1StopsATakeFromAnyStop() {
-    const std::string folder = tempFolder("samples-r1stops");
+// While a take waits or runs, L3 stops it from any stop of a screen that records (gesture audit G34, L3 since
+// 2026-12-05): the kit's other lanes and its KIT stop, the sampler's PRESET, CLOUD's settings and MAIN's PRESET. R1
+// neither starts nor stops one any more (owner, 2026-12-05: "L3 should always be the record"): on PRESET it saves, off
+// RECORDING it turns the page, on a lane it does nothing. The line says the real limit, twenty seconds, and L3.
+void testL3StopsATakeFromAnyStop() {
+    const SDL_Keycode L3 = SDLK_3;
+    const std::string folder = tempFolder("samples-l3stops");
     Rig rig(folder);
     Session& session = rig.session();
     FakeInput input;
     session.useAudioInput(&input);
     session.view = View::Device;
-    // The kit: R1 on lane 4 starts it; on lane 6, then on the KIT stop, R1 stops it (lane 4 takes it).
+    // The kit: R1 on lane 4 records nothing; L3 starts it; on lane 6 R1 leaves it running, L3 stops it.
     KitScreen& kit = rig.app.kit();
     kit.goTo(3, KitScreen::kSound);
     rig.frames(2);
     rig.tap(R1);
+    CHECK(session.recording() == Session::Rec::Idle);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Waiting && session.recordingNow());
     input.add(tone(0.5f, 0.25f));
     rig.frames(5);
-    CHECK(session.recording() == Session::Rec::Recording && kit.said().find("RECORDING") == 0 && kit.said().find(" S OF 20  R1 TO STOP") != std::string::npos);
+    CHECK(session.recording() == Session::Rec::Recording && kit.said().find("RECORDING") == 0 && kit.said().find(" S OF 20  L3 TO STOP") != std::string::npos);
     kit.goTo(5, KitScreen::kChoke);
-    CHECK(hintsFit(rig)); // (R1 stop)
+    CHECK(hintsFit(rig)); // (L3 stop)
     rig.tap(R1);
+    CHECK(session.recording() == Session::Rec::Recording);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Idle && !session.recordingNow() && std::string(rig.project().tracks[0].laneSample[3]) == "recorded/rec 1");
-    rig.tap(R1); // (not recording: R1 on a lane starts one again)
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Waiting);
     kit.goToKit();
     rig.tap(R1);
+    CHECK(session.recording() == Session::Rec::Waiting);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Idle && kit.onKit() && session.lastRecorded().empty()); // (no sound came)
-    // The sampler: R1 on SOUND starts it; on PRESET R1 stops it, and no keys come up. Stopped, R1 there saves.
+    // The sampler: R1 on SOUND records nothing; L3 starts it; on PRESET R1 opens the keys and the take runs on,
+    // L3 stops it.
     CHECK(session.addTrack(TrackKind::Sampler));
     rig.project().track = 1;
     rig.frames(2);
     SamplerScreen& sampler = rig.app.sampler();
     sampler.goTo(0);
     rig.tap(R1);
+    CHECK(session.recording() == Session::Rec::Idle);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Waiting);
     sampler.goTo(SamplerScreen::kPresetStop);
-    CHECK(hintsFit(rig)); // (R1 stop, where it is R1 save)
-    rig.tap(R1);
+    CHECK(hintsFit(rig));
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Idle && !sampler.typing());
     rig.tap(R1);
     CHECK(sampler.typing() && session.recording() == Session::Rec::Idle);
     rig.tap(B); // (nothing typed: B leaves)
     CHECK(!sampler.typing());
-    // CLOUD: R1 on RECORDING starts it; on POSITION R1 stops it and the page stays; on MAIN's PRESET too.
+    // CLOUD: R1 on RECORDING turns the page, as on every page; L3 starts it; on POSITION L3 stops it, the page
+    // stays; on MAIN's PRESET too.
     CHECK(session.addTrack(TrackKind::Cloud));
     rig.project().track = 2;
     rig.frames(2);
     SynthScreen& screen = rig.app.cloud();
     screen.goTo(1, 0);
     rig.tap(R1);
+    CHECK(session.recording() == Session::Rec::Idle && screen.page() == 2);
+    screen.goTo(1, 0);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Waiting);
     rig.tap(RIGHT);
-    CHECK(hintsFit(rig)); // (L1 page, R1 stop)
-    rig.tap(R1);
+    CHECK(hintsFit(rig)); // (L1 R1 page, L3 stop)
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Idle && screen.page() == 1 && screen.settingHere() == cloud::Position);
-    rig.tap(R1); // stopped: R1 off RECORDING turns the page, as ever
-    CHECK(screen.page() == 2 && session.recording() == Session::Rec::Idle);
     screen.goTo(1, 0);
-    rig.tap(R1);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Waiting);
     screen.goTo(0, SynthScreen::kPreset);
-    rig.tap(R1);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Idle && !screen.typing() && screen.page() == 0);
-    // X held on a macro is its MOD's gesture, R1 its PHASE: the take runs on.
+    // X held on a macro is its MOD's gesture, R1 its PHASE, L3 nothing: the take runs on.
     screen.goTo(1, 0);
-    rig.tap(R1);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Waiting);
     screen.goTo(0, SynthScreen::kFirstMacro);
     rig.key(X, true);
@@ -2200,18 +2213,19 @@ void testR1StopsATakeFromAnyStop() {
     rig.tap(UP); // (the first UP makes an LFO: PHASE 0)
     CHECK(screen.modKnob().held() && session.modData(2, 0).kind != kModOff && session.modData(2, 0).phase == 0);
     rig.tap(R1);
+    rig.tap(L3);
     CHECK(session.modData(2, 0).phase == 1 && session.recording() == Session::Rec::Waiting);
     rig.key(X, false);
     rig.frames(1);
-    rig.tap(R1); // (X let go: R1 stops it again)
+    rig.tap(L3); // (X let go: L3 stops it again)
     CHECK(session.recording() == Session::Rec::Idle);
 }
 
-// L3 (the stick pressed in) records where R1 does (owner, 2026-12-05: "the stick click to be record wherever there is
-// a record function"), and R1 still does: on a kit's lane, from the list of recordings (full or not), on the
+// L3 (the stick pressed in) records (owner, 2026-12-05: "the stick click to be record wherever there is a record
+// function"; then "L3 should always be the record": R1 no longer does): on a kit's lane, from the list of recordings (full or not), on the
 // sampler's every stop (PRESET too, where R1 saves), on CLOUD's every page. While a take waits or runs it stops it,
 // from the KIT stop too. Not with A held, nor while X holds CLOUD's MOD (every button is the MOD's there).
-void testL3RecordsWhereR1Does() {
+void testL3Records() {
     const SDL_Keycode L3 = SDLK_3;
     const std::string folder = tempFolder("samples-l3records");
     Rig rig(folder);
@@ -2310,12 +2324,10 @@ void testL3RecordsWhereR1Does() {
     CHECK(session.recording() == Session::Rec::Idle);
     rig.key(X, false);
     rig.frames(1);
-    // R1 still records where it did (its RECORDING stop).
+    // R1 on its RECORDING stop records nothing (it did until 2026-12-05): it turns the page.
     cloud.goTo(1, 0);
     rig.tap(R1);
-    CHECK(session.recording() == Session::Rec::Waiting);
-    rig.tap(L3);
-    CHECK(session.recording() == Session::Rec::Idle);
+    CHECK(session.recording() == Session::Rec::Idle && cloud.page() == 2);
 }
 
 // B held on a recording in a list of recordings deletes its file for good when the bar is full. L2 / R2 turn the
@@ -2749,50 +2761,41 @@ void testARecordingFollowsItsTrack() {
     CHECK(session.recording() == Session::Rec::Idle && !input.open);
 }
 
-// The panic puts back what the shoulders did on the way (G25): R1 first on a lane begins a recording,
-// which would replace the lane's sound when it ended. One begun on the way is called off, its take
-// thrown away; one that was already waiting goes on (L1 first: nothing of it was on the way).
-void testThePanicCallsOffARecordingBegunOnTheWay() {
-    const SDL_Keycode L1 = SDLK_q, L2 = SDLK_1;
+// The panic and a recording (G25): R1 first on a lane began one until L3 became the only record key
+// (2026-12-05), and the panic called it off. Now R1 first begins nothing; a take already waiting (L3) goes on.
+void testThePanicLeavesARecordingAlone() {
+    const SDL_Keycode L1 = SDLK_q, L2 = SDLK_1, L3 = SDLK_3;
     const std::string folder = tempFolder("samples-panic");
     Rig rig(folder);
     Session& session = rig.session();
     FakeInput input;
     session.useAudioInput(&input);
     KitScreen& kit = rig.app.kit();
-    TrackData& track = rig.project().tracks[0];
     session.view = View::Device;
     kit.goTo(3, KitScreen::kSound);
     rig.frames(2);
-    const std::string before = track.laneSample[3];
-    // R1 first: a recording begins (it waits for sound)...
     rig.key(R1, true);
-    CHECK(session.recording() == Session::Rec::Waiting && input.open);
-    rig.frames(3);
+    CHECK(session.recording() == Session::Rec::Idle && !input.open);
     rig.key(L1, true);
     rig.key(L2, true);
-    rig.key(R2, true); // ...all four: the panic, and it is called off
-    CHECK(rig.app.panicNoteShowing() && session.recording() == Session::Rec::Idle && !input.open);
-    input.add(tone(0.5f, 0.25f));
-    rig.frames(30);
+    rig.key(R2, true); // all four: the panic
+    CHECK(rig.app.panicNoteShowing() && session.recording() == Session::Rec::Idle);
     for (SDL_Keycode k : {R1, L1, L2, R2}) rig.key(k, false);
-    rig.frames(30);
-    CHECK(session.recording() == Session::Rec::Idle && std::string(track.laneSample[3]) == before && session.lastRecorded().empty());
-    // One waiting before the shoulders, the panic begun with L1: it waits on (the panic changes nothing else).
     rig.frames(300);
     rig.tap(B); // (the notice's put away)
-    rig.tap(R1);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Waiting);
+    rig.key(R1, true);
     rig.key(L1, true);
     rig.key(L2, true);
     rig.key(R2, true);
-    rig.key(R1, true);
     CHECK(rig.app.panicNoteShowing() && session.recording() == Session::Rec::Waiting);
     for (SDL_Keycode k : {R1, L1, L2, R2}) rig.key(k, false);
     session.dropRecording();
 }
 
 void testRecordingOntoALane() {
+    const SDL_Keycode L3 = SDLK_3;
     const std::string folder = tempFolder("samples");
     Rig rig(folder);
     Session& session = rig.session();
@@ -2803,16 +2806,16 @@ void testRecordingOntoALane() {
     kit.goTo(3, KitScreen::kSound);
 
     // Nothing to record from: it says so, and nothing changes.
-    rig.tap(R1);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::NoInput && kit.said().find("NO INPUT") != std::string::npos);
     session.useAudioInput(&input);
     input.there = false;
-    rig.tap(R1);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::NoInput && !input.open);
     input.there = true;
 
-    // R1: it waits for sound. Silence comes in and nothing is kept.
-    rig.tap(R1);
+    // L3: it waits for sound. Silence comes in and nothing is kept.
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Waiting && input.open);
     input.add(std::vector<float>(24000, 0.f));
     rig.frames(5);
@@ -2823,8 +2826,8 @@ void testRecordingOntoALane() {
     rig.frames(5);
     CHECK(session.recording() == Session::Rec::Recording && session.recordSeconds() > 0.4f && session.recordLevel() > 0.1f);
     CHECK(kit.said().find("RECORDING") != std::string::npos);
-    // R1 again: stopped, saved, and on the lane.
-    rig.tap(R1);
+    // L3 again: stopped, saved, and on the lane.
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Idle && !input.open);
     CHECK(session.lastRecorded() == "recorded/rec 1" && std::strcmp(track.laneSample[3], "recorded/rec 1") == 0 && track.laneFit[3] == 0);
     rig.frames(1);
@@ -2837,17 +2840,17 @@ void testRecordingOntoALane() {
     CHECK(kit.said().empty());
 
     // Started and stopped with no sound: nothing saved, the lane left alone, and it says so.
-    rig.tap(R1);
+    rig.tap(L3);
     input.add(std::vector<float>(4800, 0.f));
     rig.frames(3);
-    rig.tap(R1);
+    rig.tap(L3);
     CHECK(session.lastRecorded().empty() && std::strcmp(track.laneSample[3], "recorded/rec 1") == 0 && wavNames(folder).size() == 1);
     rig.frames(1);
     CHECK(kit.said().find("NOTHING RECORDED") != std::string::npos);
 
     // Twenty seconds: it stops by itself, as "rec 2", on the lane the cursor was on when it began.
     kit.goTo(5, KitScreen::kSound);
-    rig.tap(R1);
+    rig.tap(L3);
     rig.frames(1);
     kit.goTo(6, KitScreen::kSound);
     for (int i = 0; i < 21; ++i) input.add(tone(1.f, 0.5f));
@@ -2859,18 +2862,18 @@ void testRecordingOntoALane() {
     CHECK(kit.said().find("REC 2") != std::string::npos);
     // Not while A is held.
     rig.key(A, true);
-    rig.tap(R1);
+    rig.tap(L3);
     rig.key(A, false);
     CHECK(session.recording() == Session::Rec::Idle);
 
     // Onto a sampler track: its one recording.
     session.addTrack(TrackKind::Sampler);
     rig.project().track = 1;
-    rig.tap(R1);
+    rig.tap(L3);
     CHECK(session.recording() == Session::Rec::Waiting);
     input.add(tone(0.3f, 0.25f));
     rig.frames(3);
-    rig.tap(R1);
+    rig.tap(L3);
     session.finishStretching(); // the take lands off the app thread
     CHECK(std::strcmp(rig.project().tracks[1].sample, "recorded/rec 3") == 0 && session.trackSound(1).peaks.size() > 100);
     rig.frames(1);
@@ -6484,12 +6487,12 @@ int main(int argc, char** argv) {
     testTheSamplersLoopStartOnThePage();
     testTheRecorder();
     testRecordingOntoALane();
-    testThePanicCallsOffARecordingBegunOnTheWay();
+    testThePanicLeavesARecordingAlone();
     testARecordingFollowsItsTrack();
     testRecordingOntoACloud();
     testATabCallsOffARecordingsDelete();
-    testR1StopsATakeFromAnyStop();
-    testL3RecordsWhereR1Does();
+    testL3StopsATakeFromAnyStop();
+    testL3Records();
     testBWithAHeldPutsTheSoundBack();
     testAKeptSoundIsForgotten();
     testATapOnFitFitsItsBars();

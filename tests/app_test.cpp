@@ -13946,7 +13946,7 @@ void testCloudOnATrack() {
     CHECK(screen.said().empty());
     session.setTrackSample(1, "buzz");
     session.finishStretching();
-    // RIGHT: POSITION; R1 there turns the page (on RECORDING it records: no input here, said so).
+    // RIGHT: POSITION; R1 there turns the page (as on RECORDING: L3 records there, no input here, said so).
     rig.tap(RIGHT);
     CHECK(screen.settingHere() == cloud::Position);
     rig.tap(R1); // (the cursor keeps its place: the second box, G13)
@@ -13959,7 +13959,7 @@ void testCloudOnATrack() {
     rig.tap(R1);
     CHECK(screen.page() == 1 && !screen.onRecording() && screen.settingHere() == cloud::Position);
     rig.tap(LEFT);
-    rig.tap(R1);
+    rig.tap(SDLK_3); // L3
     CHECK(screen.page() == 1 && screen.said().find("NO INPUT FOUND") == 0);
     rig.frames(200);
     // (The review, batch 5.) SOURCE has six stops, TUNE the last.
@@ -14100,7 +14100,7 @@ void testCloudOnATrack() {
 }
 
 // CLOUD's hints fit the bar at 0 over, on MAIN and its three pages, A held and not, with either help;
-// MAIN says HOLD X on every macro and Y off them; RECORDING says its list, R1 and Y. MAIN's picture
+// MAIN says HOLD X on every macro and Y off them; RECORDING says its list, L3 and Y. MAIN's picture
 // has a brass POSITION line and, while a key sounds, teal ticks; SIGNAL still below the macros.
 void testCloudsHintsFit() {
     Canvas canvas, scratch;
@@ -14135,7 +14135,7 @@ void testCloudsHintsFit() {
                         CHECK(hintKeyed(canvas, scratch, "Y", "new sound") == !macro);
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
-                    if (!held && page == 1 && cursor == 0) CHECK(hintKeyed(canvas, scratch, "A", "list") && hintKeyed(canvas, scratch, "R1", "record") && hintKeyed(canvas, scratch, "Y", "catch"));
+                    if (!held && page == 1 && cursor == 0) CHECK(hintKeyed(canvas, scratch, "A", "list") && hintKeyed(canvas, scratch, "L3", "record") && hintKeyed(canvas, scratch, "Y", "catch"));
                     if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }
@@ -14380,7 +14380,7 @@ void testMorphsHintsAndPicture() {
                         CHECK(hintKeyed(canvas, scratch, "Y", "new sound") == !macro);
                         if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
                     }
-                    if (!held && page == morphSpec().recordingPage && cursor == 0) CHECK(hintKeyed(canvas, scratch, "A", "list") && hintKeyed(canvas, scratch, "R1", "record") && hintKeyed(canvas, scratch, "Y", "catch"));
+                    if (!held && page == morphSpec().recordingPage && cursor == 0) CHECK(hintKeyed(canvas, scratch, "A", "list") && hintKeyed(canvas, scratch, "L3", "record") && hintKeyed(canvas, scratch, "Y", "catch"));
                     if (held) rig->frames(30), rig->key(A, false); // (held past a tap: a tap of A on a macro opens its lane)
                     rig->frames(1);
                 }

@@ -155,7 +155,6 @@ bool App::shoulderButton(const ButtonEvent& event, const Input& input, bool shou
             barBeforeShoulders_ = session_.project.bar;
             setRowBeforeShoulders_ = settings_.cursorRow();  // ...or, on SET, L1 / R1 jump a heading (G28)
             songBeforeShoulders_ = song_.visit();             // ...or the triggers open SONG, its cursor put on that cell (G46)
-            recBeforeShoulders_ = session_.recording(); // ...or, on a kit lane, the sampler or CLOUD's RECORDING, R1 records
             typingBeforeShoulders_ = typingAName();     // ...or, on a synth's or the sampler's PRESET, R1 opens the name keys
         }
         if (down == 4) {
@@ -198,11 +197,7 @@ void App::startPanic() {
         saidSeen_ = session_.saidCount();
         undoSaidUntil_ = 0;
     }
-    // A recording begun on the way (R1 first) is called off, its take thrown away: it would replace
-    // the lane's or the track's sound when it ended. (One that was running is another thing: R1 first
-    // ends it, and its take is kept at once, as any R1 keeps it.)
-    const auto under = [](Session::Rec r) { return r == Session::Rec::Waiting || r == Session::Rec::Recording; };
-    if (under(session_.recording()) && !under(recBeforeShoulders_)) session_.dropRecording();
+    // (No recording to call off: R1 began one on the way until L3 became the only record key, 2026-12-05.)
     // The name keys opened on the way (R1 first on PRESET, perhaps on a tab R2 turned to) are closed, nothing
     // kept: on one of the player's own they open with its name typed in, and the next B would replace its
     // file. Keys that were up before the panic stay up, with what was typed.

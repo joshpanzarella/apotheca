@@ -828,8 +828,8 @@ Session::Rec Session::toggleRecording(int track, int lane) {
 
 std::string Session::recordingLine() const {
     char text[64] = {};
-    if (rec_ == Rec::Waiting) std::snprintf(text, sizeof text, "WAITING FOR SOUND...  R1 TO CANCEL");
-    else if (rec_ == Rec::Recording) std::snprintf(text, sizeof text, "RECORDING  %.1f S OF %d  R1 TO STOP", static_cast<double>(recordSeconds()), static_cast<int>(Recorder::kMaxSeconds));
+    if (rec_ == Rec::Waiting) std::snprintf(text, sizeof text, "WAITING FOR SOUND...  L3 TO CANCEL");
+    else if (rec_ == Rec::Recording) std::snprintf(text, sizeof text, "RECORDING  %.1f S OF %d  L3 TO STOP", static_cast<double>(recordSeconds()), static_cast<int>(Recorder::kMaxSeconds));
     return text;
 }
 

@@ -409,13 +409,6 @@ void KitScreen::onButton(const ButtonEvent& event, const Input& input) {
     edit_.closeIfMoved();
     if (edit_.isOpen()) return edit_.onButton(event, input);
     if (voicing_) return voiceButton(event, input);
-    // While a take waits or runs, R1 stops it from any lane or column and from the KIT stop, A held or
-    // not (gesture audit G34: the line says R1 TO STOP, and on the KIT stop R1 did nothing).
-    if (b == Button::R1 && event.down && session_.recordingNow()) {
-        kitDeleting_ = false; // (any other button calls a delete off)
-        session_.toggleRecording(project_.track, lane_);
-        return;
-    }
     if (onKit_) {
         // The KIT stop: hold A + up / down the kits, B with A held the kit as it was, Y save, hold B delete.
         if (event.down && b != Button::B) kitDeleting_ = false; // (any other button calls a delete off)
@@ -511,8 +504,6 @@ void KitScreen::onButton(const ButtonEvent& event, const Input& input) {
         else if (column_ == kChoke) session_.setLaneChoke(project_.track, lane_, kChokeNone);
     } else if (b == Button::Y && !holding_) {
         catchKey_.down(); // (CATCH on its let go, if nothing was chosen meanwhile)
-    } else if (b == Button::R1 && !holding_) {
-        record();
     } else if (b == Button::L1 && !holding_ && !input.held(Button::Select)) {
         // Straight to this lane cut into slices, on the PATTERN tab (pattern_screen.hpp).
         if (trk().laneSample[lane_][0] && !session_.laneSound(project_.track, lane_).missing) {
@@ -529,9 +520,9 @@ void KitScreen::onButton(const ButtonEvent& event, const Input& input) {
     }
 }
 
-// L3 (owner, 2026-12-05): records as R1 does, on a lane (A not held) and from the list of recordings; while a take
-// waits or runs it stops it, from any lane and the KIT stop. EDIT's and a synth lane's knobs keep their buttons, as
-// they keep R1.
+// L3 (owner, 2026-12-05): records, on a lane (A not held) and from the list of recordings; while a take waits or
+// runs it stops it, from any lane and the KIT stop. EDIT's and a synth lane's knobs keep their buttons. L3 is the
+// only record key (owner, 2026-12-05: R1 recorded here and stopped a take until then).
 void KitScreen::recordKey() {
     if (picker_.isOpen()) {
         picker_.recordKey();
@@ -1210,7 +1201,7 @@ void KitScreen::drawHints(SDL_Renderer* r, const Fonts& fonts) const {
     }
     if (!holding_ && !catchKey_.held()) {
         hint("Y", "catch");
-        hint("R1", session_.recordingNow() ? "stop" : "record");
+        hint("L3", session_.recordingNow() ? "stop" : "record");
         // A recording on the lane has all six it can hold: START yields to the slices (it is on
         // every other bar, and the top bar shows playing).
         const bool slices = trk().laneSample[lane_][0] != 0;
