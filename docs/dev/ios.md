@@ -96,7 +96,7 @@ printed on the Backbone do not matter.
 | Left face button (X, or □) | Y |
 | D-pad | D-pad |
 | Left stick | the stick |
-| Left stick pressed in | L3 (MASTER from any screen) |
+| Left stick pressed in | L3 (RECORD wherever there is something to record; owner, 2026-12-05) |
 | Right stick pressed in | R3 |
 | L1, R1 (the bumpers) | L1, R1 |
 | L2, R2 (the triggers) | L2, R2: a pull past half presses, under a quarter lets go |

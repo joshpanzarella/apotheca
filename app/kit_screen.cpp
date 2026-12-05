@@ -529,6 +529,20 @@ void KitScreen::onButton(const ButtonEvent& event, const Input& input) {
     }
 }
 
+// L3 (owner, 2026-12-05): records as R1 does, on a lane (A not held) and from the list of recordings; while a take
+// waits or runs it stops it, from any lane and the KIT stop. EDIT's and a synth lane's knobs keep their buttons, as
+// they keep R1.
+void KitScreen::recordKey() {
+    if (picker_.isOpen()) {
+        picker_.recordKey();
+        return;
+    }
+    if (edit_.isOpen() || voicing_) return;
+    kitDeleting_ = false; // (any other button calls a delete off)
+    if (session_.recordingNow()) session_.toggleRecording(project_.track, lane_);
+    else if (!onKit_ && !holding_) record();
+}
+
 void KitScreen::update(const Input& input, Uint32 nowMs) {
     edit_.closeIfMoved(); // (EDIT opened on another track, or the tracks changed under it, while another tab was up)
     // A button let go while another screen was showing (a song opened, a tab turned) never told this

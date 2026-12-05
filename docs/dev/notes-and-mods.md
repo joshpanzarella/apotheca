@@ -461,7 +461,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     **The cost**: a quick press of A meant as "grab" with nothing turned now opens the lane; A again goes back.
     app_test's loops that held A for one frame to read the held bar now hold it past a tap.
   - **Going back is the same tap of A**, not B: the brief allowed "B or the same one", and B is the step's
-    empty (the standard's "B empties"). L2 / R2, SELECT and L3 leave too (the screen not shown shuts it,
+    empty (the standard's "B empties"). L2 / R2 and SELECT leave too (L3 is RECORD since 2026-12-05, and does nothing with the lane up) (the screen not shown shuts it,
     `App::update` `closeLane()`), and so does another track or scene picked (`SynthScreen::update`,
     `FxScreen::update`, `SongScreen::update`: the screen's track or scene when it opened, `AutoEditor::track()` /
     `scene()`) or the knob going (`laneFits` false: an effect deleted, an undo).

@@ -63,6 +63,7 @@ public:
 
     void choosePreset(int index); // any preset, the player's own included; it comes round at the ends
     void onButton(const ButtonEvent& event, const Input& input) override;
+    void recordKey() override; // L3: CLOUD's and MORPH's recording, from any page or their list of recordings
     void update(const Input& input, Uint32 nowMs) override;
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
     unsigned stirring() const override { // (redraw.hpp)

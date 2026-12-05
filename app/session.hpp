@@ -999,7 +999,7 @@ public:
     int click() const { return click_; }
     void setClick(int mode);
     // COUNT IN: OFF, or the bars of clicks (1 or 2) before a play that records. Never before a play that only
-    // listens: RECORD off, or left on by a take of the PADS tab's held START (which ends at its stop).
+    // listens: RECORD off, or left on by L3's take (which ends at its stop).
     static constexpr int kCountInBarsMost = 2;
     int countIn() const { return countIn_; }
     void setCountIn(int bars);
@@ -1009,8 +1009,13 @@ public:
     // 0 (OFF), 25, 50, 75 or 100 (the usual). The handheld's own (settings.txt). A choice with ends.
     int quantize() const { return quantize_; }
     void setQuantize(int percent);
-    // The PADS tab's held START: RECORD for one take, off again at the stop (so a plain START after it listens).
+    // L3's take (PADS, the drum grid, the piano roll): RECORD for one take, off again at the stop (so a plain START
+    // after it listens).
     void recordTake();
+    // L3 where what is played is written (PADS, the drum grid, the piano roll; owner, 2026-12-05). Stopped: RECORD
+    // for this take, THEN play (`song`: as the screen's START plays), so COUNT IN counts it in. Playing: RECORD armed
+    // or disarmed, playing on.
+    void recordKey(bool song);
     bool takeOnly() const { return takeOnly_; }
     void syncClick(); // tell the engine what clickWanted() says now, if it has changed (update() does, every frame)
     // The last key played and not yet asked about, or -1. The piano roll's cursor goes to it.
@@ -1450,7 +1455,7 @@ private:
     int click_ = kClickOff;
     int countIn_ = 0;
     int quantize_ = kQuantizeAsBuilt;
-    bool takeOnly_ = false; // RECORD is a held START's take: off at the stop, and never saved on
+    bool takeOnly_ = false; // RECORD is L3's take: off at the stop, and never saved on
     int sentClick_ = -1; // what the engine was last told (SetClick); -1: nothing yet
     int midiKey_ = -1;
     unsigned midiHeard_ = 0;

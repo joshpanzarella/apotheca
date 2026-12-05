@@ -154,6 +154,9 @@ public:
     void rescan(std::vector<std::string> names, std::vector<std::string> folders); // the card's lists read again (WiFi): the rows again, the cursor kept
     bool isOpen() const { return open_; }
     void onButton(const ButtonEvent& event, bool playing);
+    // L3 while the list is up: R1's record job (the list put back, then the screen records), on any row, the card
+    // full or not (L3 has no other job here). Not while R1 carries a recording. False: no record job here.
+    bool recordKey();
     void update(const Input& input, Uint32 nowMs, bool playing);
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const;
     // What changes here with no button (redraw.hpp): the row rested on about to go on, a line said for a moment.

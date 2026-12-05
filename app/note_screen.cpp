@@ -1648,6 +1648,11 @@ void NoteScreen::holdX(const Input& input) {
     if (fxHeld_) repeating_ = Button::None;
 }
 
+// L3, on the piano roll: RECORD, as on PADS (Session::recordKey).
+void NoteScreen::recordKey() {
+    session_.recordKey(false); // (plays as START does here: the scene's loop)
+}
+
 void NoteScreen::update(const Input& input, Uint32 nowMs) {
     barFlash_.watch(project_.track, project_.scene, project_.current().bars[project_.scene], nowMs);
     // A button let go while another screen was showing (a song opened, a tab turned) never told this

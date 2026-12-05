@@ -29,6 +29,9 @@ public:
     // the screen is not drawn again until something else stirs. A new thing that moves by itself
     // says so here, or tests/idle_test.cpp finds the picture left behind.
     virtual unsigned stirring() const { return 0; }
+    // L3 (the stick pressed in) is RECORD wherever there is something to record (owner, 2026-12-05): the App sends
+    // its press here, from every screen. A screen with nothing to record keeps this: L3 does nothing there.
+    virtual void recordKey() {}
 };
 
 } // namespace apotheca

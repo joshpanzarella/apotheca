@@ -559,6 +559,22 @@ void SynthScreen::onButton(const ButtonEvent& event, const Input& input) {
     }
 }
 
+// L3 (owner, 2026-12-05): on an instrument that plays a recording (CLOUD, MORPH), records as R1 does on RECORDING,
+// from any page and stop (A not held) and from the list of recordings; while a take waits or runs it stops it. The
+// automation lane and a MOD held with X keep their buttons. Another instrument has nothing to record: nothing.
+void SynthScreen::recordKey() {
+    followTrack(); // (as a press: the place is the track's up)
+    if (!spec_.recording || lane_.isOpen() || modKnob_.held()) return;
+    if (picker_.isOpen()) {
+        picker_.recordKey();
+        return;
+    }
+    presetDeleting_ = false; // (any other button calls a delete off)
+    aTap_ = false;           // (pressed with A down: its let go is no tap)
+    if (session_.recordingNow()) session_.toggleRecording(project_.track, 0);
+    else if (!holding_) record();
+}
+
 void SynthScreen::update(const Input& input, Uint32 nowMs) {
     // A button let go while another screen was showing (a song opened, a tab turned) never told this
     // screen so. What is held is asked afresh each frame, so nothing can stay "held" by mistake.

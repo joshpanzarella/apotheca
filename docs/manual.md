@@ -51,8 +51,8 @@ the bottom bar always says what the buttons do where you are.
 **The first start on the handheld sets up the controls.** Apotheca asks for
 each button in turn ("PRESS A", "PRESS B"...) and learns what this handheld
 sends for it, whatever the firmware calls it. It takes about twenty seconds,
-once. After the stick it asks for **L3, the stick pressed in** (it opens
-MASTER from any screen), and R3 for a second stick. MENU, the stick, L3 and R3
+once. After the stick it asks for **L3, the stick pressed in** (it is RECORD
+wherever there is something to record), and R3 for a second stick. MENU, the stick, L3 and R3
 may each be left out by waiting eight seconds, for a device that has none or
 whose firmware keeps it for itself (whether the stock firmware passes the
 stick's click on is not known yet). The answers are kept in
@@ -223,7 +223,8 @@ your own its name is typed in already, so **R1 then B saves over it**. Under a
 name taken it replaces that one, and says REPLACED (SAVED AS for a new one);
 while the name typed is taken, the keys' title says B REPLACES THE PRESET:
 CANNOT BE UNDONE. While a recording waits or runs, R1 stops it instead, here
-as on every box.
+as on every box. **L3 (the stick pressed in) records on every box, PRESET too**,
+and stops a recording as R1 does.
 A preset is kept as `NAME.sampler` in `presets` beside the program.
 
 **A multisample**: where the files beside the picked one spell notes in
@@ -342,6 +343,7 @@ column. It opens in the folder of the recording that is on, on it.
 | X | **While it is still playing: it plays on to its end.** Nothing playing: hear it again; **held, it plays until you let go**, or to its end; a tap plays a moment |
 | **Hold B** | For a second: **delete** the recording under the cursor from the handheld (a bad catch, a take not wanted). Lanes that were using it go back to their drum. Or an **empty folder**: one with anything in it is never deleted. Let go before the bar is full and nothing happens |
 | Y / R1 | **With nothing on the card at all** (no recording, no folder), the list says where recordings come from: **Y catches the last bars and R1 records**, as on the page it was opened from. The list closes as a tap of B closes it |
+| L3 (the stick pressed in) | **Records, whatever is on the card**: the list closes as a tap of B closes it, and the recording starts as R1's does on the page it was opened from |
 | START | Play / stop, with the list still open |
 
 **Folders.** Folders inside `samples` (kicks, breaks, vocals...), and
@@ -678,10 +680,10 @@ track's name is typed L1 and R1 are the keys'.
 | TEXT SIZE | SMALL, MEDIUM, LARGE or XL, kept for next time | |
 | THEME | The colours: BROWN, DRACULA, NORD, GRUVBOX, TOKYO, MONOKAI, SOLARIZED, GITHUB, LATTE or ONE, kept for next time | |
 | PIANO ROLL SHOWS | 1, 2 or 3 octaves | |
-| RECORD | OFF, or ON: while the song plays, what you play is written: the PADS tab, X on the piano roll or the drum grid, a USB keyboard. **Hold START on the PADS tab** turns it on or off too. (It was USB KEYBOARD until 2026-12-01) | |
+| RECORD | OFF, or ON: while the song plays, what you play is written: the PADS tab, X on the piano roll or the drum grid, a USB keyboard. **L3 (the stick pressed in) on PADS, the drum grid or the piano roll** turns it on or off too (from stopped: for one take, and the song plays). (It was USB KEYBOARD until 2026-12-01) | |
 | QUANTIZE | How far what you record is pulled onto its step: **100%** (as it starts: right on the step), 75%, 50%, 25% or **OFF** (as you played it). Every hit and key still goes on its nearest step; below 100% it keeps part of how early or late you were, as its nudge (at 50%, half of it). For the pads, X on the grids and a USB keyboard alike. Kept for next time | |
 | CLICK | The metronome: OFF, ON (a click on every beat while the song plays, higher on a bar's first), RECORDING (only while it plays with RECORD ON). It is never in a bounce, and CATCH never takes it | |
-| COUNT IN | OFF, 1 BAR or 2 BARS: **only before a recording**. With RECORD ON, START clicks one or two bars first (the box above the bar counts down the beats) and the song starts after it. START again calls it off. **A plain listen never counts in**: RECORD OFF, START plays at once. A take from the PADS tab's held START turns RECORD off again at its stop, so the next START just plays | |
+| COUNT IN | OFF, 1 BAR or 2 BARS: **only before a recording**. With RECORD ON, START clicks one or two bars first (the box above the bar counts down the beats) and the song starts after it. START again calls it off. **A plain listen never counts in**: RECORD OFF, START plays at once. A take started by L3 (the stick pressed in) turns RECORD off again at its stop, so the next START just plays | |
 | MUTES | AT ONCE, or NEXT BAR: a mute or a solo pressed while the song plays lands on the next bar line. Until then its M or S is drawn hollow on the track's head and the track sounds as it did. Stop lands it at once; pressing it back before the line calls it off | |
 | WIFI PAGE | | On / off. On Apotheca's own system the row reads the page's name (`ON apotheca.local/4821`), with the address beside it (`or 192.168.1.5/4821`) |
 | NETWORK | | **Only on Apotheca's own system.** Which WiFi network the handheld is on: **hold A + up / down** through those found, let go to join (see "Joining a network" below). **Hold B** a second forgets the one joined |
@@ -1660,7 +1662,8 @@ track makes a sound at once.
   R1; elsewhere R1 turns the page). ADVANCED opens on POSITION the first time,
   and a page turn never lands on RECORDING, so R1 records only once you have
   moved onto it. **While a take waits or runs, R1 stops it** on any page and
-  any box (but with X held on a macro, R1 is its MOD's, as ever). **Y on SOURCE is CATCH**: the last bars the
+  any box (but with X held on a macro, R1 is its MOD's, as ever). **L3 (the stick pressed in) records from any page
+  and box**, and stops it again (not while X holds a macro's MOD). **Y on SOURCE is CATCH**: the last bars the
   song played become this track's recording, as the kit's Catch (hold Y + a direction picks the bars and what;
   SELECT + B puts back the one it had). B in the list leaves the
   recording as it was. "THE BUILT-IN TONE" at the top of the list is none.
@@ -1847,7 +1850,7 @@ is one L1 from OSC.
 | A (a tap) | the list of recordings (MORPH: PICK ITS RECORDING); each one you land on is heard at middle C |
 | Hold A + UP / DOWN | the next or the one before, heard at once when stopped |
 | B with A held | puts back the recording it had when A went down |
-| R1 | RECORD from the input (again to stop) |
+| R1 | RECORD from the input (again to stop). **L3** (the stick pressed in) does the same from any page |
 | Y | CATCH: the last bar the song played (hold Y + LEFT / RIGHT for 1, 2 or 4 bars, + UP / DOWN for the mix or one track) |
 
 Picking a recording puts TABLE A on OWN when neither A nor B is on it, so you
@@ -1993,7 +1996,7 @@ few times a second, and the RECORD row on the SET page says when it has found on
   keys. How hard a key is hit is how loud.
 - **On the piano roll the cursor goes to the last key played**, so A places
   a note there.
-- **RECORD ON** (SET, or hold START on PADS): while the song plays, what is played is also written
+- **RECORD ON** (SET, or **L3**, the stick pressed in, on PADS, the drum grid or the piano roll): while the song plays, what is played is also written
   into the cell that is playing: on the step it was played in, as long as
   it was held (whole steps, to the end of the bar at most).
 - **No keyboard? X plays notes in.** On an empty step of the piano roll
@@ -2038,7 +2041,7 @@ after a take that wrote something, the line says **SEL+B: UNDO TAKE**. (The same
 keyboard: a take is a take, whatever played it.)
 
 - **A drum track: the eight lanes, in order.** What is held sounds; with
-  recording on (SET: RECORD ON, or hold START here) and the song playing,
+  recording on (SET: RECORD ON, or **L3** here) and the song playing,
   each hit is written into the cell that is playing, on the step it was
   played in.
 - **A synth track plays what its PLAY mode says.** The line under the top
@@ -2071,11 +2074,12 @@ keyboard: a take is a take, whatever played it.)
     played in, as a USB keyboard's chord is. Two pads that share a note
     sound it once, and it lasts until the last of them is let go.
 - **L1 / R1** play the track before / after. **START** plays and stops the
-  song. **Hold START half a second: RECORD.** From stopped, holding it turns RECORD on and *then* starts the song,
-  so COUNT IN (SET) counts you in: one hold, and you are recording from the top. A bar fills under the word top
-  right while you hold. **The take ends at the stop: RECORD goes back off** (unless it was already on from SET),
-  so the next tap of START only listens, with no count. A tap plays (on its let-go). While the song plays, a hold turns RECORD on or off and the
-  song plays on; a tap stops it. Holding one pad does not cut the others.
+  song, as soon as it is pressed. **L3 (press the stick in): RECORD.** From stopped, L3 turns RECORD on and *then*
+  starts the song, so COUNT IN (SET) counts you in: one press, and you are recording from the top. **The take ends
+  at the stop: RECORD goes back off** (unless it was already on from SET), so the next START only listens, with no
+  count. While the song plays, L3 turns RECORD on or off and the song plays on (turned on that way it stays on, as
+  SET's). The same L3 records on the drum grid and the piano roll (X on an empty step is the key there). Holding
+  one pad does not cut the others.
 - A frozen track's pads say UNFREEZE FIRST instead of writing; they still
   sound while stopped, as X does.
 
@@ -2636,7 +2640,7 @@ A few things mean one thing everywhere:
 | Hold R1 | On an empty step: paint as you drag. On a note or a chord: carry it anywhere in the cell (B puts it back). On SONG (a tap): copy a cell; R1 on another cell pastes it there, and the copy is cleared |
 | Y | The screen's own job: chance, a chord, a mute, a catch, a roll of the dice. Held on one of FX's lines, up / down moves the effect |
 | L2 / R2 | The tabs, round the ends (L2 on SONG is SET) |
-| **L3** (press the stick in) | **The SONG screen with MASTER under the cursor**: hold A + up / down is the output's level at once, whatever the handheld's own volume. L3 again (still on MASTER): back where you were. Only where the controls setup learned it (it asks for it after the stick) |
+| **L3** (press the stick in) | **RECORD, wherever there is something to record.** On PADS, the drum grid and the piano roll: from stopped, RECORD for one take and then play (COUNT IN counts you in); playing, RECORD on or off. On a kit's lane, the sampler, CLOUD and MORPH (any page), and the list of recordings: record from the input, again to stop, as R1 does there (R1 still does). Elsewhere (SONG, FX, MOD, SET, another synth) nothing. Only where the controls setup learned it (it asks for it after the stick) |
 | SELECT + something | Things about the whole song: undo, tempo, volume, WRITE, the scene's length, the next scene |
 
 A held D-pad runs at one of three speeds on every screen, after a moment's
@@ -3168,7 +3172,8 @@ to catch. The choice stays until you change it (it is not saved with the song).
 **R1 is Record.** (One channel: the input is taken as one.) With a USB microphone or audio interface plugged into the
 USB-C port: R1 on a lane starts it waiting for sound, so there is no silence
 on the front. R1 again stops it, on any lane or box and on the KIT stop; it
-stops by itself at twenty seconds. Silence
+stops by itself at twenty seconds. **L3 (the stick pressed in) is the same button**: it starts one on a lane and
+stops it anywhere, the KIT stop too. Silence
 on the end is trimmed, a quiet take is brought up, and it is saved as
 `rec 1.wav`, `rec 2.wav`... in `samples/recorded` and put on the lane. The sampler has the same
 button. Not tried on the handheld yet: it depends on the firmware seeing the

@@ -507,7 +507,7 @@ int main(int argc, char** argv) {
         writeTextFile(controlsFile, controlMap.text());
         mapped = true;
     }
-    // A map from a setup that never asked for L3 (the stick pressed in: MASTER from any screen), and
+    // A map from a setup that never asked for L3 (the stick pressed in: RECORD where there is one), and
     // with none in it: L3 alone, once. Answered or let go by, the map is written again and not asked again.
     const bool askL3 = mapped && controlMap.neverAskedL3() && (joysticks > 0 || handheld);
     if (askL3) learner.askOnlyFor(controlMap, Button::L3);

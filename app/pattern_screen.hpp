@@ -169,6 +169,7 @@ public:
     explicit PatternScreen(Session& session);
 
     void onButton(const ButtonEvent& event, const Input& input) override;
+    void recordKey() override; // L3: RECORD (what X and a USB keyboard play is written while playing)
     void update(const Input& input, Uint32 nowMs) override; // once per frame
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
     unsigned stirring() const override { return said()[0] || barFlash_.on() ? kStirScreenSaid : 0u; } // (redraw.hpp; the bar count's flash too)

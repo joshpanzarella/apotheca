@@ -375,6 +375,20 @@ void SamplerScreen::onButton(const ButtonEvent& event, const Input& input) {
     }
 }
 
+// L3 (owner, 2026-12-05): records as R1 does (A not held), and on PRESET too, where R1 saves; from the list of
+// recordings; while a take waits or runs it stops it. EDIT keeps its buttons, as it keeps R1. (The name keys have
+// every button: the App never sends L3 then.)
+void SamplerScreen::recordKey() {
+    if (picker_.isOpen()) {
+        picker_.recordKey();
+        return;
+    }
+    if (edit_.isOpen()) return;
+    presetDeleting_ = false; // (any other button calls a delete off)
+    if (session_.recordingNow()) session_.toggleRecording(project_.track, 0);
+    else if (!holding_) record();
+}
+
 // ---- naming a preset to save -----------------------------------------------------------
 
 // B or START keeps what is typed: the preset is saved, under a name taken replacing that one (and saying
