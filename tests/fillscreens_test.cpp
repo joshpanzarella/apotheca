@@ -955,6 +955,50 @@ void testTheBarReadsWhilePlaying() {
     }
 }
 
+// The bar count's flash (owner, 2026-12-05: "can we make the background of the total bar number flash when it is
+// changed?"): brass behind the top bar's words just after the count changes, gone within a second; a change of
+// track is not a change of count. The drum grid and the roll.
+void testTheBarCountFlashes() {
+    Canvas canvas;
+    if (!canvas.ok) return;
+    Rig rig;
+    Session& session = rig.session();
+    const auto top = [&] {
+        canvas.clear();
+        rig.app.draw(canvas.r, *canvas.fonts);
+        return canvas.part(0, 0, ui::kScreenW, ui::kTopBarH);
+    };
+    const auto brass = [&](const std::vector<Uint32>& part) {
+        return static_cast<int>(std::count(part.begin(), part.end(), Canvas::colour(ui::kBrass)));
+    };
+    CHECK(session.addTrack(TrackKind::Phazed));
+    for (int track = 0; track < 2; ++track) {
+        rig.project().track = track;
+        rig.frames(70); // anything from the move gone
+        const std::vector<Uint32> before = top();
+        rig.withL1(RIGHT); // two bars
+        const std::vector<Uint32> lit = top();
+        rig.frames(60);
+        const std::vector<Uint32> after = top();
+        rig.frames(5);
+        CHECK(brass(lit) > brass(before) + 400); // the words' box, lit
+        CHECK(lit != after && after == top()); // and gone, for good, within a second
+        CHECK(brass(after) <= brass(before) + 40); // (L2 and R2's chips are brass all along)
+        rig.withL1(LEFT); // back to one: lit again
+        CHECK(brass(top()) > brass(before) + 400);
+        rig.frames(60);
+    }
+    // Another track with another count is not a change of count.
+    session.setCellBars(1, 0, 4);
+    rig.project().track = 0;
+    rig.frames(70);
+    rig.project().track = 1;
+    rig.frames(2);
+    const std::vector<Uint32> moved = top();
+    rig.frames(60);
+    CHECK(moved == top());
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -970,6 +1014,7 @@ int main(int argc, char** argv) {
         {"testNextSceneUndoKeepsTheView", testNextSceneUndoKeepsTheView}, {"testTheBarsField", testTheBarsField},
         {"testNotesRunningIntoTheFill", testNotesRunningIntoTheFill}, {"testNoGlideLinesOnTheFill", testNoGlideLinesOnTheFill},
         {"testLoopedRepeatsBlocks", testLoopedRepeatsBlocks}, {"testTheBarReadsWhilePlaying", testTheBarReadsWhilePlaying},
+        {"testTheBarCountFlashes", testTheBarCountFlashes},
     };
     for (const Test& test : tests) {
         bool wanted = argc < 2;

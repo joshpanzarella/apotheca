@@ -190,7 +190,7 @@ void tempoCursor(SDL_Renderer* r, const Fonts& chosen, const TopBar& top, float 
 }
 
 TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* context, const Project& project, const char* keep,
-              const char* instead) {
+              const char* instead, float flash) {
     const Fonts& fonts = chosen.fixed(); // a tight row: laid out to the pixel, always at LARGE
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     fill(r, 0, 0, kScreenW, kScreenH, kBg);
@@ -317,7 +317,9 @@ TopBar topBar(SDL_Renderer* r, const Fonts& chosen, View view, const char* conte
     }
     if (keep && *keep && instead && !std::strstr(shown, keep)) std::snprintf(shown, sizeof shown, "%s", instead); // the bar, not the name
     for (std::size_t n = std::strlen(shown); n > 0 && x + fonts.small.width(shown) > room; --n) shown[n - 1] = 0;
-    fonts.small.draw(r, x, textY, shown, kText);
+    if (flash > 0.f && *shown) // the bar count just changed: the words' box lit, fading
+        fill(r, static_cast<int>(x) - 4, 2, static_cast<int>(fonts.small.width(shown)) + 8, kTopBarH - 4, faded(kBrass, static_cast<int>(flash * 255.f + 0.5f)));
+    fonts.small.draw(r, x, textY, shown, flash > 0.5f ? kBg : kText);
     bar.wordsX = x;
     bar.wordsRoom = room - x;
     bar.wordsWidth = fonts.small.width(shown);

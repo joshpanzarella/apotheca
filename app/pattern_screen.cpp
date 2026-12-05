@@ -1326,6 +1326,7 @@ void PatternScreen::yButton(const ButtonEvent& event) {
 }
 
 void PatternScreen::update(const Input& input, Uint32 nowMs) {
+    barFlash_.watch(project_.track, project_.scene, trk().bars[project_.scene], nowMs);
     // A button let go while another screen was showing (a song opened, a tab turned) never told this
     // screen so. What is held is asked afresh each frame, so nothing can stay "held" by mistake.
     if (!input.held(Button::A)) shaping_ = false;
@@ -1546,7 +1547,8 @@ void PatternScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     const std::string barWords = Session::cellBarWords(trk(), project_.scene, project_.bar);
     std::snprintf(context, sizeof context, "%s / %s%s / SCENE %d", name, slicing_ ? "SLICES / " : "", barWords.c_str(), project_.scene + 1);
     // Too tight (the song playing): the bar, short, in place of the name.
-    const TopBar top = topBar(r, fonts, View::Pattern, context, project_, barWords.c_str(), Session::cellBarShort(trk(), project_.scene, project_.bar).c_str());
+    const TopBar top = topBar(r, fonts, View::Pattern, context, project_, barWords.c_str(), Session::cellBarShort(trk(), project_.scene, project_.bar).c_str(),
+                              barFlash_.strength());
     // The tight rows are always at LARGE, whatever TEXT SIZE is: the tempo's box in the top bar
     // and the strip under the grid, whose fields stand at fixed places with a chip under each.
     const Fonts& tight = fonts.fixed();

@@ -428,6 +428,11 @@ as a cell's first bar never looks back to its last (`testSliceRuns`).
   `keep`, and the playing readout drops its own "1/2" when the short bar would not fit beside it. The purple
   "1  1/2" up there is the bar PLAYING, not the one being worked on. The roll's strip on the BARS stop is CELL and
   BAR alone, as the drum grid's (its LEVEL ran into "1 OF 2"). `fillscreens_test` `testTheBarReadsWhilePlaying`.
+- **The count's flash** (`app/bar_flash.hpp`; owner, 2026-12-05: "there is no other reference to that change"): the
+  grid and the roll watch their cell's count each update; a change lights the top bar's words box brass (150 ms full,
+  550 ms fading; the words in the background colour while over half). Any cause flashes (L1, the BARS stop, undo),
+  but not a move to another track or scene, and not a change made while the screen was away (frames over 250 ms
+  apart). It stirs the redraw as `kStirScreenSaid`; idle_test has a part for it. `testTheBarCountFlashes`.
 - `Project::cellBarPlaying(track)`: the bar of the cell playing now (`kFillSlot` while the FILL plays;
   -1 stopped), for the playhead and FOLLOW.
 - Each change is ONE step of undo (`beginOwnUndoStep`); one that changes nothing is none.

@@ -1649,6 +1649,7 @@ void NoteScreen::holdX(const Input& input) {
 }
 
 void NoteScreen::update(const Input& input, Uint32 nowMs) {
+    barFlash_.watch(project_.track, project_.scene, project_.current().bars[project_.scene], nowMs);
     // A button let go while another screen was showing (a song opened, a tab turned) never told this
     // screen so. What is held is asked afresh each frame, so nothing can stay "held" by mistake.
     if (!input.held(Button::A)) shaping_ = false;
@@ -1871,7 +1872,8 @@ void NoteScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     const std::string barWords = Session::cellBarWords(project_.current(), project_.scene, project_.bar);
     std::snprintf(text, sizeof text, "%s / %s / SCENE %d", name, barWords.c_str(), project_.scene + 1); // (the FILL: FILL, FILL OFF)
     // Too tight (the song playing): the bar, short, in place of the name (owner, 2026-12-05: it never showed on the roll).
-    const TopBar top = topBar(r, fonts, View::Pattern, text, project_, barWords.c_str(), Session::cellBarShort(project_.current(), project_.scene, project_.bar).c_str());
+    const TopBar top = topBar(r, fonts, View::Pattern, text, project_, barWords.c_str(), Session::cellBarShort(project_.current(), project_.scene, project_.bar).c_str(),
+                              barFlash_.strength());
     if (onBars_) {
         // BARS is the readout itself, outlined where it drew (it shortens while playing).
         outline(r, static_cast<int>(top.wordsX) - 4, 2, static_cast<int>(top.wordsWidth) + 8, kTopBarH - 4, shaping_ ? kBrass : kTeal, 2);
