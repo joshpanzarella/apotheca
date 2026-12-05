@@ -803,9 +803,10 @@ void SettingsScreen::rowValue(int row, char (&text)[96], char (&said)[96], const
         break;
     case kMidi:
         // RECORD (it was USB KEYBOARD: owner, 2026-12-01): whether what is played is written, from a USB keyboard,
-        // X on the roll or the PADS tab, while the song plays. Hold START on PADS turns it too.
+        // X on the roll or the PADS tab, while the song plays. L3 (the stick pressed in) on PADS and the grids turns it
+        // too.
         std::snprintf(text, sizeof text, "%s", session_.midiRecording() ? "ON" : "OFF");
-        note = session_.midiRecording() ? "pads, X and USB keys write while playing" : session_.midiKeyboards() > 0 ? "a USB keyboard is plugged in" : "also hold START on PADS";
+        note = session_.midiRecording() ? "pads, X and USB keys write while playing" : session_.midiKeyboards() > 0 ? "a USB keyboard is plugged in" : "also L3 on PADS";
         break;
     case kClick: {
         static const char* const what[Session::kClickModes] = {"OFF", "ON", "RECORDING"};

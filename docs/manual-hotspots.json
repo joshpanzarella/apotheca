@@ -388,7 +388,7 @@
       "title": "MASTER", "shows": "MASTER",
       "overview": "Everything, after the tracks are mixed: its level and pan, as a track's.",
       "buttons": [{"key": "HLD-A", "does": "level and pan of everything"}, {"key": "B", "does": "with A held: 0 DB, middle"}],
-      "tip": "Press the stick in (L3) from any screen to land here.",
+      "tip": "SEL + L1 / R1 turns the handheld's own volume; MASTER is the mix's level.",
       "manual": "#the-mixer-a-tracks-level-and-pan", "clip": "manual-song-master"
     },
     "song.scenes": {
@@ -737,8 +737,8 @@
     "pads.record": {
       "title": "RECORD", "shows": "RECORD",
       "overview": "RECORD: what you play is written into the cell that plays. PLAY ONLY: it is only heard.",
-      "buttons": [{"key": "HLD-START", "does": "half a second: RECORD on or off"}, {"key": "START", "does": "a tap: play / stop"}],
-      "tip": "From stopped, holding START is play and record at once.",
+      "buttons": [{"key": "L3", "does": "the stick pressed in: RECORD on or off"}, {"key": "START", "does": "play / stop"}],
+      "tip": "From stopped, L3 is play and record at once, and COUNT IN counts you in.",
       "manual": "#pads-playing-on-the-device", "clip": "manual-pads-record"
     },
     "pads.face": {
@@ -828,7 +828,7 @@
     "set.record": {
       "title": "RECORD", "shows": "RECORD",
       "overview": "On, what you play while the song plays is written: the PADS tab, X on the grids, a USB keyboard.",
-      "buttons": [{"key": "LEFT RIGHT", "does": "OFF / ON"}, {"key": "B", "does": "back to its usual"}, {"key": "HLD-START", "does": "on the PADS tab: the same"}],
+      "buttons": [{"key": "LEFT RIGHT", "does": "OFF / ON"}, {"key": "B", "does": "back to its usual"}, {"key": "L3", "does": "on PADS and the grids: the same"}],
       "tip": "It was USB KEYBOARD until build 1153.",
       "manual": "#setup-the-set-tab", "clip": "manual-set-record"
     },

@@ -1039,7 +1039,7 @@ void Session::serveMod(const DesignRequest& r) {
 void Session::setMidiRecording(bool on) {
     midiRecord_ = on;
     takeOnly_ = false; // (set by hand: it stays as set)
-    syncClick(); // (CLICK at RECORDING: turned on or off while the song plays, from the PADS tab's held START)
+    syncClick(); // (CLICK at RECORDING: turned on or off while the song plays, by L3)
     keepSettings();
 }
 
@@ -1054,6 +1054,15 @@ void Session::recordTake() {
     const bool was = midiRecord_;
     setMidiRecording(true);
     takeOnly_ = !was; // RECORD already on stays on; turned on for the take, it goes off at the stop
+}
+
+void Session::recordKey(bool song) {
+    if (project.playing) {
+        setMidiRecording(!midiRecord_); // armed or disarmed, playing on
+        return;
+    }
+    recordTake(); // RECORD first, so COUNT IN counts the play in
+    togglePlay(song);
 }
 
 void Session::setCountIn(int bars) {

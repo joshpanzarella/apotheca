@@ -274,13 +274,9 @@ void PadsScreen::onButton(const ButtonEvent& event, const Input& input) {
     const Button b = event.button;
     if (input.held(Button::Select) || b == Button::Select) return; // the App's (combos, SONG)
     if (b == Button::Start) {
-        // (SELECT + START turns the handheld off, elsewhere: never seen here, above.) The let-go is update()'s.
-        if (event.down && !startDown_) {
-            // Stopped, nothing starts on the press (owner, 2026-12-02: it "starts then stops, then takes another
-            // start to count in"): a hold arms RECORD and then plays, so COUNT IN counts it in; a tap plays on its
-            // let-go. Playing, the press waits too: a tap stops, a hold arms or disarms (watchStart).
-            startDown_ = true, startActed_ = false, startTimed_ = false;
-        }
+        // (SELECT + START turns the handheld off, elsewhere: never seen here, above.) Plays or stops on its press: RECORD
+        // is L3's now (owner, 2026-12-05), so there is no hold to wait for, and nothing starts and then stops.
+        if (event.down) session_.togglePlay(true);
         return;
     }
     if (b == Button::L1 || b == Button::R1) { // the track before / after (FX: stops at the ends)
@@ -297,35 +293,12 @@ void PadsScreen::onButton(const ButtonEvent& event, const Input& input) {
 
 void PadsScreen::update(const Input& input, Uint32 nowMs) {
     pollReleases(input, nowMs);
-    watchStart(input, nowMs);
     stick(input);
 }
 
-// START held: RECORD turned once at kRecordHoldMs. Let go before that: a stop, if the press did not play.
-void PadsScreen::watchStart(const Input& input, Uint32 nowMs) {
-    startNow_ = nowMs;
-    if (!startDown_) return;
-    if (!startTimed_) startTimed_ = true, startAt_ = nowMs;
-    if (input.held(Button::Start)) {
-        if (!startActed_ && nowMs - startAt_ >= kRecordHoldMs) {
-            startActed_ = true;
-            if (project_.playing) {
-                session_.setMidiRecording(!session_.midiRecording()); // playing: armed or disarmed, playing on
-            } else {
-                session_.recordTake(); // stopped: RECORD for this take, then play (COUNT IN counts it in)
-                session_.togglePlay(true);
-            }
-        }
-        return;
-    }
-    if (!startActed_) session_.togglePlay(true); // a tap: play from stopped, stop while playing
-    startDown_ = false;
-}
-
-float PadsScreen::recordHoldPart() const {
-    if (!startDown_ || startActed_ || !startTimed_) return 0.f;
-    const float part = static_cast<float>(startNow_ - startAt_) / static_cast<float>(kRecordHoldMs);
-    return part < 0.f ? 0.f : (part > 1.f ? 1.f : part);
+// L3: RECORD, as on the grids (Session::recordKey). An empty track has nothing to write into.
+void PadsScreen::recordKey() {
+    if (project_.current().kind != TrackKind::None) session_.recordKey(true);
 }
 
 void PadsScreen::watchStick(const Input& input) {
@@ -420,13 +393,6 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
         }
         if (x > headEnd + 14.f) fonts.small.draw(r, x, lineY, where, undoTake ? kBrass : kDim);
     }
-    // START held towards RECORD: a bar under the word fills (the house's hold bar).
-    const float hold = recordHoldPart();
-    if (hold > 0.f && *arm) {
-        const int w = static_cast<int>(fonts.small.width(arm)), x = kScreenW - 8 - w, y = kTopBarH + 8 + static_cast<int>(fonts.small.capHeight()) + 3;
-        fill(r, x, y, w, 2, kDim);
-        fill(r, x, y, static_cast<int>(static_cast<float>(w) * hold), 2, kText);
-    }
     // On a synth track, what the pads play: the PLAY mode, the key (or the chord CHORD NOTES spreads) and the octave.
     const PadSetup setup = setupOf(track);
     if (melodic) {
@@ -511,9 +477,10 @@ void PadsScreen::draw(SDL_Renderer* r, const Fonts& fonts) const {
     Hint list[5];
     int count = 0;
     const auto hint = [&](const char* key, const char* does) { list[count].key = key; list[count].does = does; ++count; };
-    // (No hint for the pads themselves: each pad says its button under it. So START's and the stick's fit at XL.)
+    // (No hint for the pads themselves: each pad says its button under it. So START's, L3's and the stick's fit at XL.)
     hint("L1/R1", "track");
-    hint("START", "hold: record");
+    hint("START", project_.playing ? "stop" : "play");
+    if (*arm) hint("L3", "record"); // (the stick pressed in: owner, 2026-12-05)
     if (melodic) hint("STICK", "mode / octave");
     hints(r, fonts, list, count);
 }

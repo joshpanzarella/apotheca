@@ -495,7 +495,7 @@ void testTheClickInTheApp() {
         rig.session().useProgramFolder(folder);
         rig.session().loadSettings();
         CHECK(rig.session().click() == Session::kClickOn && rig.session().countIn() == 1 && rig.session().midiRecording());
-        // A held START's take is never kept on: RECORD reads OFF next time. 2 BARS is kept as 2.
+        // L3's take is never kept on: RECORD reads OFF next time. 2 BARS is kept as 2.
         rig.session().setMidiRecording(false);
         rig.session().recordTake();
         rig.session().setCountIn(2);

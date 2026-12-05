@@ -1350,9 +1350,10 @@ void testAFreeLengthReachesTheEngine() {
     CHECK(notes.noteHere() && near(notes.noteHere()->length, 0.1f) && notes.cursorStep() == 4); // never to nothing
 }
 
-// L3 (the stick pressed in), from any screen: SONG with MASTER under the cursor; hold A + up turns
-// the output up; L3 again goes back where it came from (owner, 2026-11-17).
-void testL3IsTheMaster() {
+// L3 (the stick pressed in) is no longer MASTER from any screen (owner, 2026-12-05: "not super useful"; it records
+// where there is something to record: pad_test, sample_test). From FX, with nothing to record there, it does nothing:
+// no SONG screen, no MASTER, and the four shoulders' panic still has it go nowhere.
+void testL3IsNoLongerTheMaster() {
     std::unique_ptr<Rig> rig(onNotes());
     const SDL_Keycode L3 = SDLK_3;
     App& app = rig->app;
@@ -1360,27 +1361,13 @@ void testL3IsTheMaster() {
     rig->frames(1);
     rig->tap(L3);
     rig->frames(1);
-    CHECK(app.session().view == View::Song && app.song().cursorOnMaster());
-    const int db = app.project().masterDb;
-    rig->key(A, true);
-    rig->frames(25); // (the card comes up)
-    rig->tap(SDLK_UP);
-    rig->key(A, false);
+    CHECK(app.session().view == View::Effects && !app.project().playing && !app.session().midiRecording());
+    app.session().view = View::Song;
     rig->frames(1);
-    CHECK(app.project().masterDb == db + 1);
-    CHECK(app.session().view == View::Song && app.song().cursorOnMaster());
-    rig->tap(L3); // still on MASTER: back to FX
-    rig->frames(1);
-    CHECK(app.session().view == View::Effects);
-    // Moved off MASTER, L3 brings it back there rather than leaving.
+    const bool onMaster = app.song().cursorOnMaster();
     rig->tap(L3);
     rig->frames(1);
-    rig->tap(SDLK_LEFT);
-    rig->frames(1);
-    CHECK(app.session().view == View::Song && !app.song().cursorOnMaster());
-    rig->tap(L3);
-    rig->frames(1);
-    CHECK(app.session().view == View::Song && app.song().cursorOnMaster());
+    CHECK(app.session().view == View::Song && app.song().cursorOnMaster() == onMaster && !app.project().playing);
 }
 
 void testAllFourShoulderButtonsIsPanic() {
@@ -8724,7 +8711,7 @@ void testDeletingOwnSynthPresets() {
 }
 
 // While a preset's name is typed every button is the keys' (gesture audit G01), as on SET and in the list of
-// recordings: no tab turns, no SONG screen, no L3, no undo, WRITE, NEXT SCENE, scene length or tempo, no
+// recordings: no tab turns, no SONG screen, no L3 (no RECORD), no undo, WRITE, NEXT SCENE, scene length or tempo, no
 // help card. The four shoulders' panic still works, and the keys are still up after it.
 void testThePresetKeysHaveEveryButton() {
     const SDL_Keycode MENU = SDLK_TAB, L3 = SDLK_3;
@@ -16325,13 +16312,15 @@ void testSongOpensOnTheCellWorkedOn() {
     CHECK(rig.view() == View::Song && song.cursorScene() == 0 && song.cursorColumn() == 1);
     rig.tap(R2);
     CHECK(p.track == 1 && p.scene == 0);
-    // L3 opens SONG on MASTER: any cell reached from there is a move.
+    // SONG opened on MASTER (as L3 did until 2026-12-05): any cell reached from there is a move.
     rig.tap(L2);
     song.moveCursorTo(2, 2);
     rig.tap(R2);
     CHECK(p.track == 2 && p.scene == 2);
     p.track = 0, p.scene = 0;
-    rig.tap(SDLK_3); // L3
+    rig.tap(L2);
+    song.moveToMaster();
+    rig.frames(1);
     CHECK(rig.view() == View::Song && song.cursorOnMaster());
     song.moveCursorTo(2, 2);
     rig.tap(R2);
@@ -16647,7 +16636,7 @@ int main(int argc, char** argv) {
     testNudgingWithTheOuterShoulderButtons();
     testAFreeLengthReachesTheEngine();
     testAllFourShoulderButtonsIsPanic();
-    testL3IsTheMaster();
+    testL3IsNoLongerTheMaster();
     testMuteSoloAndNames();
     testHoldBAndDragErases();
     testNothingStaysHeld();

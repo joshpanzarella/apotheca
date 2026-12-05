@@ -116,7 +116,7 @@ ControlMap learnTheHandheld() {
     answer(learner, axis(0, 30000), axis(0, 0));
     CHECK(std::string(learner.asking()) == "THE STICK, DOWN" && !learner.done());
     answer(learner, axis(1, 30000), axis(1, 0));
-    // Then the stick pressed in: L3 (MASTER from any screen), and R3 for a second stick. Both may be
+    // Then the stick pressed in: L3 (RECORD where there is one), and R3 for a second stick. Both may be
     // let go by, as MENU may: whether a firmware passes them is not known.
     CHECK(std::string(learner.asking()).find("L3") == 0 && learner.canSkip() && !learner.done());
     learner.handle(axis(0, 30000)); // the stick pushed while pressing it in: not the press

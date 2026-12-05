@@ -102,20 +102,13 @@ void App::onButton(const ButtonEvent& event, const Input& input) {
         return;
     }
 
-    // L3 (the stick pressed in), from any screen: the SONG screen with MASTER under the cursor, so
-    // hold A + up / down is the output's level at once (owner, 2026-11-17). Pressed again while the
-    // cursor is still on MASTER: back to the screen it came from.
-    if (b == Button::L3 && !panicking_) {
-        if (!event.down) return;
-        if (cameByL3_ && session_.view == View::Song && song_.cursorOnMaster()) {
-            session_.view = viewBeforeL3_;
-        } else {
-            viewBeforeL3_ = session_.view;
-            session_.view = View::Song;
-            song_.moveToMaster();
-        }
-        cameByL3_ = session_.view == View::Song;
-        selectAlone_ = false;
+    // L3 (the stick pressed in) is RECORD wherever there is something to record (owner, 2026-12-05: "I would
+    // actually like the stick click to be record wherever there is a record function"): the screen up says what
+    // that is (Screen::recordKey); where there is none it does nothing. (It was MASTER from any screen, 2026-11-17
+    // to 2026-12-05: "not super useful".) Never to a screen as a button, and nothing in a panic.
+    if (b == Button::L3) {
+        if (event.down && !panicking_) screenNow().recordKey(), selectAlone_ = false;
+        takeSessionSaid();
         return;
     }
     // SELECT tapped by itself, away from the SONG screen: go there. (On the
@@ -474,7 +467,6 @@ void App::update(const Input& input, Uint32 nowMs) {
     // THE LOADING MARK: a load that holds this thread, asked for on a pass before, runs now that its mark is on the
     // screen (Session::loadWithMark). First, so this pass's screens see what it loaded.
     session_.runMarkedLoad();
-    if (session_.view != View::Song || !song_.cursorOnMaster()) cameByL3_ = false; // (moved away: L3 goes to MASTER again)
     // The battery, looked at every ten seconds (and at once, the first time).
     if (!batteryPretend_ && (batteryReadAt_ == 0 || nowMs - batteryReadAt_ >= 10000)) {
         batteryReadAt_ = nowMs ? nowMs : 1;

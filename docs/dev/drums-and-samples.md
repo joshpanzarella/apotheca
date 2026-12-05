@@ -253,6 +253,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   lane). **The line is one function, `Session::recordingLine`**, and says the limit from
   `Recorder::kMaxSeconds`: all three copies said OF 10 after the limit went to 20. The R1 hint says
   `stop` meanwhile where it named R1's other job. `sample_test` `testR1StopsATakeFromAnyStop`.
+  **L3 (the stick pressed in) is the same record button since 2026-12-05**, R1 kept: on a lane, on the sampler's
+  every stop, on CLOUD's and MORPH's every page and in the list of recordings (`screens.md`, "L3 ... is RECORD").
 - **A panic calls off a recording that R1 began on the way** (gesture audit G25, 2026-11-25;
   `App::recBeforeShoulders_`, noted at the first shoulder, as the copies are): R1 first on a kit lane, the
   sampler or CLOUD's RECORDING starts one, which would have replaced the sound when it ended, outside undo.

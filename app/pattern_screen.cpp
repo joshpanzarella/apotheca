@@ -1101,6 +1101,12 @@ void PatternScreen::onButton(const ButtonEvent& event, const Input& input) {
     }
 }
 
+// L3, on the drum grid (and its slices): RECORD, as on PADS (Session::recordKey). A drum track's only: an empty
+// track has nothing to write into.
+void PatternScreen::recordKey() {
+    if (project_.current().kind == TrackKind::Drums) session_.recordKey(false); // (plays as START does here: the scene's loop)
+}
+
 // L2 / R2: the App sends them here only while A is held (a nudge) or R1 paints (random levels).
 void PatternScreen::triggerButton(const ButtonEvent& event) {
     const Button b = event.button;

@@ -349,6 +349,14 @@ void SamplePicker::putBack() {
     open_ = false;
 }
 
+bool SamplePicker::recordKey() {
+    if (!open_ || keys_.isOpen() || r1Down_ || !jobs_.record) return false;
+    const std::function<void()> job = jobs_.record;
+    putBack();
+    job();
+    return true;
+}
+
 int SamplePicker::step(Button b) const { return b == Button::Up ? -1 : b == Button::Down ? 1 : b == Button::L1 ? -kPage : b == Button::R1 ? kPage : 0; }
 
 void SamplePicker::onButton(const ButtonEvent& event, bool playing) {

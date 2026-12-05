@@ -1,6 +1,6 @@
 #include <algorithm>
 // Tests for the pads: X on the piano roll and the drum grid as live input, and the
-// PADS tab's eight. While recording (SET: RECORD ON, or START held on PADS) and playing,
+// PADS tab's eight. While recording (SET: RECORD ON, or L3: the stick pressed in) and playing,
 // X on empty writes what it plays, as a MIDI key does; anywhere else (unarmed,
 // stopped, on a note or a hit, a let-go missed while hidden) it only listens.
 
@@ -39,6 +39,7 @@ const SDL_Keycode A = SDLK_x, B = SDLK_z, X = SDLK_s, Y = SDLK_a;
 const SDL_Keycode SELECT = SDLK_BACKSPACE, START = SDLK_RETURN;
 const SDL_Keycode UP = SDLK_UP, DOWN = SDLK_DOWN, LEFT = SDLK_LEFT, RIGHT = SDLK_RIGHT;
 const SDL_Keycode L1 = SDLK_q, R1 = SDLK_w;
+const SDL_Keycode L3 = SDLK_3; // (the stick pressed in)
 const SDL_Keycode STICK_LEFT = SDLK_j, STICK_RIGHT = SDLK_l, STICK_UP = SDLK_i, STICK_DOWN = SDLK_k; // the stick's stand-ins
 
 struct Rig {
@@ -1156,72 +1157,148 @@ void testPadsModeIsNotUndone() {
     CHECK(rig.project().tracks[1].padPlay == kPadChords && rig.project().tracks[1].padOctave == 5); // ...the pads did not
 }
 
-// START on PADS (owner, 2026-12-01): a tap plays and stops as ever; held half a second it turns RECORD on or off.
-// From stopped the press plays at once, so holding on is "play and record"; while playing a hold arms or disarms
-// without stopping (the stop waits for a short let-go). Frames are 16 ms: 31 of them is 496 ms, 32 is 512.
-void testPadsStartHoldRecords() {
+// L3 on PADS (owner, 2026-12-05: "the stick click to be record wherever there is a record function"; it was a held
+// START). START plays and stops on its press, with no hold to wait for. L3 from stopped: RECORD for this take and
+// then the song plays; L3 while playing arms or disarms, playing on.
+void testPadsL3Records() {
     Rig rig(TrackKind::Drums);
     rig.app.session().view = View::Pads;
     rig.frames(1);
     Session& session = rig.session();
     CHECK(!session.midiRecording() && !rig.project().playing);
-    // A tap: plays, nothing armed. Another: stops.
-    rig.tap(START);
-    CHECK(rig.project().playing && !session.midiRecording());
-    rig.tap(START);
-    CHECK(!rig.project().playing && !session.midiRecording());
-    // Held from stopped (owner, 2026-12-02: it "starts then stops, then takes another start to count in"): nothing
-    // plays on the press; at half a second RECORD goes on and THEN the song plays, so COUNT IN counts it in.
+    // START: plays on its press (nothing waits for a let-go), nothing armed; again, it stops on its press.
     rig.key(START, true);
+    CHECK(rig.project().playing && !session.midiRecording());
+    rig.frames(40); // (held on: nothing more, no RECORD)
+    CHECK(rig.project().playing && !session.midiRecording());
+    rig.key(START, false);
     rig.frames(1);
+    CHECK(rig.project().playing && !session.midiRecording());
+    rig.key(START, true);
     CHECK(!rig.project().playing && !session.midiRecording());
-    rig.frames(15);
-    CHECK(!rig.project().playing && !session.midiRecording() && rig.app.pads().recordHoldPart() > 0.4f && rig.app.pads().recordHoldPart() < 0.6f);
-    rig.frames(15);
-    CHECK(!rig.project().playing && !session.midiRecording()); // (496 ms)
-    rig.frames(2);
-    CHECK(rig.project().playing && session.midiRecording() && rig.app.pads().recordHoldPart() == 0.f);
+    rig.key(START, false);
+    rig.frames(1);
+    CHECK(!rig.project().playing);
+    // L3 from stopped: RECORD for this take, and the song plays, on its press.
+    rig.key(L3, true);
+    CHECK(rig.project().playing && session.midiRecording() && session.takeOnly());
     rig.frames(40); // held on: once only
-    CHECK(session.midiRecording());
-    rig.key(START, false);
-    rig.frames(2);
-    CHECK(rig.project().playing && session.midiRecording()); // let go after the hold: still playing
-    // Held while playing: disarms, and the song plays on.
-    rig.key(START, true);
-    rig.frames(34);
-    CHECK(rig.project().playing && !session.midiRecording());
-    rig.key(START, false);
-    rig.frames(2);
-    CHECK(rig.project().playing && !session.midiRecording());
-    // A short press while playing stops on the let-go, not on the press.
-    rig.key(START, true);
-    rig.frames(3);
-    CHECK(rig.project().playing);
-    rig.key(START, false);
-    rig.frames(1);
-    CHECK(!rig.project().playing && !session.midiRecording());
-    // Armed by the hold, the pads write: a hit on lane 1 while playing.
-    rig.key(START, true);
-    rig.frames(34);
-    rig.key(START, false);
+    rig.key(L3, false);
     rig.frames(2);
     CHECK(rig.project().playing && session.midiRecording());
+    // L3 while playing: disarms, and the song plays on; again: armed, playing on.
+    rig.tap(L3);
+    CHECK(rig.project().playing && !session.midiRecording());
+    rig.tap(L3);
+    CHECK(rig.project().playing && session.midiRecording());
     rig.frames(40); // (past the take's first steps)
+    // Armed by L3, the pads write: a hit on lane 1 while playing.
     int before = 0, after = 0;
     for (int s = 0; s < kSteps; ++s) before += rig.drums().level[0][s] > 0.f ? 1 : 0;
     rig.tap(Y);
     rig.frames(10); // (written on the nearest step: in a step's second half, once the next begins)
     for (int s = 0; s < kSteps; ++s) after += rig.drums().level[0][s] > 0.f ? 1 : 0;
     CHECK(after == before + 1);
-    // SELECT + START is never this screen's.
     rig.tap(START); // (stop)
+    CHECK(!rig.project().playing);
+    // SELECT + START is never this screen's: nothing plays, nothing is armed.
+    session.setMidiRecording(false);
     rig.key(SELECT, true);
     rig.key(START, true);
     rig.frames(40);
     rig.key(START, false);
     rig.key(SELECT, false);
     rig.frames(2);
-    CHECK(!session.midiRecording() && !rig.project().playing); // (untouched: the take ended at its stop, and SEL + START did not start one)
+    CHECK(!session.midiRecording() && !rig.project().playing);
+    // The hints name L3, and they fit (ui::gHintsOver), stopped and playing, a drum track and a synth's, at XL too.
+    for (int size : {static_cast<int>(kTextLarge), static_cast<int>(kTextXl)}) {
+        Canvas canvas;
+        if (!canvas.ok) return;
+        CHECK(canvas.fonts->load(canvas.r, loadFontFile(), size));
+        for (TrackKind kind : {TrackKind::Drums, TrackKind::Phazed}) {
+            Rig shown(kind);
+            shown.app.session().view = View::Pads;
+            shown.frames(1);
+            for (int playing = 0; playing < 2; ++playing) {
+                if (playing) shown.tap(START);
+                DrawLog log;
+                gDrawLog = &log;
+                shown.app.draw(canvas.r, *canvas.fonts);
+                gDrawLog = nullptr;
+                bool l3 = false, hold = false;
+                for (const DrawLog::Text& t : log.texts) l3 = l3 || t.words == "L3", hold = hold || t.words.find("hold") != std::string::npos;
+                CHECK(l3 && !hold && ui::gHintsOver == 0.f);
+            }
+        }
+    }
+}
+
+// L3 records wherever what is played is written: the drum grid and the piano roll do as PADS does (each plays as
+// its own START does, the scene's loop). An empty track (nothing to write into) and the screens with nothing to
+// record (SONG, FX, MOD, SET, a synth with no recording) do nothing with it: no MASTER, no tab turned.
+void testL3RecordsOnTheGrids() {
+    for (int roll = 0; roll < 2; ++roll) {
+        Rig rig(roll ? TrackKind::Phazed : TrackKind::Drums);
+        Session& session = rig.session();
+        CHECK(session.view == View::Pattern && !rig.project().playing);
+        rig.tap(L3);
+        CHECK(session.view == View::Pattern && rig.project().playing && rig.project().playLoop && session.midiRecording() && session.takeOnly());
+        rig.tap(L3);
+        CHECK(rig.project().playing && !session.midiRecording());
+        rig.tap(L3);
+        CHECK(rig.project().playing && session.midiRecording());
+        rig.frames(40);
+        // Armed by L3, X on empty writes.
+        if (roll) {
+            const int was = rig.notes().used();
+            rig.tap(X);
+            rig.frames(10);
+            CHECK(rig.notes().used() == was + 1);
+        } else {
+            int before = 0, after = 0;
+            for (int s = 0; s < kSteps; ++s) before += rig.drums().level[0][s] > 0.f ? 1 : 0;
+            rig.grid().moveCursorTo(0, 0);
+            rig.tap(X);
+            rig.frames(10);
+            for (int s = 0; s < kSteps; ++s) after += rig.drums().level[0][s] > 0.f ? 1 : 0;
+            CHECK(after == before + 1);
+        }
+        rig.tap(START);
+        CHECK(!rig.project().playing && session.midiRecording() && !session.takeOnly()); // (armed while playing: it stays, as SET's)
+        session.setMidiRecording(false);
+        // A take from stopped is L3's: RECORD off again at the stop.
+        rig.tap(L3);
+        CHECK(rig.project().playing && session.takeOnly());
+        rig.tap(START);
+        CHECK(!rig.project().playing && !session.midiRecording());
+    }
+    // Nothing to record: nothing happens.
+    Rig rig(TrackKind::Phazed);
+    Session& session = rig.session();
+    const auto nothing = [&](View view, int track) {
+        rig.project().track = track;
+        session.view = view;
+        rig.frames(2);
+        rig.tap(L3);
+        rig.frames(2);
+        const bool still = session.view == view && !rig.project().playing && !session.midiRecording() && !session.recordingNow();
+        if (!still) std::printf("    L3 did something on view %d, track %d\n", static_cast<int>(view), track);
+        return still;
+    };
+    CHECK(nothing(View::Song, 1));
+    CHECK(nothing(View::Effects, 1));
+    CHECK(nothing(View::Mods, 1));
+    CHECK(nothing(View::Settings, 1));
+    CHECK(nothing(View::Device, 1)); // (PHAZED: no recording)
+    // A track with no instrument, on PADS and its PATTERN tab: nothing to write into.
+    Rig empty(TrackKind::Drums);
+    empty.project().tracks[1].kind = TrackKind::None; // (as a track is before an instrument is put on it)
+    for (View view : {View::Pads, View::Pattern}) {
+        empty.session().view = view;
+        empty.frames(2);
+        empty.tap(L3);
+        CHECK(empty.session().view == view && !empty.project().playing && !empty.session().midiRecording());
+    }
 }
 
 // The RECORD line (owner, 2026-12-02): where the pads write, BAR n/m, while the song plays (not stopped), clear of
@@ -1359,54 +1436,32 @@ void testPadsNearestStep() {
     CHECK(at >= 0 && synth.notes().notes[at].step == 8 && synth.notes().notes[at].length == 1.f);
 }
 
-// Held from stopped with COUNT IN on: RECORD first, so the song is counted in (a bar of clicks before it plays).
-void testPadsHoldCountsIn() {
+// L3 from stopped with COUNT IN on: RECORD first, so the song is counted in (a bar of clicks before it plays).
+void testPadsL3CountsIn() {
     Rig rig(TrackKind::Drums);
     rig.app.session().view = View::Pads;
     rig.session().setCountIn(1);
     rig.frames(1);
-    rig.key(START, true);
-    rig.frames(34);
-    rig.key(START, false);
-    rig.frames(2);
+    rig.tap(L3);
     CHECK(rig.session().midiRecording() && rig.session().takeOnly() && rig.project().playing && rig.engine->countingIn() > 0);
-    // A tap stops it, and the take ends: RECORD goes off, so the next tap only listens (no count).
-    rig.key(START, true);
-    rig.frames(2);
-    rig.key(START, false);
-    rig.frames(2);
+    // START stops it, and the take ends: RECORD goes off, so the next START only listens (no count).
+    rig.tap(START);
     CHECK(!rig.project().playing && !rig.session().midiRecording() && !rig.session().takeOnly());
-    rig.key(START, true);
-    rig.frames(2);
-    rig.key(START, false);
-    rig.frames(2);
+    rig.tap(START);
     CHECK(rig.project().playing && rig.engine->countingIn() == 0 && rig.engine->playStep() >= 0);
-    rig.key(START, true);
-    rig.frames(2);
-    rig.key(START, false);
-    rig.frames(2);
-    // RECORD turned on by hand (SET) stays on through a held START's stop, and counts in each time.
+    rig.tap(START);
+    // RECORD turned on by hand (SET) stays on through L3's stop, and counts in each time.
     rig.session().setMidiRecording(true);
-    rig.key(START, true);
-    rig.frames(34);
-    rig.key(START, false);
-    rig.frames(2);
+    rig.tap(L3);
     CHECK(rig.project().playing && !rig.session().takeOnly() && rig.engine->countingIn() > 0);
-    rig.key(START, true);
-    rig.frames(2);
-    rig.key(START, false);
-    rig.frames(2);
+    rig.tap(START);
     CHECK(!rig.project().playing && rig.session().midiRecording());
-    // A tap from stopped with RECORD off: no count, it plays (on the let-go).
+    // START from stopped with RECORD off: no count, it plays.
     Rig plain(TrackKind::Drums);
     plain.app.session().view = View::Pads;
     plain.session().setCountIn(2);
     plain.frames(1);
-    plain.key(START, true);
-    plain.frames(2);
-    CHECK(!plain.project().playing);
-    plain.key(START, false);
-    plain.frames(2);
+    plain.tap(START);
     CHECK(plain.project().playing && plain.engine->countingIn() == 0);
 }
 
@@ -1444,11 +1499,12 @@ int main() {
     testPadsHeadFitsAtXl();
     testPadPlaySongFile();
     testPadsModeIsNotUndone();
-    testPadsStartHoldRecords();
+    testPadsL3Records();
+    testL3RecordsOnTheGrids();
     testPadsRecordLine();
     testPadsTakeUndoesWhole();
     testPadsNearestStep();
-    testPadsHoldCountsIn();
+    testPadsL3CountsIn();
     if (failures == 0) std::printf("pad: all passed\n");
     return failures == 0 ? 0 : 1;
 }

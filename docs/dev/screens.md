@@ -520,7 +520,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   A sound card gone (`SDL_AUDIODEVICEREMOVED`) is opened again a second apart. `controls_test`
   (`testAGamepadComesBack`, SDL's make-believe joystick). **The sound card's return is not tested.**
 - **The controls setup asks for L3 and R3 after the stick** (gesture audit G05, 2026-11-25; `ControlLearner`,
-  `kSteps` 19): L3 is MASTER from any screen (owner, 2026-11-17), and on the stock port it never fired:
+  `kSteps` 19): L3 was MASTER from any screen (owner, 2026-11-17; RECORD since 2026-12-05, below), and on the
+  stock port it never fired:
   with a learned map a joystick button not in it is dropped (`Input::handleMapped`), and SDL's own
   LEFTSTICK is never read then (the gamepad is not opened). MENU, the stick, L3 and R3 may each be let go
   by after `kSkipAfterMs` (8 s); skipping the stick skips L3 and R3 too. **An axis is never L3 or R3**
@@ -1055,14 +1056,38 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   with nothing sounding it adds nothing: the output is as it was, to the bit. Only the live engine
   is told (`Session::syncClick`); a bounce's engine is its own. **COUNT IN is OFF / 1 BAR / 2 BARS
   (`countin 0..2`; owner, 2026-12-02: "only during recording, I don't like it when I am just trying to
-  listen")**: `d` is the scene's first bar times the bars, and only with RECORD on. **The PADS tab's
-  held START is a take** (`Session::recordTake`, `takeOnly_`): RECORD on for it, off again however the
-  song stops (`syncSong` sees `!playing`), and never saved on (`midirec` writes 0). RECORD already on
-  from SET stays on. So a plain START after a take only listens. **The COUNT IN is `Play`'s `d`**:
+  listen")**: `d` is the scene's first bar times the bars, and only with RECORD on. **L3 from stopped
+  is a take** (`Session::recordKey` → `recordTake`, `takeOnly_`; it was the PADS tab's held START until
+  2026-12-05): RECORD on for it, off again however the song stops (`syncSong` sees `!playing`), and never
+  saved on (`midirec` writes 0). RECORD already on from SET stays on, and so does RECORD turned on by L3
+  while playing (a hand's switch, as SET's). So a plain START after a take only listens. **The COUNT IN is `Play`'s `d`**:
   the Play waits aside (`countPlay_`) and `startPlaying` runs where the count's last step ends, on
   its sample. The Play is counted as taken when it ARRIVES (`playsTaken_`), so a count called off
   by Stop still agrees with the app's count of Plays (AT END STOP). Anything new that starts the
   song goes through `startPlaying`; anything that stops it calls the count off (`stopPlaying`, Panic).
+- **L3 (the stick pressed in) is RECORD wherever there is something to record** (owner, 2026-12-05: "I've had a
+  rethink about recording. I would actually like the stick click to be record wherever there is a record function.
+  I think right now it's hold start, and I don't like that. also, the current stick click just takes you to the
+  master, which I dont think is super useful. let's update that everywhere it is used"). `App::onButton` sends L3's
+  press to `Screen::recordKey()` (empty by default: nothing) and never to `onButton`; not in a panic, and the name
+  keys still have it first (`typingAName`). Where it records:
+  - **What is played, written** (`Session::recordKey(song)`): PADS (a track with an instrument), the drum grid (a
+    drum track) and the piano roll. Stopped: `recordTake` and then play (PADS plays the song, the grids the scene's
+    loop, as each one's START does), so COUNT IN counts it in. Playing: RECORD on or off, playing on.
+  - **Audio from the input**, as R1 does there (`toggleRecording`; **R1 is kept**: the owner did not ask for it to
+    go): a kit's lane (A not held; not the KIT stop, where R1 records nothing either), the sampler's every stop
+    (PRESET too, where R1 saves: L3 has no other job), CLOUD's and MORPH's every page (R1 only on RECORDING), and
+    the list of recordings from any of them, full or not (`SamplePicker::recordKey`: the list put back, then the
+    screen's record job; R1 there records only with nothing on the card). While a take waits or runs L3 stops it
+    wherever R1 does (the KIT stop too). EDIT, VOICE, the automation lane and a MOD held with X keep their buttons.
+  - **Nothing** on SONG, FX, MOD, SET, a synth with no recording, an empty track. A USB keyboard writes from any
+    screen with RECORD on, but L3 arms it only where X or the pads are a key (the owner listed the screens).
+  - **PADS' START plays and stops on its press**: the half-second hold (`kRecordHoldMs`, its bar under RECORD)
+    is gone, so nothing waits for a let-go and nothing starts and then stops (the owner's point of 2026-12-02 still
+    holds). The hint bar says `L3 record` (`START play/stop`, `L1/R1 track`, `STICK mode / octave`: fits at XL).
+  - `pad_test` `testPadsL3Records`, `testL3RecordsOnTheGrids`, `testPadsL3CountsIn`; `sample_test`
+    `testL3RecordsWhereR1Does`; `app_test` `testL3IsNoLongerTheMaster`. **Not tried on the handheld**: whether the
+    stock firmware passes the stick's click on is still not known (the controls setup's "THE HANDHELD LAST SENT").
 - **A press aimed at the 1 after a COUNT IN lands on the 1** (owner, 2026-12-04: "when I press a button for a note
   to hit on the 1 it always misses. it never registers directly on the 1"; `tests/countin_test.cpp`). **The cause
   was two things.** (1) Live recording (`padNoteOn`, `padDrumHit`: the PADS tab, X on the roll and the grid, a USB
@@ -1212,7 +1237,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   - **The stick: LEFT / RIGHT the walk above, UP / DOWN the octave, one click a push** (a choice: "choices click once
     per push"), stopping at the ends; the larger axis wins (`ui::stickAxes`). It was the only free control:
     A B X Y and the D-pad are the pads, L1 / R1 the track, L2 / R2 the tabs, START plays, SEL is whole-song,
-    L3 is the App's (MASTER). `watchStick` runs every frame from the App, so a push made on another tab and
+    L3 is RECORD (below). `watchStick` runs every frame from the App, so a push made on another tab and
     still held when PADS comes up is no click. Nothing on drums.
   - **The octave**: OCT 0 to the highest where every pad's every key is on the roll (C0..C8); one kept past it
     plays at the highest (`padOctave`), and a step of the walk keeps the octave heard. A silent pad is no bar. OCT 4

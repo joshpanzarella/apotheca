@@ -101,6 +101,7 @@ public:
     explicit NoteScreen(Session& session) : session_(session), project_(session.project), tempoExact_(session.project.tempo) {}
 
     void onButton(const ButtonEvent& event, const Input& input) override;
+    void recordKey() override; // L3: RECORD (what X and a USB keyboard play is written while playing)
     void update(const Input& input, Uint32 nowMs) override;
     unsigned stirring() const override { return barFlash_.on() ? kStirScreenSaid : 0u; } // the bar count's flash (redraw.hpp)
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
