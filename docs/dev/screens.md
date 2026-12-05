@@ -1108,6 +1108,17 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   step late and still land on the 1**, for 1 and 2 bars of count and at every wrap. Not changed: the output
   latency (the click is heard a sound block after the engine plays it, so a press aimed at the heard click comes
   that much late; it is inside the half step at the handheld's block size, not measured on it).
+- **THE LEAN TO THE 1** (owner, 2026-12-05: "I still don't think that this is recording on the one of the beat. I
+  think I might be a little to early and it is pushing it to the end of the bar, not the beginning. is there a way that
+  we can make that prefer the 1"). Half a step early was not enough on the handheld. **A bar's LAST step (the bar's
+  own `barSteps`, so a 12-step bar's step 12) gives way to the next bar's 1 from a quarter of the way in, not half;
+  a COUNT IN's last step the same** (`record_quantize.hpp` `pressGoesNext`, `kNextFromBeforeTheOne` 0.25). So up to
+  three quarters of a step early (94 ms at 120 BPM) lands on the 1, inside a cell (bar 1's end: bar 2's 1) and at the
+  wrap. Every other step is still the plain nearest (half). Why a quarter and not the whole step: step 16 must still
+  take a press aimed at it, which comes on time or a little late, so its first quarter keeps it. Below 100% the
+  nudge of a leaning press is (part - 1) x (1 - Q), held to -0.5. `countin_test` `testTheLeanToTheOne` and the
+  wrap and count tests' new places; four mutants killed. **Not tried on the handheld**: whether a quarter is enough
+  for the owner's hands is theirs to say (0.25 is one constant).
 - **QUANTIZE: the step is chosen as at 100%, then part of the press's distance from it is kept as its nudge**
   (owner, 2026-12-04: "quantize on by default, the player can change how strict it is, and turn it off"; one setting
   for the whole handheld, OFF / 25 / 50 / 75 / 100%, the usual 100%, `quantize` in settings.txt, written only when not

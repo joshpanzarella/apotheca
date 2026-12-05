@@ -2019,10 +2019,12 @@ the dot beats with it, lit on each beat, and **BAR 2/4** beside it says which ba
 writing into (FILL in a cell's FILL bar). On a synth track the left of the line is the PLAY mode, the key and the
 octave; where the two would meet, the bar is left out.
 
-**Hits and keys go on the nearest step.** One played in the first half of a step is written on that step; one
-in its second half, on the next step (a hit just before the one lands on the one of the next bar, not the last
-step of this one). It sounds when you play it either way. **After a COUNT IN the same:** a hit in the count's last
-half step, aimed at the one, lands on the one.
+**Hits and keys go on the nearest step, leaning to the one.** One played in the first half of a step is written on
+that step; one in its second half, on the next step. **The last step of a bar gives way to the one sooner**: from a
+quarter of the way into it, a hit lands on the one of the next bar (up to three quarters of a step early: 94 ms at
+120 BPM). The first quarter of that last step still takes a hit aimed at it. It sounds when you play it either way.
+**After a COUNT IN the same:** a hit from a quarter of the way into the count's last step, aimed at the one, lands
+on the one.
 
 **QUANTIZE (SET) says how exactly.** At 100%, as it starts, a hit or a key is written right on its step. Below
 that it keeps part of how early or late it was, as the step's nudge: a hit a third of a step late at 50% sits a

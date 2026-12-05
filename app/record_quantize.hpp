@@ -33,6 +33,14 @@ inline float pressNudge(float from, int percent, float lateSteps) {
     return nudge < -0.5f ? -0.5f : (nudge > 0.5f ? 0.5f : nudge);
 }
 
+// THE 1 IS LEANED TO (owner, 2026-12-05: "I might be a little too early and it is pushing it to the end of the bar,
+// not the beginning. is there a way that we can make that prefer the 1"). A press goes to the NEXT step from halfway
+// through the step playing; in a bar's LAST step (and a COUNT IN's last), the step before a 1, from a quarter of the
+// way in. So a press may be up to three quarters of a step early and still land on the 1 (94 ms at 120 BPM), and the
+// bar's last step still takes a press in its first quarter (one aimed at it, on time or a little late).
+constexpr float kNextFrom = 0.5f, kNextFromBeforeTheOne = 0.25f;
+inline bool pressGoesNext(float part, bool beforeTheOne) { return part >= (beforeTheOne ? kNextFromBeforeTheOne : kNextFrom); }
+
 // kPressLateSeconds in steps (sixteenths) at `bpm`.
 inline float lateStepsAt(float bpm) { return static_cast<float>(kPressLateSeconds * (bpm > 0.f ? bpm : 120.f) / 15.0); }
 

@@ -172,8 +172,9 @@ void testCountInLandsOnTheOne() {
             Rig probe(trackKind, count);
             const long step = stepSamples(probe);
             const double ms = probe.engine->sampleRate() / 1000.0;
-            // early (in the count's last half step) .. on the 1 .. late (in step 1's first half)
-            const long offsets[] = {-step / 2 + 2 * kPiece, -static_cast<long>(40 * ms), -static_cast<long>(20 * ms),
+            // early (in the count's last step, from a quarter in: leaning to the 1) .. on the 1 .. late (in step 1's
+            // first half)
+            const long offsets[] = {-step * 3 / 4 + 2 * kPiece, -step / 2 + 2 * kPiece, -static_cast<long>(40 * ms), -static_cast<long>(20 * ms),
                                     -static_cast<long>(5 * ms), -kPiece, 0, kPiece, static_cast<long>(5 * ms),
                                     static_cast<long>(20 * ms), step / 2 - 2 * kPiece};
             for (long offset : offsets)
@@ -190,13 +191,13 @@ void testCountInLandsOnTheOne() {
         }
 }
 
-// More than half a step before the 1 is in the count: nothing to write it on (the nearest step is not the song's).
+// More than three quarters of a step before the 1 is in the count: nothing to write it on.
 void testCountInEarlyIsNotWritten() {
     const long length = countLength(TrackKind::Drums, 1);
     Rig probe(TrackKind::Drums, 1);
     const long step = stepSamples(probe);
     Rig rig(TrackKind::Drums, 1);
-    pressAtTheOne(rig, length, -step / 2 - 2 * kPiece, true, true);
+    pressAtTheOne(rig, length, -step * 3 / 4 - 2 * kPiece, true, true);
     CHECK(rig.lane0().empty());
     // ...nor one in the second half of the count's step before its last.
     Rig before(TrackKind::Drums, 1);
@@ -225,7 +226,7 @@ void testCountInEarlyIsNotWritten() {
 // of the bar before (it was written on step 16, a step early); just before it, on the 1 too.
 void testWrapLandsOnTheOne() {
     for (int bars = 1; bars <= 2; ++bars)
-        for (int late = 0; late < 2; ++late)
+        for (int late = 0; late < 3; ++late) // 0: three quarters in; 1: step 1 again; 2: three tenths in (leaning)
             for (int kind = 0; kind < 2; ++kind) {
                 const bool drums = kind == 0;
                 Rig rig(drums ? TrackKind::Drums : TrackKind::Phazed, 0, bars);
@@ -235,10 +236,10 @@ void testWrapLandsOnTheOne() {
                 CHECK(rig.until([&] { return rig.project().playBar == bars - 1 && rig.engine->playStep() == 15; }) >= 0);
                 rig.look();
                 rig.looking = false;
-                if (late)
+                if (late == 1)
                     CHECK(rig.until([&] { return rig.engine->playStep() == 0; }) >= 0);
                 else
-                    rig.run(step * 3 / 4);
+                    rig.run(late == 2 ? step * 3 / 10 : step * 3 / 4);
                 if (drums) {
                     rig.key(Y, true);
                     rig.key(Y, false);
@@ -250,10 +251,42 @@ void testWrapLandsOnTheOne() {
                 rig.frames(4 + static_cast<int>(step / kFrame) * 2);
                 const std::vector<int> at = drums ? rig.lane0() : rig.noteSteps(60);
                 const bool ok = at == std::vector<int>({0});
-                if (!ok) std::printf("  wrap, %d bars, %s, %s: landed elsewhere (%zu)\n", bars, drums ? "drums" : "synth", late ? "late" : "early", at.size());
+                if (!ok) std::printf("  wrap, %d bars, %s, %s: landed elsewhere (%zu)\n", bars, drums ? "drums" : "synth", late == 1 ? "late" : "early", at.size());
                 CHECK(ok);
                 for (int b = 1; b < bars; ++b) CHECK((drums ? rig.lane0(b) : rig.noteSteps(60, b)).empty());
             }
+}
+
+// The lean to the 1 (owner, 2026-12-05: "make that prefer the 1"): only the step before a 1 gives way early. In a
+// bar's last step a press a fifth of the way in stays on it (step 16 can still be played); at three tenths it is the
+// next bar's 1, inside a two-bar cell too (bar 1's end: bar 2's step 1). In the middle of a bar, three tenths in
+// stays on its step.
+void testTheLeanToTheOne() {
+    for (int drums = 0; drums < 2; ++drums) {
+        const auto pressAt = [&](int bar, int at, float part, int bars) {
+            Rig rig(drums ? TrackKind::Drums : TrackKind::Phazed, 0, bars);
+            const long step = stepSamples(rig);
+            rig.start();
+            CHECK(rig.until([&] { return rig.project().playBar == bar && rig.engine->playStep() == at; }) >= 0);
+            rig.run(static_cast<long>(step * part));
+            if (drums) {
+                rig.key(Y, true);
+                rig.key(Y, false);
+            } else {
+                rig.session().padNoteOn(60, 0.8f);
+                rig.session().padNoteOff(60);
+            }
+            rig.frames(4 + static_cast<int>(step / kFrame) * 2);
+            std::vector<std::vector<int>> out;
+            for (int b = 0; b < bars; ++b) out.push_back(drums ? rig.lane0(b) : rig.noteSteps(60, b));
+            return out;
+        };
+        CHECK(pressAt(0, 15, 0.2f, 1) == std::vector<std::vector<int>>({{15}}));
+        CHECK(pressAt(0, 15, 0.3f, 1) == std::vector<std::vector<int>>({{0}}));
+        CHECK(pressAt(0, 15, 0.3f, 2) == std::vector<std::vector<int>>({{}, {0}}));
+        CHECK(pressAt(0, 7, 0.3f, 1) == std::vector<std::vector<int>>({{7}}));
+        CHECK(pressAt(0, 7, 0.6f, 1) == std::vector<std::vector<int>>({{8}}));
+    }
 }
 
 // Ordinary recording in the middle of a bar, the app a pass behind: a press just after step 5 begins is on step 5.
@@ -530,6 +563,7 @@ int main() {
     testCountInLandsOnTheOne();
     testCountInEarlyIsNotWritten();
     testWrapLandsOnTheOne();
+    testTheLeanToTheOne();
     testMidBarStaleLook();
     testPanicClearsWhere();
     testQuantizeSums();

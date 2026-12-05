@@ -1085,9 +1085,14 @@ void Session::setQuantize(int percent) {
 Session::Lands Session::pressLands(float* nudge) {
     readPlayhead(); // where the engine is NOW: the frame's copy can be a step, or the whole COUNT IN, behind
     Lands lands = kLandsNowhere;
-    if (project.playStep >= 0) lands = project.playScene < 0 ? kLandsNowhere : (where_.part >= 0.5f ? kLandsNext : kLandsNow);
-    // Counting in: the count's last half step is nearer the song's step 1 than anything of the count.
-    else lands = where_.countLeft == 0 && where_.part >= 0.5f ? kLandsNext : kLandsNowhere;
+    // The nearest step, leaning to the 1 (record_quantize.hpp's pressGoesNext): a bar's last step gives way to the
+    // next bar's 1 from a quarter of the way in, not half.
+    if (project.playStep >= 0) {
+        const bool beforeTheOne = project.playScene >= 0 && project.playStep >= project.barSteps(project.playScene, project.playBar) - 1;
+        lands = project.playScene < 0 ? kLandsNowhere : (pressGoesNext(where_.part, beforeTheOne) ? kLandsNext : kLandsNow);
+    }
+    // Counting in: the count's last step, from a quarter of the way in, is nearer the song's step 1 than the count.
+    else lands = where_.countLeft == 0 && pressGoesNext(where_.part, true) ? kLandsNext : kLandsNowhere;
     // QUANTIZE: the step is chosen above as at 100%; below it the press keeps part of how far from that step it was,
     // the sound card's block taken back first (it was heard that much after the engine made it). The tempo: the bar's
     // playing, or in a COUNT IN the first bar's of the scene counted into (the count plays at it).
