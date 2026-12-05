@@ -18,7 +18,7 @@ diff -ruN a/src/video/uikit/SDL_uikitappdelegate.h b/src/video/uikit/SDL_uikitap
  /* vi: set ts=4 sw=4 expandtab: */
 diff -ruN a/src/video/uikit/SDL_uikitappdelegate.m b/src/video/uikit/SDL_uikitappdelegate.m
 --- a/src/video/uikit/SDL_uikitappdelegate.m	2026-12-05 02:28:45.047444207 +0000
-+++ b/src/video/uikit/SDL_uikitappdelegate.m	2026-12-05 02:29:43.932697489 +0000
++++ b/src/video/uikit/SDL_uikitappdelegate.m	2026-12-05 03:09:26.671055086 +0000
 @@ -30,6 +30,7 @@
  #import "SDL_uikitappdelegate.h"
  #import "SDL_uikitmodes.h"
@@ -61,14 +61,15 @@ diff -ruN a/src/video/uikit/SDL_uikitappdelegate.m b/src/video/uikit/SDL_uikitap
  
          /* We always want portrait-oriented size, to match UILaunchImageSize. */
          if (screenw > screenh) {
-@@ -527,6 +535,141 @@
+@@ -527,6 +535,142 @@
  
  @end
  
 +/* ---- Apotheca's backport of SDL3's UIScene life cycle (SDL3 b46e26e65, 6f34ce4d5) ---------------------------- */
 +
-+/* What the scene's delegate uses of SDLUIKitDelegate's own (ARC wants them declared). */
-+@interface SDLUIKitDelegate ()
++/* What the scene's delegate uses of SDLUIKitDelegate's own (ARC wants them declared). A named category: a class
++   extension may not follow the class's @implementation. */
++@interface SDLUIKitDelegate (SDLSceneUse)
 +- (void)sendDropFileForURL:(NSURL *)url;
 +@end
 +
