@@ -508,6 +508,7 @@ Session::LoadAll::~LoadAll() {
 // Read the lane's file (or take the built-in drum) and make the lane's sound from it: as recorded,
 // or as its edits make it. If the lane is fitted, update() will follow with the stretched version.
 void Session::loadLane(int track, int lane) {
+    markStep(); // (a marked load: its box counted on and drawn again, when due)
     LaneSound& sound = sounds_[track][lane];
     const unsigned version = sound.version + 1;
     sound = LaneSound();
@@ -1014,6 +1015,7 @@ std::unique_ptr<sampler::SampleZoneSet> Session::multisampleOf(const std::string
 // play too, each round its own note (sampler.hpp); the song still names only
 // the one picked, and the set is found again whenever it is read.
 void Session::loadTrackSample(int track) {
+    markStep();
     LaneSound& sound = sounds_[track][0];
     const unsigned version = sound.version + 1;
     sound = LaneSound();

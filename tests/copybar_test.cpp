@@ -943,8 +943,8 @@ void testTheWordsFit() {
     rig.frames(1);
     rig.tap(UP);
     drawn();
-    const ui::Hint tempoRoll[] = {{"A", "tap"}, {"HOLD A", "tempo"}, {"START", "play"}, {"LEFT", "bars"}, {"HOLD Y", "swing"}};
-    CHECK(rig.app.notes().cursorOnTempo() && barIs(tempoRoll, 5) && ui::gHintsOver == 0);
+    const ui::Hint tempoRoll[] = {{"A", "tap"}, {"HOLD A", "tempo"}, {"START", "play"}, {"LEFT", "bars"}, {"HOLD Y", "swing"}, {"HOLD X", "feel"}}; // (HOLD X: the track's FEEL, 2026-12-05)
+    CHECK(rig.app.notes().cursorOnTempo() && barIs(tempoRoll, 6) && ui::gHintsOver == 0);
     rig.key(A, true);
     rig.frames(1);
     drawn();

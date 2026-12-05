@@ -637,6 +637,52 @@ void measure() {
     }
 }
 
+// THE MARK MOVES: while a marked song opens, the painter is called now and then (not more often than kMarkPaintMs),
+// with the box still up and its count rising toward the whole; a load that is not marked paints nothing.
+void testTheMarkMoves() {
+    const std::string samples = makeSamples(), songs = tempFolder("loading-moves");
+    Rig rig(samples, songs);
+    Session& s = rig.session();
+    saveKitSong(rig, "long", "heavy", songs);
+    saveKitSong(rig, "short", "light", songs);
+    Uint32 clock = 1000;
+    int clockCalls = 0;
+    struct Paint { Uint32 at; int done, total; bool waiting; };
+    std::vector<Paint> paints;
+    s.paintMarkWith([&](Uint32 at) { paints.push_back({at, s.markedLoad().done, s.markedLoad().total, s.markedLoad().waiting()}); },
+                    [&] { ++clockCalls; return clock += Session::kMarkPaintMs; });
+    openListOn(rig, "light");
+    rig.tap(A);
+    CHECK(s.songName() == "light" && paints.empty()); // not marked: nothing painted
+    openListOn(rig, "heavy");
+    rig.tap(A);
+    Canvas c;
+    CHECK(c.ok);
+    if (!c.ok) return;
+    rig.app.draw(c.r, *c.fonts);
+    rig.frames(1);
+    CHECK(s.songName() == "heavy" && !s.markedLoad().waiting());
+    CHECK(paints.size() >= 3);
+    int last = 0;
+    for (const Paint& p : paints) {
+        CHECK(p.waiting && p.total >= 2 && p.done >= 1 && p.done <= p.total && p.done >= last);
+        last = p.done;
+    }
+    CHECK(!paints.empty() && paints.back().done > paints.front().done);
+    // The rate: with a clock that moves less than kMarkPaintMs between steps, fewer paints.
+    const size_t fast = paints.size();
+    paints.clear();
+    s.paintMarkWith([&](Uint32 at) { paints.push_back({at, 0, 0, true}); }, [&] { return clock += 1; });
+    openListOn(rig, "light");
+    rig.tap(A);
+    openListOn(rig, "heavy");
+    rig.tap(A);
+    rig.app.draw(c.r, *c.fonts);
+    rig.frames(1);
+    CHECK(s.songName() == "heavy" && paints.size() < fast);
+    s.paintMarkWith(nullptr, nullptr);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -649,6 +695,7 @@ int main(int argc, char** argv) {
     testThePieceRuns();
     testTheGuess();
     testALongSongDrawsTheMarkFirst();
+    testTheMarkMoves();
     testATrackChangedInALongSongDrawsTheMark();
     testOneAtATime();
     testARevDrawsTheMarkFirst();

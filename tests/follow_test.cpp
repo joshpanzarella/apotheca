@@ -27,7 +27,7 @@ static int failures = 0;
 
 namespace {
 
-const SDL_Keycode B = SDLK_z;
+const SDL_Keycode B = SDLK_z, Start = SDLK_RETURN;
 
 struct Rig {
     std::unique_ptr<Engine> engine{new Engine};
@@ -79,6 +79,14 @@ void testTheRule() {
     CHECK(f.step(true, 0, true, 5000) == -1);   // entered while held: not followed
     CHECK(f.step(false, -1, false, 9000) == -1);
     CHECK(f.step(true, 0, false, 9016) == 0);   // played again: its bar at once
+    // THE FIRST BAR: START pressed (a button held a moment ago, or still), on the last bar of eight: the view goes
+    // to the bar the song starts in, at once; the bars after keep the rest.
+    BarFollow g;
+    CHECK(g.step(false, -1, true, 20000, 7) == -1);    // stopped, START held on bar 8
+    CHECK(g.step(true, 0, true, 20016, 7) == 0);       // it plays: bar 1, though START is still held
+    CHECK(g.step(true, 1, false, 20500, 0) == -1);     // the next bar, inside the rest: not followed
+    CHECK(g.step(false, -1, false, 21000, 0) == -1);
+    CHECK(g.step(true, 0, false, 21016, 7, true) == -1); // the FILL, looked at by hand, still holds the view
 }
 
 // A cell's FILL (fill_rule.hpp): looked at by hand, the view holds still on it, however long the controls rest;
@@ -222,6 +230,36 @@ void followsOn(Rig& rig, const char* what) {
     rig.frames(5);
 }
 
+// THE FIRST BAR (owner, 2026-12-05): on the last bar of an eight-bar cell, START plays from bar 1 and the view goes
+// there at once (before, START counted as being at the controls, so bar 1 went by unshown and only bar 2 was).
+void startsOn(Rig& rig, const char* what) {
+    const int track = rig.project().track;
+    rig.app.session().setCellBars(track, 0, 8);
+    rig.frames(5);
+    rig.project().bar = 7;
+    rig.key(Start, true);
+    rig.frames(2);
+    rig.key(Start, false);
+    CHECK(rig.project().playing);
+    rig.frames(3);
+    CHECK(rig.project().bar == 0);
+    if (rig.project().bar != 0) std::printf("  (%s: on START, bar %d)\n", what, rig.project().bar + 1);
+    rig.key(Start, true);
+    rig.key(Start, false);
+    rig.frames(5);
+}
+
+void testTheFirstBarOnBothGrids() {
+    {
+        Rig rig;
+        startsOn(rig, "drum grid");
+    }
+    Rig rig;
+    CHECK(rig.app.session().setTrackKind(rig.project().track, TrackKind::Phazed));
+    rig.frames(5);
+    startsOn(rig, "roll");
+}
+
 void testTheDrumGrid() {
     Rig rig;
     CHECK(rig.project().tracks[rig.project().track].kind == TrackKind::Drums);
@@ -306,6 +344,7 @@ void testTheRollsKeys() {
 int main() {
     testTheRule();
     testTheFillRule();
+    testTheFirstBarOnBothGrids();
     testTheFillOnBothGrids();
     testTheDrumGrid();
     testTheRoll();

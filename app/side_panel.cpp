@@ -251,10 +251,7 @@ namespace {
 float wordY(const SDL_Rect& at, const Font& f) { return at.y + (at.h - f.capHeight()) / 2.f - 2.f; }
 
 // Colours made from the theme's names, never numbers of their own.
-SDL_Color mixed(SDL_Color a, SDL_Color b, float t) {
-    const auto m = [t](Uint8 x, Uint8 y) { return static_cast<Uint8>(std::lround(x + (y - x) * t)); };
-    return {m(a.r, b.r), m(a.g, b.g), m(a.b, b.b), 255};
-}
+// (mixed(): ui.hpp, one for every screen)
 SDL_Color withAlpha(SDL_Color c, float a) {
     c.a = static_cast<Uint8>(std::lround(255.f * (a < 0.f ? 0.f : (a > 1.f ? 1.f : a))));
     return c;

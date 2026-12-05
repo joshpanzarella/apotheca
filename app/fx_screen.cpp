@@ -963,6 +963,16 @@ float FxScreen::littleTy(const Fonts& fonts, int row, bool upper) {
     return upper ? top : top + cap + gap;
 }
 
+// THE GROUPS' COLOURS (owner, 2026-12-05: subtle, but more than there was): the track's lines teal, the buses'
+// purple (what every track shares), the master's brass. Worn by a thin edge on the left of each line and of the
+// pane while that line is picked, and by each line's tag; nothing else changes colour.
+SDL_Color FxScreen::groupColour(int row) {
+    if (row >= FxScreen::kMasterRow) return kBrass;
+    if (row >= FxScreen::kBusRow) return kPurple;
+    return kTeal;
+}
+static void groupEdge(SDL_Renderer* r, int x, int y, int h, int row) { fill(r, x + 1, y + 2, 2, h - 4, faded(FxScreen::groupColour(row), FxScreen::kGroupEdgeAlpha)); }
+
 // The list down the left: always all of it.
 void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
     char name[24];
@@ -1001,10 +1011,11 @@ void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {
         const int y = lineY(row);
         const bool here = row == row_, cursor = here && column_ == 0;
         box(r, kListX, y, kListW, kLineH, here ? kPanel2 : kPanel, here && !cursor ? kDim : kLine);
+        groupEdge(r, kListX, y, kLineH, row);
         if (here && deletePart_ > 0.f) fill(r, kListX + 1, y + 1, static_cast<int>((kListW - 2) * (deletePart_ > 1.f ? 1.f : deletePart_)), kLineH - 2, faded(kStop, 150)); // B held: it fills
         const float ty = y + (kLineH - fonts.small.capHeight()) / 2.f - 1.f;
         const float my = y + (kLineH - fonts.medium.capHeight()) / 2.f - 1.f;
-        fonts.within(&Fonts::small, tags[row], kNameX - 5.f - (kListX + 8.f)).draw(r, kListX + 8.f, ty, tags[row], here ? kText : kDim); // ("SENDS" at XL: held at LARGE)
+        fonts.within(&Fonts::small, tags[row], kNameX - 5.f - (kListX + 8.f)).draw(r, kListX + 8.f, ty, tags[row], here ? kText : mixed(kDim, groupColour(row), kGroupTagPart)); // ("SENDS" at XL: held at LARGE)
         bool moves = false; // something on the line moves with the pattern, in this scene
         if (mixLine(row)) {
             // The track's: two rows of little bars, how much of it goes to each bus over its LEVEL and PAN. The
@@ -1168,6 +1179,7 @@ void FxScreen::drawSlot(SDL_Renderer* r, const Fonts& fonts) const {
         drawModPanel(r, fonts);
     } else {
         box(r, kPaneX, kPaneY, kPaneW, kHeadH, kPanel, kLine);
+        groupEdge(r, kPaneX, kPaneY, kHeadH, row_);
         if (bus >= 0) std::snprintf(text, sizeof text, "%s BUS: WHAT THE TRACKS SEND TO %s", bus == 0 ? "ECHO" : "SPACE", bus == 0 ? "ECHO" : "SPACE");
         else if (track == kMasterTrack) std::snprintf(text, sizeof text, "MASTER (EVERYTHING), EFFECT %d", slot + 1);
         else std::snprintf(text, sizeof text, "%s, EFFECT %d", name, slot + 1);

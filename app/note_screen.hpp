@@ -108,6 +108,8 @@ public:
     // A note hidden on the screen by a chord, or a longer note, on the same key at the same time. (It is drawn inside the other.)
     bool isUnderAnother(const NoteEvent& note) const;
     bool effecting() const { return fxHeld_; }
+    bool feeling() const { return feelHeld_; } // X held on TEMPO: the track's FEEL
+    int feelPicked() const { return feelPick_; }
     int effectPicked() const { return fxPick_; } // with X held on a chord: which of its effects left / right set
     void pickEffect(int effect) { fxPick_ = effect < 0 ? 0 : (effect >= kChordEffects ? kChordEffects - 1 : effect); } // (for a still) // X is held on a note or a chord: the stick sets what it does
 
@@ -310,6 +312,14 @@ private:
     int fxPick_ = 0;                    // the chord effect picked (kFxRatchet and on, chord_effects.hpp); it is kept
                                         // from one hold to the next, so the same thing is quick to set on chord after chord
     bool fxHeld_ = false;
+    // X held on the TEMPO stop: the track's FEEL (feel_rule.hpp, TrackFeel; owner, 2026-12-05). UP / DOWN pick
+    // which of its three, LEFT / RIGHT set it, Y the dice, B all three OFF. Nothing is heard or written for it.
+    bool feelHeld_ = false;
+    int feelPick_ = 0; // kTrackFeelTime.. (lane_feel.hpp); kept from one hold to the next
+    bool feelButton(const ButtonEvent& event, const Input& input); // true when the press was the feel's
+    void feelTurn(Button direction);
+    void feelRoll();
+    void feelOff();
     float fxSaved_ = 0.f;
     bool fxWas_ = false;
     bool fxWait_ = false; // the stick was already over when X went down: it does nothing until it has been let go

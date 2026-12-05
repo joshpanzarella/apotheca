@@ -36,6 +36,7 @@
 #include "app.hpp"
 #include "lights.hpp"
 #include "canvas.hpp"
+#include "fx_screen.hpp"
 #include "samples.hpp"
 #include "song_file.hpp"
 #include "stills.hpp"
@@ -95,6 +96,17 @@ bool same(SDL_Color a, SDL_Color b) { return a.r == b.r && a.g == b.g && a.b == 
 
 // The ten of a theme, in the order of the struct.
 std::vector<SDL_Color> tenOf(const Theme& t) { return {t.bg, t.panel, t.panel2, t.line, t.text, t.dim, t.teal, t.purple, t.brass, t.stop}; }
+// What a screen may draw as one of the ten: the ten, and THE TAB'S TINT (ui::tintForTab), the boxes' edge and grounds
+// moved toward a tab's accent (teal, purple, brass, or SET's lettering).
+std::vector<SDL_Color> drawnOf(const Theme& t) {
+    std::vector<SDL_Color> out = tenOf(t);
+    for (const SDL_Color& accent : {t.teal, t.purple, t.brass, t.text}) {
+        out.push_back(ui::mixed(t.line, accent, ui::kTintLine));
+        out.push_back(ui::mixed(t.panel, accent, ui::kTintPanel));
+        out.push_back(ui::mixed(t.panel2, accent, ui::kTintPanel));
+    }
+    return out;
+}
 
 // ---- the palettes ------------------------------------------------------------------------------
 // The lowest of each kind of contrast in a theme: lettering on the three surfaces it is written
@@ -367,7 +379,7 @@ void testTheRow() {
         const std::vector<Uint32> screen = rig.draw();
         const Theme& theme = kThemeTable[t];
         CHECK(screen[static_cast<std::size_t>(ui::kScreenW * 30 + 4)] == Canvas::colour(theme.bg)); // under the top bar, left of the rows
-        CHECK(screen[static_cast<std::size_t>(ui::kScreenW * 10 + 600)] == Canvas::colour(theme.panel)); // the top bar
+        CHECK(screen[static_cast<std::size_t>(ui::kScreenW * 10 + 600)] == Canvas::colour(ui::mixed(theme.panel, theme.text, ui::kTintPanel))); // the top bar (SET's tint)
         CHECK(rig.drewText(theme.name)); // and the row says which
         // The row's value is lit: the cursor's colour at the value's place.
         int lit = 0;
@@ -451,7 +463,7 @@ struct Explain {
     static constexpr int kSlack = 3; // SDL's blending rounds; a wash over a wash rounds twice
     std::vector<SDL_Color> ten;
     std::shared_ptr<std::vector<std::uint8_t>> flats; // one bit a colour: may a flat part be it?
-    explicit Explain(const Theme& t) : ten(tenOf(t)) {
+    explicit Explain(const Theme& t) : ten(drawnOf(t)) {
         // Made once for each theme (the views run asks for it from four threads at once).
         static std::mutex lock;
         static std::shared_ptr<std::vector<std::uint8_t>> made[kThemes];
@@ -745,7 +757,15 @@ std::vector<std::string> viewFaults(const std::string& program, const std::strin
             for (int x = 0; x < ui::kScreenW; ++x) all.push_back(0xff000000u | pixels[y * (picture->pitch / 4) + x]);
         drawn.push_back(all);
         // The background is the theme's (a still is drawn in it, not in the one before).
-        if (all[static_cast<std::size_t>(ui::kScreenW * (ui::kScreenH - 1))] != Canvas::colour(kThemeTable[t].panel) && all[0] != Canvas::colour(kThemeTable[t].panel))
+        // (In the theme's panel, or that leaning to a tab's accent: THE TAB'S TINT, drawnOf.)
+        const auto panelOf = [&](Uint32 pixel) {
+            const Theme& th = kThemeTable[t];
+            for (const SDL_Color& c : {th.panel, ui::mixed(th.panel, th.teal, ui::kTintPanel), ui::mixed(th.panel, th.purple, ui::kTintPanel),
+                                       ui::mixed(th.panel, th.brass, ui::kTintPanel), ui::mixed(th.panel, th.text, ui::kTintPanel)})
+                if (pixel == Canvas::colour(c)) return true;
+            return false;
+        };
+        if (!panelOf(all[static_cast<std::size_t>(ui::kScreenW * (ui::kScreenH - 1))]) && !panelOf(all[0]))
             out.push_back(std::string(kThemeTable[t].name) + ": the bars are not in its panel colour");
         SDL_FreeSurface(picture);
     }
@@ -876,6 +896,48 @@ int runViews(const char* program, const char* only) {
 // EACH TAB'S ACCENT (owner, 2026-11-28: "slight visual differentiation using some of the theme colors"): the
 // top bar's lit tab and the line along its foot are the tab's accent, one of the theme's own ten, in every theme;
 // which is which is pinned here (docs/dev/screens.md), and no two neighbouring tabs share one.
+// THE TAB'S TINT (owner, 2026-12-05): on every tab the boxes' edge and grounds lean to the tab's accent, a little; and
+// on FX each group of lines wears its colour on a thin left edge: the track's teal, the buses' purple, the master's
+// brass. Every theme.
+void testTheTabsTint() {
+    const View views[7] = {View::Song, View::Pattern, View::Pads, View::Effects, View::Mods, View::Device, View::Settings};
+    Rig rig;
+    Canvas& c = canvas();
+    const auto near = [&](int x, int y, SDL_Color want) {
+        const Uint32 p = c.at(x, y);
+        return std::abs(int((p >> 16) & 255) - want.r) <= 2 && std::abs(int((p >> 8) & 255) - want.g) <= 2 && std::abs(int(p & 255) - want.b) <= 2;
+    };
+    for (int t = 0; t < kThemes; ++t) {
+        rig.session().setTheme(t);
+        const Theme& th = kThemeTable[t];
+        for (View v : views) {
+            rig.session().view = v;
+            rig.frames(2);
+            rig.draw();
+            const SDL_Color accent = v == View::Song || v == View::Mods ? th.purple : (v == View::Pads || v == View::Device ? th.brass : (v == View::Settings ? th.text : th.teal));
+            CHECK(same(ui::kLine, ui::mixed(th.line, accent, ui::kTintLine)) && !same(ui::kLine, th.line));
+            CHECK(same(ui::kPanel, ui::mixed(th.panel, accent, ui::kTintPanel)));
+            CHECK(same(ui::kPanel2, ui::mixed(th.panel2, accent, ui::kTintPanel)));
+        }
+        rig.session().view = View::Effects;
+        rig.frames(2);
+        rig.draw();
+        const SDL_Color groups[3] = {th.teal, th.purple, th.brass};
+        const int rows[3] = {0, FxScreen::kBusRow, FxScreen::kMasterRow};
+        for (int g = 0; g < 3; ++g) {
+            const int y = FxScreen::lineY(rows[g]) + FxScreen::kLineH / 2;
+            const SDL_Color ground = rows[g] == 0 ? ui::kPanel2 : ui::kPanel; // (the first line is the one picked)
+            const SDL_Color edge = Explain::mix(groups[g], ground, 190);
+            CHECK(near(FxScreen::kListX + 2, y, edge)); // (its first pixel is under the cursor's ring on the line picked)
+            CHECK(!near(FxScreen::kListX + 3, y, edge));
+            for (int o = 0; o < 3; ++o)
+                if (o != g) CHECK(!near(FxScreen::kListX + 2, y, Explain::mix(groups[o], ground, 190)));
+        }
+    }
+    rig.session().setTheme(kThemeBrown);
+    ui::useTheme(kThemeBrown);
+}
+
 void testEachTabHasItsAccent() {
     const View views[7] = {View::Song, View::Pattern, View::Pads, View::Effects, View::Mods, View::Device, View::Settings}; // the tab order (2026-12-04)
     Canvas& c = canvas();
@@ -919,6 +981,7 @@ int main(int argc, char** argv) {
     testTheRow();
     testTheScreensInEveryTheme();
     testEachTabHasItsAccent();
+    testTheTabsTint();
     if (failures) {
         std::printf("%d check(s) failed\n", failures);
         return 1;

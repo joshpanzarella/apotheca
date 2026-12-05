@@ -115,7 +115,10 @@ namespace ui {
 // frames (App::draw, and main.cpp before the controls setup draws), from Session::theme().
 // ANY NEW COLOUR goes through these ten (or faded() of one): never a number of its own.
 inline Theme gTheme = kThemeTable[kThemeBrown];
-inline void useTheme(int id) { gTheme = kThemeTable[id >= 0 && id < kThemes ? id : kThemeBrown]; }
+// The theme as it is in the table, before THE TAB'S TINT moved its boxes (tintForTab): for a picture that is a
+// screen of its own, the same on every tab (SIGNAL's graticule).
+inline Theme gThemeOwn = kThemeTable[kThemeBrown];
+inline void useTheme(int id) { gTheme = gThemeOwn = kThemeTable[id >= 0 && id < kThemes ? id : kThemeBrown]; }
 // A light theme: its lettering is darker than its background. For the few things drawn as an object
 // is (the roll's keyboard: white keys light, black keys dark), not as a surface with a job.
 inline bool lightTheme() { return gTheme.bg.r + gTheme.bg.g + gTheme.bg.b > gTheme.text.r + gTheme.text.g + gTheme.text.b; }
@@ -194,6 +197,13 @@ void fillAtPitch(SDL_Renderer* r, int x, int y, int w, int h, int stepX, int ste
 void fillSpan(SDL_Renderer* r, int x, int y, int w, int h, float from, float to, SDL_Color c);
 void box(SDL_Renderer* r, int x, int y, int w, int h, SDL_Color inside, SDL_Color edge);
 SDL_Color faded(SDL_Color c, int alpha);
+// `a` moved `part` of the way to `b` (0 is a, 1 is b): a colour made of two of the theme's, never a number of its own.
+SDL_Color mixed(SDL_Color a, SDL_Color b, float part);
+// THE TAB'S TINT (owner, 2026-12-05: "a little more differentiation throughout the app ... subtle, but more than there
+// is now"): the boxes' edges (kLine) and grounds (kPanel, kPanel2) moved a little toward the tab's accent, for the
+// frame. Called by App::draw after useTheme, so every screen of a tab wears it. The parts: kTintLine, kTintPanel.
+constexpr float kTintLine = 0.32f, kTintPanel = 0.06f;
+void tintForTab(View view);
 
 // Clears the screen and draws the bar across the top: the three screens as
 // tabs (L2 and R2 move along them), what is being worked on, the tempo and

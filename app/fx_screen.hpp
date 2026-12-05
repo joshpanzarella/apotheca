@@ -196,6 +196,11 @@ public:
     // and the full list of effects all end there (owner, 2026-11-13: it once stopped 40 short).
     static constexpr int kPageBottom = ui::kScreenH - ui::kHintsH - 7;
     // (A line was 41 until fx-mix, 2026-12-02: the master's MIX made nine lines, and 36 is what reaches the foot.)
+    // THE GROUPS' COLOURS (fx_screen.cpp): the track's lines teal, the buses' purple, the master's brass; worn by a
+    // thin edge at kGroupEdgeAlpha and by each line's tag, the dim lettering kGroupTagPart of the way to it.
+    static constexpr int kGroupEdgeAlpha = 190;
+    static constexpr float kGroupTagPart = 0.55f;
+    static SDL_Color groupColour(int row);
     static constexpr int kListX = 8, kListW = 200, kLineH = 36, kLineGap = 3, kListTop = 34 + 19;
     static constexpr int kPaneX = 222, kPaneW = ui::kScreenW - 8 - kPaneX, kPaneY = 34, kHeadH = 93;
     // Under the heading (owner, 2026-11-24, design B): the picture of what the effect does, then its settings as four

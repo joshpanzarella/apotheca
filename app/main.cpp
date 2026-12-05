@@ -724,6 +724,9 @@ int main(int argc, char** argv) {
     // (`screenFresh` false: only the panel moved, so the phone's screen is copied from its own texture: Redraw::screenWanted.)
     const auto drawAppAs = [&](bool screenFresh) { drawFrame(renderer, fonts, app, frame, panel, [&] { app.draw(renderer, fonts); }, screenFresh); };
     const auto drawApp = [&] { drawAppAs(true); };
+    // THE MARK MOVES (Session::paintMarkWith): a load that holds this thread (a song opened) draws and shows a frame
+    // of its own now and then, its box counting on, so it is never a still picture for seconds.
+    app.session().paintMarkWith([&](Uint32 now) { app.setClock(now); drawApp(); SDL_RenderPresent(renderer); }, [] { return SDL_GetTicks(); });
     const auto drawLearner = [&] { drawFrame(renderer, fonts, app, frame, panel, [&] { learner.draw(renderer, fonts); }); };
     int fingerPasses = 0; // --finger: the passes since it went down
     Uint32 fingerAt = 0;  // ...and when

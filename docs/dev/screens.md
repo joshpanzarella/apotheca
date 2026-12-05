@@ -422,7 +422,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
       `loadingDue` (it has gone on `kLoadingAfterMs`, 250 ms), so a fast read never flickers; before that its room is
       empty. Whatever shows one says so to the redraw: `Session::stirring` gives **`kStirLoading`** while a read is
       under way (it was `kStirFitting` until 2026-12-04: `stretchingBesidesReads` now leaves the read out of FITTING).
-    - **A load that holds the screen's thread** cannot wait for a delay: no frame is drawn while it runs. **So it is
+    - **A load that holds the screen's thread** cannot wait for a delay: no pass runs while it runs. **So it is
       drawn first and run on the next pass**: `Session::loadWithMark(what, deskMs, load)`. Where `markWorth(deskMs)`
       (the desk's guess times `kMarkHandheldTimes`, 20, the slow end of measured.md's 13 to 20, reaches 250 ms) the
       load waits in `markedLoad()`; `App::draw` draws `loadingBox` and calls `markDrawn()`; the next `App::update`
@@ -435,6 +435,14 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
       voice small enough to be made on this thread by its work (`kVoiceMsPerWork`), plus 1 ms for any song. A kit
       counts only the lanes it changes (putKit leaves the rest). The guess itself is 0.03 to 0.3 ms (it reads and
       parses the song file once more).
+    - **THE MARK MOVES** (owner, 2026-12-05: "it looks like it draws the loading bar, but there is no movement or
+      anything. it makes it look frozen"). The box stays up while the load runs (`markRunning()`), and the load
+      draws frames of its own: `Session::paintMarkWith(painter, clock)`, given once by main.cpp (set the App's
+      clock, draw, present). `sendSong` counts its steps first (`markSteps`: every drum lane, every track that holds
+      a recording); `markStep()` in `loadLane` and `loadTrackSample` counts one and paints when `kMarkPaintMs` (40 ms)
+      have gone since the last. So a song shows "done/total" and a fill rising; a load with no count (a kit, a rev)
+      still sweeps, as the clock moves in each painted frame. With no painter (tests, stills) nothing is painted.
+      No input is read meanwhile. `loading_test` `testTheMarkMoves`.
     - Why not move the song's load off the thread: `sendSong` reads every recording, outlines and shapes it, makes
       the voices and sends the engine thousands of commands on the app thread, and the screens read `LaneSound`s as it
       goes; taking that off the thread is a rework of the Session (which the rules allow: no `Effect` would be held
@@ -1022,6 +1030,22 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (7 or more). Checked in all ten themes by `themeviews` and by `theme_test` `testEachTabHasItsAccent`
   (which accent per tab, the foot across, the lit tab where it should be, neighbours differ); `modtab_test`
   finds each lit tab by its accent. Stills before and after: Brown and Solarized, LARGE and XL.
+- **THE TAB'S TINT and FX's group colours** (owner, 2026-12-05: "I feel like the FX screen does not have enough
+  visual differentiation within the theme. it looks like it's all one color. I would like a little more
+  differentiation throughout the app ... subtle, but more than there is now"). Two things, still no shape, size or
+  place changed:
+  - **Every tab's boxes lean to its accent** (`ui::tintForTab`, called by `App::draw` after `useTheme`): kLine
+    moves `kTintLine` (32%) of the way to the tab's accent, kPanel and kPanel2 `kTintPanel` (6%). One place, so
+    every screen of a tab wears it, the top bar and the dials' tracks included. SET's accent is the lettering, so
+    its boxes go a little lighter (darker on a light theme). The ten names are still the only colours:
+    `mixed()` (ui.hpp, once side_panel's own) makes a colour of two of them.
+  - **FX's three groups each wear a colour** on a 2-pixel edge inside the left of each line (`groupEdge`, kGroupEdgeAlpha
+    190) and on its tag (the dim lettering 55% toward it), and on the pane's heading box while one of its lines is
+    picked: the track's lines teal, the buses' purple (what every track shares), the master's brass. The cursor stays
+    teal on all of them.
+  - `theme_test`'s colour check knows the tints (`drawnOf`: the ten and twelve tinted surfaces);
+    `testTheTabsTint` pins the tint on every tab and the FX edges, in every theme (four mutants caught). The pane's
+    edge and the tags are seen in stills only. **Not seen on the handheld**: desk stills, Brown and Solarized.
 - **The SET page is five groups under headings, and shows as many rows as fit** (owner, 2026-11-17:
   "enough rows now"; `SettingsScreen::Row`, `groupOf`, `groupName`): SONG (TEMPO, CHORD PACK, KEY,
   SCALE, TRACK NAME, BOUNCE), PLAYING (CLICK, COUNT IN, MUTES, RECORD), LOOK (TEXT SIZE, THEME, PIANO
@@ -1179,6 +1203,12 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   while the song plays the scene on screen; never while a button is held or the stick pushed, nor
   `kFollowRestMs` (1.5 s) after, so a bar looked at by hand stays until the playhead next enters a bar.
   The cursor keeps its step.
+  **The bar the song starts in is always shown** (owner, 2026-12-05: "if I am editing the last bar in an 8 bar
+  cell and I press play, I think the view should move to where the playhead is (so the first bar) ... it does it
+  for other bars, just not 1"). START itself is a button held, so the rest above kept bar 1 from being shown and
+  only bar 2 was. Now the first bar entered after the song starts here (or comes into this scene) is shown at once,
+  START held or not; the bars after keep the rest. Back to the last bar: hold L1 + UP (round the ends). The FILL
+  looked at by hand still holds (below). `follow_test` `testTheRule`, `testTheFirstBarOnBothGrids`.
   **A cell's FILL looked at by hand holds the view still** (F2-fill-screens, 2026-11-25: the plan's question 3,
   "Should it hold still on the FILL instead (recommended)?", approved with the plan; the rule's change is
   Claude's, open to the owner). The rule above, quoted: "a bar looked at by hand stays until the playhead next

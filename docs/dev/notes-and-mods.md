@@ -108,6 +108,42 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     every key, and GLIDE's purple corner too, in place of the light one.
     `chordfxapp_test` reads it off the drawn screen.
   - X hears a chord plain. The effects are the step clock's.
+- **A synth track's FEEL is the chord effects' own arithmetic for every note** (owner, 2026-12-05;
+  `TrackFeel` in `engine/include/apotheca/feel_rule.hpp`, `TrackData::noteFeel`, `Command::SetTrackFeel`,
+  appended last). HUMAN TIME, HUMAN LEVEL and LENGTHS, the six amounts, live as a drum lane's FEEL.
+  - **A loose note is a chord of one.** `notePlay(own, feel)` gives what a note plays with: a chord's
+    key its own `ChordPlay` with the track's amount under each of the three it has at 0 (its own wins),
+    a loose note (`count` 0) the track's alone. Every dispatch site (`fireStep`, `askAheadNotes`,
+    `askDividedNotes`) asks `notePlay(...).atRest()` where it asked `play.count && !play.atRest()`,
+    and `startChordNote` plays it. **At OFF `notePlay` is what the old test was**: a loose note at rest,
+    a chord its own play; `trackfeel_test testAtRest` holds a song of every kind of note to the frame.
+  - **Main beats are tighter for the track's amounts only**: `ChordPlay::spare` (it was spare) carries
+    `kFeelTimeFromTrack` / `kFeelLevelFromTrack` / `kFeelLengthsFromTrack`; `noteTimeShare` and
+    `noteLevelShare` halve those on steps 1, 5, 9, 13 (`feelShare`, as a lane's). A chord's own amount
+    never is, and LENGTHS never is. An arpeggio's notes are not halved (they are not on steps).
+  - **A loose note's seed is `looseSeed`** (`chordSeed` and its key), through `takeSeed` as every roll:
+    two loose notes on one step go their own ways, and a bounce is a TAKE. A loose note counts no strum
+    (`Track::strokes`, `lastChord`), so a chord's UP-DOWN goes as before between felt notes.
+  - **A loose note's CHANCE is rolled once in `startChordNote`**, before the trail hears of it, and the
+    pieces carry chance 1: a ratchet plays whole or not at all, as `startNote`'s roll does. (A chord's
+    ratcheted keys were never rolled; left as it was.)
+  - **Which loose notes went ahead is remembered, as `chordAsked`** (`Track::looseAsked`,
+    `looseAskedAll`): all of the step's loose notes when HUMAN TIME was on at the asking, else only the
+    early ones. On the step those are passed by, whatever the feel says by then; a scene move puts both
+    back (`...Before`, `askAgain`). Turned on and off while playing, no note is played twice or lost
+    (`trackfeel_test testTurnedWhilePlaying`, `testAskedAgain`). A divided track reads the values at
+    each asking, as its chords do.
+  - **The gesture is X held on the roll's TEMPO stop** (hold X on an empty step is a key: it plays and,
+    under RECORD, writes). `NoteScreen::feelButton`: UP / DOWN pick (`feelPick_`, kept), LEFT / RIGHT
+    set (`fxTurn` hands the stick's and the held D-pad's clicks to `feelTurn`), Y the dice
+    (`trackFeelDice`, `app/lane_feel.hpp`: 0, 10 or 25 each, never at rest, never what it was), B all
+    OFF in a step of its own, A nothing. Not with Y or A held first, not in LOCK mode (X is LOCK's roll
+    there). X there sounds and writes nothing: `holdX` is not reached off the grid.
+  - Song file: `trackfeel TIME LEVEL LENGTHS` on a synth track, left out at rest; a kit ignores it.
+    Undo through `soundMark` and `restoreSounds`; `sendTrack` tells it, at rest too. Not in a preset (it
+    is the playing, not the sound: as CLOCK DIVIDE). A track changed to a kit loses it; to another synth
+    keeps it. No mark on the roll (the look is settled; the strip on TEMPO has no room); the strip shows
+    it while X is held (`kStripFeelX`, `note_marks.hpp`).
   - **X held + B empties what X shows** (gesture audit G11, 2026-11-24; `NoteScreen::fxEmpty`): a
     note's RATCHET, GLIDE and THROW; a chord's seven (STRUM OFF, ORDER UP, the three amounts 0,
     RATCHET and GLIDE OFF) and its THROW. The note or chord stays, its level, length and nudge as they were;

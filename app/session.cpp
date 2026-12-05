@@ -225,6 +225,7 @@ bool Session::setTrackKind(int track, TrackKind kind) {
         if (modTargetIsMacro(m.target)) m = ModSettings();
     if (!holdsRecording(kind)) t.sample[0] = '\0'; // (a sampler and a CLOUD pass theirs to each other; nothing else keeps one)
     if (kind == TrackKind::Drums) chokeTheHats(t); // a new kit (told with the song, next)
+    if (kind == TrackKind::Drums) t.noteFeel = TrackFeel(); // (a kit's feel is its lanes'; a synth's carries over to another synth)
     sendSong(); // the engine is given the song afresh, with the new instrument in its place
     resendFrozen(); // ...and the frozen files with it (not the new instrument's: it has none)
     // Undo keeps its steps: they put back the other tracks, and pass this one by (it is another kind now).
@@ -1616,6 +1617,7 @@ std::uint64_t Session::soundMark() const {
         mix(track.effects, sizeof track.effects);
         mix(track.send, sizeof track.send);
         mix(&track.glideFrom, sizeof track.glideFrom);
+        mix(&track.noteFeel, sizeof track.noteFeel);
         mix(&track.divide, sizeof track.divide);
         mix(&track.frozen, sizeof track.frozen);
         mix(track.frozenFile.c_str(), track.frozenFile.size() + 1);
@@ -1734,6 +1736,7 @@ void Session::restoreSounds(const StepRead& was, const bool same[kNumTracks]) {
             engine.send(c);
         }
         if (now.glideFrom != then.glideFrom) setGlideFrom(t, then.glideFrom);
+        if (now.noteFeel != then.noteFeel) setTrackFeel(t, then.noteFeel.time, then.noteFeel.level, then.noteFeel.lengths);
         if (now.divide != then.divide) setTrackDivide(t, then.divide);
         if (now.frozen != then.frozen || now.frozenFile != then.frozenFile) setFrozen(t, then.frozen, then.frozenFile);
         if (now.kind == TrackKind::Drums)
@@ -2594,6 +2597,21 @@ void Session::setGlideFrom(int track, int type) {
     engine.send(c); // (lost to a full queue: the whole song is sent again, this with it)
 }
 
+void Session::setTrackFeel(int track, int time, int level, int lengths) {
+    if (track < 0 || track >= kNumTracks || !isSynth(project.tracks[track].kind)) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
+    const TrackFeel feel = trackFeelOf(time, level, lengths);
+    if (feel == project.tracks[track].noteFeel) return;
+    project.tracks[track].noteFeel = feel;
+    Command c;
+    c.type = Command::SetTrackFeel;
+    c.track = track;
+    c.a = feel.time;
+    c.b = feel.level;
+    c.c = feel.lengths;
+    engine.send(c); // (lost to a full queue: the whole song is sent again, this with it)
+}
+
 void Session::setLaneFeel(int track, int lane, int time, int level) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return;
     if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
@@ -2911,6 +2929,15 @@ void Session::sendTrack(int t, bool samples) {
     c.track = t;
     c.a = isSynth(track.kind) ? track.glideFrom : 0;
     engine.send(c);
+    if (isSynth(track.kind)) { // its FEEL, at rest too
+        c = Command();
+        c.type = Command::SetTrackFeel;
+        c.track = t;
+        c.a = track.noteFeel.time;
+        c.b = track.noteFeel.level;
+        c.c = track.noteFeel.lengths;
+        engine.send(c);
+    }
     if (track.kind == TrackKind::Drums) // every drum lane's FEEL, SWING and CHOKE group, at rest too
         for (int lane = 0; lane < kDrumLanes; ++lane) {
             c = Command();
@@ -2971,6 +2998,16 @@ void Session::sendSong() {
             sound = LaneSound();
             sound.version = version;
         }
+    // THE MARK MOVES: every lane and every recording of a track is a step (markStep, in loadLane and loadTrackSample).
+    {
+        int steps = 0;
+        for (int t = 0; t < project.trackCount(); ++t) {
+            const TrackData& track = project.tracks[t];
+            if (track.kind == TrackKind::Drums) steps += kDrumLanes;
+            else if (holdsRecording(track.kind)) ++steps;
+        }
+        markSteps(steps);
+    }
     for (int t = 0; t < project.trackCount(); ++t) {
         const TrackData& track = project.tracks[t];
         if (track.kind == TrackKind::Drums) engine.addDrumTrack(t);

@@ -213,6 +213,9 @@ public:
     // FEEL: a drum lane's HUMAN TIME and HUMAN LEVEL, each 0..100 (feel_rule.hpp). Live: the engine is told at
     // once, and hits asked for from then on go by it. A step of undo (seen by soundMark, as GLIDE FROM is).
     void setLaneFeel(int track, int lane, int time, int level);
+    // FEEL, a synth track's: HUMAN TIME, HUMAN LEVEL and LENGTHS for every note, each 0..100 (feel_rule.hpp,
+    // TrackFeel). Live, as a lane's; undone (soundMark sees it). Not on a drum track; frozen: UNFREEZE FIRST.
+    void setTrackFeel(int track, int time, int level, int lengths);
     void setLaneSwing(int track, int lane, int amount); // SWING, 0..100 (held there)
     void setSongSwing(int amount);                     // the song's swing, 0..100 (no undo, as the tempo)
     void setTrackDivide(int track, float rate);        // its clock divide (held to the four rates; undone)
@@ -1661,6 +1664,12 @@ private:
     std::function<void()> markedLoad_;
     double trackLoadMs(const TrackData& track, const TrackData* was, std::vector<std::string>& names, bool& listed) const;
     mutable bool markDrawn_ = false;     // ...and its mark has been drawn: it may run
+    bool markRunning_ = false;           // a marked load is running now (its box stays up: paintMarkWith)
+    std::function<void(Uint32)> markPaint_;
+    std::function<Uint32()> markClock_;
+    Uint32 markPaintedAt_ = 0;
+    void markStep();            // a recording read or a voice made, in a marked load: counted, and painted when due
+    void markSteps(int total);  // how many there will be (sendSong), where it is known
     std::vector<std::unique_ptr<LoadJob>> leftLoads_;
     void startLoadJob(int track, const std::string& name, ZonePlan plan);
     void collectLoadJob(bool wait);
@@ -1737,6 +1746,15 @@ public:
     bool folderKitData(const std::string& folder, TrackData& kit) const;
     bool runMarkedLoadNow() { markDrawn_ = markedLoad_ != nullptr; return runMarkedLoad(); } // (its mark drawn or not)
     void dropMarkedLoad() { marked_ = Loading(), markedLoad_ = nullptr, markDrawn_ = false; } // (called off: never run)
+    // THE MARK MOVES WHILE THE LOAD RUNS (owner, 2026-12-05: "it looks like it draws the loading bar, but there is no
+    // movement or anything. it makes it look frozen"). A marked load holds this thread, so no pass draws meanwhile:
+    // each recording read (or voice made) is a step, and on a step the painter given here draws and shows a frame
+    // there and then (main.cpp: the app's picture with the box, presented), at most every kMarkPaintMs. A song sent
+    // whole (sendSong) knows how many steps it has, so the bar fills (3/8); a kit put on does not, so the piece runs.
+    // `nowMs`: the clock the painter is given (SDL_GetTicks on the handheld; the tests' own).
+    void paintMarkWith(std::function<void(Uint32)> painter, std::function<Uint32()> clock) { markPaint_ = std::move(painter), markClock_ = std::move(clock); }
+    bool markRunning() const { return markRunning_; }
+    static constexpr Uint32 kMarkPaintMs = 40;
 private:
     float steadyTempo_ = 0.f;  // the tempo, once it has stopped moving
     float seenTempo_ = 0.f;

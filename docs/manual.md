@@ -2533,7 +2533,8 @@ to again.
 - **The last song open comes back** at the next start.
 - **LOADING SONG**: a song with long recordings takes a moment to open (on
   the handheld a second or two for eight 20-second drums). A box above the
-  bar says LOADING SONG while it opens. A short song opens at once, with no box.
+  bar says LOADING SONG while it opens, and counts as it goes (5/17, the bar
+  filling), so it never looks stuck. A short song opens at once, with no box.
   Putting on a folder of long recordings as a kit says LOADING KIT the same way.
 - **New songs name themselves** with two words ("brass moth"), so nothing has
   to be typed on a D-pad.
@@ -3253,7 +3254,7 @@ is loud; holding A shapes it the way it is drawn.
 | L1 | Zoom: a tap goes closer (2 octaves, 1, then round to 3). Only a tap: anything done while L1 is held, a stick move included, zooms nothing |
 | Hold L1, up / down | The bar before or after, round the ends (through the FILL, once there is one), from anywhere on the grid |
 | Hold L1, left / right | The cell's count, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). One step of undo |
-| **TEMPO** (up from step 1 of bar 1, as up from the top lane on the drum grid) | The top bar's tempo, outlined. **Left** is BARS; down is the grid again, up comes round to the bottom of the cell. **A tapped in time sets it** (from the second tap: the beat of the last five taps; a pause of two seconds starts again). **Hold A, up / down**: a beat a minute; **left / right**: ten at a time; **the stick** up / down: freely, fast. The same as the drum grid's tempo; no step of undo (SELECT + B does not put a tempo back). **Hold Y, up / down**: the song's swing, as the drum grid's (see "FEEL"); **left / right**: this track's divide (see "Clock divide") |
+| **TEMPO** (up from step 1 of bar 1, as up from the top lane on the drum grid) | The top bar's tempo, outlined. **Left** is BARS; down is the grid again, up comes round to the bottom of the cell. **A tapped in time sets it** (from the second tap: the beat of the last five taps; a pause of two seconds starts again). **Hold A, up / down**: a beat a minute; **left / right**: ten at a time; **the stick** up / down: freely, fast. The same as the drum grid's tempo; no step of undo (SELECT + B does not put a tempo back). **Hold Y, up / down**: the song's swing, as the drum grid's (see "FEEL"); **left / right**: this track's divide (see "Clock divide"). **Hold X**: this track's FEEL, HUMAN TIME, HUMAN LEVEL and LENGTHS for every note (see "FEEL: a track played by a hand" under Note effects) |
 | BARS (left of TEMPO) | **Hold A, left / right**: the bar before or after, round the ends. **Hold A, up / down**: the cell's count, more or fewer (1, 2, 4 or 8, as the SONG screen's hold A). One step of undo. **Tap Y**: the dice for every note's and chord's effects. Right is TEMPO again; down is the grid, up comes round to the bottom of the cell |
 | Hold L1, R1 / A | **Copy** the bar on screen (let go of R1 unmoved) / **paste** it over the bar on screen (see "Copy a bar, paste it on another"). The tap's zoom does not happen as well |
 | Hold L1, Y | **The FILL**: made as a copy of the bar on screen and shown; on it, off and on; from another bar, gone to (see "A FILL: one bar for the scene's last time round"). No chord is picked or placed, and the tap's zoom does not happen |
@@ -3289,6 +3290,42 @@ play, one click per push. The strip at the bottom shows the values.
   stick to come back to the middle, so it does not run off the note. (The
   drum grid does the same, as do the knobs' MODs.)
 - Kept in the song, undone by SELECT + B, gone with the note.
+
+### FEEL: a track played by a hand
+
+**Every note of a synth track can be humanised, live**, as a drum lane's FEEL
+(see "FEEL: a lane played by a hand"). Nothing is written into the notes. Every
+time round they land a little differently. A note on a main beat (steps 1, 5,
+9, 13) moves half as much in time and level, so the beat stays put.
+
+Put the cursor on **TEMPO** (up from step 1 of bar 1) and **hold X**:
+
+| Hold X and | Sets | At 100% |
+| --- | --- | --- |
+| Up / down | **Which one**: HUMAN TIME, HUMAN LEVEL or LENGTHS (it stops at each end) | |
+| Left / right | **That one**: OFF, 10, 25, 50, 75, 100% | HUMAN TIME: each note up to 12 ms early or late (6 ms on a main beat). HUMAN LEVEL: up to 15% louder or quieter (7.5% on a main beat). LENGTHS: each note let go sooner, down to half; never longer |
+| Y | **Dice**: a small feel, OFF, 10 or 25% of each. Always something, never what it was | |
+| B | **All three back to OFF**. One step of undo | |
+
+- The strip shows the three while X is held, the one picked marked. The
+  stick works too: one click a push.
+- **X on TEMPO plays nothing and records nothing.** A, hold A and hold Y on
+  TEMPO do what they did (TAP TEMPO, the tempo, the swing and divide); A
+  pressed while X is held does nothing. In LOCK mode X is LOCK's.
+- **Chords on the track take it too**, each of the three it has at OFF itself.
+  A chord's own HUMAN TIME, HUMAN LEVEL or LENGTHS wins for that one (see
+  "Chord effects").
+- It is the track's, in every scene. A new track plays plain. Hearing a note
+  with X is always plain.
+- **Play from the top is the same performance again.** A bounce rolls it
+  afresh: each is a TAKE (see Bouncing).
+- The song's very first note cannot come before the top: it lands on it.
+- A note moved in time still ends where it was written to end, as a chord's
+  key does: early, a little longer; late, a little shorter.
+- Kept in the song (`trackfeel TIME LEVEL LENGTHS`, left out at OFF), undone by
+  SELECT + B, kept by a duplicated track. A kit has none: its lanes have their own.
+- **Nobody has listened to this yet.** The tests measure where each note lands
+  and how loud.
 
 **GLIDE, in full.** You set it on the note you slide *to*.
 
@@ -3422,6 +3459,11 @@ otherwise. One step of undo.
 | **HUMAN TIME** | OFF, 10, 25, 50, 75, 100% | Each note starts a little early or late. At 100%: up to 12 ms either way |
 | **HUMAN LEVEL** | the same | Each note a little louder or quieter. At 100%: up to 15% of its level either way |
 | **LENGTHS** | the same | Each note is let go a little sooner. At 100%: down to half. Never longer, so nothing runs into the next chord |
+
+**The track's FEEL** (hold X on TEMPO: see "FEEL: a track played by a hand"
+under Note effects) plays under a chord's HUMAN TIME, HUMAN LEVEL and LENGTHS:
+**a chord with one of them at OFF takes the track's**; one it has set itself
+wins. The track's is half as much on a main beat; a chord's own never is.
 
 **Random means fresh every time the chord plays.** No two times round the
 loop are alike. But pressing play from the top gives the same performance

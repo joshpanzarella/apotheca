@@ -63,7 +63,7 @@ struct ChordPlay {
     std::uint8_t strum = 0, order = 0;
     std::uint8_t time = 0, level = 0, lengths = 0; // 0..100
     std::uint8_t index = 0, count = 0;
-    std::uint8_t spare = 0;
+    std::uint8_t spare = 0; // played: which amounts came from the track's FEEL (feel_rule.hpp, notePlay); 0 in a pattern
 
     // Nothing set: the chord plays as a chord always did. (ORDER alone does nothing.)
     bool atRest() const { return strum == 0 && time == 0 && level == 0 && lengths == 0; }

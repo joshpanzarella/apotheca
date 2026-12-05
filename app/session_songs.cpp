@@ -159,10 +159,31 @@ bool Session::runMarkedLoad() {
     if (!markedLoad_ || !markDrawn_) return false; // (not before the picture with its mark is on the screen)
     std::function<void()> load = std::move(markedLoad_);
     markedLoad_ = nullptr;
+    markDrawn_ = false;
+    // Its box stays up while it runs (App::draw draws marked_ while it waits), and moves: markStep.
+    markRunning_ = true;
+    markPaintedAt_ = markClock_ ? markClock_() : 0;
+    load();
+    markRunning_ = false;
     marked_ = Loading();
     markDrawn_ = false;
-    load();
     return true;
+}
+
+void Session::markSteps(int total) {
+    if (!markRunning_) return;
+    marked_.done = 0;
+    marked_.total = total;
+}
+
+void Session::markStep() {
+    if (!markRunning_) return;
+    if (marked_.total >= 2 && marked_.done < marked_.total) ++marked_.done;
+    if (!markPaint_ || !markClock_) return;
+    const Uint32 now = markClock_();
+    if (now - markPaintedAt_ < kMarkPaintMs) return;
+    markPaintedAt_ = now;
+    markPaint_(now);
 }
 
 // What a song holds this thread for when it is opened (sendSong and resendFrozen), in desk ms: measured by

@@ -658,6 +658,7 @@ App::HelpColumns App::helpColumns(const Fonts& fonts, bool turnsOff) {
 
 void App::draw(SDL_Renderer* renderer, const Fonts& fonts) const {
     ui::useTheme(session_.theme()); // THEME: chosen on the SET page, in use from this frame
+    ui::tintForTab(session_.view);          // THE TAB'S TINT: the boxes a little toward the tab's accent
     screenNow().draw(renderer, fonts);
 
     if (now_ < volumeShownUntil_) {

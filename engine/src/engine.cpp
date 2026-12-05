@@ -1012,9 +1012,10 @@ constexpr std::uint8_t kLaterPiece = 255; // Note::piece of a ratchet's notes af
 
 namespace {
 // HUMAN LEVEL: a note's level this time, for the `which`-th roll of this playing of its chord.
-float humanLevel(float level, const ChordPlay& play, std::uint32_t seed, int which) {
+// `share`: how much of its amount it plays (the track's FEEL is halved on a main beat: noteLevelShare).
+float humanLevel(float level, const ChordPlay& play, std::uint32_t seed, int which, double share = 1.0) {
     if (play.level == 0) return level;
-    const double to = level * (1.0 + play.level * 0.01 * kHumanLevelMost * chordSigned(seed, kRollLevel, which));
+    const double to = level * (1.0 + play.level * share * 0.01 * kHumanLevelMost * chordSigned(seed, kRollLevel, which));
     return static_cast<float>(to > 1.0 ? 1.0 : (to < 0.02 ? 0.02 : to));
 }
 // HUMAN TIME in an arpeggio: how far its note `m` is moved, in samples (never more than a
@@ -1139,17 +1140,30 @@ void Engine::startChordNote(Track& track, int slot, const Note& note, bool top, 
     // condition, so pieces asked below answer alike). Before the telling, as a note's.
     if (!condFires(note.cond, condPass_, condFillNow_)) return;
     const double divScale = 1.0 / track.divRate_; // CLOCK DIVIDE (div_rule.hpp): its steps in the song's
-    const ChordPlay& play = note.play;
+    // Its chord's own effects, with the track's FEEL under those at OFF; a loose note (a chord of one,
+    // count 0) the track's FEEL alone (feel_rule.hpp, notePlay).
+    const ChordPlay play = notePlay(note.play, track.noteFeel);
+    const bool loose = note.play.count == 0;
     const double nudge = top && note.nudge < 0.f ? 0.0 : static_cast<double>(note.nudge); // (nothing is before the top)
     const double at = stepAt + nudge;                  // the chord's own moment, in steps since Play
     if (telling_) { // (a PAIRED track's step, the first time through: see startNote)
         track.trail.tellComing(note.pitch, at, asking_);
         return;
     }
+    // CHANCE, a loose note's, as startNote rolls it: once, here, so a ratchet plays whole or not at all
+    // (its pieces below are not rolled again), and before the trail hears of it.
+    float chance = note.chance;
+    if (loose && chance < 1.f) {
+        dice_ = dice_ * 1664525u + 1013904223u;
+        if (static_cast<float>(dice_ >> 8) * (1.f / 16777216.f) >= chance) return;
+        chance = 1.f;
+    }
     // (The bar of its cell, not the scene's number: a scene put into the song or taken out moves
     // the scenes after it, and a chord that is playing must go on as the same chord.)
-    const std::uint32_t seed = takeSeed(chordSeed(static_cast<int>(&track - tracks_), slot % kMaxBars, note.step, static_cast<long>(stepAt)), take_);
-    if (seed != track.lastChord || track.strokes < 0) { // the first of its notes: another chord has begun
+    // (A loose note's own key in it too: two on one step each go their own way. It is not a chord: no strum is counted.)
+    const std::uint32_t seed = loose ? takeSeed(looseSeed(static_cast<int>(&track - tracks_), slot % kMaxBars, note.step, static_cast<long>(stepAt), note.pitch), take_)
+                                     : takeSeed(chordSeed(static_cast<int>(&track - tracks_), slot % kMaxBars, note.step, static_cast<long>(stepAt)), take_);
+    if (!loose && (seed != track.lastChord || track.strokes < 0)) { // the first of its notes: another chord has begun
         track.lastChord = seed;
         ++track.strokes;
     }
@@ -1225,7 +1239,7 @@ void Engine::startChordNote(Track& track, int slot, const Note& note, bool top, 
         if (gap * (play.count - 1) > room) gap = room / (play.count - 1);
         late = gap * strumPlace(play.order, play.index, play.count, seed, track.strokes);
     }
-    late += play.time * 0.01 * kHumanTimeMs * perMs * chordSigned(seed, kRollTime, play.index);
+    late += play.time * noteTimeShare(play, note.step) * 0.01 * kHumanTimeMs * perMs * chordSigned(seed, kRollTime, play.index);
     if (own + late < 0.0) late = -own; // the song's first chord: its early notes are at the top
     { // Never so late that its last hit has no chord left to sound in (a short chord at a fast tempo).
         const int hits = note.ratchet >= 2 ? (note.ratchet > kMaxRatchet ? kMaxRatchet : note.ratchet) : 1;
@@ -1239,7 +1253,8 @@ void Engine::startChordNote(Track& track, int slot, const Note& note, bool top, 
     Note one = note;
     one.how = static_cast<std::uint8_t>(kWholeFrames | (play.timed() ? kUntold : 0));
     one.ratchet = 0;
-    one.velocity = humanLevel(note.velocity, play, seed, play.index);
+    one.chance = chance;
+    one.velocity = humanLevel(note.velocity, play, seed, play.index, noteLevelShare(play, note.step));
     // It ends where the chord ends, wherever it began; LENGTHS lets it go sooner, never later.
     const double whole = static_cast<double>(note.length) - off;
     const double shorter = 1.0 - play.lengths * 0.01 * kLengthsMost * chordUnit(seed, kRollLengths, play.index);
@@ -1441,6 +1456,7 @@ void Engine::startPlaying(const Command& c) {
         track.trail.clear(); // the song's first note has nothing to glide from
         track.strokes = -1;  // ...and its first strum goes up
         track.chordAsked = -1;
+        track.looseAsked = -1;
         for (long& asked : track.feelAsked) asked = -1;
         track.divStep_ = 0.0; // a divided track starts its cell from the top, nothing asked
         track.divDue_ = track.divAhead_ = -1;
@@ -1503,6 +1519,7 @@ bool Engine::frozenDrops(const Command& c) const {
     case Command::SelectPreset:
     case Command::SetGlideFrom:
     case Command::SetTrackDivide:
+    case Command::SetTrackFeel:
     case Command::SetCellFill:
     case Command::SetCellBars:
     case Command::SetTrackImage:
@@ -1753,11 +1770,15 @@ bool Engine::applySound(const Command& c) {
             track.divStep_ = static_cast<double>(stepsFired_) * track.divRate_;
             track.divDue_ = track.divAhead_ = static_cast<long>(std::floor(track.divStep_)) - 1;
             track.chordAsked = -1;
+            track.looseAsked = -1;
             for (long& asked : track.feelAsked) asked = -1;
         }
         break;
     case Command::SetGlideFrom:
         if (validTrack(c.track)) tracks_[c.track].glideFrom = static_cast<std::uint8_t>(glideFromKind(c.a));
+        break;
+    case Command::SetTrackFeel:
+        if (validTrack(c.track)) tracks_[c.track].noteFeel = trackFeelOf(c.a, c.b, c.c);
         break;
     case Command::NoteOn:
         if (validTrack(c.track) && tracks_[c.track].synth) {
@@ -2679,8 +2700,9 @@ void Engine::askDividedNotes(Track& track, int scene, bool fillNow, bool fillThe
             const double atGlobal = (static_cast<double>(s) - start) * scale;
             for (const Note& note : track.notes[slot]) {
                 if (note.velocity <= 0.f || note.step != divStep) continue;
-                const bool chordFx = note.play.count && !note.play.atRest();
-                const bool chordAhead = chordFx && (note.nudge < 0.f || note.play.time > 0);
+                const ChordPlay play = notePlay(note.play, track.noteFeel); // (the track's FEEL: a loose note as a chord of one)
+                const bool chordFx = !play.atRest();
+                const bool chordAhead = chordFx && (note.nudge < 0.f || play.time > 0);
                 if ((note.nudge < 0.f || chordAhead) && !(veryFirst && s == 0)) continue; // asked ahead (at the top: with the rest)
                 double wait = (atGlobal + note.nudge * scale) * samplesPerStep_ + swingSamples(songSwing_, nextStep_, samplesPerStep_);
                 if (veryFirst && s == 0 && wait < 0.0) wait = 0.0; // nothing is before the top
@@ -2694,6 +2716,8 @@ void Engine::askDividedNotes(Track& track, int scene, bool fillNow, bool fillThe
             track.strokesBefore = track.strokes;
             track.lastChordBefore = track.lastChord;
             track.chordAskedBefore = track.chordAsked;
+            track.looseAskedBefore = track.looseAsked;
+            track.looseAskedAllBefore = track.looseAskedAll;
         }
     }
     const long sAhead = static_cast<long>(std::floor(end + 0.5));
@@ -2703,8 +2727,9 @@ void Engine::askDividedNotes(Track& track, int scene, bool fillNow, bool fillThe
         asking_ = true;
         for (const Note& note : track.notes[aheadSlot]) {
             if (note.velocity <= 0.f || note.step != divStep) continue;
-            const bool chordAhead = note.play.count && !note.play.atRest() && (note.nudge < 0.f || note.play.time > 0);
-            const bool early = note.nudge < 0.f && !(note.play.count && !note.play.atRest());
+            const ChordPlay play = notePlay(note.play, track.noteFeel);
+            const bool chordAhead = !play.atRest() && (note.nudge < 0.f || play.time > 0);
+            const bool early = note.nudge < 0.f && play.atRest();
             if (!chordAhead && !early) continue;
             const double wait = ((static_cast<double>(sAhead) - start) * scale + note.nudge * scale) * samplesPerStep_ - elapsed +
                                 swingSamples(songSwing_, following, samplesPerStep_);
@@ -2724,11 +2749,12 @@ void Engine::askAheadNotes(Track& track, int slotThen, int following, double now
     asking_ = true;
     for (const Note& note : track.notes[slotThen]) {
         if (note.velocity <= 0.f || note.step != following) continue;
-        const bool chordAhead = note.play.count && !note.play.atRest() && (note.nudge < 0.f || note.play.time > 0);
+        const ChordPlay play = notePlay(note.play, track.noteFeel); // (the track's FEEL: a loose note as a chord of one)
+        const bool chordAhead = !play.atRest() && (note.nudge < 0.f || play.time > 0);
         if (chordAhead) {
             if (elapsed > 0.0 && (1.0 + (note.nudge < 0.f ? note.nudge : 0.f)) * samplesPerStep_ < elapsed) continue; // (its moment has gone by)
             startChordNote(track, slotThen, note, false, now + 1.0, samplesPerStep_ - elapsed + swingSamples(songSwing_, following, samplesPerStep_));
-        } else if (note.nudge < 0.f && !(note.play.count && !note.play.atRest())) {
+        } else if (note.nudge < 0.f && play.atRest()) {
             // SONG SWING, as a drum hit's: the step after's, this one asked ahead for it.
             const double wait = (1.0 + note.nudge) * samplesPerStep_ - elapsed + swingSamples(songSwing_, following, samplesPerStep_);
             if (wait < 0.0) continue;
@@ -2737,6 +2763,11 @@ void Engine::askAheadNotes(Track& track, int slotThen, int following, double now
             continue;
         }
         if (note.play.count && !telling_) track.chordAsked = stepsFired_; // (stepsFired_: the number the step after this one will have)
+        if (!note.play.count && !telling_) {
+            if (track.looseAsked != stepsFired_) track.looseAskedAll = false;
+            track.looseAsked = stepsFired_;
+            track.looseAskedAll = track.looseAskedAll || play.time > 0; // (HUMAN TIME on: every loose note of the step went ahead)
+        }
     }
     asking_ = false;
 }
@@ -2782,6 +2813,8 @@ void Engine::askAgain(bool endChanged) {
             track.strokes = track.strokesBefore;
             track.lastChord = track.lastChordBefore;
             track.chordAsked = track.chordAskedBefore;
+            track.looseAsked = track.looseAskedBefore;
+            track.looseAskedAll = track.looseAskedAllBefore;
         }
         track.askedFrom = track.scenes[slotThen / kMaxBars];
         track.askedBar = slotThen % kMaxBars;
@@ -2894,8 +2927,12 @@ void Engine::fireStep() {
             // "early" now but was not asked begins on its step, its early keys with the step.
             // (Only the step is kept, not the bar: NEXT SCENE moves the playing to another
             // scene's number between the two askings, and the chord is the same chord.)
+            // The track's FEEL (feel_rule.hpp) takes its loose notes the same way: each a chord of one.
+            // Which went ahead is kept as a chord's is (`looseAsked`): all of them when HUMAN TIME was
+            // on then, else only the early ones.
             const int slotNow = slotOf(track, scene_, bar_, fillNow);
             const bool asked = track.chordAsked == stepsFired_ - 1;
+            const bool looseAsked = track.looseAsked == stepsFired_ - 1, looseAll = looseAsked && track.looseAskedAll;
             const int slotThen = slotOf(track, followingScene, followingBar, fillThen);
             // GLIDE FROM PAIRED: a note's key comes from its place among the notes of its own
             // moment, so the step's notes are gone through twice, by the one set of conditions:
@@ -2909,7 +2946,8 @@ void Engine::fireStep() {
                 condFillNow_ = fillNow;
                 for (const Note& note : track.notes[slotNow]) {
                     if (note.play.count && asked) continue; // (begun a step ago, or waiting since)
-                    if (note.play.count && !note.play.atRest()) {
+                    if (!note.play.count && (looseAll || (looseAsked && note.nudge < 0.f))) continue; // (the same, a loose note)
+                    if (!notePlay(note.play, track.noteFeel).atRest()) {
                         // SONG SWING, as a drum hit's: every second sixteenth late, on this step's count.
                         if (note.velocity > 0.f && note.step == nextStep_) startChordNote(track, slotNow, note, true, now, swingSamples(songSwing_, nextStep_, samplesPerStep_));
                         continue;
@@ -2922,6 +2960,8 @@ void Engine::fireStep() {
                     track.strokesBefore = track.strokes;
                     track.lastChordBefore = track.lastChord;
                     track.chordAskedBefore = track.chordAsked;
+                    track.looseAskedBefore = track.looseAsked;
+                    track.looseAskedAllBefore = track.looseAskedAll;
                 }
                 condPass_ = passThen; // the asks ahead read the step after's
                 condFillNow_ = fillThen;
@@ -3053,6 +3093,8 @@ void Engine::takeAway(int t) {
     if (heardTrack_ == t) heardTrack_ = -1, heardMask_ = 0;
     modsChanged();
     for (LaneFeel& feel : track.feel) feel = LaneFeel(); // the next kit here plays plain until it is told
+    track.noteFeel = TrackFeel();                         // ...and the next synth's notes
+    track.looseAsked = -1;
     for (std::uint8_t& swing : track.swing) swing = 0;
     for (long& asked : track.feelAsked) asked = -1;
     track.level = track.levelNow = track.levelSet = kUsualTrackLevel; // a track that comes back starts at its usual level and pan
