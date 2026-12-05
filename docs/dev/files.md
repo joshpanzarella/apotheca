@@ -358,6 +358,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   `clairaudient`, presets `NAME.clairaudient`; LEGION, `TrackKind::Legion`, word `legion`, presets `NAME.legion`; TORSION, `TrackKind::Torsion`, word `torsion`, presets
   `NAME.torsion`): SONG's list reads `offeredInstrument()`, never `kInstruments`, so the handheld shows nine and the phone
   twelve (eleven 2026-12-03, twelve with TORSION 2026-12-04).
+- **The ports' key stealing** (CLAIRAUDIENT, LEGION, TORSION, each 8 keys): all held, a new key steals the oldest, which
+  fades 5 ms and then plays the new one (`nextNote`, `nextHeld`). **A slot fading for a key still held counts as held**
+  (`freeKey` pass 0), so a second new key at once takes another slot and the first is not lost before it sounds.
+  TORSION had it from its port; LEGION and CLAIRAUDIENT got it 2026-12-05. `shapetaker_test`
+  `testStolenSlotKeepsItsWaitingKey` (each synth's fix undone fails it).
 - **Carrying a setting reads KHZ as a thousand** (`numberIn`, 2026-12-02) and looks for the very same reading in steps
   of 1/16000 (it was 1/4000): INVOLUTION's CUTOFF from FILTER's. Every older pair carries as it did (the counts in
   `testTypeChangeCarriesSettings` did not move).

@@ -2083,6 +2083,29 @@ static void testTorsionLevelSetting() {
 // A ninth key steals the oldest: it fades in 5 ms first, then the new key plays on that slot from fresh (its chorus
 // emptied, as the module does). Against the same keys on a synth with room.
 // CHORUS off and on: a stolen slot's chorus is emptied, so the stealing key is a fresh one either way.
+// A slot stolen and fading for a key still held is not stolen again before that key sounds (the Torsion port's
+// fault, found in LEGION and CLAIRAUDIENT too; owner's task, 2026-12-05): every key held, one more steals the oldest,
+// and one more again must take another slot, so both new keys sound.
+template <typename Synth>
+static bool keepsTheWaitingKey(Synth& s, int keys) {
+    std::vector<float> l, r;
+    for (int k = 0; k < keys; ++k) s.noteSeed(100 + k), s.noteOn(48 + k, 1.f);
+    renderBlocks(s, l, r, 2400, 0); // (every envelope up: a steal fades)
+    s.noteSeed(7), s.noteOn(70, 1.f); // steals the oldest, 48, and waits out its fade
+    s.noteSeed(8), s.noteOn(71, 1.f); // at once: must not take 70's slot
+    const bool both = s.sounding(70) && s.sounding(71) && !s.sounding(48) && !s.sounding(49);
+    renderBlocks(s, l, r, 2400, 0);
+    return both && s.sounding(70) && s.sounding(71);
+}
+static void testStolenSlotKeepsItsWaitingKey() {
+    auto legion = legionSynth();
+    CHECK(keepsTheWaitingKey(*legion, legion::kKeys));
+    auto clair = clairaudientSynth();
+    CHECK(keepsTheWaitingKey(*clair, clairaudient::kKeys));
+    auto torsion = torsionSynth();
+    CHECK(keepsTheWaitingKey(*torsion, torsion::kKeys));
+}
+
 static void testTorsionStealFade(int chorus) {
     auto a = torsionSynth(), b = torsionSynth(), c = torsionSynth();
     for (Torsion* s : {a.get(), b.get(), c.get()})
@@ -2467,6 +2490,7 @@ int main(int argc, char** argv) {
         {"testTorsionGlide", testTorsionGlide},
         {"testTorsionLevelSetting", testTorsionLevelSetting},
         {"testTorsionStealFade", [] { testTorsionStealFade(0), testTorsionStealFade(1); }},
+        {"testStolenSlotKeepsItsWaitingKey", testStolenSlotKeepsItsWaitingKey},
         {"testTorsionNoAllocation", testTorsionNoAllocation},
         {"testTorsionEngine", testTorsionEngine},
         {"testTorsionLevel", testTorsionLevel},
