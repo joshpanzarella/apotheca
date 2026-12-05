@@ -1182,26 +1182,6 @@ void testThePianoRollsRows() {
         holds(rig, say("Y held: the chord tiles"), strip);
         rig.key(Y, false);
         rig.frames(2);
-        // The TEMPO stop, and X held there: the track's FEEL, each of its three picked, at its widest (100%).
-        rig.project().bar = 0;
-        roll.moveCursorTo(60, 0);
-        rig.tap(UP);
-        CHECK(roll.cursorOnTempo());
-        holds(rig, say("on the tempo"), strip);
-        CHECK(ui::gHintsOver == 0);
-        rig.session().setTrackFeel(1, 100, 100, 100);
-        rig.key(X, true);
-        rig.frames(2);
-        CHECK(roll.feeling());
-        for (int pick = 0; pick < 3; ++pick) {
-            holds(rig, say("X held on the tempo"), strip);
-            CHECK(ui::gHintsOver == 0);
-            rig.tap(DOWN);
-        }
-        rig.key(X, false);
-        rig.frames(1);
-        rig.session().setTrackFeel(1, 0, 0, 0);
-        rig.tap(DOWN);
     }
     rig.session().setOctavesShown(2);
 }

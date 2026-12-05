@@ -147,6 +147,8 @@ public:
     bool mixing() const { return mixing_; } // A is held on a head (a track's or MASTER): the directions are the mixer's
     void showMixCardForStill() { mixShown_ = mixTimed_ = true; } // (a still is taken before kMixCardMs has gone by)
     bool mixCardUp() const { return mixing_ && (mixShown_ || mixTurned_); } // ...and its card is drawn: held kMixCardMs, or something turned
+    bool mixOnFeel() const { return mixing_ && mixFeel_; } // ...turned by R1 to the track's FEEL page (a synth track's head)
+    int feelPicked() const { return feelPick_; }             // ...the one of its three UP / DOWN picked (kTrackFeelTime..)
     void moveToMaster() { onHead_ = false, onMaster_ = true; }
     // The tabs (G46, the App): SONG opens with the cursor on the cell being worked on (project track and
     // scene). movedToCell: the cell the cursor is on, if the cursor was moved on this visit (a direction,
@@ -161,6 +163,8 @@ public:
     void putBack(const Visit& p) { scene_ = p.scene, column_ = p.column, top_ = p.top, onHead_ = p.onHead, onMaster_ = p.onMaster, movedThisVisit_ = p.moved; }
     // The mixer card while A is held on a head: placed under the head (for the tests to read).
     static constexpr int kMixCardW = 136, kMixCardH = 62;
+    // Its FEEL page: three rows kFeelRowPitch apart from 4 down, each the words and, kFeelBarY under them, a bar.
+    static constexpr int kFeelRowPitch = 19, kFeelBarY = 14;
     struct Place { int x, y; };
     Place mixCard() const;
     SDL_Rect headRect(int track) const; // a track's head (or MASTER's, kMasterTrack) as it is drawn
@@ -201,6 +205,13 @@ private:
     int masterX() const; // where the MASTER head starts
     int mixTrack() const { return onMaster_ ? kMasterTrack : column_; }
     void mixStep(Button direction); // A held on a head: a dB up or down, a step of pan left or right
+    // The card's FEEL page (owner, 2026-12-05): A held on a SYNTH track's head, R1 turns the card to the track's FEEL
+    // (feel_rule.hpp, TrackFeel) and back. UP / DOWN pick, LEFT / RIGHT set, Y the dice, B all three OFF.
+    bool feelHere() const { return onHead_ && !onMaster_ && column_ >= 0 && column_ < project_.trackCount() && isSynth(project_.tracks[column_].kind); }
+    void feelTurn(Button direction);
+    void feelRoll();
+    void feelOff();
+    void feelStick(float x, float y, float dt); // the stick on the FEEL page: one way a push, clicks
     void moveCursor(Button direction, bool pressed = false); // pressed: a press of the D-pad itself, not a run of it or the stick
     void setRepeats(int count);
     void playFromCursor(); // START: the song from the cursor's scene, or stop it
@@ -255,6 +266,12 @@ private:
     bool mixShown_ = false, mixTimed_ = false; // ...held kMixCardMs: the card is up, and letting go is not a tap either
     Uint32 mixSince_ = 0;
     float mixSavedDb_ = 0.f, mixSavedPan_ = 0.f; // the stick's part-steps saved up
+    bool mixFeel_ = false; // ...and R1 turned the card to the track's FEEL page (let go of A: the next hold opens on LEVEL / PAN)
+    int feelPick_ = 0;     // the FEEL page's row picked; kept from one hold to the next
+    std::uint32_t dice_ = 0x9E3779B9u; // the FEEL page's Y
+    float feelSaved_ = 0.f;            // the stick's clicks on the FEEL page, saved up
+    bool feelWas_ = false, feelWait_ = false; // ...pushed last frame; pushed already when the page came (it does nothing until let go)
+    int feelAxis_ = 0;                 // ...the way this push took: 0 none yet, 1 up / down, 2 sideways
     int scene_ = 0;
     int column_ = 0;
     int top_ = 0; // first scene shown

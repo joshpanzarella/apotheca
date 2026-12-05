@@ -133,17 +133,15 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     back (`...Before`, `askAgain`). Turned on and off while playing, no note is played twice or lost
     (`trackfeel_test testTurnedWhilePlaying`, `testAskedAgain`). A divided track reads the values at
     each asking, as its chords do.
-  - **The gesture is X held on the roll's TEMPO stop** (hold X on an empty step is a key: it plays and,
-    under RECORD, writes). `NoteScreen::feelButton`: UP / DOWN pick (`feelPick_`, kept), LEFT / RIGHT
-    set (`fxTurn` hands the stick's and the held D-pad's clicks to `feelTurn`), Y the dice
-    (`trackFeelDice`, `app/lane_feel.hpp`: 0, 10 or 25 each, never at rest, never what it was), B all
-    OFF in a step of its own, A nothing. Not with Y or A held first, not in LOCK mode (X is LOCK's roll
-    there). X there sounds and writes nothing: `holdX` is not reached off the grid.
+  - **It is set on SONG's mixer card: A held on a synth track's head, R1 turns the card to its FEEL page**
+    and back (owner, 2026-12-05: "make it some adjustment you do when you hold A on the track name for level
+    and pan ... per synth, not overall"). For a day it was X held on the roll's TEMPO stop; that is gone,
+    TEMPO put back as it was. The page's keys and the card: `song-screen.md`, "The mixer's FEEL page".
   - Song file: `trackfeel TIME LEVEL LENGTHS` on a synth track, left out at rest; a kit ignores it.
     Undo through `soundMark` and `restoreSounds`; `sendTrack` tells it, at rest too. Not in a preset (it
     is the playing, not the sound: as CLOCK DIVIDE). A track changed to a kit loses it; to another synth
-    keeps it. No mark on the roll (the look is settled; the strip on TEMPO has no room); the strip shows
-    it while X is held (`kStripFeelX`, `note_marks.hpp`).
+    keeps it. No mark on the head (the mixer's brass square says level or pan only); the card's page
+    shows it.
   - **X held + B empties what X shows** (gesture audit G11, 2026-11-24; `NoteScreen::fxEmpty`): a
     note's RATCHET, GLIDE and THROW; a chord's seven (STRUM OFF, ORDER UP, the three amounts 0,
     RATCHET and GLIDE OFF) and its THROW. The note or chord stays, its level, length and nudge as they were;
