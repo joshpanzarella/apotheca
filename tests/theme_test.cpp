@@ -757,7 +757,15 @@ std::vector<std::string> viewFaults(const std::string& program, const std::strin
             for (int x = 0; x < ui::kScreenW; ++x) all.push_back(0xff000000u | pixels[y * (picture->pitch / 4) + x]);
         drawn.push_back(all);
         // The background is the theme's (a still is drawn in it, not in the one before).
-        if (all[static_cast<std::size_t>(ui::kScreenW * (ui::kScreenH - 1))] != Canvas::colour(kThemeTable[t].panel) && all[0] != Canvas::colour(kThemeTable[t].panel))
+        // (In the theme's panel, or that leaning to a tab's accent: THE TAB'S TINT, drawnOf.)
+        const auto panelOf = [&](Uint32 pixel) {
+            const Theme& th = kThemeTable[t];
+            for (const SDL_Color& c : {th.panel, ui::mixed(th.panel, th.teal, ui::kTintPanel), ui::mixed(th.panel, th.purple, ui::kTintPanel),
+                                       ui::mixed(th.panel, th.brass, ui::kTintPanel), ui::mixed(th.panel, th.text, ui::kTintPanel)})
+                if (pixel == Canvas::colour(c)) return true;
+            return false;
+        };
+        if (!panelOf(all[static_cast<std::size_t>(ui::kScreenW * (ui::kScreenH - 1))]) && !panelOf(all[0]))
             out.push_back(std::string(kThemeTable[t].name) + ": the bars are not in its panel colour");
         SDL_FreeSurface(picture);
     }
