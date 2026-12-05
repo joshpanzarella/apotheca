@@ -325,7 +325,10 @@ struct Command {
         ClearSceneAutomation,// a whole lane of a scene: scene, a = lane (-1: every lane)
         GiveSceneLanes,      // internal: sent by send() before the first write into a scene's lanes: scene, pointer = its store
         SetSceneLanes,       // internal: sent by setSceneLanes(): every scene's lanes at once, pointer = the set
-        SetTrackTable        // internal: sent by setTrackTable() (MORPH's own table, batch 6; appended after SetSceneLanes)
+        SetTrackTable,       // internal: sent by setTrackTable() (MORPH's own table, batch 6; appended after SetSceneLanes)
+        SetTrackFeel         // a synth track's FEEL (feel_rule.hpp, TrackFeel; appended after SetTrackTable): track,
+                             //   a = HUMAN TIME, b = HUMAN LEVEL, c = LENGTHS, each 0..100. Live, as a drum lane's: notes
+                             //   asked for after it is taken go by it. All 0: every note plays as it always did.
     };
     Type type = Trigger;
     int track = 0;
@@ -1029,7 +1032,15 @@ private:
         // and asked again (Engine::askAgain), and these put back as they were before the asking.
         const void* askedFrom = nullptr;
         int askedBar = -1;
-        long strokesBefore = -1, chordAskedBefore = -1;
+        // FEEL, a synth track's (feel_rule.hpp): HUMAN TIME, HUMAN LEVEL and LENGTHS for its loose notes,
+        // and under a chord's own. The step (counted from Play) whose loose notes went a step ahead,
+        // and whether all of them did (HUMAN TIME was on: any may be early) or only the early ones:
+        // those are not begun again when the step comes, whatever the track says by then.
+        TrackFeel noteFeel;
+        long looseAsked = -1;
+        bool looseAskedAll = false;
+        long strokesBefore = -1, chordAskedBefore = -1, looseAskedBefore = -1;
+        bool looseAskedAllBefore = false;
         std::uint32_t lastChordBefore = 0;
         double offIn[128];
         Track() {

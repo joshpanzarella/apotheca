@@ -39,4 +39,30 @@ inline LaneFeel feelDice(LaneFeel before, std::uint32_t& dice) {
     }
 }
 
+// A SYNTH TRACK'S FEEL (feel_rule.hpp, TrackFeel): its three amounts by place, as the piano roll's
+// TEMPO stop picks them (UP / DOWN), their names, and the dice.
+constexpr int kTrackFeelTime = 0, kTrackFeelLevel = 1, kTrackFeelLengths = 2, kTrackFeelKinds = 3;
+inline const char* trackFeelName(int which) {
+    static const char* const names[kTrackFeelKinds] = {"HUMAN TIME", "HUMAN LEVEL", "LENGTHS"};
+    return names[which < 0 || which >= kTrackFeelKinds ? 0 : which];
+}
+inline std::uint8_t& trackFeelAmount(TrackFeel& feel, int which) { return which == kTrackFeelLevel ? feel.level : which == kTrackFeelLengths ? feel.lengths : feel.time; }
+inline int trackFeelAmount(const TrackFeel& feel, int which) { return which == kTrackFeelLevel ? feel.level : which == kTrackFeelLengths ? feel.lengths : feel.time; }
+// The dice: small amounts only (OFF, 10 or 25% each, as a lane's), never all off, and never what the
+// track has already. `dice` is the screen's generator, walked.
+inline TrackFeel trackFeelDice(TrackFeel before, std::uint32_t& dice) {
+    static const std::uint8_t small[3] = {0, 10, 25};
+    const auto roll = [&](std::uint32_t outOf) {
+        dice = dice * 1664525u + 1013904223u;
+        return (dice >> 12) % outOf;
+    };
+    for (;;) { // (26 things it can be, and at the most one is ruled out: this ends)
+        TrackFeel feel;
+        feel.time = small[roll(3)];
+        feel.level = small[roll(3)];
+        feel.lengths = small[roll(3)];
+        if (!feel.atRest() && feel != before) return feel;
+    }
+}
+
 } // namespace apotheca
