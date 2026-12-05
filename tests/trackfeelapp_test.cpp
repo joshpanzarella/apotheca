@@ -1,7 +1,7 @@
-// A SYNTH TRACK'S FEEL in the app (owner, 2026-12-05): the gesture (X held on the piano roll's
-// TEMPO stop), the strip's chips off the drawn screen, the dice, B back to OFF, undo, the song
-// file, a song without it, and the TEMPO stop's own keys still doing what they did. X held there
-// neither sounds nor writes a note. The engine's side is tests/trackfeel_test.cpp.
+// A SYNTH TRACK'S FEEL in the app (owner, 2026-12-05): the mixer card's FEEL page (A held on a synth
+// track's head on SONG, R1 turns the card), its keys and hints, the dice, B back to OFF, undo, R1 with A
+// held never naming the track, a kit and MASTER without the page, the song file, a song without it.
+// (It was X held on the roll's TEMPO for a day; that is gone.) The engine's side is tests/trackfeel_test.cpp.
 
 #include <SDL.h>
 
@@ -17,7 +17,6 @@
 #include "app.hpp"
 #include "canvas.hpp"
 #include "lane_feel.hpp"
-#include "note_marks.hpp"
 #include "song_file.hpp"
 
 using namespace apotheca;
@@ -33,9 +32,7 @@ static int failures = 0;
 
 namespace {
 
-const SDL_Keycode X = SDLK_s, A = SDLK_x, Y = SDLK_a, B = SDLK_z, UP = SDLK_UP, DOWN = SDLK_DOWN, LEFT = SDLK_LEFT, RIGHT = SDLK_RIGHT;
-const int kBarTop = ui::kScreenH - ui::kHintsH, kChipTop = kBarTop + 5;
-using Chips = std::vector<std::pair<int, int>>; // (left edge, width)
+const SDL_Keycode X = SDLK_s, A = SDLK_x, Y = SDLK_a, B = SDLK_z, R1 = SDLK_w, UP = SDLK_UP, DOWN = SDLK_DOWN, LEFT = SDLK_LEFT, RIGHT = SDLK_RIGHT;
 
 struct Rig {
     std::unique_ptr<Engine> engine{new Engine};
@@ -47,7 +44,7 @@ struct Rig {
     Rig() {
         CHECK(app.session().addTrack(TrackKind::Phazed));
         app.project().track = 1;
-        app.session().view = View::Pattern;
+        app.session().view = View::Song;
         frames(2);
     }
     void key(SDL_Keycode code, bool down) {
@@ -86,20 +83,15 @@ struct Rig {
     void settle() { frames(50); }
     Project& project() { return app.project(); }
     Session& session() { return app.session(); }
-    NoteScreen& roll() { return app.notes(); }
+    SongScreen& song() { return app.song(); }
     TrackFeel feel() { return project().tracks[1].noteFeel; }
-    void toTempo() {
-        project().bar = 0;
-        roll().moveCursorTo(60, 0);
+    void toHead(int track) { // SONG, the cursor on a track's head
+        session().view = View::Song;
+        frames(1);
+        song().moveCursorTo(0, track);
         frames(1);
         tap(UP);
-        CHECK(roll().cursorOnTempo());
-    }
-    int notesWritten() {
-        int n = 0;
-        for (int bar = 0; bar < kMaxBars; ++bar)
-            for (const NoteEvent& e : project().tracks[1].notes[0][bar].notes) n += e.velocity > 0.f;
-        return n;
+        CHECK(song().cursorOnHead() && song().cursorColumn() == track);
     }
     void draw() {
         frames(1);
@@ -107,30 +99,30 @@ struct Rig {
         app.draw(canvas.r, *canvas.fonts);
         SDL_RenderPresent(canvas.r);
     }
-    Chips chips() const {
-        Chips found;
-        for (int x = 0; x < ui::kScreenW;) {
-            const int w = canvas.run(x, kChipTop, ui::kText);
-            if (w > 0) found.push_back({x, w});
-            x += w > 0 ? w : 1;
-        }
-        return found;
+    Canvas scratch;
+    // The hints bar drawn last is these, and only these.
+    bool barIs(const ui::Hint* list, int count) {
+        const int top = ui::kScreenH - ui::kHintsH;
+        scratch.clear();
+        ui::hints(scratch.r, *scratch.fonts, list, count);
+        return canvas.part(0, top, ui::kScreenW, ui::kHintsH) == scratch.part(0, top, ui::kScreenW, ui::kHintsH);
     }
-    int chipW(const char* key) const { return static_cast<int>(ui::keyWidth(*canvas.fonts, key) + 8.f); }
 };
 
 bool same(const TrackFeel& f, int time, int level, int lengths) { return f.time == time && f.level == level && f.lengths == lengths; }
 
-// ---- the gesture ------------------------------------------------------------------------------
+// ---- the card's FEEL page ----------------------------------------------------------------------
 
-void testTheGesture() {
+void testTheCard() {
     Rig rig;
-    rig.toTempo();
+    rig.toHead(1);
     CHECK(rig.feel().atRest()); // a new track plays plain
-    rig.key(X, true);
-    rig.frames(1);
-    CHECK(rig.roll().feeling() && rig.roll().feelPicked() == kTrackFeelTime);
-    // RIGHT: HUMAN TIME up a click through the six, and it stops at 100.
+    rig.key(A, true);
+    rig.frames(25); // (the card comes up at kMixCardMs)
+    CHECK(rig.song().mixCardUp() && !rig.song().mixOnFeel());
+    rig.tap(R1);
+    CHECK(rig.song().mixOnFeel() && rig.song().feelPicked() == kTrackFeelTime);
+    // RIGHT: HUMAN TIME up a click through the six, and it stops at 100. The level and pan stay.
     const int amounts[6] = {0, 10, 25, 50, 75, 100};
     for (int i = 1; i <= 7; ++i) {
         rig.tap(RIGHT);
@@ -140,17 +132,16 @@ void testTheGesture() {
     CHECK(same(rig.feel(), 75, 0, 0));
     // DOWN picks HUMAN LEVEL, then LENGTHS, and stops there; UP back, and stops at HUMAN TIME.
     rig.tap(DOWN);
-    CHECK(rig.roll().feelPicked() == kTrackFeelLevel);
+    CHECK(rig.song().feelPicked() == kTrackFeelLevel);
     rig.tap(RIGHT);
     CHECK(same(rig.feel(), 75, 10, 0));
     rig.tap(DOWN, 3);
-    CHECK(rig.roll().feelPicked() == kTrackFeelLengths);
+    CHECK(rig.song().feelPicked() == kTrackFeelLengths);
     rig.tap(RIGHT, 2);
     CHECK(same(rig.feel(), 75, 10, 25));
     rig.tap(UP, 4);
-    CHECK(rig.roll().feelPicked() == kTrackFeelTime);
-    // The cursor stayed on TEMPO, and the tempo where it was: the directions were the feel's.
-    CHECK(rig.roll().cursorOnTempo() && rig.project().tempo == 120.f);
+    CHECK(rig.song().feelPicked() == kTrackFeelTime);
+    CHECK(rig.session().mixDb(1) == 0 && rig.session().mixPan(1) == 0);
     // The stick: one click a push, sideways sets, up / down picks.
     rig.stick(1.f, 0.f);
     rig.frames(1);
@@ -161,109 +152,203 @@ void testTheGesture() {
     rig.frames(1);
     rig.stick(0.f, 0.f);
     rig.frames(1);
-    CHECK(rig.roll().feelPicked() == kTrackFeelLevel);
-    rig.key(X, false);
+    CHECK(rig.song().feelPicked() == kTrackFeelLevel);
+    CHECK(rig.session().mixDb(1) == 0 && rig.session().mixPan(1) == 0);
+    // A held D-pad clicks at the clicks' pace: a press, then more, never a run past the end.
+    rig.key(LEFT, true);
+    rig.frames(60);
+    rig.key(LEFT, false);
     rig.frames(1);
-    CHECK(!rig.roll().feeling() && rig.roll().cursorOnTempo());
-    // Let go, the directions are the cursor's again; the pick is kept for the next hold.
-    rig.key(X, true);
+    CHECK(same(rig.feel(), 100, 0, 25));
+    // ...at the clicks' pace (a click, another at 170 ms, then one each 125 ms), not the cursor's (each 30 ms).
+    rig.key(RIGHT, true);
+    rig.frames(16); // 256 ms
+    rig.key(RIGHT, false);
     rig.frames(1);
-    CHECK(rig.roll().feelPicked() == kTrackFeelLevel);
-    rig.key(X, false);
+    CHECK(same(rig.feel(), 100, 25, 25));
+    rig.tap(LEFT, 2);
+    CHECK(same(rig.feel(), 100, 0, 25));
+    // R1 again: LEVEL / PAN, whose keys are the mixer's as ever.
+    rig.tap(R1);
+    CHECK(rig.song().mixCardUp() && !rig.song().mixOnFeel());
+    rig.tap(UP);
+    rig.tap(LEFT);
+    CHECK(rig.session().mixDb(1) == 1 && rig.session().mixPan(1) == -1 && same(rig.feel(), 100, 0, 25));
+    rig.tap(R1);
+    CHECK(rig.song().mixOnFeel());
+    // Let go of A: the card goes, no list of instruments, the cursor on the head.
+    rig.key(A, false);
     rig.frames(1);
-    rig.tap(DOWN);
-    CHECK(!rig.roll().cursorOnTempo());
-    CHECK(same(rig.feel(), 100, 10, 25));
-    // Off TEMPO, X is a key again (on an empty step), and holds no feel.
-    rig.key(X, true);
+    CHECK(!rig.song().mixing() && !rig.song().mixOnFeel() && !rig.song().choosing() && rig.song().cursorOnHead());
+    // The next hold opens on LEVEL / PAN; the row picked is kept for the page.
+    rig.key(A, true);
+    rig.frames(25);
+    CHECK(rig.song().mixCardUp() && !rig.song().mixOnFeel());
+    rig.tap(R1);
+    CHECK(rig.song().mixOnFeel() && rig.song().feelPicked() == kTrackFeelLevel);
+    rig.key(A, false);
     rig.frames(1);
-    CHECK(!rig.roll().feeling() && rig.session().hearingHeld());
-    rig.key(X, false);
+    // Let go and held again in one frame: LEVEL / PAN too.
+    rig.key(A, true);
+    rig.frames(1);
+    rig.tap(R1);
+    CHECK(rig.song().mixOnFeel());
+    rig.key(A, false);
+    rig.key(A, true);
+    CHECK(rig.song().mixing() && !rig.song().mixOnFeel());
+    rig.frames(1);
+    rig.key(A, false);
+    rig.frames(1);
+    rig.tap(B); // (that A held a frame and let go was a tap: the list of instruments, put away)
+    CHECK(!rig.song().choosing());
+    // R1 before the card has come up turns it too (and the card is up at once).
+    rig.key(A, true);
+    rig.frames(1);
+    rig.tap(R1);
+    CHECK(rig.song().mixCardUp() && rig.song().mixOnFeel());
+    rig.key(A, false);
+    rig.frames(1);
+    CHECK(!rig.song().choosing());
+    // The stick already pushed when the page comes turns nothing until it is let go.
+    rig.key(A, true);
+    rig.frames(1);
+    rig.stick(1.f, 0.f);
+    rig.frames(1);
+    const int panBefore = rig.session().mixPan(1);
+    rig.tap(R1);
+    const TrackFeel was = rig.feel();
+    rig.frames(30);
+    CHECK(rig.feel() == was);
+    rig.stick(0.f, 0.f);
+    rig.frames(1);
+    rig.stick(1.f, 0.f);
+    rig.frames(1);
+    rig.stick(0.f, 0.f);
+    rig.frames(1);
+    CHECK(rig.feel() != was && rig.session().mixPan(1) >= panBefore);
+    rig.key(A, false);
+    rig.frames(1);
+}
+
+// R1 with A held is the card's: its let go never opens the name keys, whichever is let go first. Alone, R1 on a
+// head still names the track.
+void testR1WithANeverNames() {
+    Rig rig;
+    rig.toHead(1);
+    rig.key(A, true);
+    rig.frames(1);
+    rig.key(R1, true);
+    rig.frames(1);
+    rig.key(A, false);
+    rig.frames(1);
+    rig.key(R1, false);
     rig.frames(2);
-}
-
-// X held on TEMPO neither sounds nor writes a note, with RECORD on and the song playing; on an empty
-// step of the grid the same press does both (so the check can tell).
-void testNothingSoundsOrIsWritten() {
-    Rig rig;
-    rig.session().setMidiRecording(true);
-    rig.session().togglePlay(false);
-    rig.frames(4);
-    rig.toTempo();
-    rig.key(X, true);
-    rig.frames(20);
-    CHECK(rig.roll().feeling() && !rig.session().hearingHeld());
-    rig.key(X, false);
-    rig.frames(20);
-    CHECK(rig.notesWritten() == 0);
-    // The grid's empty step: X is a key, heard, and written while recording.
-    rig.tap(DOWN);
-    rig.roll().moveCursorTo(64, 3);
-    rig.key(X, true);
-    rig.frames(20);
-    CHECK(rig.session().hearingHeld());
-    rig.key(X, false);
-    rig.frames(20);
-    CHECK(rig.notesWritten() >= 1);
-    rig.session().togglePlay(false);
-    rig.frames(4);
-}
-
-// TEMPO's own keys are as they were: hold A + UP the tempo, hold Y + UP the song's swing, A taps
-// (none while X is held: A is nothing then).
-void testTheTemposKeysStill() {
-    Rig rig;
-    rig.toTempo();
+    CHECK(!rig.session().wantTrackName && rig.session().view == View::Song && !rig.song().choosing());
     rig.key(A, true);
     rig.frames(1);
-    rig.tap(UP);
+    rig.tap(R1);
     rig.key(A, false);
-    rig.frames(1);
-    CHECK(rig.project().tempo == 121.f);
-    rig.key(Y, true);
-    rig.frames(1);
-    rig.tap(UP);
-    rig.key(Y, false);
-    rig.frames(1);
-    CHECK(rig.project().songSwing == 10 && rig.feel().atRest());
-    // X held, A: nothing (no tap, no tempo turned by the directions after it).
-    rig.key(X, true);
+    rig.frames(2);
+    CHECK(!rig.session().wantTrackName && rig.session().view == View::Song && !rig.song().choosing());
+    // R1 first, then A: still no name (the press was on its way to naming; A held calls it off).
+    rig.key(R1, true);
     rig.frames(1);
     rig.key(A, true);
     rig.frames(1);
-    rig.tap(UP);
+    rig.key(R1, false);
+    rig.frames(1);
+    rig.key(A, false);
+    rig.frames(2);
+    CHECK(!rig.session().wantTrackName && rig.session().view == View::Song);
+    if (rig.song().choosing()) rig.tap(B); // (A let go with nothing pressed meanwhile is a tap, as it was: the list of instruments)
+    // A drum track's head: the same.
+    rig.toHead(0);
+    rig.key(A, true);
+    rig.frames(1);
+    rig.key(R1, true);
+    rig.frames(1);
     rig.key(A, false);
     rig.frames(1);
-    CHECK(rig.project().tempo == 121.f && rig.roll().feelPicked() == kTrackFeelTime);
-    rig.key(X, false);
+    rig.key(R1, false);
+    rig.frames(2);
+    CHECK(!rig.session().wantTrackName && rig.session().view == View::Song);
+    // R1 alone on the head: the name keys, as ever.
+    rig.toHead(1);
+    rig.tap(R1);
+    CHECK(rig.session().view == View::Settings && rig.app.settings().typing());
+}
+
+// A drum track and MASTER have no FEEL page: R1 with A held does nothing there, and the card stays LEVEL / PAN.
+void testDrumsAndMasterHaveNoPage() {
+    Rig rig;
+    rig.toHead(0); // the kit
+    rig.key(A, true);
+    rig.frames(25);
+    rig.tap(R1);
+    CHECK(rig.song().mixCardUp() && !rig.song().mixOnFeel());
+    rig.tap(UP);
+    CHECK(rig.session().mixDb(0) == 1 && rig.project().tracks[0].noteFeel.atRest());
+    rig.tap(Y);
+    CHECK(rig.project().tracks[0].noteFeel.atRest() && !rig.project().tracks[0].muted);
+    rig.key(A, false);
     rig.frames(1);
-    // Y held first, then X: Y's (the swing), not the feel's.
-    rig.key(Y, true);
+    rig.song().moveToMaster();
+    rig.key(A, true);
+    rig.frames(25);
+    rig.tap(R1);
+    CHECK(rig.song().mixCardUp() && !rig.song().mixOnFeel());
+    rig.tap(UP);
+    CHECK(rig.session().mixDb(kMasterTrack) == 1);
+    rig.key(A, false);
     rig.frames(1);
+    CHECK(rig.feel().atRest());
+}
+
+// Nothing else on SONG moves for the page: the cursor stays, X and Y neither solo nor mute, and with the page
+// gone the head's keys are as they were. A track made a kit under the page closes the page.
+void testNothingElseChanges() {
+    Rig rig;
+    rig.toHead(1);
+    rig.key(A, true);
+    rig.frames(25);
+    rig.tap(R1);
+    rig.tap(X);
+    rig.tap(UP);
+    rig.tap(RIGHT);
+    CHECK(rig.song().cursorOnHead() && rig.song().cursorColumn() == 1);
+    CHECK(!rig.project().tracks[1].muted && !rig.project().tracks[1].solo);
+    CHECK(rig.session().mixDb(1) == 0 && rig.session().mixPan(1) == 0);
+    rig.session().setTrackKind(1, TrackKind::Drums);
+    rig.frames(2);
+    CHECK(!rig.song().mixOnFeel());
+    rig.key(A, false);
+    rig.frames(1);
+    // X held on the roll's TEMPO is no FEEL any more: the directions there are the cursor's.
+    rig.session().setTrackKind(1, TrackKind::Phazed);
+    rig.session().view = View::Pattern;
+    rig.frames(2);
+    rig.project().bar = 0;
+    rig.app.notes().moveCursorTo(60, 0);
+    rig.frames(1);
+    rig.tap(UP);
+    CHECK(rig.app.notes().cursorOnTempo());
     rig.key(X, true);
     rig.frames(1);
-    CHECK(!rig.roll().feeling());
+    rig.tap(RIGHT);
     rig.key(X, false);
-    rig.key(Y, false);
     rig.frames(1);
-    // A tapped in time still sets the tempo (TAP TEMPO), X not held.
-    for (int i = 0; i < 5; ++i) {
-        rig.key(A, true);
-        rig.frames(1);
-        rig.key(A, false);
-        rig.frames(25); // 26 frames of 16 ms: 416 ms a beat, 144 BPM
-    }
-    CHECK(rig.project().tempo == 144.f);
+    CHECK(rig.feel().atRest());
 }
 
 // ---- the dice, B, undo --------------------------------------------------------------------------
 
 void testTheDiceAndB() {
     Rig rig;
-    rig.toTempo();
+    rig.toHead(1);
     rig.settle();
-    rig.key(X, true);
-    rig.frames(1);
+    rig.key(A, true);
+    rig.frames(25);
+    rig.tap(R1);
     TrackFeel before = rig.feel();
     for (int roll = 0; roll < 40; ++roll) {
         rig.tap(Y);
@@ -275,20 +360,30 @@ void testTheDiceAndB() {
         }
         before = now;
     }
-    rig.key(X, false);
+    CHECK(!rig.project().tracks[1].muted); // (Y is the dice here, not mute)
+    rig.key(A, false);
     rig.settle();
-    // B with X held: all three OFF, one step of undo.
+    // B on the page: all three OFF, one step of undo; the level and pan untouched.
+    rig.session().setMix(1, -6, 20);
+    rig.settle();
     const TrackFeel rolled = rig.feel();
-    rig.key(X, true);
-    rig.frames(1);
+    rig.key(A, true);
+    rig.frames(25);
+    rig.tap(R1);
     rig.tap(B);
-    CHECK(rig.feel().atRest());
-    CHECK(rig.roll().cursorOnTempo());
-    rig.key(X, false);
+    CHECK(rig.feel().atRest() && rig.session().mixDb(1) == -6 && rig.session().mixPan(1) == 20);
+    rig.key(A, false);
     rig.settle();
     CHECK(rig.session().undo());
     rig.frames(2);
     CHECK(rig.feel() == rolled);
+    // B on LEVEL / PAN: the mix back to the usual, the feel untouched.
+    rig.key(A, true);
+    rig.frames(25);
+    rig.tap(B);
+    CHECK(rig.session().mixDb(1) == 0 && rig.session().mixPan(1) == 0 && rig.feel() == rolled);
+    rig.key(A, false);
+    rig.settle();
     // At OFF already, B is nothing: no step of undo of its own.
     rig.session().setTrackFeel(1, 0, 0, 0);
     rig.settle();
@@ -296,31 +391,34 @@ void testTheDiceAndB() {
     rig.settle();
     rig.session().setTrackFeel(1, 0, 0, 0);
     rig.settle();
-    rig.key(X, true);
+    rig.key(A, true);
     rig.frames(1);
+    rig.tap(R1);
     rig.tap(B);
-    rig.key(X, false);
+    rig.key(A, false);
     rig.settle();
     CHECK(rig.session().undo()); // (the one before: back to 50)
     rig.frames(2);
     CHECK(same(rig.feel(), 50, 0, 0));
     // A turn is undone, as a lane's FEEL is.
-    rig.key(X, true);
+    rig.key(A, true);
     rig.frames(1);
+    rig.tap(R1);
     rig.tap(DOWN, 2);
     rig.tap(RIGHT, 6);
-    rig.key(X, false);
+    rig.key(A, false);
     rig.settle();
     CHECK(same(rig.feel(), 50, 0, 100));
     CHECK(rig.session().undo());
     rig.frames(2);
     CHECK(same(rig.feel(), 50, 0, 0));
     // B is a step of its own, even straight after a turn: undo puts back what B found.
-    rig.key(X, true);
+    rig.key(A, true);
     rig.frames(1);
+    rig.tap(R1);
     rig.tap(RIGHT);
     rig.tap(B);
-    rig.key(X, false);
+    rig.key(A, false);
     rig.settle();
     CHECK(rig.feel().atRest());
     CHECK(rig.session().undo());
@@ -337,31 +435,35 @@ void testDrumsHaveNone() {
     CHECK(same(rig.feel(), 50, 100, 0)); // held to 0..100
 }
 
-// ---- the strip --------------------------------------------------------------------------------
+// ---- the card drawn -----------------------------------------------------------------------------
 
-void testTheStrip() {
+// The hints on each page (R1 FEEL on a synth track's LEVEL / PAN, R1 MIX on FEEL; none on a kit's), and they fit.
+void testTheCardDrawn() {
     Rig rig;
-    CHECK(rig.canvas.ok);
-    if (!rig.canvas.ok) return;
-    rig.toTempo();
+    CHECK(rig.canvas.ok && rig.scratch.ok);
+    if (!rig.canvas.ok || !rig.scratch.ok) return;
+    const ui::Hint mix[] = {{"UP / DOWN", "level"}, {"LEFT / RIGHT", "pan"}, {"B", "back to 0 DB, middle"}, {"R1", "feel"}};
+    const ui::Hint page[] = {{"UP / DOWN", "pick"}, {"LEFT / RIGHT", "set"}, {"Y", "dice"}, {"B", "all off"}, {"R1", "mix"}};
+    rig.toHead(1);
+    rig.key(A, true);
+    rig.frames(25);
     rig.draw();
-    CHECK(ui::gHintsOver == 0);
+    CHECK(rig.barIs(mix, 4) && ui::gHintsOver == 0);
     rig.session().setTrackFeel(1, 100, 100, 100);
-    rig.key(X, true);
+    rig.tap(R1);
     for (int pick = 0; pick < kTrackFeelKinds; ++pick) {
         rig.draw();
-        // UP / DOWN under TRACK FEEL at the left, LEFT / RIGHT under the one picked, the dice (Y) at the end.
-        const Chips chips = rig.chips();
-        CHECK(chips.size() == 3);
-        if (chips.size() == 3) {
-            CHECK(chips[0] == std::make_pair(static_cast<int>(kStripFeelTitleX), rig.chipW("UP / DOWN")));
-            CHECK(chips[1] == std::make_pair(static_cast<int>(kStripFeelX[pick]), rig.chipW("LEFT / RIGHT")));
-            CHECK(chips[2].second == rig.chipW("Y"));
-        }
-        CHECK(ui::gHintsOver == 0);
+        CHECK(rig.barIs(page, 5) && ui::gHintsOver == 0);
         rig.tap(DOWN);
     }
-    rig.key(X, false);
+    rig.key(A, false);
+    rig.frames(1);
+    rig.toHead(0); // a kit: no R1
+    rig.key(A, true);
+    rig.frames(25);
+    rig.draw();
+    CHECK(rig.barIs(mix, 3) && ui::gHintsOver == 0);
+    rig.key(A, false);
     rig.frames(1);
 }
 
@@ -410,8 +512,9 @@ int main(int argc, char** argv) {
     SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
     struct Named { const char* name; void (*run)(); };
     const Named all[] = {
-        {"testTheGesture", testTheGesture}, {"testNothingSoundsOrIsWritten", testNothingSoundsOrIsWritten}, {"testTheTemposKeysStill", testTheTemposKeysStill},
-        {"testTheDiceAndB", testTheDiceAndB}, {"testDrumsHaveNone", testDrumsHaveNone}, {"testTheStrip", testTheStrip}, {"testTheSongFile", testTheSongFile},
+        {"testTheCard", testTheCard}, {"testR1WithANeverNames", testR1WithANeverNames}, {"testDrumsAndMasterHaveNoPage", testDrumsAndMasterHaveNoPage},
+        {"testNothingElseChanges", testNothingElseChanges}, {"testTheDiceAndB", testTheDiceAndB}, {"testDrumsHaveNone", testDrumsHaveNone},
+        {"testTheCardDrawn", testTheCardDrawn}, {"testTheSongFile", testTheSongFile},
         {"testDuplicate", testDuplicate},
     };
     for (const Named& t : all) {

@@ -1149,7 +1149,6 @@ void NoteScreen::breakUp(int chord) {
 // shared out the other way: up and down pick which, left and right set it, a click a push.
 // Its GLIDE is a note's: every key slides, each from the track's GLIDE FROM pick.
 void NoteScreen::fxTurn(Button direction) {
-    if (feelHeld_) return feelTurn(direction); // (X held on TEMPO: the stick's and the held D-pad's clicks are the feel's)
     if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
     const int slot = pat().at(pitch_, step_), chord = chordSlotHere();
     if (slot < 0 && chord < 0) return;
@@ -1317,77 +1316,6 @@ void NoteScreen::stepDivide(int by) {
     session_.say(text);
 }
 
-// X held on TEMPO: the track's FEEL (feel_rule.hpp, TrackFeel), as a drum lane's FEEL is held on its
-// name. Its keys, while X is down (each button's own job waits until X is let go):
-//   UP / DOWN     which of HUMAN TIME, HUMAN LEVEL, LENGTHS (it stops at each end)
-//   LEFT / RIGHT  that one a click: OFF, 10, 25, 50, 75, 100%
-//   Y             the dice: a small feel, never what it was
-//   B             all three OFF: one step of undo
-//   A             nothing (TAP TEMPO waits until X is let go)
-// X here neither sounds nor writes a note (the grid's X is a key: holdX is not reached off the grid).
-// In LOCK mode X is LOCK's (its roll), here too.
-bool NoteScreen::feelButton(const ButtonEvent& event, const Input& input) {
-    const Button b = event.button;
-    if (b == Button::X && event.down && onTempo_ && !shaping_ && !yHeld_ && !session_.locking()) {
-        feelHeld_ = true;
-        fxSaved_ = 0.f;
-        fxWas_ = false;
-        fxWait_ = input.stickX() != 0.f || input.stickY() != 0.f; // (a push already there turns nothing)
-        repeating_ = Button::None;
-        return true;
-    }
-    if (b == Button::X && !event.down && feelHeld_) {
-        stickWait_ = input.stickX() != 0.f || input.stickY() != 0.f; // (as X let go on a note)
-        feelHeld_ = false;
-        return true;
-    }
-    if (!feelHeld_) return false;
-    if (b == Button::Y) {
-        if (event.down) feelRoll();
-        return true;
-    }
-    if (b == Button::B) {
-        if (event.down) feelOff();
-        return true;
-    }
-    if (b == Button::A) return true;
-    if (isDirection(b) && event.down) {
-        feelTurn(b);
-        repeating_ = b;
-        repeat_.restart();
-        return true;
-    }
-    return false;
-}
-
-void NoteScreen::feelTurn(Button direction) {
-    if (!onTempo_) return;
-    if (direction == Button::Up || direction == Button::Down) {
-        const int to = feelPick_ + (direction == Button::Down ? 1 : -1);
-        if (to >= 0 && to < kTrackFeelKinds) feelPick_ = to; // (it stops at each end)
-        return;
-    }
-    TrackFeel feel = project_.current().noteFeel;
-    std::uint8_t& amount = trackFeelAmount(feel, feelPick_);
-    amount = static_cast<std::uint8_t>(feelAmountStep(amount, direction == Button::Right ? 1 : -1));
-    session_.setTrackFeel(project_.track, feel.time, feel.level, feel.lengths);
-}
-
-void NoteScreen::feelRoll() {
-    if (!onTempo_) return;
-    const TrackFeel feel = trackFeelDice(project_.current().noteFeel, dice_);
-    session_.setTrackFeel(project_.track, feel.time, feel.level, feel.lengths);
-}
-
-// B: all three back to OFF, a step of undo of its own; at OFF already, nothing and no step.
-void NoteScreen::feelOff() {
-    if (!onTempo_ || project_.current().noteFeel.atRest()) return;
-    if (session_.frozenLocked(project_.track)) { session_.say("UNFREEZE FIRST"); return; }
-    session_.beginOwnUndoStep();
-    session_.setTrackFeel(project_.track, 0, 0, 0);
-    session_.endOwnUndoStep();
-}
-
 void NoteScreen::press(Button b) {
     if (onTempo_) {
         // TEMPO: with A held, a beat a minute up / down, ten sideways (the drum grid's); without, the cursor's.
@@ -1442,7 +1370,6 @@ void NoteScreen::onButton(const ButtonEvent& event, const Input& input) {
 
     if (lockButton(event, input)) return;
     if (effectsButton(event)) return;
-    if (feelButton(event, input)) return;
     // L1 held (pressed first) + Y: the FILL (Session::fillKeyHere), caught before Y's own block. Y was pressed for
     // that: no chord in hand while it stays down, so none is placed when it is let go (endPick: nothing picked).
     if (event.down && l1First_ && input.held(Button::L1) && !input.held(Button::X) && b == Button::Y) {
@@ -1773,7 +1700,6 @@ void NoteScreen::update(const Input& input, Uint32 nowMs) {
         }
     }
     if (!input.held(Button::X) || (!noteHere() && !chordHere())) fxHeld_ = false;
-    if (!input.held(Button::X) || !onTempo_) feelHeld_ = false;
     if (!input.held(Button::L1)) zooming_ = false, l1First_ = false;
     if (!input.held(Button::Y)) picking_ = false; // (let go properly, the chord has landed already)
 
@@ -1814,8 +1740,8 @@ void NoteScreen::update(const Input& input, Uint32 nowMs) {
     if (const int key = session_.takeMidiKey(); key >= 0 && !shaping_ && !picking_ && !painting_) moveCursorTo(key, step_);
     keepInView(); // the zoom can be changed from SETUP too
 
-    if (fxHeld_ || feelHeld_) {
-        // X is held on a note (or on TEMPO, the track's FEEL): the stick clicks what it does. One way per push; a click at once, then at twice the held
+    if (fxHeld_) {
+        // X is held on a note: the stick clicks what it does. One way per push; a click at once, then at twice the held
         // D-pad's pace (the clicks'), however far it is pushed.
         if (x == 0.f && y == 0.f) {
             axis_ = Axis::None;
@@ -2447,20 +2373,6 @@ void NoteScreen::drawNoteStrip(SDL_Renderer* r, const Fonts& tight, int stripY, 
         field(8.f, "CHORD", chordUnder->name, kPurple);
     } else if (onBars_) {
         field(8.f, "CELL", "BARS", kText);
-    } else if (onTempo_ && feelHeld_) {
-        // X held on TEMPO: the strip is the track's FEEL, and nothing else. The one UP / DOWN picked is
-        // marked; a value set is brass.
-        field(kStripFeelTitleX, "TRACK", "FEEL", kText);
-        const TrackFeel feel = project_.current().noteFeel;
-        for (int which = 0; which < kTrackFeelKinds; ++which) {
-            const float x = kStripFeelX[which];
-            const int amount = trackFeelAmount(feel, which);
-            const bool picked = which == feelPick_;
-            if (picked) fill(r, static_cast<int>(x) - 8, stripY + 8, 3, 18 + static_cast<int>(tight.large.capHeight()), kBrass);
-            tight.small.draw(r, x, stripY + 8.f, trackFeelName(which), picked ? kText : kDim);
-            feelAmountText(amount, text, sizeof text);
-            tight.large.draw(r, x, stripY + 26.f, text, amount ? kBrass : kText);
-        }
     } else if (onTempo_) {
         // As the drum grid's strip on its TEMPO: the tempo, and a bar from the slowest to the fastest.
         field(8.f, "SONG", "TEMPO", kText);
@@ -2663,12 +2575,6 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
     } else if (painting_) {
         std::snprintf(brushText, sizeof brushText, "paint notes at %d%%", static_cast<int>(std::round(brush_ * 100.f)));
         hint("DRAG", brushText);
-    } else if (feelHeld_ && onTempo_) {
-        // X held on TEMPO, the track's FEEL: UP / DOWN under TRACK FEEL (it picks), LEFT / RIGHT under the one
-        // picked (it sets it), the dice at the right-hand end. B (all OFF) has no chip: the manual says it.
-        const HintUnder below[] = {{kStripFeelTitleX, "UP / DOWN"}, {kStripFeelX[feelPick_ < 0 || feelPick_ > 2 ? 0 : feelPick_], "LEFT / RIGHT"}};
-        hintsUnder(r, fonts, "Y", below, 2, true);
-        return;
     } else if (yHeld_ && onTempo_) {
         // Y held on TEMPO: what it turns (as the drum grid's: the bar unheld has no room for both).
         hint("UP / DOWN", "swing");
@@ -2682,7 +2588,6 @@ void NoteScreen::drawHints(SDL_Renderer* r, const Fonts& fonts, const NoteEvent*
             hint("START", project_.playing ? "stop" : "play");
             hint("LEFT", "bars"); // BARS is left of the tempo (owner, 2026-11-28: it was UP)
             hint("HOLD Y", "swing");
-            hint("HOLD X", "feel"); // the track's FEEL (owner, 2026-12-05)
         }
     } else if (onBars_) {
         if (shaping_) {

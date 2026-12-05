@@ -690,7 +690,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         tapKey(SDLK_DOWN);
     } else if (std::strncmp(view, "song-mixer", 10) == 0 || std::strcmp(view, "mixer-auto") == 0) {
         // mixer-auto (auto-join): track 2's LEVEL written in its cell (a purple mark under LEVEL, the song stopped).
-        // The mixer, on four tracks: A held on track 2's head (-6 DB, L 30), or on MASTER (-3 DB); "-12" with twelve tracks.
+        // The mixer, on four tracks (song-mixer-feel: its FEEL page, below): A held on track 2's head (-6 DB, L 30), or on MASTER (-3 DB); "-12" with twelve tracks.
         app.session().view = View::Song;
         const bool master = std::strstr(view, "-master") != nullptr;
         if (std::strstr(view, "-12")) {
@@ -713,6 +713,13 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         }
         pushKey(SDLK_x, true); // A, held
         app.song().showMixCardForStill();
+        if (std::strstr(view, "-feel")) {
+            // song-mixer-feel: R1 with A held turns the card to track 2's FEEL (owner, 2026-12-05): HUMAN TIME 25%,
+            // LENGTHS 100%, HUMAN LEVEL picked.
+            app.session().setTrackFeel(1, 25, 0, 100);
+            tapKey(SDLK_w); // R1
+            tapKey(SDLK_DOWN);
+        }
     } else if (std::strncmp(view, "song-marks", 10) == 0) {
         // The heads' marks: track 2 muted (M), track 3 soloed (S); "-12" with twelve tracks, the narrow heads.
         app.session().view = View::Song;
@@ -783,19 +790,12 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
     } else if (std::strcmp(view, "notes") == 0) {
         app.project().track = 1;
         app.notes().moveCursorTo(57, 6);
-    } else if (std::strcmp(view, "notes-tempo") == 0 || std::strcmp(view, "notes-tempo-feel") == 0) {
+    } else if (std::strcmp(view, "notes-tempo") == 0) {
         // The roll's TEMPO stop (owner, 2026-11-28): up from step 1 of bar 1, as the drum grid's (--on-tempo).
-        // notes-tempo-feel: X held there, the track's FEEL (owner, 2026-12-05) at HUMAN TIME 25%, LENGTHS 100%,
-        // HUMAN LEVEL picked.
         app.project().track = 1;
         app.project().bar = 0;
         app.notes().moveCursorTo(60, 0);
         tapKey(SDLK_UP);
-        if (std::strcmp(view, "notes-tempo-feel") == 0) {
-            app.session().setTrackFeel(1, 25, 0, 100);
-            pushKey(SDLK_s, true); // X held
-            tapKey(SDLK_DOWN);     // HUMAN LEVEL picked
-        }
     } else if (std::strcmp(view, "grid-tempo") == 0) {
         // The drum grid's TEMPO stop, up from lane 1, A not held (--on-tempo holds it): LEFT bars (owner, 2026-11-28).
         app.drums().moveCursorTo(0, 0);

@@ -39,11 +39,13 @@ inline LaneFeel feelDice(LaneFeel before, std::uint32_t& dice) {
     }
 }
 
-// A SYNTH TRACK'S FEEL (feel_rule.hpp, TrackFeel): its three amounts by place, as the piano roll's
-// TEMPO stop picks them (UP / DOWN), their names, and the dice.
+// A SYNTH TRACK'S FEEL (feel_rule.hpp, TrackFeel): its three amounts by place, as the mixer card's
+// FEEL page picks them (UP / DOWN), their names, and the dice.
 constexpr int kTrackFeelTime = 0, kTrackFeelLevel = 1, kTrackFeelLengths = 2, kTrackFeelKinds = 3;
-inline const char* trackFeelName(int which) {
-    static const char* const names[kTrackFeelKinds] = {"HUMAN TIME", "HUMAN LEVEL", "LENGTHS"};
+// Their names as the mixer card's FEEL page writes them: its rows are too narrow for HUMAN TIME and an amount
+// (they are HUMAN TIME, HUMAN LEVEL and LENGTHS, in that order; the manual says so).
+inline const char* trackFeelCardName(int which) {
+    static const char* const names[kTrackFeelKinds] = {"TIME", "LEVEL", "LENGTHS"};
     return names[which < 0 || which >= kTrackFeelKinds ? 0 : which];
 }
 inline std::uint8_t& trackFeelAmount(TrackFeel& feel, int which) { return which == kTrackFeelLevel ? feel.level : which == kTrackFeelLengths ? feel.lengths : feel.time; }

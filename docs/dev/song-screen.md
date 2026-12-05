@@ -195,6 +195,26 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   42 px, their numbers held at LARGE, and DRUMS reads DRUM. Tests:
   `tests/mixer_test.cpp`; stills `song-mixer`, `song-mixer-master`, each also
   `-12`.
+- **The mixer's FEEL page (owner, 2026-12-05): with A held on a SYNTH track's head, R1 turns the card to the
+  track's FEEL** (HUMAN TIME, HUMAN LEVEL, LENGTHS: notes-and-mods.md) **and R1 again back to LEVEL / PAN**
+  (`mixFeel_`). On it UP / DOWN pick (`feelPick_`, kept from hold to hold; it stops at each end), LEFT / RIGHT
+  set a click (OFF, 10, 25, 50, 75, 100), held at the Click pace (`runs` is `Pace::Click` there), the stick a
+  click a push (`feelStick`: one way a push, at once then `stickPerSecond(Pace::Click)`; pushed already when the
+  page came, nothing until let go: `feelWait_`), Y the dice (`trackFeelDice`: 0, 10 or 25 each, never at rest,
+  never what it was), B all three OFF as one step of undo of its own (`feelOff`; at OFF, nothing and no step),
+  the level and pan untouched. **Letting go of A closes the card; every hold opens on LEVEL / PAN** (A's press
+  clears `mixFeel_`). **R1 with A held is the card's, down and up** (`mixerButton` takes it before
+  `headButton`): it never arms the name keys, whichever is let go first; R1 down also makes A's let go no tap.
+  On a kit's head and on MASTER R1 does nothing (`feelHere()`), and a track made a kit under the page drops
+  it (`update`). Not on FX's MIX line. **The card is the same box (`kMixCardW` x `kMixCardH`)**: three rows
+  `kFeelRowPitch` (19) apart, each the words and a 3 px bar `kFeelBarY` under them, the row picked a brass
+  edge at the left and its name lit, an amount set brass. **The rows read TIME, LEVEL, LENGTHS**
+  (`trackFeelCardName`, `lane_feel.hpp`): HUMAN TIME and 100% do not fit 120 px of the fixed small
+  lettering side by side; the manual says which is which. Hints: `R1 feel` on a synth track's LEVEL / PAN
+  (not on a kit's or MASTER's), and on the page `UP / DOWN pick`, `LEFT / RIGHT set`, `Y dice`, `B all off`,
+  `R1 mix`. **The head's brass square is still level and pan only**: a feel is not "not at its usual level
+  or pan", and widening it would make the square mean two things. Tests: `tests/trackfeelapp_test.cpp`;
+  still `song-mixer-feel`.
 - **Hold B on a track deletes the track B went down on** (gesture audit G02, 2026-11-24). It was tied to
   nothing: the D-pad and the stick still moved the cursor, and `removeTrack(column_)` took whichever
   track the cursor was on when the bar filled (hold on track 3, RIGHT at 1.9 s, track 4 went, for good).
