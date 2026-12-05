@@ -746,9 +746,10 @@ void scopeStrip(SDL_Renderer* r, const Fonts& fonts, const Engine& engine) {
 void scopeBox(SDL_Renderer* r, const Fonts& fonts, const Engine& engine, int x, int y, int w, int h) {
     box(r, x, y, w, h, kBg, kLine);
     tag("signal", x, y, w, h);
-    // The graticule: eight columns, four rows, the middle line stronger.
-    for (int k = 1; k < 8; ++k) fill(r, x + w * k / 8, y + 2, 1, h - 4, kPanel);
-    for (int k = 1; k < 4; ++k) fill(r, x + 2, y + h * k / 4, w - 4, 1, k == 2 ? kLine : kPanel);
+    // The graticule: eight columns, four rows, the middle line stronger. In the theme's own colours, not the tab's tint:
+    // the box is a screen of its own, on its own ground (kBg), and the trace runs along its middle line.
+    for (int k = 1; k < 8; ++k) fill(r, x + w * k / 8, y + 2, 1, h - 4, gThemeOwn.panel);
+    for (int k = 1; k < 4; ++k) fill(r, x + 2, y + h * k / 4, w - 4, 1, k == 2 ? gThemeOwn.line : gThemeOwn.panel);
     const char* label = "SIGNAL";
     fonts.fixed().small.draw(r, x + 8.f, y + 7.f, label, kDim);
     float samples[kScopeSamples];

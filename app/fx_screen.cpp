@@ -966,14 +966,12 @@ float FxScreen::littleTy(const Fonts& fonts, int row, bool upper) {
 // THE GROUPS' COLOURS (owner, 2026-12-05: subtle, but more than there was): the track's lines teal, the buses'
 // purple (what every track shares), the master's brass. Worn by a thin edge on the left of each line and of the
 // pane while that line is picked, and by each line's tag; nothing else changes colour.
-constexpr int kGroupEdgeAlpha = 190;     // the edge: plain enough to see, under the cursor's own colour
-constexpr float kGroupTagPart = 0.55f;   // a line's tag, the dim lettering moved this far to its group's colour
-static SDL_Color groupColour(int row) {
+SDL_Color FxScreen::groupColour(int row) {
     if (row >= FxScreen::kMasterRow) return kBrass;
     if (row >= FxScreen::kBusRow) return kPurple;
     return kTeal;
 }
-static void groupEdge(SDL_Renderer* r, int x, int y, int h, int row) { fill(r, x + 1, y + 2, 2, h - 4, faded(groupColour(row), kGroupEdgeAlpha)); }
+static void groupEdge(SDL_Renderer* r, int x, int y, int h, int row) { fill(r, x + 1, y + 2, 2, h - 4, faded(FxScreen::groupColour(row), FxScreen::kGroupEdgeAlpha)); }
 
 // The list down the left: always all of it.
 void FxScreen::drawList(SDL_Renderer* r, const Fonts& fonts) const {

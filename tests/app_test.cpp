@@ -7162,7 +7162,8 @@ void testTheFxScreenAsDrawn() {
     }
     // ...the tags and the three headings.
     const char* tags[9] = {"1", "2", "3", "MIX", "ECHO", "SPACE", "1", "2", "MIX"};
-    for (int line = 0; line < 9; ++line) CHECK(inked(canvas, scratch, 0, F::kListX + 8.f, F::lineY(line) + smallMid, tags[line], line == 1 ? kText : kDim));
+    // (a tag not on the cursor's line: the dim lettering leaning to its group's colour, THE GROUPS' COLOURS)
+    for (int line = 0; line < 9; ++line) CHECK(inked(canvas, scratch, 0, F::kListX + 8.f, F::lineY(line) + smallMid, tags[line], line == 1 ? kText : ui::mixed(kDim, F::groupColour(line), F::kGroupTagPart)));
     CHECK(inked(canvas, scratch, 0, F::kListX + 1.f, F::lineY(0) - 16.f, "1 DRUMS", kText) && inked(canvas, scratch, 0, F::kListX + 1.f, F::lineY(4) - 16.f, "BUSES", kText));
     CHECK(inked(canvas, scratch, 0, F::kListX + 1.f, F::lineY(6) - 16.f, "MASTER", kText));
     CHECK(inked(canvas, scratch, 0, F::kListX + F::kListW - 1.f - fonts.small.width("THIS TRACK"), F::lineY(0) - 16.f, "THIS TRACK", kDim));
