@@ -79,6 +79,58 @@ inline float feelLevel(float level, int amount, int step, std::uint32_t seed) {
     return static_cast<float>(to > kFeelMostLevel ? kFeelMostLevel : (to < kFeelLeastLevel ? kFeelLeastLevel : to));
 }
 
+// A SYNTH TRACK'S FEEL (owner, 2026-12-05): the same live hand for its notes, set once for the track
+// (hold X on the piano roll's TEMPO stop). Three amounts, the six a chord's are (kAmountAt):
+//
+//   HUMAN TIME   each note up to kHumanTimeMs early or late (half on a main beat, as a drum lane's).
+//   HUMAN LEVEL  ...up to kHumanLevelMost louder or quieter (half on a main beat).
+//   LENGTHS      ...let go up to kLengthsMost sooner (never later; the same on every step).
+//
+// It is played by the chord effects' own arithmetic (Engine::startChordNote): a loose note is a
+// chord of one, and a chord takes the track's amount for each of the three it has at OFF itself
+// (a chord's own HUMAN TIME, HUMAN LEVEL or LENGTHS wins for that one). All three at 0: every
+// note plays as it always did, by the very same path.
+struct TrackFeel {
+    std::uint8_t time = 0, level = 0, lengths = 0; // 0..100
+    bool atRest() const { return time == 0 && level == 0 && lengths == 0; }
+    bool operator==(const TrackFeel& o) const { return time == o.time && level == o.level && lengths == o.lengths; }
+    bool operator!=(const TrackFeel& o) const { return !(*this == o); }
+};
+// Numbers from outside (a song file, a command): what is too much is the most.
+inline TrackFeel trackFeelOf(int time, int level, int lengths) {
+    const auto amount = [](int v) { return static_cast<std::uint8_t>(v < 0 ? 0 : (v > 100 ? 100 : v)); };
+    TrackFeel feel;
+    feel.time = amount(time);
+    feel.level = amount(level);
+    feel.lengths = amount(lengths);
+    return feel;
+}
+
+// Which of a note's amounts came from the track's feel (ChordPlay::spare): those are halved on a
+// main beat (feelShare); a chord's own never are.
+constexpr std::uint8_t kFeelTimeFromTrack = 1, kFeelLevelFromTrack = 2, kFeelLengthsFromTrack = 4;
+
+// What a note plays with: a chord's key, its chord's own effects with the track's feel under each
+// of HUMAN TIME, HUMAN LEVEL and LENGTHS it has at OFF; a loose note (count 0), the track's feel
+// alone. At rest (atRest): the note goes the way it always did.
+inline ChordPlay notePlay(const ChordPlay& own, const TrackFeel& feel) {
+    ChordPlay p = own.count ? own : ChordPlay();
+    p.spare = 0;
+    if (p.time == 0 && feel.time != 0) p.time = feel.time, p.spare |= kFeelTimeFromTrack;
+    if (p.level == 0 && feel.level != 0) p.level = feel.level, p.spare |= kFeelLevelFromTrack;
+    if (p.lengths == 0 && feel.lengths != 0) p.lengths = feel.lengths, p.spare |= kFeelLengthsFromTrack;
+    return p;
+}
+// How much of its HUMAN TIME / HUMAN LEVEL a note on `step` plays: all of a chord's own; of the
+// track's, half on a main beat.
+inline double noteTimeShare(const ChordPlay& p, int step) { return (p.spare & kFeelTimeFromTrack) ? feelShare(step) : 1.0; }
+inline double noteLevelShare(const ChordPlay& p, int step) { return (p.spare & kFeelLevelFromTrack) ? feelShare(step) : 1.0; }
+// One playing of one loose note: as a chord's (chordSeed), and its key, so two loose notes on one
+// step are moved apart, each its own way.
+inline std::uint32_t looseSeed(int track, int bar, int step, long stepsSincePlay, int pitch) {
+    return chordHash(chordSeed(track, bar, step, stepsSincePlay) ^ (static_cast<std::uint32_t>(pitch) * 0x9E3779B1u + 0x2545F491u));
+}
+
 // SWING: every second sixteenth of a lane played late, the same every time (no roll). The hits on
 // steps 2, 4, ... 16 of a bar, counted from 1, come SWING percent of a third of a step late. At 100%
 // that is a third of a step: each eighth's two sixteenths are played long and short, 2 to 1, the off

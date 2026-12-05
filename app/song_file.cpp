@@ -670,6 +670,12 @@ void putTrack(std::string& out, const TrackData& track) {
     putAutomation(out, track);
     if (track.muted) out += "muted\n";
     if (track.divide != 1.f) put(out, "divide %.6g\n", track.divide); // its clock divide (left out at x1)
+    // trackfeel TIME LEVEL LENGTHS: a synth track's FEEL, each 0..100 (feel_rule.hpp). Left out when all three are off.
+    if (isSynth(track.kind) && !track.noteFeel.atRest()) {
+        put(out, "trackfeel %.0f", track.noteFeel.time);
+        put(out, " %.0f", track.noteFeel.level);
+        put(out, " %.0f\n", track.noteFeel.lengths);
+    }
     if (track.frozen && !track.frozenFile.empty()) out += std::string("frozen ") + track.frozenFile + "\n"; // FROZEN: the file it plays (left out unfrozen)
     // mix DB PAN: the track's level on the mixer, in dB from its usual, and its pan (-50 left .. 50 right). Left out at 0 0.
     if (track.mixDb != 0 || track.mixPan != 0) {
@@ -1157,6 +1163,12 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             track->padOctave = static_cast<std::int8_t>(wholeIn(octave, kPadOctaveLowest, kPadOctaveHighest));
             track->padChord = static_cast<std::int8_t>(wholeIn(chord, -1, 127));
             track->padPage = static_cast<std::uint8_t>(wholeIn(page, 0, 255));
+        } else if (word == "trackfeel" && isSynth(track->kind)) {
+            double time = 0, level = 0, lengths = 0;
+            if (!(in >> time)) continue;
+            if (!(in >> level)) level = 0; // (each at OFF where it is missing)
+            if (!(in >> lengths)) lengths = 0;
+            track->noteFeel = trackFeelOf(wholeIn(time, 0, 100), wholeIn(level, 0, 100), wholeIn(lengths, 0, 100));
         } else if (word == "divide") {
             double rate = 1;
             if (in >> rate) track->divide = divSnap(static_cast<float>(rate));

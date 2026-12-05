@@ -125,6 +125,10 @@ inline float stripEffectX(bool thrown) { return thrown ? 480.f : 510.f; }
 // drawn then; it is back when X is let go.
 constexpr float kStripHeldRatchetX = 160.f, kStripHeldGlideX = 250.f, kStripHeldThrowX = 385.f, kStripHeldFromX = 500.f;
 // (The bar under the strip draws each field's button at the same x: ui::hintsUnder.)
+// X held on TEMPO: the track's FEEL, its three fields (HUMAN TIME, HUMAN LEVEL, LENGTHS), the one
+// picked marked. UP / DOWN's chip under TRACK FEEL at the left, LEFT / RIGHT's under the one picked.
+constexpr float kStripFeelTitleX = 8.f;
+constexpr float kStripFeelX[3] = {160.f, 320.f, 480.f};
 // How wide NUDGE's value may be: up to a gap before whatever comes after it.
 inline float stripNudgeRoom(bool effect, bool thrown) {
     return (effect ? stripEffectX(thrown) : thrown ? kStripThrowX : kStripRight) - kStripSpace - kStripNudgeX;

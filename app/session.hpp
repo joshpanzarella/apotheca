@@ -213,6 +213,9 @@ public:
     // FEEL: a drum lane's HUMAN TIME and HUMAN LEVEL, each 0..100 (feel_rule.hpp). Live: the engine is told at
     // once, and hits asked for from then on go by it. A step of undo (seen by soundMark, as GLIDE FROM is).
     void setLaneFeel(int track, int lane, int time, int level);
+    // FEEL, a synth track's: HUMAN TIME, HUMAN LEVEL and LENGTHS for every note, each 0..100 (feel_rule.hpp,
+    // TrackFeel). Live, as a lane's; undone (soundMark sees it). Not on a drum track; frozen: UNFREEZE FIRST.
+    void setTrackFeel(int track, int time, int level, int lengths);
     void setLaneSwing(int track, int lane, int amount); // SWING, 0..100 (held there)
     void setSongSwing(int amount);                     // the song's swing, 0..100 (no undo, as the tempo)
     void setTrackDivide(int track, float rate);        // its clock divide (held to the four rates; undone)

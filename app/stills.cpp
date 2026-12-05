@@ -783,12 +783,19 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
     } else if (std::strcmp(view, "notes") == 0) {
         app.project().track = 1;
         app.notes().moveCursorTo(57, 6);
-    } else if (std::strcmp(view, "notes-tempo") == 0) {
+    } else if (std::strcmp(view, "notes-tempo") == 0 || std::strcmp(view, "notes-tempo-feel") == 0) {
         // The roll's TEMPO stop (owner, 2026-11-28): up from step 1 of bar 1, as the drum grid's (--on-tempo).
+        // notes-tempo-feel: X held there, the track's FEEL (owner, 2026-12-05) at HUMAN TIME 25%, LENGTHS 100%,
+        // HUMAN LEVEL picked.
         app.project().track = 1;
         app.project().bar = 0;
         app.notes().moveCursorTo(60, 0);
         tapKey(SDLK_UP);
+        if (std::strcmp(view, "notes-tempo-feel") == 0) {
+            app.session().setTrackFeel(1, 25, 0, 100);
+            pushKey(SDLK_s, true); // X held
+            tapKey(SDLK_DOWN);     // HUMAN LEVEL picked
+        }
     } else if (std::strcmp(view, "grid-tempo") == 0) {
         // The drum grid's TEMPO stop, up from lane 1, A not held (--on-tempo holds it): LEFT bars (owner, 2026-11-28).
         app.drums().moveCursorTo(0, 0);
