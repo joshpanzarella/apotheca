@@ -54,6 +54,16 @@ iface() {
 
 cli() { wpa_cli -p "$ctrl" -i "$dev" "$@" 2>/dev/null; }
 
+# The radio's power saving off. The 8821CS sleeps between beacons when it may,
+# and a browser's request then waits for it to wake: pages come slowly or not
+# at all, and a join can time out at the handshake. The radio is on only while
+# the WIFI PAGE is. (Also `disable_lps_deep` in /etc/modprobe.d/rtw88.conf, for
+# the driver's deepest sleep.) Set again at every join: a new link may forget it.
+powerSaveOff() {
+    command -v iw > /dev/null && iw dev "$dev" set power_save off 2>/dev/null
+    return 0
+}
+
 running() { [ -f "$1" ] && kill -0 "$(cat "$1" 2>/dev/null)" 2>/dev/null; }
 
 # A name as wpa_supplicant writes it in hex (a name may hold anything).
@@ -121,6 +131,7 @@ up() {
     ensureConf
     command -v rfkill >/dev/null && rfkill unblock wifi 2>/dev/null
     ip link set "$dev" up 2>/dev/null
+    powerSaveOff
     if ! running "$run/wpa.pid"; then
         wpa_supplicant -B -D nl80211 -i "$dev" -c "$conf" -C "$ctrl" -P "$run/wpa.pid" < /dev/null > /dev/null 2>&1 \
             || { say "up: wpa_supplicant did not start"; return 1; }
@@ -140,7 +151,7 @@ down() {
         ip addr flush dev "$dev" 2>/dev/null
         ip link set "$dev" down 2>/dev/null
     fi
-    rm -f "$run/target" "$run/since" "$run/wrong"
+    rm -f "$run/target" "$run/since" "$run/wrong" "$run/typed"
     say "down"
 }
 
@@ -161,7 +172,7 @@ hotspot() {
     running "$run/wpa.pid" && kill "$(cat "$run/wpa.pid")" 2>/dev/null
     rm -f "$run/wpa.pid"
     dhcpStop
-    rm -f "$run/target" "$run/since" "$run/wrong"
+    rm -f "$run/target" "$run/since" "$run/wrong" "$run/typed"
     ip addr flush dev "$dev" 2>/dev/null
     ip link set "$dev" up 2>/dev/null
     printf 'ctrl_interface=%s\nap_scan=2\nnetwork={\n\tssid="%s"\n\tmode=2\n\tfrequency=2412\n\tkey_mgmt=NONE\n}\n' \
@@ -228,6 +239,20 @@ join() {
     running "$run/wpa.pid" || up || return 1
     dev=$(iface)
     IFS= read -r password || true
+    # The network already joined, asked again with nothing typed: kept as it
+    # is (a join would drop the link and the address for nothing).
+    if [ -z "$password" ]; then
+        s=$(cli status)
+        if [ "$(printf '%s\n' "$s" | sed -n 's/^wpa_state=//p')" = COMPLETED ] \
+            && [ "$(hexOf "$(plainName "$(printf '%s\n' "$s" | sed -n 's/^ssid=//p')")")" = "$(hexOf "$name")" ]; then
+            rm -f "$run/wrong" "$run/typed"
+            printf '%s' "$name" > "$run/target"
+            cut -d. -f1 /proc/uptime > "$run/since"
+            echo "joining $name"
+            return 0
+        fi
+    fi
+    typed=${password:+1}
     id=$(idOf "$name")
     if [ -n "$password" ] || [ -z "$id" ]; then
         # A new network, or a new password: the old one deleted, the new one
@@ -254,7 +279,10 @@ join() {
     cli select_network "$id" > /dev/null
     dhcpStop
     dhcpStart
-    rm -f "$run/wrong"
+    rm -f "$run/wrong" "$run/typed"
+    # Only a password typed for this join can be called wrong (see status).
+    [ -n "$typed" ] && : > "$run/typed"
+    powerSaveOff
     printf '%s' "$name" > "$run/target"
     cut -d. -f1 /proc/uptime > "$run/since"
     say "join: $(printf '%s' "$name" | wc -c)-letter name"
@@ -269,7 +297,7 @@ forget() {
         [ -n "$id" ] && cli remove_network "$id" > /dev/null
     fi
     removeSaved "$name"
-    [ "$(cat "$run/target" 2>/dev/null)" = "$name" ] && rm -f "$run/target" "$run/since" "$run/wrong"
+    [ "$(cat "$run/target" 2>/dev/null)" = "$name" ] && rm -f "$run/target" "$run/since" "$run/wrong" "$run/typed"
     say "forget"
 }
 
@@ -301,14 +329,26 @@ status() {
         fi
         return 0
     fi
-    [ -n "$target" ] || { echo off; return 0; }
+    if [ -z "$target" ]; then
+        # No join asked: a saved network being joined by itself since `up`
+        # says so (it said "off", and a join asked over it began it again).
+        case "$state" in
+            AUTHENTICATING|ASSOCIATING|ASSOCIATED|4WAY_HANDSHAKE|GROUP_HANDSHAKE)
+                [ -n "$ssid" ] && { echo "joining $(plainName "$ssid")"; return 0; } ;;
+        esac
+        echo off
+        return 0
+    fi
     id=$(idOf "$target")
     since=$(cat "$run/since" 2>/dev/null)
     now=$(cut -d. -f1 /proc/uptime)
-    if [ -n "$id" ] && cli list_networks | tail -n +2 | grep "^$id$tab" | grep -q 'TEMP-DISABLED'; then
-        # Turned away at the handshake: the password. It is not kept (the
-        # card would try it again at every start), and it is said until
-        # another join.
+    if [ -n "$id" ] && [ -f "$run/typed" ] && cli list_networks | tail -n +2 | grep "^$id$tab" | grep -q 'TEMP-DISABLED'; then
+        # Turned away at the handshake, with a password just typed: the
+        # password. It is not kept (the card would try it again at every
+        # start), and it is said until another join. A SAVED network turned
+        # away is never deleted here: a weak signal or a busy router turns a
+        # join away the same way, and wpa_supplicant tries again by itself
+        # (a right password was thrown away so before, 2026-12-06).
         cli remove_network "$id" > /dev/null
         removeSaved "$target"
         touch "$run/wrong"

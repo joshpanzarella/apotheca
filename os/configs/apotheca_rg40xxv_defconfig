@@ -121,6 +121,9 @@ BR2_PACKAGE_WPA_SUPPLICANT_AP_SUPPORT=y
 BR2_PACKAGE_WPA_SUPPLICANT_WPA3=y
 BR2_PACKAGE_WPA_SUPPLICANT_CLI=y
 BR2_PACKAGE_WPA_SUPPLICANT_CTRL_IFACE=y
+# iw: apotheca-wifi turns the radio's power saving off with it (a sleeping
+# radio answered the WiFi page late or not at all).
+BR2_PACKAGE_IW=y
 BR2_PACKAGE_AVAHI=y
 BR2_PACKAGE_AVAHI_DAEMON=y
 BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_APOTHECA_PATH)/board/rg40xxv/busybox.fragment"

@@ -411,6 +411,12 @@ if unsquashfs:
               "BusyBox's udhcpd is there to hand out addresses on our own network")
         check(b'start) avahiStart' in cat('/usr/libexec/apotheca/wifi-address'),
               "wifi-address starts avahi on our own network too (apotheca.local)")
+        # The radio's power saving off (2026-12-06): iw is there and apotheca-wifi uses it; rtw88's deepest
+        # sleep is off by its module option.
+        check(any(l.endswith('squashfs-root/usr/sbin/iw') for l in listing.splitlines()) and b'set power_save off' in wifi,
+              "iw is there and apotheca-wifi turns the radio's power saving off")
+        check(b'disable_lps_deep=y' in cat('/etc/modprobe.d/rtw88.conf'),
+              "rtw88's deepest power saving is off (/etc/modprobe.d/rtw88.conf)")
         # The start-up picture's band turning (apotheca-splash, splash.bin from make-logo.py): at start-up
         # (inittab's first line) and at turn-off (off and S95apotheca, through off.sh's off_splash).
         check(mode('/usr/libexec/apotheca/apotheca-splash').startswith('-rwx'),
