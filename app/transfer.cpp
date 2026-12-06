@@ -346,8 +346,10 @@ function queued(n) { // a file waiting to send goes under the ones waiting befor
 $('clear').onclick = () => { for (const li of [...$('log').children]) if (!li.classList.contains('busy')) li.remove(); if (!$('log').children.length) $('activity').classList.add('hid'); };
 
 // ---- what is on the handheld ----
-async function list() {
-  try { const r = await fetch(base + '/list'); if (!r.ok) { note('the handheld', (await r.text()).trim(), 'no'); return; } all = await r.json(); } catch (e) { note('the handheld', 'no answer: is the WiFi page still on?', 'no'); return; }
+// A weak WiFi drops a request now and then: the list is asked again, after 1, 2, 4 and 8 s, before
+// the page says the handheld is not answering.
+async function list(tries = 0) {
+  try { const r = await fetch(base + '/list', {cache: 'no-store'}); if (!r.ok) { note('the handheld', (await r.text()).trim(), 'no'); return; } all = await r.json(); } catch (e) { if (tries < 4) { setTimeout(() => list(tries + 1), 1000 << tries); return; } note('the handheld', 'no answer: is the WiFi page still on?', 'no'); return; }
   all.sizes = all.sizes || {};
   for (const f of [...made]) if ((all.folders || []).includes(f)) made.delete(f);
   if (first) { first = false; shownFolder = all.samples.some(n => !n.includes('/')) ? '' : (split(all.samples.find(n => n.includes('/')) || '')[0]); }
@@ -2216,7 +2218,7 @@ bool Transfer::start(const std::string& sampleFolder, const std::string& songFol
     where.sin_addr.s_addr = htonl(INADDR_ANY);
     where.sin_port = htons(static_cast<uint16_t>(port));
     socklen_t size = sizeof where;
-    if (bind(fd, reinterpret_cast<sockaddr*>(&where), sizeof where) != 0 || listen(fd, 4) != 0 ||
+    if (bind(fd, reinterpret_cast<sockaddr*>(&where), sizeof where) != 0 || listen(fd, 16) != 0 ||
         getsockname(fd, reinterpret_cast<sockaddr*>(&where), &size) != 0) {
         close(fd);
         return false;
@@ -2271,49 +2273,93 @@ std::string Transfer::address() const {
 }
 
 void Transfer::serve() {
+    // Connections are taken as they come and kept, quiet, until each says something: a browser opens
+    // spare ones and may say nothing on them for seconds (Chrome's and Safari's "preconnect"), and the
+    // request it does send must not wait behind one (2026-12-06, "page won't load": it waited five
+    // seconds a spare). Requests are still answered one at a time, as an upload always was.
+    struct Quiet {
+        int fd;
+        std::chrono::steady_clock::time_point since;
+    };
+    std::vector<Quiet> quiet;
+    const auto letGo = [](int fd) {
+        shutdown(fd, SHUT_RDWR);
+        close(fd);
+    };
     while (!stopping_.load()) {
-        pollfd waiting = {listening_, POLLIN, 0};
-        if (poll(&waiting, 1, 200) <= 0) continue;
-        const int connection = accept(listening_, nullptr, nullptr);
-        if (connection < 0) continue;
-        fcntl(connection, F_SETFD, FD_CLOEXEC); // (not handed to a speed test or the WiFi's programs)
-        timeval patience = {5, 0}; // a browser that goes quiet does not hold the door
-        setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
-        setsockopt(connection, SOL_SOCKET, SO_SNDTIMEO, &patience, sizeof patience);
-        {
-            std::lock_guard<std::mutex> lock(servingMutex_);
-            serving_ = connection;
-            if (stopped()) shutdown(connection, SHUT_RDWR); // `stop` came between: nothing to wait for
+        std::vector<pollfd> watching(1 + quiet.size());
+        watching[0] = {listening_, POLLIN, 0};
+        for (std::size_t i = 0; i < quiet.size(); ++i) watching[i + 1] = {quiet[i].fd, POLLIN, 0};
+        if (poll(watching.data(), watching.size(), 200) < 0) continue;
+        const auto now = std::chrono::steady_clock::now();
+        // The one that spoke first (or hung up) is answered; the rest wait their turn.
+        int ready = -1;
+        for (std::size_t i = 0; i < quiet.size() && ready < 0; ++i)
+            if (watching[i + 1].revents & (POLLIN | POLLHUP | POLLERR)) {
+                ready = quiet[i].fd;
+                quiet.erase(quiet.begin() + static_cast<std::ptrdiff_t>(i));
+            }
+        // Spares quiet too long go (a browser opens another when it needs one).
+        for (std::size_t i = 0; i < quiet.size();)
+            if (now - quiet[i].since > std::chrono::seconds(kQuietSeconds)) {
+                letGo(quiet[i].fd);
+                quiet.erase(quiet.begin() + static_cast<std::ptrdiff_t>(i));
+            } else {
+                ++i;
+            }
+        if (watching[0].revents & POLLIN) {
+            const int connection = accept(listening_, nullptr, nullptr);
+            if (connection >= 0) {
+                fcntl(connection, F_SETFD, FD_CLOEXEC); // (not handed to a speed test or the WiFi's programs)
+                if (quiet.size() >= static_cast<std::size_t>(kQuietMost)) { // a crowd: the oldest goes
+                    letGo(quiet.front().fd);
+                    quiet.erase(quiet.begin());
+                }
+                quiet.push_back({connection, now});
+            }
         }
-        handedOff_ = -1;
-        try {
-            answer(connection);
-        } catch (const std::bad_alloc&) { // out of RAM mid-request: the door shuts, the song plays on
-        } catch (...) {
-        }
-        if (handedOff_ == connection) { // a backup: its own thread sends it, and shuts it
-            std::lock_guard<std::mutex> lock(servingMutex_);
-            serving_ = -1;
-            continue;
-        }
-        shutdown(connection, SHUT_WR);
-        // Let the browser finish reading before the door shuts: a second at most and 64 KB at most,
-        // so a client that keeps sending cannot hold the server (or `stop`) for good.
-        timeval brief = {0, 200000};
-        setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &brief, sizeof brief);
-        const auto drainFrom = std::chrono::steady_clock::now();
-        char rest[512];
-        std::size_t drained = 0;
-        while (!stopped() && drained < 65536 && std::chrono::steady_clock::now() - drainFrom < std::chrono::seconds(1)) {
-            const ssize_t got = recv(connection, rest, sizeof rest, 0);
-            if (got <= 0) break;
-            drained += static_cast<std::size_t>(got);
-        }
-        {
-            std::lock_guard<std::mutex> lock(servingMutex_);
-            serving_ = -1;
-            close(connection);
-        }
+        if (ready >= 0) serveOne(ready);
+    }
+    for (const Quiet& q : quiet) letGo(q.fd);
+}
+
+void Transfer::serveOne(int connection) {
+    timeval patience = {5, 0}; // a browser that goes quiet mid-request does not hold the door
+    setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof patience);
+    setsockopt(connection, SOL_SOCKET, SO_SNDTIMEO, &patience, sizeof patience);
+    {
+        std::lock_guard<std::mutex> lock(servingMutex_);
+        serving_ = connection;
+        if (stopped()) shutdown(connection, SHUT_RDWR); // `stop` came between: nothing to wait for
+    }
+    handedOff_ = -1;
+    try {
+        answer(connection);
+    } catch (const std::bad_alloc&) { // out of RAM mid-request: the door shuts, the song plays on
+    } catch (...) {
+    }
+    if (handedOff_ == connection) { // a backup: its own thread sends it, and shuts it
+        std::lock_guard<std::mutex> lock(servingMutex_);
+        serving_ = -1;
+        return;
+    }
+    shutdown(connection, SHUT_WR);
+    // Let the browser finish reading before the door shuts: a second at most and 64 KB at most,
+    // so a client that keeps sending cannot hold the server (or `stop`) for good.
+    timeval brief = {0, 200000};
+    setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &brief, sizeof brief);
+    const auto drainFrom = std::chrono::steady_clock::now();
+    char rest[512];
+    std::size_t drained = 0;
+    while (!stopped() && drained < 65536 && std::chrono::steady_clock::now() - drainFrom < std::chrono::seconds(1)) {
+        const ssize_t got = recv(connection, rest, sizeof rest, 0);
+        if (got <= 0) break;
+        drained += static_cast<std::size_t>(got);
+    }
+    {
+        std::lock_guard<std::mutex> lock(servingMutex_);
+        serving_ = -1;
+        close(connection);
     }
 }
 

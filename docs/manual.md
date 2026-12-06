@@ -2035,6 +2035,13 @@ sixth of a step late; at OFF it sits where you played it. It goes on the same st
 after a take that wrote something, the line says **SEL+B: UNDO TAKE**. (The same goes for X on the grids and a USB
 keyboard: a take is a take, whatever played it.)
 
+**A note is as long as you hold it**, to the nearest step, up to the end of its bar: held across the loop's end, it
+runs to the bar's end. While you hold it, the roll already shows it as long as it has sounded. **Keys pressed
+together are one chord** (within about 35 ms of each other): they all land on the same step, the one the last of
+them lands on, so a chord played a little early for the 1 lands on the 1 whole. Playing a key again on a note of its
+own makes a new note there, and the earlier one ends where the new one starts. On CHORDS, changing chord while still
+holding the last one writes the new chord whole, notes the two share included.
+
 - **A drum track: the eight lanes, in order.** What is held sounds; with
   recording on (SET: RECORD ON, or **L3** here) and the song playing,
   each hit is written into the cell that is playing, on the step it was
@@ -2653,7 +2660,7 @@ A few things mean one thing everywhere:
 | Hold R1 | On an empty step: paint as you drag. On a note or a chord: carry it anywhere in the cell (B puts it back). On SONG (a tap): copy a cell; R1 on another cell pastes it there, and the copy is cleared |
 | Y | The screen's own job: chance, a chord, a mute, a catch, a roll of the dice. Held on one of FX's lines, up / down moves the effect |
 | L2 / R2 | The tabs, round the ends (L2 on SONG is SET) |
-| **L3** (press the stick in) | **RECORD, wherever there is something to record.** On PADS, the drum grid and the piano roll: from stopped, RECORD for one take and then play (COUNT IN counts you in); playing, RECORD on or off. On a kit's lane, the sampler, CLOUD and MORPH (any page), and the list of recordings: record from the input, again to stop. **The only record key**: R1 records nothing (owner, 2026-12-05). Elsewhere (SONG, FX, MOD, SET, another synth) nothing. Only where the controls setup learned it (it asks for it after the stick) |
+| **L3** (press the stick in) | **RECORD, wherever there is something to record.** On PADS, the drum grid and the piano roll: from stopped, RECORD for one take and then play (COUNT IN counts you in); playing, RECORD on or off. On a kit's lane, the sampler, CLOUD and MORPH (any page), and the list of recordings: record from the input, again to stop. **The only record key**: R1 records nothing (owner, 2026-12-05). On PADS, pressing the stick in can tip it: a stick click in the moment before L3 is undone as L3 goes down (the take starts in the octave and mode you chose), the stick does nothing while L3 is held, and an octave or mode click needs a firm push. Elsewhere (SONG, FX, MOD, SET, another synth) nothing. Only where the controls setup learned it (it asks for it after the stick) |
 | SELECT + something | Things about the whole song: undo, tempo, volume, WRITE, the scene's length, the next scene |
 
 A held D-pad runs at one of three speeds on every screen, after a moment's

@@ -1159,6 +1159,54 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   the press was, so the engine never plays the written hit a second time in the step it was heard in; an early one
   is written after its step has begun, as before. The USB keyboard records through `padNoteOn` / `padDrumHit`
   (`hearMidi`), so it is quantized the same.
+- **KEYS AND CHORDS RECORDED AS PLAYED** (owner, 2026-12-06: "I am still having a hard time catching the chord that I
+  am trying to play on the pads in a piano roll on the one", and "it doesn't always catch right, it repeats randomly,
+  and some of the lengths are much shorter than I played them, even as I was monitoring them back"). Seven faults in
+  `Session::padNoteOn` / `writeNoteOn` / `padNoteOff` and `PadsScreen`, each reproduced on the desk first
+  (`tests/padrec_test.cpp`, the countin rig), none heard on the handheld:
+  1. **Held across the loop's wrap: a step long.** The let-go was measured as where the CELL was, modulo its length,
+     less where it began: a 1-bar loop held to the next 1 read 0, then 1. Now **a held note grows with the playhead**
+     (`growRecording`, once a frame from `update` and at the let-go): `reached` is the furthest place in its bar seen
+     while held, and its bar is known by where the song was (`playBar`, `playRepeat`, `playPass`, the cell's bar).
+     Once the song is in another bar, or the same bar again, the note is held to its bar's end (the most a note is)
+     and its recording is over: the let-go after it changes nothing.
+  2. **Lengths rounded down, judged from the frame's copy.** `padNoteOff` now reads the playhead first, and a let-go
+     length is to the NEAREST step from the note's step (3.8 steps held: 4). A short tap is a step.
+  3. **A key struck again moved its own note.** `writeNoteOn` took any note of the key that COVERED the step
+     (`NotePattern::at`) and rewrote its step and length: pass 2 on a held note took pass 1's away, and a re-press
+     (or a bouncing button) moved the note and cut it to a step. Now only a note that STARTS on the step is played
+     over; one begun before and still sounding there is ended there, and the key is a new note.
+  4. **A held note was a step long in the bar until its let-go.** Held across the wrap, the engine struck that
+     one-step note again on the next time round; a lost let-go left it a step long for good. **Chosen: grow it**
+     (each frame, as far as it has sounded, rounded up; sent to the engine only when its length changes), not a
+     "held" mark the engine skips: no engine change, no new command, and a let-go never seen still leaves the note as
+     long as it was held. The next time round plays the recorded note, as a loop recording does.
+  5. **A let-go seen after a slow pass was dropped.** `PadsScreen` ended the recording only if the let-go came within
+     100 ms of the last pass that saw the pad held (`kLetGoWindowMs`, meant for "a let-go missed while hidden"; but
+     the App polls the pads on every tab, so the only case it caught was a slow pass, and the handheld has them).
+     Gone: a pad's let-go always ends what it wrote.
+  6. **A chord's keys were judged one at a time**, so keys a few ms apart fell either side of a line (the lean before
+     the 1, a step's half way): the first on the bar's last step, the rest on the 1. Now **keys within
+     `kChordWindowMs` (35 ms) of the chord's first, on one track, are one chord, and it lands where its LATEST key
+     lands** (`Session::chordKey`): keys already written on the step are taken off it and wait for the next with it;
+     keys a COUNT IN's early part let fall are written on the 1 with it. The window's clock is `songSteps_`, where the
+     song is in steps running on across bars (`readPlayhead`), so it is the sound's time, not the frame's. Why the
+     latest: at the bar line the later landing is the 1 the chord was aimed at; mid-bar either is defensible, and one
+     rule is easier to trust.
+  7. **CHORDS legato lost the shared keys.** C held, then Em: Em's E and G were already sounding (C's), so they were
+     neither struck nor written, and C's E and G ran on to Em's let-go. Sound is still struck once (`sounding`), but
+     **the recording is the pad's own**: a key shared with a pad still held is written again for the new pad (C's
+     note of it ends there) and the new pad OWNS it (`Held::owns`); only the owner's let-go ends what is written.
+  The roll's X on a chord in hand and a USB keyboard go through the same `padNoteOn` / `padNoteOff`, so they gain the
+  same. `padrec_test` failed 17 checks on the code before and passes after. **Mutants**: 16, 15 killed (one after the
+  let-go test was given a long pass); one equivalent: `songSteps_` counting a bar's rest when the song moves on (made
+  1000 steps). `chordKey` moves keys only when a later key lands on the NEXT step, and a key in the next bar is at
+  least 0.75 of a step after one that landed on the bar's last step (the lean), longer than 35 ms below 385 BPM.
+  Three more on `chordKey`'s move: the `written` guard killed; its pitch and step checks survive as guards no input
+  reaches (`writeNoteOn` ends a key's earlier held note before it writes, so a held key in the chord is the note the
+  chord wrote, on its step). Kept against a slot changed meanwhile.
+  **Not heard or played on the handheld**: whether 35 ms is the right window for
+  the owner's hands is theirs to say (one constant).
 - **BRIGHTNESS and STICK LIGHT are the program's only where the system says so**
   (2026-11-17, `app/lights.hpp`, `docs/plans/lights-plan.md`, `tests/lights_test.cpp`):
   `APOTHECA_OWNS_SCREEN=1` and `APOTHECA_STICK_LIGHT=/dev/ttyS2`, set by our
@@ -1187,7 +1235,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   waits; a status or a scan already waiting is not asked twice); it touches only its own answers, under
   its lock, and the app thread reads a copy (`now()`). `Session::update` asks the status every second
   while the page is on, on every screen, and a scan at once and every 10 s while the row is up
-  (`wifiLooking`). **The password goes on the program's stdin, never its words, never a log**, and is
+  (`wifiLooking`). **No scan again while a network is being joined or is joined** (2026-12-06, the owner:
+  joining unsteady, the page not loading): a scan takes the radio off its channel for two to four seconds,
+  which can spoil a join's handshake or address, and stalls the page, and the NETWORK row is where the
+  address is read, so the player sits on it. Only the first look happens then (hold A needs a list);
+  a wrong password, NOT FOUND or OFF looks every 10 s as before. `wifi_test`. **The password goes on the program's stdin, never its words, never a log**, and is
   written over after. Hold A + UP / DOWN picks from the list as it was when A went down (a scan landing
   meanwhile moves nothing), let go joins: saved or open at once, else the keys in their PASSWORD mode
   (`passwordButton`: three sets of forty, X the next set, 8 to 63; the track name's keys are as they
@@ -1281,6 +1333,12 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     A B X Y and the D-pad are the pads, L1 / R1 the track, L2 / R2 the tabs, START plays, SEL is whole-song,
     L3 is RECORD (below). `watchStick` runs every frame from the App, so a push made on another tab and
     still held when PADS comes up is no click. Nothing on drums.
+  - **L3 is the stick pressed in, and pressing it tips the stick** (owner, 2026-12-06: a take began an octave up, the
+    octave moved by the press). So a click needs a FIRM push (`kStickFirm`, 0.6 of the way past the dead zone); a
+    click made in the last `kClickBeforeL3Ms` (400 ms) before L3 is put back as L3 goes down (mode, page and octave),
+    and the take begins in what was chosen; nothing the stick does while L3 is held counts, and it must come back to
+    the middle after. A click longer before L3 is kept. `pad_test` `testPadsStickGuardsL3`. Not tried on the
+    handheld: whether 0.6 is firm enough, and not too firm.
   - **The octave**: OCT 0 to the highest where every pad's every key is on the roll (C0..C8); one kept past it
     plays at the highest (`padOctave`), and a step of the walk keeps the octave heard. A silent pad is no bar. OCT 4
     always fits but for CHORD NOTES of a pack's widest voicing (Hearth's Em over two octaves, from B), which starts
@@ -1291,8 +1349,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     keyboard's chord and the roll's own X on a chord in hand (`NoteScreen::pickButton`) already do. A
     `ChordEvent` was not chosen: the record path would need a second writer, the chord's keys could not each
     end on their own let-go, and two pads held together would make two overlapping chord events. Two held pads
-    that share a key strike it once, and its NoteOff (and its recorded length) waits for the last of them
-    (`PadsScreen::sounding`).
+    that share a key strike it once, and its NoteOff waits for the last of them (`PadsScreen::sounding`); its
+    RECORDING is the pad pressed last's (2026-12-06, "KEYS AND CHORDS RECORDED AS PLAYED", fault 7).
   - **Not an edit**: mode, octave, page and last chord are a playing aid, kept with the song (`TrackFields::padPlay`,
     `padOctave`, `padChord`, `padPage`; `padplay` in files.md) and never a step of undo (undo puts back
     patterns and sounds, not these), as mutes are.

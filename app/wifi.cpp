@@ -258,7 +258,19 @@ void Wifi::update(std::uint32_t nowMs, bool on, bool looking) {
     }
     if (!timed_) timed_ = true, statusAt_ = nowMs + kStatusEveryMs, scanAt_ = nowMs;
     if (nowMs - statusAt_ < 0x80000000u) statusAt_ = nowMs + kStatusEveryMs, status();
-    if (looking && (!looked_ || nowMs - scanAt_ < 0x80000000u)) scanAt_ = nowMs + kScanEveryMs, scan();
+    // A scan takes the radio off its channel for two to four seconds. While a network is being joined
+    // that can spoil the handshake or the address, and once one is joined it stalls the page (the
+    // NETWORK row is where the address is read, so the player sits on it): the list is looked for again
+    // only while nothing is joined (2026-12-06, "joining" and "page won't load"). The first look still
+    // happens, so hold A has a list.
+    bool busy = false, scanned = false;
+    {
+        std::lock_guard<std::mutex> hold(lock_);
+        busy = now_.status.state == WifiState::Joining || now_.status.state == WifiState::Joined || now_.status.state == WifiState::Hotspot;
+        scanned = now_.scanned;
+    }
+    const bool due = !looked_ || nowMs - scanAt_ < 0x80000000u;
+    if (looking && due && (!busy || !scanned)) scanAt_ = nowMs + kScanEveryMs, scan();
     looked_ = looking;
 }
 

@@ -1463,16 +1463,48 @@ private:
     int midiKey_ = -1;
     unsigned midiHeard_ = 0;
     int midiKeyboards_ = 0; // the thread's count, as of the last frame (hearMidi)
+    enum Lands { kLandsNowhere = -1, kLandsNow = 0, kLandsNext = 1 };
     // Notes being recorded: where each was written, until its key is let go.
+    // HOW LONG (2026-12-06, "some of the lengths are much shorter than I played them"): a held note grows with the
+    // playhead, judged once a frame and at the let-go (growRecording), never from where the cell is at the let-go
+    // (a let-go after the loop came round read as a step long). `reached`: the furthest place in its bar the playhead
+    // was seen at while it was held; the length is that, to the nearest step, from the note's step. Its bar is known
+    // by where the song was (`playBar`, `repeat`, `pass`): once the song is in another bar, or the same bar again,
+    // the note ends at its bar's end (the most it can be), and its key's let-go has nothing more to do.
     struct Recording {
         bool on = false;
         int track = 0, scene = 0, bar = 0, slot = 0, startedAt = 0;
+        int songBar = 0, repeat = 0, pass = 0; // where the song was when it was written: its bar's time round
+        float reached = 0.f;
         // Played in the second half of a step: written on the next, once it begins (writePending).
         bool pending = false, letGo = false;
         int pendingStep = 0, pendingScene = 0;
         float velocity = 0.f, nudge = 0.f; // (nudge: QUANTIZE's, kept for the step it waits for)
     };
     Recording recordingNote_[128];
+    void growRecording(int pitch, bool letGo); // the held note's length, as far as the playhead has gone (see above)
+    void growRecordings();                     // once a frame, every note held
+    // A CHORD's keys land together (2026-12-06, "it doesn't always catch right"): keys pressed within kChordWindowMs
+    // of the chord's first, on one track, are one chord, and the chord lands where its LATEST key lands. Each key is
+    // judged where it is pressed, so a chord aimed at the 1 could put its first key on the bar's last step and the
+    // rest on the 1: those first keys are moved to the 1 with it (and keys the COUNT IN's early part let fall are
+    // written with it). `songSteps_`: where the song is, in steps, running on across bars (readPlayhead), so a
+    // press's time is the sound's, not the frame's.
+    static constexpr float kChordWindowMs = 35.f;
+    struct Chord {
+        bool on = false;
+        int track = -1, step = -1, scene = -1, count = 0;
+        double at = 0.0;
+        Lands lands = kLandsNowhere;
+        int pitches[16] = {};
+        float velocities[16] = {}, nudges[16] = {};
+    };
+    Chord chord_;
+    double songSteps_ = 0.0;
+    bool songStepsKnown_ = false;
+    int songStepsScene_ = -1, songStepsBar_ = 0, songStepsRepeat_ = 0, songStepsPass_ = 0;
+    float songStepsPos_ = 0.f, songStepsBarLen_ = 16.f;
+    void chordKey(int pitch, float velocity, float nudge, Lands lands); // a key into chord_, moving its keys if it must
     // A drum hit played in the second half of a step, for the next (as a note's pending).
     struct PendingHit { int track = 0, lane = 0, step = 0, scene = 0; float velocity = 0.f, nudge = 0.f; };
     static constexpr int kPendingHits = 16;
@@ -1485,7 +1517,6 @@ private:
     // count's last half step is the song's step 1. Judged by where the engine is at the press (readPlayhead
     // again first), never the frame's copy, which can be a step, or the whole count, behind.
     // `nudge`: what QUANTIZE keeps of how far from that step the press was (record_quantize.hpp); 0 at 100%.
-    enum Lands { kLandsNowhere = -1, kLandsNow = 0, kLandsNext = 1 };
     Lands pressLands(float* nudge);
     // Where playing is, read again from the engine into project.playStep and the rest, and where_: one
     // consistent snapshot (update's, once a frame; and a live press's own).

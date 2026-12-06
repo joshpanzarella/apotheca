@@ -2283,8 +2283,64 @@ static void testTheRestoreReachesTheHandheld() {
     session.toggleTransfer(9);
 }
 
+
+// A browser opens a spare connection and says nothing on it (Chrome and Safari both do, to have one
+// ready): it must not hold the door while the real request waits behind it (2026-12-06: "page won't
+// load"). Nor must a second spare, nor one opened after the request.
+static void testAnIdleConnectionDoesNotHoldTheDoor() {
+    const std::string root = tempFolder("transferidle");
+    Transfer transfer;
+    CHECK(transfer.start(root + "/samples", root + "/songs", root + "/chords", 0, 4242));
+    const int port = transfer.port();
+    const std::string door = "/" + transfer.pin();
+    const int spare = dialLocal(port), spare2 = dialLocal(port);
+    CHECK(spare >= 0 && spare2 >= 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50)); // (the server has taken them)
+    auto t0 = std::chrono::steady_clock::now();
+    CHECK(get(port, door + "/list").status == 200);
+    double took = secondsSince(t0);
+    if (took >= 0.5) std::printf("  a request behind two quiet connections took %.2f s\n", took);
+    CHECK(took < 0.5);
+    // Many requests in a row, the spares still open: each at once.
+    t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < 10; ++i) CHECK(get(port, door + "/list").status == 200);
+    took = secondsSince(t0);
+    CHECK(took < 1.0);
+    // A spare that speaks at last is answered.
+    const std::string ask = "GET " + door + "/list HTTP/1.1\r\nHost: x\r\n\r\n";
+    CHECK(send(spare, ask.data(), ask.size(), MSG_NOSIGNAL) == static_cast<ssize_t>(ask.size()));
+    std::string got;
+    char block[4096];
+    for (ssize_t n = recv(spare, block, sizeof block, 0); n > 0; n = recv(spare, block, sizeof block, 0)) got.append(block, static_cast<std::size_t>(n));
+    CHECK(got.compare(0, 12, "HTTP/1.1 200") == 0);
+    close(spare);
+    // A crowd of quiet ones (more than it keeps): the oldest are let go, a request still answered.
+    std::vector<int> crowd;
+    for (int i = 0; i < 40; ++i) crowd.push_back(dialLocal(port));
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    t0 = std::chrono::steady_clock::now();
+    CHECK(get(port, door + "/list").status == 200);
+    took = secondsSince(t0);
+    if (took >= 0.5) std::printf("  a request behind forty quiet connections took %.2f s\n", took);
+    CHECK(took < 0.5);
+    for (int fd : crowd)
+        if (fd >= 0) close(fd);
+    close(spare2);
+    // Stopping with quiet ones open is at once.
+    const int quiet = dialLocal(port);
+    t0 = std::chrono::steady_clock::now();
+    transfer.stop();
+    CHECK(secondsSince(t0) < 1.0);
+    if (quiet >= 0) close(quiet);
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--say-hello") { std::printf("hello from transfer_test\n"); return 0; } // (testTheSpeedTest runs this program again)
+    if (argc > 1 && std::string(argv[1]) == "--idle") { // (just the quiet connections: quick, for trying a change to `serve`)
+        testAnIdleConnectionDoesNotHoldTheDoor();
+        std::printf(failures ? "%d check(s) failed\n" : "all passed\n", failures);
+        return failures ? 1 : 0;
+    }
     testTheBackup();
     testTheBackupHasWhatIsOwed();
     testTheRestore();
@@ -2293,6 +2349,7 @@ int main(int argc, char** argv) {
     testTooManyWrongNumbers();
     testTheSpeedTest();
     testStopNeverWaits();
+    testAnIdleConnectionDoesNotHoldTheDoor();
     testTheServerWaitsForTheSongs();
     testRenamingInSongText();
     testFoundOnLoad();
