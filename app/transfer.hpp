@@ -157,10 +157,14 @@ public:
     static std::string selfCommand(const std::string& args);
 
     static constexpr std::size_t kLargestFile = 30u * 1024u * 1024u;
+    // Connections a browser opened and has not said anything on yet: kept this many, this long
+    // (`serve`). Only the one that speaks is answered, so a quiet one never holds the door.
+    static constexpr int kQuietMost = 16, kQuietSeconds = 20;
     static int requestMs; // 120000: a request that takes longer is closed; tests make it short
 
 private:
     void serve();
+    void serveOne(int connection); // one request, start to end
     void answer(int connection);
     void sendBackup(int connection, bool bounces, std::string date); // on backupThread_
     std::string backupPlanJson(bool bounces);

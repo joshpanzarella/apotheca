@@ -273,6 +273,7 @@ void testTheCalls() {
         CHECK(wifi.now().networks.empty() && !wifi.now().scanned && wifi.now().status.state == WifiState::Off);
         // update(): the status once a second while on, a scan at once when the row is looked at and
         // every ten seconds; nothing while off.
+        wifiFile(folder + "/status", "off\n");
         wifiFile(folder + "/log", "");
         wifi.update(1000, false, true);
         wifi.finish();
@@ -290,6 +291,28 @@ void testTheCalls() {
         scans = 0;
         for (std::size_t at = 0; (at = again.find("scan\n", at)) != std::string::npos; ++at) ++scans;
         CHECK(scans == 3);
+        // Joining or joined: no more looking (a scan takes the radio off its channel for seconds: it
+        // spoils a join and stalls the page). Turned away (a wrong password): looked for again.
+        const auto scansIn = [&](std::uint32_t from, std::uint32_t to) {
+            wifiFile(folder + "/log", "");
+            for (std::uint32_t ms = from; ms < to; ms += 16) wifi.update(ms, true, true), wifi.finish();
+            const std::string text = wifiFileText(folder + "/log");
+            int n = 0;
+            for (std::size_t at = 0; (at = text.find("scan\n", at)) != std::string::npos; ++at) ++n;
+            return n;
+        };
+        wifiFile(folder + "/status", "joining Cafe\n");
+        CHECK(scansIn(14632, 14632 + 25000) == 0);
+        wifiFile(folder + "/status", "joined Cafe 192.168.1.7\n");
+        CHECK(scansIn(40000, 40000 + 25000) == 0);
+        CHECK(wifi.now().status.state == WifiState::Joined);
+        wifiFile(folder + "/status", "wrong-password Cafe\n");
+        CHECK(scansIn(70000, 70000 + 25000) >= 2);
+        // Joined with no list yet (a saved network joined by itself as the radio came on): one look.
+        wifi.down(), wifi.up(), wifi.finish();
+        wifiFile(folder + "/status", "joined Cafe 192.168.1.7\n");
+        wifi.status(), wifi.finish();
+        CHECK(scansIn(100000, 100000 + 25000) == 1);
     }
     {
         // A program that is not there, and one that fails: off, and no harm.

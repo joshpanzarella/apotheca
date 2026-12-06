@@ -1187,7 +1187,11 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   waits; a status or a scan already waiting is not asked twice); it touches only its own answers, under
   its lock, and the app thread reads a copy (`now()`). `Session::update` asks the status every second
   while the page is on, on every screen, and a scan at once and every 10 s while the row is up
-  (`wifiLooking`). **The password goes on the program's stdin, never its words, never a log**, and is
+  (`wifiLooking`). **No scan again while a network is being joined or is joined** (2026-12-06, the owner:
+  joining unsteady, the page not loading): a scan takes the radio off its channel for two to four seconds,
+  which can spoil a join's handshake or address, and stalls the page, and the NETWORK row is where the
+  address is read, so the player sits on it. Only the first look happens then (hold A needs a list);
+  a wrong password, NOT FOUND or OFF looks every 10 s as before. `wifi_test`. **The password goes on the program's stdin, never its words, never a log**, and is
   written over after. Hold A + UP / DOWN picks from the list as it was when A went down (a scan landing
   meanwhile moves nothing), let go joins: saved or open at once, else the keys in their PASSWORD mode
   (`passwordButton`: three sets of forty, X the next set, 8 to 63; the track name's keys are as they

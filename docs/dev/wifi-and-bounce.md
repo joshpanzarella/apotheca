@@ -34,6 +34,22 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   group of its own, read with `poll`), and the drain after an answer is a second and 64 KB at most. Its
   sockets are close-on-exec. **A song sent is checked by its first line only** (`isSongText`): parsing it
   there read the app's preset lists under the app thread's feet. `transfer_test` `testStopNeverWaits`.
+- **A quiet connection never holds the door** (2026-12-06, the owner: "page won't load"). Chrome and Safari open
+  spare connections and say nothing on them for seconds; the server took one connection at a time and waited
+  five seconds on each for its request, so the real request waited behind it (measured: 10.7 s behind two spares).
+  Now `serve` takes every connection as it comes and keeps it quiet (`kQuietMost` 16, `kQuietSeconds` 20, the
+  oldest let go first), and answers whichever speaks first (`serveOne`); requests are still answered one at a
+  time. The backlog is 16. `transfer_test` `testAnIdleConnectionDoesNotHoldTheDoor` (`transfer_test --idle` runs it
+  alone). **The files page asks for the list again** after 1, 2, 4 and 8 s before it says the handheld is not
+  answering (a weak WiFi drops a request now and then); not tried in a browser.
+- **The radio's power saving is off on our firmware** (the same day): `apotheca-wifi` runs `iw dev wlan0 set
+  power_save off` at `up` and at every join, and `/etc/modprobe.d/rtw88.conf` turns rtw88's deepest sleep off. A
+  sleeping 8821CS wakes late for a browser's request. **A saved network turned away is no longer deleted as a wrong
+  password**: only a join with a password just typed can be (`$run/typed`), since a weak signal turns a join away
+  the same way and wpa_supplicant tries again by itself. **A saved network joining by itself after `up` says
+  JOINING** (it said off, and a join asked over it began it again), and **a join of the network already joined
+  keeps the link**. On the firmware branch; in the card image from the next image build. Not run on the handheld
+  or under qemu yet.
 - **The chord packs are read again only when a pack is sent or deleted** (`Transfer::chordsReceived`),
   not for every file. **The WiFi page's address is asked of the system at most once a second**
   (`Session::transferAddress`), and at once after the server starts or stops (another PIN).
