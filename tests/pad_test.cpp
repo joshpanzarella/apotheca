@@ -200,7 +200,8 @@ void testPadUndo() {
     CHECK(rig.notes().used() == 0);
 }
 
-// A hold missed while hidden (X let go on another screen) ends nothing: length stays 1.
+// X let go on another screen: seen when the roll is back, it ends what X wrote, as long as X was held (it grew with
+// the playhead meanwhile; 2026-12-06, the 100 ms window that kept it a step long also dropped a slow pass's let-go).
 void testPadStaleHold() {
     Rig rig(TrackKind::Phazed);
     rig.arm();
@@ -212,12 +213,15 @@ void testPadStaleHold() {
     const int slot = findNote(rig.notes(), pitch);
     CHECK(slot >= 0);
     rig.session().view = View::Song;
-    rig.frames(20); // more than 100 ms elsewhere
+    rig.frames(60); // more than 100 ms elsewhere (and over two steps)
     rig.key(X, false);
     rig.frames(2);
     rig.session().view = View::Pattern;
     rig.frames(2);
-    if (slot >= 0) CHECK(rig.notes().notes[slot].length == 1.f);
+    const float length = slot >= 0 ? rig.notes().notes[slot].length : -1.f;
+    CHECK(length > 1.f && length <= 16.f);
+    rig.frames(30); // ended: it grows no more
+    if (slot >= 0) CHECK(rig.notes().notes[slot].length == length);
 }
 
 // The drum grid: X on empty writes a hit at the playhead; on a hit it only listens.
@@ -983,8 +987,9 @@ void testPadsSharedKeys() {
     CHECK(length(60) >= 2.f);
     CHECK(length(64) > length(60));
     CHECK(length(67) == length(64) && length(71) == length(64));
-    // The second pad pressed a step later: its shared keys are already sounding and written, so nothing is struck or
-    // written again (a second key-on would leave a voice the one key-off cannot end).
+    // The second pad pressed a step later: its shared keys are already sounding, so they are not struck again (a
+    // second key-on would leave a voice the one key-off cannot end); but they ARE written again, from here, for the new
+    // pad, the held pad's notes of them ending here (2026-12-06: the new chord was written without them).
     rig.key(Y, true);
     rig.frames(1);
     const int at = rig.project().playStep;
@@ -992,7 +997,7 @@ void testPadsSharedKeys() {
     const int before = rig.notes().used();
     rig.key(A, true);
     rig.frames(1);
-    CHECK(rig.notes().used() == before + 1); // Em's B alone: its E and G are C's, still held
+    CHECK(rig.notes().used() == before + 3); // Em whole: B, and E and G again from this step (C's end here)
     rig.key(Y, false);
     rig.key(A, false);
     rig.frames(1);

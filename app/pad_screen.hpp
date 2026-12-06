@@ -71,6 +71,7 @@ private:
         int track = -1;
         int count = 0; // melodic pads: its keys (a chord's several); drums need no let-go (one-shots ring)
         int pitches[kChordNotes] = {};
+        bool owns[kChordNotes] = {}; // its recording of each key is its own (a key shared goes to the pad pressed last)
         Uint32 since = 0;
     };
     Held held_[kPads];

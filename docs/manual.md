@@ -2035,6 +2035,13 @@ sixth of a step late; at OFF it sits where you played it. It goes on the same st
 after a take that wrote something, the line says **SEL+B: UNDO TAKE**. (The same goes for X on the grids and a USB
 keyboard: a take is a take, whatever played it.)
 
+**A note is as long as you hold it**, to the nearest step, up to the end of its bar: held across the loop's end, it
+runs to the bar's end. While you hold it, the roll already shows it as long as it has sounded. **Keys pressed
+together are one chord** (within about 35 ms of each other): they all land on the same step, the one the last of
+them lands on, so a chord played a little early for the 1 lands on the 1 whole. Playing a key again on a note of its
+own makes a new note there, and the earlier one ends where the new one starts. On CHORDS, changing chord while still
+holding the last one writes the new chord whole, notes the two share included.
+
 - **A drum track: the eight lanes, in order.** What is held sounds; with
   recording on (SET: RECORD ON, or **L3** here) and the song playing,
   each hit is written into the cell that is playing, on the step it was
