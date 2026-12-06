@@ -296,16 +296,26 @@ void PadsScreen::update(const Input& input, Uint32 nowMs) {
     stick(input);
 }
 
-// L3: RECORD, as on the grids (Session::recordKey). An empty track has nothing to write into.
+// L3: RECORD, as on the grids (Session::recordKey). An empty track has nothing to write into. A click of the stick
+// just before it was the stick tipping as it was pressed in: put back first, so the take is in the octave and
+// mode that were chosen.
 void PadsScreen::recordKey() {
+    if (clicked_.made && clicked_.track == project_.track && nowMs_ - clicked_.atMs <= kClickBeforeL3Ms) {
+        TrackData& track = project_.current();
+        track.padPlay = clicked_.padPlay, track.padPage = clicked_.padPage, track.padOctave = clicked_.padOctave;
+    }
+    clicked_.made = false;
     if (project_.current().kind != TrackKind::None) session_.recordKey(true);
 }
 
-void PadsScreen::watchStick(const Input& input) {
+void PadsScreen::watchStick(const Input& input, Uint32 nowMs) {
+    nowMs_ = nowMs;
     const StickAxes s = stickAxes(input.stickX(), input.stickY());
-    const bool pushed = s.x != 0.f || s.y != 0.f;
-    stickClick_ = pushed && !stickPushed_;
-    stickPushed_ = pushed;
+    const float most = std::fabs(s.x) > std::fabs(s.y) ? std::fabs(s.x) : std::fabs(s.y);
+    if (most == 0.f) stickArmed_ = true; // back in the middle (the dead zone is Input's)
+    if (input.held(Button::L3)) stickArmed_ = false, stickClick_ = false; // pressed in: nothing it tips counts
+    stickClick_ = stickArmed_ && most >= kStickFirm;
+    if (stickClick_) stickArmed_ = false;
 }
 
 // The stick on a synth track: LEFT / RIGHT the PLAY mode, UP / DOWN the octave, each a choice: one click a push,
@@ -317,6 +327,8 @@ void PadsScreen::stick(const Input& input) {
     const StickAxes s = stickAxes(input.stickX(), input.stickY());
     TrackData& track = project_.current();
     if (!click || !isSynth(track.kind)) return;
+    clicked_.made = true, clicked_.track = project_.track, clicked_.atMs = nowMs_;
+    clicked_.padPlay = track.padPlay, clicked_.padPage = track.padPage, clicked_.padOctave = track.padOctave;
     if (std::fabs(s.x) >= std::fabs(s.y)) {
         // The walk: NOTES, CHORDS' pages one by one (1-8, 9-16 ...: the pack's), CHORD NOTES; stopping at the ends.
         const PadSetup setup = setupOf(track);

@@ -45,8 +45,15 @@ public:
     void update(const Input& input, Uint32 nowMs) override;
     void draw(SDL_Renderer* renderer, const Fonts& fonts) const override;
     void pollReleases(const Input& input, Uint32 nowMs); // held pads let go, on this tab or another
-    void watchStick(const Input& input);                 // every frame, on this tab or another: a push already made
+    void watchStick(const Input& input, Uint32 nowMs);   // every frame, on this tab or another: a push already made
                                                          // when PADS comes up is no click
+
+    // L3 is the stick pressed in, and pressing it can tip the stick (2026-12-06, the owner: a take began an
+    // octave up). So a click needs a FIRM push (kStickFirm of the way, past the dead zone), nothing the stick
+    // does while L3 is held counts (it must come back to the middle first), and a click made in the last
+    // kClickBeforeL3Ms before L3 is put back as L3 goes down.
+    static constexpr float kStickFirm = 0.6f;
+    static constexpr Uint32 kClickBeforeL3Ms = 400;
 
     static constexpr int kPads = 8;
     int padPitch(int pad) const;              // a melodic pad's lowest key (-1: silent)
@@ -74,8 +81,16 @@ private:
         Uint32 since = 0;
     };
     Held held_[kPads];
-    bool stickPushed_ = false; // the stick is away from the middle (as of this frame: watchStick)
-    bool stickClick_ = false;  // ...and it left the middle this frame: one click, if PADS is up
+    bool stickArmed_ = true;   // the stick has been in the middle since its last click (watchStick)
+    bool stickClick_ = false;  // ...and was pushed firmly this frame: one click, if PADS is up
+    Uint32 nowMs_ = 0;         // as of watchStick
+    struct Clicked {           // the last click, and what it changed: put back by an L3 just after it
+        bool made = false;
+        int track = -1;
+        Uint32 atMs = 0;
+        std::uint8_t padPlay = 0, padPage = 0;
+        std::int8_t padOctave = 0;
+    } clicked_;
 };
 
 } // namespace apotheca

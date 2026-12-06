@@ -1157,6 +1157,66 @@ void testPadsModeIsNotUndone() {
     CHECK(rig.project().tracks[1].padPlay == kPadChords && rig.project().tracks[1].padOctave == 5); // ...the pads did not
 }
 
+// L3 is the stick pressed in, and pressing it tips the stick (owner, 2026-12-06: a take began an octave up). A light
+// tip is no click; a click just before L3 is put back as L3 goes down; nothing the stick does while L3 is held counts.
+void testPadsStickGuardsL3() {
+    Rig rig(TrackKind::Phazed);
+    rig.app.session().view = View::Pads;
+    rig.frames(2);
+    TrackData& t = rig.project().tracks[1];
+    Session& session = rig.session();
+    const auto axisY = [&](float v) { // the stick's up / down, as the handheld sends it (up is negative)
+        SDL_Event event = {};
+        event.type = SDL_CONTROLLERAXISMOTION;
+        event.caxis.axis = SDL_CONTROLLER_AXIS_LEFTY;
+        event.caxis.value = static_cast<Sint16>(v * 32767.f);
+        ButtonEvent press;
+        if (rig.input.handle(event, press)) rig.app.onButton(press, rig.input);
+    };
+    const int start = t.padOctave;
+    // A light tip (past the dead zone, short of firm): nothing.
+    axisY(-0.4f), rig.frames(5), axisY(0.f), rig.frames(2);
+    CHECK(t.padOctave == start);
+    // A firm push: one click.
+    axisY(-0.9f), rig.frames(3), axisY(0.f), rig.frames(2);
+    CHECK(t.padOctave == start + 1);
+    // ...and L3 a moment after (the push WAS the stick tipping as it went in): put back, and the take begins.
+    rig.frames(5);
+    rig.key(L3, true);
+    CHECK(t.padOctave == start && session.midiRecording() && rig.project().playing);
+    rig.frames(2);
+    rig.key(L3, false);
+    rig.frames(2);
+    CHECK(t.padOctave == start);
+    // The tip in the same frame as L3 (seen, not acted on yet): never acted on.
+    rig.tap(L3); // (disarmed, playing on)
+    axisY(-0.9f), rig.frames(1);
+    rig.key(L3, true);
+    rig.frames(3);
+    CHECK(t.padOctave == start && session.midiRecording());
+    // Pushed while L3 is held, and still pushed when it is let go: nothing until the stick is back in the middle.
+    rig.key(L3, false);
+    rig.frames(3);
+    CHECK(t.padOctave == start);
+    axisY(0.f), rig.frames(2);
+    axisY(-0.9f), rig.frames(2), axisY(0.f), rig.frames(2);
+    CHECK(t.padOctave == start + 1);
+    // Pushed from the middle while L3 is held: nothing, then or after.
+    rig.frames(40); // (the click above long past: L3 keeps it)
+    rig.key(L3, true);
+    rig.frames(2);
+    axisY(-0.9f), rig.frames(3), axisY(0.f), rig.frames(2);
+    rig.key(L3, false);
+    rig.frames(2);
+    CHECK(t.padOctave == start + 1);
+    // A click long enough before L3 (more than kClickBeforeL3Ms) was meant: kept.
+    axisY(-0.9f), rig.frames(2), axisY(0.f), rig.frames(2);
+    CHECK(t.padOctave == start + 2);
+    rig.frames(40);
+    rig.tap(L3);
+    CHECK(t.padOctave == start + 2);
+}
+
 // L3 on PADS (owner, 2026-12-05: "the stick click to be record wherever there is a record function"; it was a held
 // START). START plays and stops on its press, with no hold to wait for. L3 from stopped: RECORD for this take and
 // then the song plays; L3 while playing arms or disarms, playing on.
@@ -1500,6 +1560,7 @@ int main() {
     testPadPlaySongFile();
     testPadsModeIsNotUndone();
     testPadsL3Records();
+    testPadsStickGuardsL3();
     testL3RecordsOnTheGrids();
     testPadsRecordLine();
     testPadsTakeUndoesWhole();

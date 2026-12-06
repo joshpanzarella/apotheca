@@ -1285,6 +1285,12 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     A B X Y and the D-pad are the pads, L1 / R1 the track, L2 / R2 the tabs, START plays, SEL is whole-song,
     L3 is RECORD (below). `watchStick` runs every frame from the App, so a push made on another tab and
     still held when PADS comes up is no click. Nothing on drums.
+  - **L3 is the stick pressed in, and pressing it tips the stick** (owner, 2026-12-06: a take began an octave up, the
+    octave moved by the press). So a click needs a FIRM push (`kStickFirm`, 0.6 of the way past the dead zone); a
+    click made in the last `kClickBeforeL3Ms` (400 ms) before L3 is put back as L3 goes down (mode, page and octave),
+    and the take begins in what was chosen; nothing the stick does while L3 is held counts, and it must come back to
+    the middle after. A click longer before L3 is kept. `pad_test` `testPadsStickGuardsL3`. Not tried on the
+    handheld: whether 0.6 is firm enough, and not too firm.
   - **The octave**: OCT 0 to the highest where every pad's every key is on the roll (C0..C8); one kept past it
     plays at the highest (`padOctave`), and a step of the walk keeps the octave heard. A silent pad is no bar. OCT 4
     always fits but for CHORD NOTES of a pack's widest voicing (Hearth's Em over two octaves, from B), which starts
