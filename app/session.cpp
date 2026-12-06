@@ -427,6 +427,7 @@ void Session::update(Uint32 nowMs) {
     }
     readPlayhead();
     writePending(); // hits and keys played in a step's second half, for the step that has now begun
+    growRecordings(); // ...and the notes held, as long as they have sounded
     // AT END STOP: the engine has stopped the playing it was last sent, by itself, at the song's end.
     if (project.playing && playsSent_ != 0 && engine.songEnded() == playsSent_) project.playing = false;
     if (takeOnly_ && !project.playing) setMidiRecording(false); // L3's take ends however it stopped (its end, a load)
@@ -1983,6 +1984,24 @@ void Session::readPlayhead() {
             break;
         }
     }
+    // Where the song is in steps, running on across bars (the chord window's clock: chordKey). A COUNT IN's steps
+    // count up to the song's 0; a bar left is counted to its end.
+    if (project.playStep < 0) {
+        songStepsKnown_ = false;
+        if (where_.countLeft >= 0) songSteps_ = -static_cast<double>(where_.countLeft + 1) + where_.part;
+        else chord_.on = false; // stopped: no chord runs on into the next playing
+        return;
+    }
+    const float pos = static_cast<float>(project.playStep) + where_.part;
+    const bool sameBar = songStepsKnown_ && project.playScene == songStepsScene_ && project.playBar == songStepsBar_ &&
+                         project.playRepeat == songStepsRepeat_ && project.playPass == songStepsPass_ && pos >= songStepsPos_;
+    if (!songStepsKnown_) songSteps_ = pos; // (after a COUNT IN's steps, which ended at 0)
+    else if (sameBar) songSteps_ += pos - songStepsPos_;
+    else songSteps_ += (songStepsBarLen_ - songStepsPos_ > 0.f ? songStepsBarLen_ - songStepsPos_ : 0.f) + pos;
+    songStepsKnown_ = true;
+    songStepsScene_ = project.playScene, songStepsBar_ = project.playBar, songStepsRepeat_ = project.playRepeat, songStepsPass_ = project.playPass;
+    songStepsPos_ = pos;
+    songStepsBarLen_ = project.playScene >= 0 ? static_cast<float>(project.barSteps(project.playScene, project.playBar)) : 16.f;
 }
 
 int Session::playScene() const {

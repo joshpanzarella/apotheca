@@ -1663,11 +1663,13 @@ void NoteScreen::update(const Input& input, Uint32 nowMs) {
     if (!input.held(Button::B)) erasing_ = false;
     if (!input.held(Button::R1)) carrying_ = Carry::Nothing;
     if (!input.held(Button::R1)) copyBarArmed_ = false;
-    if (xHeldCount_ > 0) { // X let go ends what it wrote, as a key's let-go does (a hold missed while hidden ends nothing)
+    if (xHeldCount_ > 0) { // X let go ends what it wrote, as a key's let-go does
+        // However long since this screen last saw X held (2026-12-06): a 100 ms window here dropped the let-go of a
+        // slow pass, and the note stayed a step long. A held note grows with the playhead (Session::growRecording) to
+        // its bar's end at most, so a let-go seen late, after another tab, writes what was held, never more than a bar.
         if (input.held(Button::X)) xHeldSinceMs_ = nowMs;
         else {
-            if (xHeldSinceMs_ == 0 || nowMs - xHeldSinceMs_ <= 100)
-                for (int i = 0; i < xHeldCount_; ++i) session_.padNoteOff(xHeldPitches_[i]);
+            for (int i = 0; i < xHeldCount_; ++i) session_.padNoteOff(xHeldPitches_[i]);
             xHeldCount_ = 0;
         }
     }

@@ -19,7 +19,6 @@ namespace {
 
 constexpr int kPadsTop = 34, kPadGap = 8, kPadCols = 4, kPadRows = 2; // (64 until 2026-12-02: owner, "a solid amount of blank space above the pads")
 constexpr float kPadLevel = kPlacedLevel; // as loud as X's key (project.hpp)
-constexpr Uint32 kLetGoWindowMs = 100;    // a let-go missed while hidden ends no note (the roll's X)
 constexpr float kSymbolPart = 0.13f;      // a melodic pad's symbol reaches this part of the pad's height from its middle
 
 // Pads 1 to 4 are Y, X, A, B and 5 to 8 LEFT, UP, RIGHT, DOWN: both diamonds round the same way from the left
@@ -233,9 +232,23 @@ void PadsScreen::pressPad(int pad, Button b) {
     const int here = slot ? static_cast<int>(slot - held_) : -1;
     // Every key of a chord at the pad's one level, as a chord on the roll plays (ChordEvent::velocity). A key another
     // held pad already sounds is left to it: it is not struck twice, and its let-go waits for the last pad to go.
+    // RECORDING is the pad's own, though (2026-12-06: C held, then Em, lost Em's E and G): a key shared with a pad
+    // still held is written again for this pad, from here (its note before ends here), and this pad owns it: only
+    // the owner's let-go ends what is written.
+    bool owns[kChordNotes] = {};
     for (int k = 0; k < sound.count; ++k) {
         const int pitch = sound.pitches[k];
-        if (sounding(project_.track, pitch, here)) continue;
+        owns[k] = true;
+        if (sounding(project_.track, pitch, here)) {
+            for (int i = 0; i < kPads; ++i) {
+                Held& other = held_[i];
+                if (i == here || other.button == Button::None || other.track != project_.track) continue;
+                for (int j = 0; j < other.count; ++j)
+                    if (other.pitches[j] == pitch) other.owns[j] = false;
+            }
+            session_.padNoteOn(pitch, kPadLevel);
+            continue;
+        }
         Command c;
         c.type = Command::NoteOn;
         c.track = project_.track;
@@ -249,7 +262,7 @@ void PadsScreen::pressPad(int pad, Button b) {
         slot->button = b;
         slot->track = project_.track;
         slot->count = sound.count;
-        for (int k = 0; k < sound.count; ++k) slot->pitches[k] = sound.pitches[k];
+        for (int k = 0; k < sound.count; ++k) slot->pitches[k] = sound.pitches[k], slot->owns[k] = owns[k];
     }
 }
 
@@ -258,6 +271,9 @@ void PadsScreen::releasePad(int slot, Uint32 nowMs) {
     if (h.button == Button::None) return;
     for (int k = 0; k < h.count; ++k) {
         const int pitch = h.pitches[k];
+        // Let go: what this pad wrote ends, however long the pass that saw it (a 100 ms window here once dropped
+        // the let-go of a slow pass, and the note stayed a step long).
+        if (h.owns[k]) session_.padNoteOff(pitch);
         if (sounding(h.track, pitch, slot)) continue; // another held pad still holds it
         Command c;
         c.type = Command::NoteOff;
@@ -265,8 +281,8 @@ void PadsScreen::releasePad(int slot, Uint32 nowMs) {
         c.a = pitch;
         c.e = 1;
         engine_.send(c);
-        if (h.since == 0 || nowMs - h.since <= kLetGoWindowMs) session_.padNoteOff(pitch);
     }
+    (void)nowMs;
     h = Held();
 }
 

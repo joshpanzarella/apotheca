@@ -1108,6 +1108,7 @@ void Session::padNoteOn(int pitch, float velocity) {
     if (frozenLocked(project.track)) { say("UNFREEZE FIRST"); return; }
     float nudge = 0.f;
     const Lands lands = pressLands(&nudge);
+    chordKey(pitch, velocity, nudge, lands); // (may move the chord's keys before it: they land with this one)
     if (lands == kLandsNowhere) return;
     if (lands == kLandsNext) { // (pendingStep -1 in a COUNT IN: written on the song's step 1, once it begins)
         Recording& rec = recordingNote_[pitch];
@@ -1120,14 +1121,62 @@ void Session::padNoteOn(int pitch, float velocity) {
     writeNoteOn(project.track, pitch, velocity, nudge);
 }
 
+void Session::chordKey(int pitch, float velocity, float nudge, Lands lands) {
+    const int scene = project.playScene >= 0 ? project.playScene : project.scene;
+    const float bpm = project.barTempoNow(scene, project.playStep >= 0 ? project.playBar : 0);
+    const double window = kChordWindowMs / (60000.0 / ((bpm > 0.f ? bpm : 120.f) * 4.0)); // in steps
+    const bool same = chord_.on && chord_.track == project.track && songSteps_ >= chord_.at && songSteps_ - chord_.at <= window;
+    if (!same) { // a new chord: this key its first
+        chord_ = Chord();
+        chord_.on = true, chord_.track = project.track, chord_.at = songSteps_;
+        chord_.lands = lands, chord_.step = project.playStep, chord_.scene = project.playScene;
+    } else if (lands == kLandsNext && chord_.lands != kLandsNext) {
+        // This key lands later than the chord's first ones: they go with it. Those written on this step come off it
+        // and wait for the next (as this key does); those the COUNT IN let fall wait for the song's 1 too.
+        const bool written = chord_.lands == kLandsNow && chord_.step == project.playStep && chord_.scene == project.playScene;
+        if (written || chord_.lands == kLandsNowhere) {
+            for (int i = 0; i < chord_.count; ++i) {
+                const int p = chord_.pitches[i];
+                Recording& rec = recordingNote_[p];
+                if (written) { // (only the note this chord wrote: a key whose write found its bar full is left)
+                    if (!rec.on || rec.track != project.track) continue;
+                    NoteEvent& note = project.tracks[rec.track].notes[rec.scene][rec.bar].notes[rec.slot];
+                    if (note.pitch != p || note.velocity <= 0.f || note.step != chord_.step) continue;
+                    note = NoteEvent();
+                    rec.on = false;
+                    sendNoteBar(rec.track, rec.scene, rec.bar);
+                }
+                if (!rec.pending) ++pendingNotes_;
+                rec.pending = true, rec.letGo = false;
+                rec.track = project.track, rec.pendingStep = project.playStep, rec.pendingScene = project.playScene;
+                rec.velocity = chord_.velocities[i], rec.nudge = nudge;
+            }
+            chord_.lands = kLandsNext, chord_.step = project.playStep, chord_.scene = project.playScene;
+        }
+    }
+    if (chord_.count < 16) {
+        chord_.pitches[chord_.count] = pitch, chord_.velocities[chord_.count] = velocity, chord_.nudges[chord_.count] = nudge;
+        ++chord_.count;
+    }
+}
+
 void Session::writeNoteOn(int t, int pitch, float velocity, float nudge) {
     const int scene = project.playScene, step = project.playStep;
     if (scene < 0 || step < 0 || t < 0 || t >= project.trackCount()) return;
     TrackData& track = project.tracks[t];
     if (!isSynth(track.kind)) return;
+    if (recordingNote_[pitch].on) growRecording(pitch, true); // still held (a second pad, a key struck again): it ends here
     const int bar = project.cellBarPlaying(t); // the bar playing: the FILL's, where it plays
     NotePattern& pattern = track.notes[scene][bar];
-    int slot = pattern.at(pitch, step);
+    // A key struck again on a note of its own already there: that note if it STARTS here (played over again); one
+    // begun before and still sounding here ends here, and this one is new (it was moved here and cut to a step).
+    int slot = -1;
+    for (int i = 0; i < kMaxNotes; ++i) {
+        NoteEvent& n = pattern.notes[i];
+        if (n.velocity <= 0.f || n.pitch != pitch) continue;
+        if (n.step == step) slot = i;
+        else if (n.step < step && static_cast<float>(step) < static_cast<float>(n.step) + n.length) n.length = static_cast<float>(step - n.step);
+    }
     if (slot < 0) slot = pattern.used() < kMaxNotes ? pattern.freeSlot() : -1;
     if (slot < 0) return; // the bar is full
     NoteEvent& note = pattern.notes[slot];
@@ -1143,12 +1192,53 @@ void Session::writeNoteOn(int t, int pitch, float velocity, float nudge) {
     rec.bar = bar;
     rec.slot = slot;
     rec.startedAt = bar * kSteps + step;
+    rec.songBar = project.playBar, rec.repeat = project.playRepeat, rec.pass = project.playPass;
+    rec.reached = static_cast<float>(step) + where_.part;
     sendNoteBar(t, scene, bar);
+}
+
+void Session::growRecording(int pitch, bool letGo) {
+    Recording& rec = recordingNote_[pitch];
+    if (!rec.on) return;
+    if (rec.track < 0 || rec.track >= project.trackCount()) {
+        rec.on = false;
+        return;
+    }
+    TrackData& track = project.tracks[rec.track];
+    NoteEvent& note = track.notes[rec.scene][rec.bar].notes[rec.slot];
+    if (note.velocity <= 0.f || note.pitch != pitch) { // deleted, or the slot taken, meanwhile: nothing to grow
+        rec.on = false;
+        return;
+    }
+    const float most = static_cast<float>(kSteps - note.step); // to its bar's end at most
+    bool ends = letGo;
+    if (project.playing && project.playStep >= 0) {
+        const bool here = project.playScene == rec.scene && project.playBar == rec.songBar && project.playRepeat == rec.repeat &&
+                          project.playPass == rec.pass && project.cellBarPlaying(rec.track) == rec.bar;
+        const float at = static_cast<float>(project.playStep) + where_.part;
+        if (!here || at < rec.reached) rec.reached = static_cast<float>(kSteps), ends = true; // its bar is over: held to its end
+        else rec.reached = at;
+    }
+    // Let go: to the nearest step. Still held: as far as it has sounded, so a let-go never seen leaves it as long as
+    // it was held, not a step long (and the next time round plays it so).
+    const float held = rec.reached - static_cast<float>(note.step);
+    float length = ends ? std::floor(held + 0.5f) : std::ceil(held);
+    length = length < 1.f ? 1.f : (length > most ? most : length);
+    if (ends) rec.on = false;
+    if (length == note.length) return;
+    if (frozenLocked(rec.track)) unfreeze(rec.track); // frozen while held: the lengthening is heard live
+    note.length = length;
+    sendNoteBar(rec.track, rec.scene, rec.bar);
+}
+
+void Session::growRecordings() {
+    for (int pitch = 0; pitch < 128; ++pitch)
+        if (recordingNote_[pitch].on) growRecording(pitch, false);
 }
 
 void Session::padNoteOff(int pitch) {
     if (pitch < 0 || pitch > 127) return;
-    // Let go: the recorded note is as long as it was held, in whole steps, to the end of its bar at most.
+    // Let go: the recorded note is as long as it was held, to the nearest step, to the end of its bar at most.
     // Ungated (as MIDI's was): letting go finishes a note started while armed, however it is now.
     Recording& rec = recordingNote_[pitch];
     if (rec.pending) { // let go before its step began: written as a step long, then
@@ -1156,20 +1246,8 @@ void Session::padNoteOff(int pitch) {
         return;
     }
     if (!rec.on) return;
-    if (frozenLocked(rec.track)) unfreeze(rec.track); // frozen while held: the lengthening is heard live
-    rec.on = false;
-    TrackData& track = project.tracks[rec.track];
-    NoteEvent& note = track.notes[rec.scene][rec.bar].notes[rec.slot];
-    if (note.velocity > 0.f && note.pitch == pitch) {
-        const int scene = project.playScene, step = project.playStep;
-        const int bars = track.bars[rec.scene];
-        const int all = bars * kSteps, now = scene == rec.scene && step >= 0 ? project.cellBarPlaying(rec.track) * kSteps + step : rec.startedAt;
-        int held = ((now - rec.startedAt) % all + all) % all;
-        if (held < 1) held = 1;
-        if (held > kSteps - note.step) held = kSteps - note.step;
-        note.length = static_cast<float>(held);
-        sendNoteBar(rec.track, rec.scene, rec.bar);
-    }
+    readPlayhead(); // where the engine is NOW (the frame's copy is up to a frame behind)
+    growRecording(pitch, true);
 }
 
 void Session::padDrumHit(int lane, float velocity) {

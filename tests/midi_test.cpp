@@ -341,10 +341,12 @@ void testRecordingASynth() {
     // ...and as long as the key was held, once it is let go.
     rig.render(3 * kStep);
     rig.frames(1);
-    CHECK(rig.project().playStep == 5 && bar.notes[slot].length == 1.f);
+    // (While held it is as long as it has sounded, into its fourth step: 2026-12-06, a held note grows with the
+    // playhead, so a let-go never seen leaves it as long as it was held.)
+    CHECK(rig.project().playStep == 5 && bar.notes[slot].length == 4.f);
     rig.keys.off(67);
-    CHECK(rig.heard([&] { return bar.notes[slot].length != 1.f; }));
-    CHECK(bar.notes[slot].length == 3.f);
+    CHECK(rig.heard([&] { return bar.notes[slot].length != 4.f; }));
+    CHECK(bar.notes[slot].length == 3.f); // let go: to the nearest step
     // The engine has the length too: a bar played from the top sounds through
     // the note's third step, where a one-step note would have died away.
     {
@@ -430,8 +432,9 @@ void testAKeyHeldThroughNextScene() {
     rig.render(3 * kStep);
     rig.frames(1);
     CHECK(rig.project().playScene == 1 && rig.project().playStep == 5);
+    CHECK(track.notes[1][0].notes[slot].length == 4.f); // (held: as long as it has sounded)
     rig.keys.off(67);
-    CHECK(rig.heard([&] { return track.notes[1][0].notes[slot].length != 1.f; }));
+    CHECK(rig.heard([&] { return track.notes[1][0].notes[slot].length != 4.f; }));
     CHECK(track.notes[1][0].notes[slot].length == 3.f && track.notes[0][0].notes[slot].length == 1.f);
 }
 
