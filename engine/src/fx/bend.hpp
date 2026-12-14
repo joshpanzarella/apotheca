@@ -300,9 +300,9 @@ struct ShaperT {
         return most;
     }
 
-private:
     // Up to the inner rate: {L, R, L, R...} in time. Twice: one stage pair on {l, r, l, r} (halfband.hpp's two
     // chains, side by side). Four times: each of those two points again through the inner pair, one after the other.
+    // (Public for CROSS, which joins two waves up there: cross.cpp.)
     static void up(float l, float r, float* p, BendF4* x, BendF4* y, BendF4* x2, BendF4* y2) {
         const BendF4 two = bendStage(bendStage(BendF4{l, r, l, r}, x[0], y[0], upK(0)), x[1], y[1], upK(1));
         if (Times == 2) {
@@ -327,6 +327,8 @@ private:
         const BendF4 a = bendStage(bendStage(two, x[0], y[0], downK(0)), x[1], y[1], downK(1));
         outL = 0.5f * (a[0] + a[2]), outR = 0.5f * (a[1] + a[3]);
     }
+
+private:
     void centre(float& l, float& r, float keep) {
         dcOut[0] = l - dcIn[0] + keep * dcOut[0], dcIn[0] = l, l = dcOut[0];
         dcOut[1] = r - dcIn[1] + keep * dcOut[1], dcIn[1] = r, r = dcOut[1];

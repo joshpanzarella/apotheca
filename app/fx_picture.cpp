@@ -431,6 +431,17 @@ void wavePicture(SDL_Renderer* r, const Plot& p, const Settings& s) {
         };
         break;
     }
+    case EffectKind::Cross: {
+        // The sound joined with the tone by the engine's own sums, at the level it joins at (0.7) and given back.
+        const float cycles = 5.f + 14.f * s("PITCH", 0.5f);
+        float shown[kEffectParams];
+        for (int i = 0; i < kEffectParams; ++i) shown[i] = held(s.shown[i]);
+        bent = [=](float t) {
+            const float v = crossJoined(shown, 0.7f * std::sin(2.f * kPi * 2.f * t), std::sin(2.f * kPi * cycles * t)) * (loud / 0.7f);
+            return v > 1.f ? 1.f : (v < -1.f ? -1.f : v);
+        };
+        break;
+    }
     case EffectKind::Wear: {
         const float wow = s("WOW", 0.3f), dirt = s("DIRT", 0.3f), drops = s("DROPS", 0.f);
         bent = [=](float t) {

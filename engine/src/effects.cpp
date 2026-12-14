@@ -60,6 +60,7 @@ const EffectInfo* const kTable[kEffectKinds] = {
     &fx::kMasterInfo,  // 36
     &fx::kInvolutionInfo, // 37 (phone only)
     &fx::kResonatorInfo, // 38
+    &fx::kCrossInfo,   // 39
 };
 
 // The order a player meets them in: the families in EffectFamily's order, and
@@ -82,6 +83,7 @@ const EffectKind kAll[] = {
     EffectKind::Fuzz,     //         FUZZ
     EffectKind::Crush,    // CRUSH:  CRUSH
     EffectKind::Ring,     //         RING
+    EffectKind::Cross,    //         CROSS
     EffectKind::Wear,     //         WEAR
     EffectKind::Chorus,   // MOD:    CHORUS
     EffectKind::Flanger,  //         FLANGER

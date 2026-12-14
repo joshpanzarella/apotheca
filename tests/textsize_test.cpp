@@ -2567,7 +2567,7 @@ void testTheListOfEffectsHoldsTheLaterTypes() {
     const std::vector<std::vector<std::string>> later = {
         {"filter", "comb", "resonator", "vowel", "eq", "band", "wah"},
         {"drive", "saturate", "fold", "fuzz"},
-        {"crush", "ring", "wear"},
+        {"crush", "ring", "cross", "wear"},
         {"chorus", "flanger", "ensemble", "phaser", "tremolo", "pitch"},
         {"clean", "tape", "ping", "dub", "reverse", "stutter"},
         {"room", "hall", "spring", "plate", "bloom", "shimmer"},

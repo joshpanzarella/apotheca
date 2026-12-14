@@ -92,5 +92,10 @@ branch `jx3p`; each batch's "what it learned" is there. The owner's calls
       - **RESONATOR** (the modal resonator), a FILTER type after COMB: **built 2026-12-14**. PITCH, STRETCH, DECAY,
         MIX; 60 partials, as loud as it came in. **Nobody has heard it; not run on the handheld** (0.21% of a desk
         core). Open to the owner: brightness and the strike's place fixed (no TONE), the width, DECAY 50 ms to 30 s.
-      - A cross-modulator (Warps), a CRUSH type: next.
-      - A granular texture (Clouds / Beads), a DELAY type: after it.
+      - **CROSS** (the cross-modulator), a CRUSH type after RING: **built 2026-12-14**. PITCH (a tone, C2 to C6),
+        ALGORITHM (BLEND, FOLD, DIODE, RING, GLITCH, COMPARE, a smooth sweep; between two it reads F-D 40%), TIMBRE,
+        MIX; at four times the rate, joined at one level and given back at the sound's own. **Nobody has heard it; not
+        run on the handheld** (about 0.3 to 0.55% of a desk core). Open to the owner: the name, the joins' names (GLITCH
+        for the module's XOR), the tone a sine only, joined at one level (the module's is not), the tone's fade of
+        about a second after a hit, the vocoder left out.
+      - A granular texture (Clouds / Beads), a DELAY type: next.

@@ -501,7 +501,7 @@ static void testTheTable() {
     CHECK(effectChoices(EffectKind::Filter, -1) == 0 && effectChoices(EffectKind::Filter, 4) == 0 && effectChoices(EffectKind::None, 0) == 0);
     CHECK(effectChoices(static_cast<EffectKind>(77), 0) == 0);
     // The list as it is today, in its seven families (FILTER, DRIVE, CRUSH, MOD, DELAY, REVERB, LEVEL), the types of a family side by side.
-    static const EffectKind list[] = {EffectKind::None, EffectKind::Filter, EffectKind::Comb, EffectKind::Resonator, EffectKind::Vowel, EffectKind::Eq, EffectKind::Band, EffectKind::Wah, EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Crush, EffectKind::Ring, EffectKind::Wear, EffectKind::Chorus, EffectKind::Flanger, EffectKind::Ensemble, EffectKind::Phaser, EffectKind::Tremolo, EffectKind::Pitch, EffectKind::Delay, EffectKind::Tape, EffectKind::Ping, EffectKind::Dub, EffectKind::Reverse, EffectKind::Stutter, EffectKind::Reverb, EffectKind::Hall, EffectKind::Spring, EffectKind::Plate, EffectKind::Bloom, EffectKind::Shimmer, EffectKind::Comp, EffectKind::Duck, EffectKind::Limiter, EffectKind::Snap, EffectKind::Master};
+    static const EffectKind list[] = {EffectKind::None, EffectKind::Filter, EffectKind::Comb, EffectKind::Resonator, EffectKind::Vowel, EffectKind::Eq, EffectKind::Band, EffectKind::Wah, EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Crush, EffectKind::Ring, EffectKind::Cross, EffectKind::Wear, EffectKind::Chorus, EffectKind::Flanger, EffectKind::Ensemble, EffectKind::Phaser, EffectKind::Tremolo, EffectKind::Pitch, EffectKind::Delay, EffectKind::Tape, EffectKind::Ping, EffectKind::Dub, EffectKind::Reverse, EffectKind::Stutter, EffectKind::Reverb, EffectKind::Hall, EffectKind::Spring, EffectKind::Plate, EffectKind::Bloom, EffectKind::Shimmer, EffectKind::Comp, EffectKind::Duck, EffectKind::Limiter, EffectKind::Snap, EffectKind::Master};
     CHECK(effectListSize() == static_cast<int>(sizeof list / sizeof list[0]));
     for (int i = 0; i < effectListSize(); ++i) CHECK(effectAt(i) == list[i]);
     // ...and the families in EffectFamily's order, so a family is never in two pieces (the list a player picks from has each once).
@@ -514,7 +514,7 @@ static void testTheTable() {
     CHECK(static_cast<int>(EffectKind::Flanger) == 24 && static_cast<int>(EffectKind::Ensemble) == 25 && static_cast<int>(EffectKind::Phaser) == 26 && static_cast<int>(EffectKind::Tremolo) == 27);
     CHECK(static_cast<int>(EffectKind::Dub) == 28 && static_cast<int>(EffectKind::Reverse) == 29 && static_cast<int>(EffectKind::Stutter) == 30);
     CHECK(static_cast<int>(EffectKind::Bloom) == 31 && static_cast<int>(EffectKind::Shimmer) == 32);
-    CHECK(static_cast<int>(EffectKind::Resonator) == 38);
+    CHECK(static_cast<int>(EffectKind::Resonator) == 38 && static_cast<int>(EffectKind::Cross) == 39);
     CHECK(std::string(effectInfo(EffectKind::Hall).word) == "hall" && effectFromWord("hall") == EffectKind::Hall);
     CHECK(std::string(effectInfo(EffectKind::Plate).word) == "plate" && effectFromWord("plate") == EffectKind::Plate && effectInfo(EffectKind::Plate).family == EffectFamily::Reverb);
     CHECK(effectInfo(EffectKind::Hall).family == EffectFamily::Reverb && effectChoices(EffectKind::Hall, 0) == 0 && effectChoices(EffectKind::Hall, 1) == 0);
@@ -841,7 +841,8 @@ static void testEveryEffect() {
         //   SHIMMER SHIMMER 1.1   DECAY 1.2       TONE 1.2    MIX 3.3        1.3  (its octaves of the sine come and go as DECAY moves; held
         //                                                 still at MIX full they are 3.5: the 16-line one's octaves are louder)
         //   RESONATOR PITCH 0.99  STRETCH 0.80    DECAY 0.56  MIX 1.00       0.51 (C3's partials are not on a 100 Hz sine: a quiet ring)
-        // (FOLD, FUZZ, RING, WEAR and LIMITER's GAIN: their own tests hold each turn to no rougher than held
+        //   CROSS   PITCH 17.3    ALGORITHM 98.1  TIMBRE 6.61 MIX 5.36       5.54 (a C4 tone joined with the sine; GLITCH crosses their bits)
+        // (FOLD, FUZZ, RING, CROSS, WEAR and LIMITER's GAIN: their own tests hold each turn to no rougher than held
         // still where the turn ends.)
         static const double today[kEffectKinds][kEffectParams + 1] = {
             {0, 0, 0, 0, 0},
@@ -883,6 +884,7 @@ static void testEveryEffect() {
             {1.41, 1.41, 1.77, 1.41, 1.41},   // MASTER (LOUD +3 dB into -1 dB as it comes: the sine held down, and +12 dB squares it, as LIMITER's GAIN)
             {1.17, 3.57, 1.06, 1.07, 1.07},   // INVOLUTION (phone only; RESONANCE's sweep ends where the module sings by itself)
             {0.99, 0.80, 0.56, 1.00, 0.51},   // RESONATOR (PITCH passes partials over the sine, which ring as they pass: testResonator)
+            {17.3, 98.1, 6.61, 5.36, 5.54},   // CROSS (the tone joined with the sine: steeper held still too; testCross holds each sweep to its roughest place held still)
         };
         for (int p = 0; p < info.params; ++p) {
             double steady = 0.0;
@@ -898,7 +900,7 @@ static void testEveryEffect() {
             // it to the loudest note held still), and EQ's LOW at +12 dB is the sine four times as big.
             const bool steeperByDesign = (kind == EffectKind::Chorus && p == 1) || (kind == EffectKind::Saturate && p <= 1) || (kind == EffectKind::Comb && p == 0) ||
                                          (kind == EffectKind::Eq && (p == 0 || p == 3)) ||
-                                         kind == EffectKind::Fold || kind == EffectKind::Fuzz || kind == EffectKind::Ring ||
+                                         kind == EffectKind::Fold || kind == EffectKind::Fuzz || kind == EffectKind::Ring || kind == EffectKind::Cross ||
                                          kind == EffectKind::Wear || (kind == EffectKind::Limiter && p == 0) || (kind == EffectKind::Master && p == 2) || kind == EffectKind::Reverse ||
                                          (kind == EffectKind::Bloom && p == 0) || kind == EffectKind::Pitch || // (PITCH: an octave up is twice as steep)
                                          (kind == EffectKind::Shimmer && p == 3) || // (SHIMMER's MIX up to full: its octaves of the sine held still there are 3.47, steeper than the sweep's 3.25)
@@ -3762,9 +3764,10 @@ static void testSwapFade() {
                 const double jump = swapJump(static_cast<EffectKind>(a), static_cast<EffectKind>(b), master == 1, &held);
                 SAY("swap     %-6s to %-6s %s %5.2f (held still %5.2f)\n", effectInfo(static_cast<EffectKind>(a)).name, effectInfo(static_cast<EffectKind>(b)).name, master ? "master" : "track ", jump, held);
                 const bool crush = a == static_cast<int>(EffectKind::Crush) || b == static_cast<int>(EffectKind::Crush);
-                // FUZZ and RING are rougher than that held still (FUZZ makes the sine nearly square: 18 times
-                // its step; RING 5): for a swap with either, no rougher than the rougher of the two held still (or CRUSH's 4.5).
-                const auto rough = [](int k) { return k == static_cast<int>(EffectKind::Fuzz) || k == static_cast<int>(EffectKind::Ring); };
+                // FUZZ, RING and CROSS are rougher than that held still (FUZZ makes the sine nearly square: 18 times
+                // its step; RING 5; CROSS, a C4 tone joined with it, 5.5): for a swap with any of them, no rougher than
+                // the rougher of the two held still (or CRUSH's 4.5).
+                const auto rough = [](int k) { return k == static_cast<int>(EffectKind::Fuzz) || k == static_cast<int>(EffectKind::Ring) || k == static_cast<int>(EffectKind::Cross); };
                 // LIMITER is 3 ms late: through the fade the sine is laid over itself 3 ms earlier (2.10 into DRIVE,
                 // which is 1.91 held still).
                 const bool late = a == static_cast<int>(EffectKind::Limiter) || b == static_cast<int>(EffectKind::Limiter);
@@ -4754,9 +4757,9 @@ static void testSendsOnAnyHelperCount() {
 static void testFamiliesAndTypes() {
     const EffectKind N = EffectKind::None, D = EffectKind::Delay, T = EffectKind::Tape, R = EffectKind::Reverb, H = EffectKind::Hall;
     // Nothing moved underneath: the numbers and the song-file words of every effect, as they shipped.
-    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band", "mastercomp", "involution", "resonator"};
-    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND", "MASTER", "LIQUID", "RESONATOR"};
-    CHECK(kEffectKinds == 39);
+    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band", "mastercomp", "involution", "resonator", "cross"};
+    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND", "MASTER", "LIQUID", "RESONATOR", "CROSS"};
+    CHECK(kEffectKinds == 40);
     for (int k = 0; k < kEffectKinds; ++k) {
         const EffectKind kind = static_cast<EffectKind>(k);
         CHECK(std::string(effectInfo(kind).word) == words[k] && std::string(effectInfo(kind).name) == names[k]);
@@ -4776,9 +4779,10 @@ static void testFamiliesAndTypes() {
         {EffectKind::Saturate, "DRIVE", "SATURATE", "SATURATE", 4, 1, EffectFamily::Drive},
         {EffectKind::Fold, "DRIVE", "FOLD", "FOLD", 4, 2, EffectFamily::Drive},
         {EffectKind::Fuzz, "DRIVE", "FUZZ", "FUZZ", 4, 3, EffectFamily::Drive},
-        {EffectKind::Crush, "CRUSH", "CRUSH", "", 3, 0, EffectFamily::Crush},
-        {EffectKind::Ring, "CRUSH", "RING", "RING", 3, 1, EffectFamily::Crush},
-        {EffectKind::Wear, "CRUSH", "WEAR", "WEAR", 3, 2, EffectFamily::Crush},
+        {EffectKind::Crush, "CRUSH", "CRUSH", "", 4, 0, EffectFamily::Crush},
+        {EffectKind::Ring, "CRUSH", "RING", "RING", 4, 1, EffectFamily::Crush},
+        {EffectKind::Cross, "CRUSH", "CROSS", "CROSS", 4, 2, EffectFamily::Crush},
+        {EffectKind::Wear, "CRUSH", "WEAR", "WEAR", 4, 3, EffectFamily::Crush},
         {EffectKind::Chorus, "MOD", "CHORUS", "CHORUS", 6, 0, EffectFamily::Mod},
         {EffectKind::Flanger, "MOD", "FLANGER", "FLANGER", 6, 1, EffectFamily::Mod},
         {EffectKind::Ensemble, "MOD", "ENSEMBLE", "ENSEMBLE", 6, 2, EffectFamily::Mod},
@@ -5058,8 +5062,9 @@ static void testTypeChangeCarriesSettings() {
     SAY("carry    %d pairs, %d settings carried, %d the same, %d to the nearest\n", pairs, carried, same, nearest);
     // INVOLUTION (2026-12-02, phone only): FILTER's seventh, twelve pairs new; CUTOFF and RESONANCE with FILTER,
     // RESONANCE with VOWEL and WAH (8). RESONATOR (2026-12-14): FILTER's eighth, fourteen pairs new; PITCH with COMB
-    // (the same 25 notes: to the bit), MIX with FILTER, COMB, VOWEL and WAH (10).
-    CHECK(pairs == 184 && carried == 276 && same > 250 && nearest >= 2);
+    // (the same 25 notes: to the bit), MIX with FILTER, COMB, VOWEL and WAH (10). CROSS (2026-12-14): CRUSH's fourth,
+    // six pairs new; MIX with CRUSH and RING (4). Its PITCH is a note, RING's FREQ hertz: not carried.
+    CHECK(pairs == 190 && carried == 280 && same > 250 && nearest >= 2);
     // FILTER and VOWEL read RESONANCE alike (a percentage): it goes over untouched, both ways, as MIX does; EQ shares nothing.
     for (float v : {0.f, 0.2f, 0.37f, 1.f}) {
         CHECK(effectCarryFrom(EffectKind::Filter, EffectKind::Vowel, 2) == 1 && effectCarryValue(EffectKind::Filter, 1, EffectKind::Vowel, 2, v) == v);
@@ -10414,6 +10419,405 @@ static void testRing() {
     }
 }
 
+// ---- CROSS ----
+
+namespace warps {
+extern const float lut_bipolar_fold[]; // the module's fold table, copied (third_party/eurorack/warps): testCross's sums
+}
+
+static float crossNote(int note) { return (static_cast<float>(note) + 0.5f) / 49.f; } // PITCH for a note, 0 (C2) to 48 (C6); 33 is A4
+static float crossPlace(double place) { return static_cast<float>(place / 5.0); }       // ALGORITHM at a place, 0 BLEND to 5 COMPARE
+
+// WHAT FOLDS BACK in a sound whose parts are all on a 220 Hz grid: what is off it under 18 kHz, against all of it,
+// in dB. (A Hann window over 4800 samples, its bins 10 Hz apart: a part on the grid touches its own bin and the
+// two beside it, and nothing else.)
+static double offGrid220(const float* x) {
+    const int n = 4800;
+    std::vector<double> w(n), cosOf(n), sinOf(n);
+    for (int i = 0; i < n; ++i) {
+        w[i] = x[i] * (0.5 - 0.5 * std::cos(2.0 * kPi * i / n));
+        cosOf[i] = std::cos(2.0 * kPi * i / n), sinOf[i] = std::sin(2.0 * kPi * i / n);
+    }
+    double on = 0.0, off = 0.0;
+    for (int k = 1; k <= 1800; ++k) {
+        double re = 0.0, im = 0.0;
+        for (int i = 0, at = 0; i < n; ++i, at = (at + k) % n) re += w[i] * cosOf[at], im += w[i] * sinOf[at];
+        const int d = k % 22;
+        (d <= 1 || d == 21 ? on : off) += re * re + im * im;
+    }
+    return 10.0 * std::log10(off / on + 1e-30);
+}
+
+static void testCross() {
+    const EffectKind cross = EffectKind::Cross;
+    const EffectInfo& info = effectInfo(cross);
+    // Its row: a TYPE of CRUSH beside RING; PITCH 49 notes (C2 to C6), the rest amounts.
+    CHECK(static_cast<int>(cross) == 39 && std::string(info.word) == "cross" && effectFromWord("cross") == cross && std::string(info.name) == "CROSS");
+    CHECK(info.family == EffectFamily::Crush && effectBus(cross) == -1 && std::string(effectTypeName(cross)) == "CROSS" && info.params == 4);
+    CHECK(std::string(info.paramNames[0]) == "PITCH" && std::string(info.paramNames[1]) == "ALGORITHM" && std::string(info.paramNames[2]) == "TIMBRE" && std::string(info.paramNames[3]) == "MIX");
+    CHECK(effectChoices(cross, 0) == 49 && effectChoices(cross, 1) == 0 && effectChoices(cross, 2) == 0 && effectChoices(cross, 3) == 0);
+    CHECK(info.defaults[0] == crossNote(24) && info.defaults[1] == 0.4f && info.defaults[2] == 0.5f && info.defaults[3] == 1.f);
+    CHECK(effectPlace(cross) == effectPlace(EffectKind::Ring) + 1);
+    // How it reads: a note; ALGORITHM a name, or the first letters of the two it is between and how far (VOWEL's
+    // way; spelt out, FOLD-DIODE 41% was 121 wide on a dial of 88). Each name its own first letter.
+    CHECK(reads(cross, 0, 0.f) == "C2" && reads(cross, 0, 1.f) == "C6" && reads(cross, 0, crossNote(24)) == "C4" && reads(cross, 0, crossNote(33)) == "A4" && reads(cross, 0, crossNote(1)) == "C#2");
+    CHECK(reads(cross, 1, 0.f) == "BLEND" && reads(cross, 1, 0.2f) == "FOLD" && reads(cross, 1, 0.4f) == "DIODE" && reads(cross, 1, 0.6f) == "RING" && reads(cross, 1, 0.8f) == "GLITCH" && reads(cross, 1, 1.f) == "COMPARE");
+    CHECK(reads(cross, 1, crossPlace(1.5)) == "F-D 50%" && reads(cross, 1, crossPlace(0.25)) == "B-F 25%" && reads(cross, 1, crossPlace(3.4)) == "R-G 40%" && reads(cross, 1, crossPlace(4.5)) == "G-C 50%");
+    CHECK(reads(cross, 1, crossPlace(4.999)) == "COMPARE" && reads(cross, 1, crossPlace(2.004)) == "DIODE" && reads(cross, 1, crossPlace(2.996)) == "RING");
+    CHECK(reads(cross, 2, 0.27f) == "27%" && reads(cross, 3, 0.5f) == "50%");
+    // TYPE from RING or CRUSH keeps MIX, nothing else.
+    CHECK(effectCarryFrom(EffectKind::Ring, cross, 3) == 3 && effectCarryFrom(EffectKind::Crush, cross, 3) == 2 && effectCarryFrom(EffectKind::Ring, cross, 0) == -1 && effectCarryFrom(EffectKind::Ring, cross, 1) == -1);
+
+    // THE TONE, IN TUNE: BLEND at TIMBRE 0 is all tone (a 1 kHz sine in, none of it out). Where it is strongest, in
+    // cents from the note.
+    {
+        double worst = 0.0;
+        for (int note : {0, 33, 48}) {
+            std::unique_ptr<Effect> e = fresh(cross, crossNote(note), 0.f, 0.f, 1.f);
+            Stereo io(2 * 48000);
+            io.l = io.r = sineOf(1000.0, 0.5, io.frames());
+            through(*e, io);
+            const std::vector<float> out(io.l.begin() + 48000, io.l.end());
+            const double want = 440.0 * std::pow(2.0, (note + 36 - 69) / 12.0), off = cents(ringsAt(out, want), want);
+            const double tone = partAt(out.data(), 48000, want), sound = partAt(out.data(), 48000, 1000.0);
+            SAY("cross    %-3s BLEND, TIMBRE 0: the tone %+.1f cents from %.1f Hz, %.3f of full scale; the 1 kHz sound in it %.1e\n", reads(cross, 0, crossNote(note)).c_str(), off, want, tone, sound);
+            worst = std::fmax(worst, std::fabs(off));
+            if (note == 33) CHECK(tone > 0.3 && tone < 0.55 && sound < 1e-3 * tone);
+        }
+        CHECK(worst < 1.0);
+    }
+    // RING: the sound and the tone multiplied: 1 kHz by A4 is 560 and 1440 Hz, alike, and neither of the two.
+    {
+        std::unique_ptr<Effect> e = fresh(cross, crossNote(33), 0.6f, 0.f, 1.f);
+        Stereo io(2 * 48000);
+        io.l = io.r = sineOf(1000.0, 0.5, io.frames());
+        through(*e, io);
+        const float* out = io.l.data() + 48000;
+        const double low = partAt(out, 48000, 560.0), high = partAt(out, 48000, 1440.0), sound = partAt(out, 48000, 1000.0), tone = partAt(out, 48000, 440.0);
+        SAY("cross    RING, 1 kHz by A4: %.3f at 560 Hz, %.3f at 1440, %.1e at 1 kHz, %.1e at 440\n", low, high, sound, tone);
+        CHECK(low > 0.2 && std::fabs(low - high) < 0.05 * low && sound < 1e-3 * low && tone < 1e-3 * low);
+    }
+    // BLEND at TIMBRE full is the sound itself, as loud as it came, and MIX 50% puts it beside itself in step (no
+    // comb: the plain sound and the joined one are mixed at four times the rate, before the way down).
+    {
+        const float half[4] = {crossNote(24), 0.f, 1.f, 0.5f}, full[4] = {crossNote(24), 0.f, 1.f, 1.f};
+        const double a = mixedAt12k(cross, half), b = mixedAt12k(cross, full);
+        std::unique_ptr<Effect> e = fresh(cross, full[0], full[1], full[2], full[3]);
+        const double low = levelAt(*e, 1000.0, 0.05);
+        const double between = dB(0.5 * (1.0 + std::pow(10.0, b / 20.0)));
+        SAY("cross    BLEND, TIMBRE full: 1 kHz %+.2f dB, 12 kHz %+.2f dB; MIX 50%% at 12 kHz %+.2f dB (in step: %+.2f)\n", low, b, a, between);
+        CHECK(std::fabs(low) < 0.1 && std::fabs(b) < 0.3 && std::fabs(a - between) < 0.05);
+    }
+    // SUM FOR SUM, THE MODULE'S: each of the six joins written again here from the module's own code
+    // (warps/dsp/modulator.cc, XmodAlgorithm; its fold table, copied), against CROSS's (crossJoined, the same sums the
+    // effect works with, before the way up and down). What comes out is the join times the loudness table's number:
+    // one number for every sound and tone at one setting, so the two are held to that (to 1e-4), whatever the table.
+    {
+        const auto softLimit = [](double x) { return x * (27.0 + x * x) / (27.0 + 9.0 * x * x); };
+        const auto diode = [](double x) {
+            const double over = std::fabs(x) - 0.667, on = over > 0.0 ? 2.0 * over : 0.0;
+            return std::copysign(0.04324765822726063 * on * on, x);
+        };
+        const auto fold = [](double sum) { // (the module reads its table from the middle, its whole part toward 0)
+            const double at = sum * (2048.0 / (2.25 * 1.02));
+            const int i = static_cast<int>(at);
+            const float* t = warps::lut_bipolar_fold + 2048;
+            return t[i] + (t[i + 1] - t[i]) * (at - i);
+        };
+        const auto to16 = [](double x) { return static_cast<int>(std::fmin(std::fmax(std::trunc(x * 32768.0), -32768.0), 32767.0)); };
+        const auto module = [&](int a, double m, double c, double p) {
+            switch (a) {
+            case 0: {
+                const double t = std::fmin(std::fmax(1.04 * p - 0.02, 0.0), 1.0) * kPi / 2.0;
+                return (m * std::sin(t) + c * std::cos(t)) / std::sqrt(2.0);
+            }
+            case 1: return fold((m + c + m * c / 4.0) * (0.02 + p));
+            case 2: return softLimit((diode(m + 2.0 * c) + diode(m - 2.0 * c)) * (4.0 + 24.0 * p));
+            case 3: {
+                const double ring = 4.0 * m * c * (1.0 + 8.0 * p);
+                return ring / (1.0 + std::fabs(ring));
+            }
+            case 4: {
+                const double crossed = (to16(m) ^ to16(c)) / 32768.0, sum = (m + c) * 0.7;
+                return sum + (crossed - sum) * p;
+            }
+            default: {
+                const double x = p * 2.995;
+                const int step = static_cast<int>(x);
+                const bool louder = std::fabs(m) > std::fabs(c);
+                const double rules[4] = {std::fmin(m, c), c > 0.05 ? c : m, louder ? m : c, louder ? std::fabs(m) : -std::fabs(c)};
+                return rules[step] + (rules[step + 1] - rules[step]) * (x - step);
+            }
+            }
+        };
+        double worst = 0.0;
+        int tried = 0;
+        for (double place : {0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 0.5, 1.5, 2.25, 3.7, 4.5})
+            for (float timbre : {0.f, 0.3f, 0.7f, 1.f}) {
+                const float s[4] = {crossNote(24), crossPlace(place), timbre, 1.f};
+                const double p = timbre * (1.0 + (place / 8.0) * (timbre - 1.0)); // TIMBRE as the module bends it
+                const int first = std::min(static_cast<int>(place), 4);
+                const double part = place - first;
+                double gain = 0.0;
+                for (double sound : {-0.6, -0.23, 0.11, 0.37, 0.52})
+                    for (double tone : {-0.9, -0.4, 0.05, 0.6, 1.0}) {
+                        const double m = static_cast<float>(sound), c = 0.5f * static_cast<float>(tone); // the module's carrier at its own oscillator's level
+                        const double want = module(first, m, c, p) + (module(first + 1, m, c, p) - module(first, m, c, p)) * part;
+                        const double got = crossJoined(s, static_cast<float>(sound), static_cast<float>(tone));
+                        if (std::fabs(want) < 0.02 || std::fabs(got) > 0.99) continue; // (nothing to divide by; held to full scale)
+                        if (gain == 0.0) gain = got / want;
+                        worst = std::fmax(worst, std::fabs(got / want - gain) / gain);
+                        ++tried;
+                    }
+            }
+        SAY("cross    the six joins against the module's, written again: %d points, the most apart %.1e\n", tried, worst);
+        CHECK(worst < 1e-4 && tried > 500); // (1.2e-5 today; FOLD's table read between its points the plain way was 2.6e-2 apart)
+        // Under its line DIODE lets nothing through (both diodes off), and a sound with no tone is nothing.
+        const float diodes[4] = {crossNote(24), crossPlace(2.0), 0.5f, 1.f};
+        CHECK(crossJoined(diodes, 0.4f, 0.25f) == 0.f && crossJoined(diodes, -0.4f, -0.25f) == 0.f && crossJoined(diodes, 0.f, 0.9f) == 0.f && crossJoined(diodes, 0.4f, 0.3f) != 0.f);
+    }
+    // PITCH GLIDES (Gentle's two glides of 30 ms, kPitchSettle, COMB's and RESONATOR's): BLEND at TIMBRE 0 (all tone),
+    // turned from C2 to C6 at once. The tone's zero crossings in the 10 ms after the turn, and 200 to 210 ms after,
+    // against C6's own 21. (Today 2, 6 at 50 ms, 15 at 100 ms, 21 at 200 ms.)
+    {
+        std::unique_ptr<Effect> e = fresh(cross, crossNote(0), 0.f, 0.f, 1.f);
+        Stereo io(48000);
+        io.l = io.r = sineOf(1000.0, 0.5, io.frames());
+        through(*e, io, 0, 24000);
+        e->setParam(0, crossNote(48));
+        through(*e, io, 24000, io.frames());
+        const auto crossings = [&](std::size_t from, std::size_t to) {
+            int n = 0;
+            for (std::size_t i = from + 1; i < to; ++i) n += (io.l[i - 1] < 0.f) != (io.l[i] < 0.f) ? 1 : 0;
+            return n;
+        };
+        const int early = crossings(24000, 24480), late = crossings(24000 + 9600, 24000 + 10080);
+        SAY("cross    PITCH turned from C2 to C6 at once: %d zero crossings in the first 10 ms, %d at 200 to 210 ms (C6: 21)\n", early, late);
+        CHECK(early < 13 && std::abs(late - 21) <= 1);
+    }
+    // TIMBRE AND ALGORITHM GLIDE (Gentle's two glides of 12 ms, kSettle): at BLEND, TIMBRE 0 (all tone), a 1 kHz sine at
+    // half scale in; TIMBRE turned at once to full (all sound), and ALGORITHM to FOLD. Snapped, one would give way to
+    // the other between one sample and the next; glided, no step is much over the steadier one's own. (ALGORITHM to
+    // COMPARE passes DIODE and GLITCH, rougher than either end: testEveryEffect has that sweep.)
+    // And how much of what it was is still there 1 to 5 ms after the turn (what comes out laid against one left as it
+    // was): glided, most; snapped, none (the TICK's slide alone spreads a jump over a third of a millisecond).
+    for (int p : {2, 1}) {
+        std::unique_ptr<Effect> e = fresh(cross, crossNote(33), 0.f, 0.f, 1.f), held = fresh(cross, crossNote(33), 0.f, 0.f, 1.f);
+        Stereo io(48000), was(48000);
+        io.l = io.r = was.l = was.r = sineOf(1000.0, 0.5, io.frames());
+        through(*e, io, 0, 24000);
+        e->setParam(p, p == 2 ? 1.f : 0.2f);
+        through(*e, io, 24000, io.frames());
+        through(*held, was);
+        const double before = largestJump(io.l, 12000, 24000), after = largestJump(io.l, 36000, 48000), turning = largestJump(io.l, 23999, 26400);
+        double along = 0.0, size = 0.0;
+        for (std::size_t i = 24000 + 48; i < 24000 + 240; ++i) along += static_cast<double>(io.l[i]) * was.l[i], size += static_cast<double>(was.l[i]) * was.l[i];
+        along /= size;
+        SAY("cross    %s turned at once from BLEND, TIMBRE 0: the largest step %.3f, held still before %.3f and after %.3f; 1 to 5 ms on, %.2f of it as it was\n", info.paramNames[p], turning, before, after, along);
+        CHECK(turning < 1.3 * std::fmax(before, after) && along > 0.6);
+    }
+    // UNDER -40 DB A SOUND IS NOT BROUGHT ALL THE WAY UP (kFloor: as if at -40 dB, then the module's gate turns it down):
+    // RING (TIMBRE 0) at -50 dB in is joined more gently than at -6 dB. Its third-order part (3 kHz less A4, 2560 Hz)
+    // against the first (560 Hz), in dB: today -18.7 and -25.9 (brought all the way up, the two would be alike).
+    {
+        double share[2];
+        for (int q = 0; q < 2; ++q) {
+            std::unique_ptr<Effect> e = fresh(cross, crossNote(33), 0.6f, 0.f, 1.f);
+            Stereo io(2 * 48000);
+            io.l = io.r = sineOf(1000.0, q ? 0.00316 : 0.5, io.frames());
+            through(*e, io);
+            share[q] = dB(partAt(io.l.data() + 48000, 48000, 2560.0) / partAt(io.l.data() + 48000, 48000, 560.0));
+        }
+        SAY("cross    RING, 2560 Hz against 560 Hz: %.1f dB at -6 dB in, %.1f dB at -50 dB in\n", share[0], share[1]);
+        CHECK(share[1] < share[0] - 5.0);
+    }
+    // AS LOUD AS IT CAME. (1) At the level table's own points (kLevelDb: noise at -15 dB, PITCH C4, MIX full), out
+    // against in. Under --measure it prints what to add to each of the table's numbers (remake it so if a sum
+    // changes: cross.cpp).
+    const auto louder = [&](float place, float timbre, bool sine, double amp, int note = 24) {
+        std::unique_ptr<Effect> e = fresh(cross, crossNote(note), place, timbre, 1.f);
+        Stereo io(72000);
+        Noise noise(7u);
+        for (std::size_t i = 0; i < io.frames(); ++i)
+            io.l[i] = io.r[i] = static_cast<float>(sine ? amp * 1.41421356 * std::sin(2.0 * kPi * 220.0 * static_cast<double>(i) / 48000.0) : amp * 1.7320508 * noise.next());
+        const std::vector<float> in = io.l;
+        through(*e, io);
+        return dB(rmsOf(io.l, 24000) / rmsOf(in, 24000));
+    };
+    {
+        double worst = 0.0;
+        for (int r = 0; r <= 10; ++r) {
+            SAY("cross    level table row %2d, add:", r);
+            for (int c = 0; c <= 8; ++c) {
+                const double d = louder(static_cast<float>(r) / 10.f, static_cast<float>(c) / 8.f, false, 0.178);
+                SAY(" %+.1f", -d);
+                worst = std::fmax(worst, std::fabs(d));
+            }
+            SAY("\n");
+        }
+        SAY("cross    noise at -15 dB, at the table's points: within %.2f dB of how loud it came\n", worst);
+        CHECK(worst < 0.2); // (0.08 today)
+    }
+    // (2) Between the points, and at three levels in (-26, -15 and -6 dB), noise and a 220 Hz sine.
+    {
+        for (int sine = 0; sine < 2; ++sine)
+            for (double amp : {0.05, 0.178, 0.5}) {
+                double low = 1e9, high = -1e9;
+                for (int r = 1; r < 20; r += 2)
+                    for (int c = 1; c < 16; c += 2) {
+                        const double d = louder(static_cast<float>(r) / 20.f, static_cast<float>(c) / 16.f, sine != 0, amp);
+                        low = std::fmin(low, d), high = std::fmax(high, d);
+                    }
+                SAY("cross    %s at %.0f dB, between the table's points: out %+.1f to %+.1f dB\n", sine ? "a 220 Hz sine" : "noise", dB(amp), low, high);
+                CHECK(sine ? low > -2.5 && high < 3.5 : low > -2.0 && high < 2.0); // (today noise -1.4 to +1.1, the sine -1.6 to +2.6, at each level)
+            }
+    }
+    // WHAT FOLDS BACK: a 1100 Hz sine at -6 dB, the tone A4, everything it should make on a 220 Hz grid. Worked out
+    // at the plain rate (crossJoined, the picture's sums, sample by sample) FOLD's fold-back is 40 dB louder.
+    {
+        // At most, TIMBRE 50% and 100% (today BLEND -89 and -145 dB, FOLD -55 and -54, DIODE -84 and -83, RING -82 and
+        // -74, GLITCH -32 and -29, COMPARE -43 and -31; at the plain rate FOLD -14 and -12, GLITCH -20 and -17).
+        const double was[6][2] = {{-84, -140}, {-50, -49}, {-79, -78}, {-77, -69}, {-28, -25}, {-38, -27}};
+        for (int a = 0; a < 6; ++a)
+            for (int t = 0; t < 2; ++t) {
+                const float s[4] = {crossNote(33), crossPlace(a), t ? 1.f : 0.5f, 1.f};
+                std::unique_ptr<Effect> e = fresh(cross, s[0], s[1], s[2], s[3]);
+                Stereo io(48000);
+                io.l = io.r = sineOf(1100.0, 0.5, io.frames());
+                through(*e, io);
+                std::vector<float> plain(48000);
+                for (std::size_t i = 0; i < plain.size(); ++i)
+                    plain[i] = crossJoined(s, static_cast<float>(0.7 * std::sin(2.0 * kPi * 1100.0 * i / 48000.0)), static_cast<float>(std::sin(2.0 * kPi * 440.0 * i / 48000.0)));
+                const double folded = offGrid220(io.l.data() + 24000), once = offGrid220(plain.data() + 24000);
+                SAY("cross    %-7s TIMBRE %3.0f%%: folded back %+6.1f dB (at the plain rate %+6.1f)\n", reads(cross, 1, s[1]).c_str(), s[2] * 100.0, folded, once);
+                CHECK(folded < was[a][t]);
+                if (a == 1) CHECK(folded < once - 30.0);
+            }
+    }
+    // SILENCE IN, SILENCE OUT, AND THE TONE DIES WITH THE SOUND: BLEND at TIMBRE 0 (all tone), half a second of
+    // noise, then nothing. The module's level falls in about a tenth of a second (its square: the tone, at the
+    // level it was, in a fifth), then under -40 dB its gate shuts it faster: today 10 dB under the noise at 0.2 s,
+    // 23 at 0.5 s, 59 at 1 s, 143 at 2 s; asleep (exact zeros) four seconds after the last sound.
+    {
+        std::unique_ptr<Effect> e = fresh(cross, crossNote(24), 0.f, 0.f, 1.f);
+        Stereo io(6 * 48000);
+        Noise noise(4u);
+        for (std::size_t i = 0; i < 24000; ++i) io.l[i] = io.r[i] = 0.25f * noise.next();
+        const double in = rmsOf(io.l, 0, 24000);
+        through(*e, io);
+        std::size_t last = 0;
+        for (std::size_t i = 0; i < io.frames(); ++i) last = io.l[i] != 0.f ? i : last;
+        const auto after = [&](double s) { return dB(rmsOf(io.l, 24000 + static_cast<std::size_t>(s * 48000), 24000 + static_cast<std::size_t>((s + 0.1) * 48000)) / in); };
+        SAY("cross    BLEND, TIMBRE 0, after half a second of noise: the tone %.0f dB under it at 0.2 s, %.0f dB at 0.5 s, %.0f dB at 1 s, %.0f dB at 2 s; the last sample not zero %.2f s on\n",
+            -after(0.2), -after(0.5), -after(1.0), -after(2.0), static_cast<double>(last - 24000) / 48000.0);
+        CHECK(after(0.2) < -8.0 && after(0.2) > -12.0 && after(0.5) < -20.0 && after(1.0) < -55.0 && after(2.0) < -120.0);
+        CHECK(last > 24000 + 3.9 * 48000 && last < 24000 + 4.1 * 48000);
+        std::unique_ptr<Effect> still = fresh(cross, crossNote(24), 0.f, 0.f, 1.f);
+        Stereo none(48000);
+        through(*still, none);
+        CHECK(peakOf(none.l) == 0.f && peakOf(none.r) == 0.f && still->asleep());
+    }
+    // EACH SIDE BY ITSELF: a sound on the left alone leaves the right silent, all tone (BLEND, TIMBRE 0) as it is.
+    {
+        std::unique_ptr<Effect> e = fresh(cross, crossNote(24), 0.f, 0.f, 1.f);
+        Stereo io(48000);
+        Noise noise(6u);
+        for (std::size_t i = 0; i < io.frames(); ++i) io.l[i] = 0.25f * noise.next();
+        through(*e, io);
+        CHECK(peakOf(io.r) == 0.f && rmsOf(io.l) > 0.05);
+    }
+    // A QUIET SOUND IS JOINED AS A LOUD ONE: RING at -6 and -40 dB in, the same shape out, 34 dB apart.
+    {
+        double parts[2][2];
+        for (int q = 0; q < 2; ++q) {
+            std::unique_ptr<Effect> e = fresh(cross, crossNote(33), 0.6f, 0.5f, 1.f);
+            Stereo io(2 * 48000);
+            io.l = io.r = sineOf(1000.0, q ? 0.01 : 0.5, io.frames());
+            through(*e, io);
+            parts[q][0] = partAt(io.l.data() + 48000, 48000, 560.0), parts[q][1] = partAt(io.l.data() + 48000, 48000, 2320.0);
+        }
+        SAY("cross    RING at -6 and -40 dB in: 560 Hz %.1f dB apart, 2320 Hz %.1f dB apart\n", dB(parts[0][0] / parts[1][0]), dB(parts[0][1] / parts[1][1]));
+        CHECK(std::fabs(dB(parts[0][0] / parts[1][0]) - 34.0) < 0.5 && std::fabs(dB(parts[0][1] / parts[1][1]) - 34.0) < 0.5);
+    }
+    // THE TONE GOES ON BETWEEN HITS CLOSER THAN FOUR SECONDS (a hit 3.9 s after another is not as one fresh from
+    // the box); 4.1 s after, it has rested, and starts again at its top (holdsTheRules: as one fresh, to the bit).
+    {
+        std::unique_ptr<Effect> e = fresh(cross, crossNote(24), 0.f, 0.f, 1.f), box = fresh(cross, crossNote(24), 0.f, 0.f, 1.f);
+        clickBoth(*e, 3.9, 0.8f, 0.8f);
+        const Stereo a = clickBoth(*e, 0.05, 0.8f, 0.8f), b = clickBoth(*box, 0.05, 0.8f, 0.8f);
+        CHECK(a.l != b.l);
+    }
+    // A FAINT SOUND KEEPS IT AWAKE: noise 280 dB down (over kNothing, so it is sound), a block at a time.
+    {
+        std::unique_ptr<Effect> e = fresh(cross);
+        Noise noise(8u);
+        bool awake = true;
+        for (int block = 0; block < 4000; ++block) {
+            float l[64], r[64];
+            for (int i = 0; i < 64; ++i) l[i] = r[i] = 1e-14f * (noise.next() > 0.f ? 1.f : -1.f);
+            e->process(l, r, 64);
+            awake = awake && !e->asleep();
+        }
+        CHECK(awake);
+    }
+    // FULL-SCALE NOISE, at every join and half way between, TIMBRE at each end: as loud as it came, and its peaks
+    // those of noise through a filter. (The join is held to full scale and given back at the sound's level. Even
+    // noise that is all at one level, as this is, peaking at 1.7 times its own level, comes out of the way up and
+    // down peaking at about 3.5 times: the filters move each pitch by its own part of a turn. BLEND at TIMBRE full,
+    // the sound itself, peaks at 2.0; the most today 2.7.)
+    {
+        float loudest = 0.f;
+        double low = 1e9, high = -1e9;
+        for (int a = 0; a <= 10; ++a)
+            for (float t : {0.f, 1.f}) {
+                std::unique_ptr<Effect> e = fresh(cross, crossNote(48), crossPlace(a * 0.5), t, 1.f);
+                Stereo io(48000);
+                Noise noise(3u);
+                for (std::size_t i = 0; i < io.frames(); ++i) io.l[i] = io.r[i] = noise.next();
+                const double in = rmsOf(io.l);
+                through(*e, io);
+                loudest = std::fmax(loudest, std::fmax(peakOf(io.l), peakOf(io.r)));
+                low = std::fmin(low, dB(rmsOf(io.l, 24000) / in)), high = std::fmax(high, dB(rmsOf(io.l, 24000) / in));
+            }
+        SAY("cross    full-scale noise: out %+.1f to %+.1f dB, the loudest sample %.2f\n", low, high, loudest);
+        CHECK(low > -2.0 && high < 2.0 && loudest < 3.f);
+    }
+    // EACH SETTING SWEPT END TO END IS NO ROUGHER THAN THE ROUGHEST PLACE ALONG IT HELD STILL (not only its ends,
+    // as sweptNoRougherThanHeld: ALGORITHM's roughest is GLITCH, in the middle).
+    for (int p = 0; p < 4; ++p) {
+        double held = 0.0;
+        for (int i = 0; i <= 20; ++i) held = std::fmax(held, heldRough(cross, p, static_cast<float>(i) / 20.f));
+        const double swept = sweepJump(cross, p);
+        SAY("swept    CROSS  %-9s end to end %.2f; held still at its roughest %.2f\n", info.paramNames[p], swept, held);
+        CHECK(swept < 1.1 * held + 0.1);
+    }
+    turnedLands(cross, 0); // (PITCH: the tone is somewhere else in its turn)
+    {
+        const float at[4] = {crossNote(24), 0.4f, 0.5f, 0.f};
+        const MixGot g = mixGlides(cross, at);
+        CHECK(g.early > 0.005 && g.early < 0.2 && g.later > 0.9 && g.later < 0.99 && std::fabs(g.late - 1.0) < 1e-4);
+    }
+    // THE RULES. Asleep four seconds after a click (FOLD makes the tone of nothing, dying with the click's level).
+    // Turned at once, end to end, from C3 at FOLD (testEveryEffect has each swept): the largest step and the
+    // sharpest corner while it moves, against held still.
+    //              down: step  corner    up: step  corner
+    //   PITCH         0.97     0.92         0.99     1.00
+    //   ALGORITHM     0.92     0.52         1.00     1.00
+    //   TIMBRE        0.97     0.91         1.00     0.98
+    //   MIX           0.84     0.84         1.00     0.99
+    const float set[4] = {crossNote(12), 0.2f, 0.5f, 1.f}, other[4] = {crossNote(36), 0.9f, 0.8f, 0.6f};
+    tickCountsAsleep(cross, 1, 0.9f);
+    const RulesSeen seen = holdsTheRules(cross, set, other, 4.5); // it sleeps four seconds after the last sound
+    SAY("cross    C3, FOLD: the last sample that is not zero %.2f s after a click\n", seen.lastAfterClick);
+    CHECK(seen.lastAfterClick > 3.9 && seen.lastAfterClick < 4.1);
+    for (int p = 0; p < 4; ++p) SAY("cross    turned at once %-9s down: step %.2f corner %.2f   up: step %.2f corner %.2f\n", info.paramNames[p], seen.stepDown[p], seen.cornerDown[p], seen.stepUp[p], seen.cornerUp[p]);
+    const double was[4][4] = {{0.97, 0.92, 0.99, 1.00}, {0.92, 0.52, 1.00, 1.00}, {0.97, 0.91, 1.00, 0.98}, {0.84, 0.84, 1.00, 0.99}};
+    for (int p = 0; p < 4; ++p) {
+        CHECK(seen.stepDown[p] < 1.1 * was[p][0] && seen.cornerDown[p] < 1.1 * was[p][1]);
+        CHECK(seen.stepUp[p] < 1.1 * was[p][2] && seen.cornerUp[p] < 1.1 * was[p][3]);
+    }
+}
+
 // ---- WEAR ----
 
 // The pitch's sway, in cents either way at most, of a 1 kHz sine at half scale through `effect` (5 s to 25 s).
@@ -10436,7 +10840,7 @@ static void testWear() {
     CHECK(std::string(info.paramNames[0]) == "WOW" && std::string(info.paramNames[1]) == "DIRT" && std::string(info.paramNames[2]) == "DROPS" && std::string(info.paramNames[3]) == "TONE");
     CHECK(info.defaults[0] == 0.3f && info.defaults[1] == 0.25f && info.defaults[2] == 0.2f && info.defaults[3] == 0.4f && effectMeterParam(wear) == -1);
     for (int p = 0; p < 4; ++p) CHECK(effectChoices(wear, p) == 0 && reads(wear, p, 0.35f) == "35%");
-    CHECK(effectTypes(EffectKind::Crush) == 3 && effectTypeAt(EffectKind::Crush, 2) == wear && effectCarryFrom(EffectKind::Crush, wear, 0) == -1 && effectCarryFrom(EffectKind::Ring, wear, 3) == -1);
+    CHECK(effectTypes(EffectKind::Crush) == 4 && effectTypeAt(EffectKind::Crush, 3) == wear && effectCarryFrom(EffectKind::Crush, wear, 0) == -1 && effectCarryFrom(EffectKind::Ring, wear, 3) == -1);
 
     // WOW: a 1 kHz sine's pitch sways. At 100% about 30 cents either way at worst, at 30% (as it comes) about a
     // third of that, at 0 not at all (the sound untouched).
@@ -14163,6 +14567,7 @@ int main(int argc, char** argv) {
         {"testFold", testFold},
         {"testFuzz", testFuzz},
         {"testRing", testRing},
+        {"testCross", testCross},
         {"testWear", testWear},
         {"testLimiter", testLimiter},
         {"testSlidingMost", testSlidingMost},

@@ -136,4 +136,7 @@ cartridge's 32 that have neither (a scratch harness built both side by side,
   - `marbles/resources.h`, `resources.cc` (2026-12-14, the melody dice): only the distribution tables
     (`dist_icdf_*` and `distributions_table`) of the module's generated resources, copied as they are; the rest of
     the tables (its LFO shapes, the logit) are not used and left out.
+  - `warps/resources.h`, `resources.cc` (2026-12-14, CROSS's FOLD: `engine/src/fx/cross.cpp`): only the wavefolder's
+    table (`lut_bipolar_fold`, made by the module from a measured shape, `timbre.raw`), copied as it is; the rest of
+    the module's tables (its filter bank, sines, pitch tables) are left out, and the header names that one alone.
 
