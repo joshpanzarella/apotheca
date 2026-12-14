@@ -691,7 +691,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         tapKey(SDLK_DOWN);
     } else if (std::strncmp(view, "song-mixer", 10) == 0 || std::strcmp(view, "mixer-auto") == 0) {
         // mixer-auto (auto-join): track 2's LEVEL written in its cell (a purple mark under LEVEL, the song stopped).
-        // The mixer, on four tracks (song-mixer-feel: its FEEL page, below): A held on track 2's head (-6 DB, L 30), or on MASTER (-3 DB); "-12" with twelve tracks.
+        // The mixer, on four tracks (song-mixer-feel: its FEEL page, song-mixer-dice its DICE page, below): A held on track 2's head (-6 DB, L 30), or on MASTER (-3 DB); "-12" with twelve tracks.
         app.session().view = View::Song;
         const bool master = std::strstr(view, "-master") != nullptr;
         if (std::strstr(view, "-12")) {
@@ -719,6 +719,15 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
             // LENGTHS 100%, HUMAN LEVEL picked.
             app.session().setTrackFeel(1, 25, 0, 100);
             tapKey(SDLK_w); // R1
+            tapKey(SDLK_DOWN);
+        } else if (std::strstr(view, "-dice")) {
+            // song-mixer-dice: R1 twice with A held turns the card to track 2's DICE (docs/plans/marbles-plan.md):
+            // SPREAD 50%, BIAS DOWN 25, 3 NOTES, DEJA VU at LOOP, LENGTH 8, in A MINOR; STEPS picked.
+            app.session().setScale(9, kScaleMinor);
+            app.session().setNoteDice(1, noteDiceOf(50, -25, kDiceThree, 50, 8, 7));
+            tapKey(SDLK_w); // R1: FEEL
+            tapKey(SDLK_w); // R1: DICE
+            tapKey(SDLK_DOWN);
             tapKey(SDLK_DOWN);
         }
     } else if (std::strncmp(view, "song-marks", 10) == 0) {

@@ -60,7 +60,7 @@ string(TIMESTAMP APOTHECA_BUILT "%Y-%m-%d")
 
 # The effects: one file each, and every .cpp in the folder is built (a new effect needs no line here).
 file(GLOB APOTHECA_FX CONFIGURE_DEPENDS engine/src/fx/*.cpp)
-add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp engine/src/legion.cpp engine/src/torsion.cpp engine/src/weave.cpp
+add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp engine/src/legion.cpp engine/src/torsion.cpp engine/src/weave.cpp engine/src/dice_loop.cpp
     ${APOTHECA_FX})
 target_link_libraries(apotheca_engine PRIVATE easycz msfa eurorack)
 target_include_directories(apotheca_engine PUBLIC engine/include)
@@ -125,6 +125,10 @@ if(APOTHECA_BUILD_TESTS)
   add_executable(trackfeel_test tests/trackfeel_test.cpp)
   target_link_libraries(trackfeel_test PRIVATE apotheca_engine)
   add_test(NAME trackfeel COMMAND trackfeel_test)
+  # DICE (docs/plans/marbles-plan.md): melody dice on a synth track's notes, through the engine.
+  add_executable(dice_test tests/dice_test.cpp)
+  target_link_libraries(dice_test PRIVATE apotheca_engine)
+  add_test(NAME dice COMMAND dice_test)
   # The FILL (fill_rule.hpp): a cell's extra bar in the scene's last bar, its last time round.
   add_executable(fill_test tests/fill_test.cpp)
   target_link_libraries(fill_test PRIVATE apotheca_engine)
@@ -224,7 +228,7 @@ if(APOTHECA_BUILD_TESTS)
   # never followed; and no test source makes one another way (33,000 left behind filled the disk).
   add_executable(temp_test tests/temp_test.cpp)
   add_test(NAME temp COMMAND temp_test ${CMAKE_SOURCE_DIR})
-  set_tests_properties(engine phazed song effects1 effects2 effects3 throw feel trackfeel fill swing choke glide chordfx jx3p jx3p_dco jx3p_vcf jx3p_lfo jx3p_chorus jx3p_presets fm6 mod physic acid shapetaker cloud drumsynth morph load temp PROPERTIES TIMEOUT 120)
+  set_tests_properties(engine phazed song effects1 effects2 effects3 throw feel trackfeel dice fill swing choke glide chordfx jx3p jx3p_dco jx3p_vcf jx3p_lfo jx3p_chorus jx3p_presets fm6 mod physic acid shapetaker cloud drumsynth morph load temp PROPERTIES TIMEOUT 120)
 endif()
 
 # Renders a short piece to a WAV file, to hear the engine without the app.
@@ -264,13 +268,13 @@ if(APOTHECA_BUILD_APP)
 
   if(APOTHECA_BUILD_TESTS)
     # The app driven without a window or a sound card: one test program for each part of it.
-    foreach(name ui app phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp trackfeelapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory carry stress heartbeat pad lock backup autoreachapp knobart sharp countin loading padrec)
+    foreach(name ui app phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp trackfeelapp diceapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory carry stress heartbeat pad lock backup autoreachapp knobart sharp countin loading padrec)
       add_executable(${name}_test tests/${name}_test.cpp)
       target_link_libraries(${name}_test PRIVATE apotheca_app)
       add_test(NAME ${name} COMMAND ${name}_test)
     endforeach()
     # A test that hangs is a failed test in two minutes, not a run that never ends.
-    set_tests_properties(ui phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp trackfeelapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock backup autoreachapp knobart sharp countin loading padrec PROPERTIES TIMEOUT 120)
+    set_tests_properties(ui phone save chord sample transfer design midi controls throwapp nextscene glideapp chordfxapp under scope hear mixer songend feelapp trackfeelapp diceapp chokeapp picker bench modapp modknob modtab autolane presets laneedit copybar drumsynthapp lights easy wifi follow chordstress copyscene fillapp fillscreens late stereo memory stress heartbeat pad lock backup autoreachapp knobart sharp countin loading padrec PROPERTIES TIMEOUT 120)
     # Every still at scale 1 draws no smooth shape (sharp_test views: four hundred views, each a fresh App).
     add_test(NAME sharpviews COMMAND sharp_test views)
     set_tests_properties(sharpviews PROPERTIES TIMEOUT 300)

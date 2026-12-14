@@ -199,6 +199,42 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     gesture, the strip off the drawn screen, the dice, the song file, undo,
     swap, break, drag, scenes). `chordfx_test testStrum testArpeggio` runs
     just those.
+- **A synth track's DICE: melody dice** (2026-12-14, owner: "Start with Marbles"; the owner picked melody dice on
+  notes; `docs/plans/marbles-plan.md`; `engine/include/apotheca/dice_rule.hpp`, `dice_loop.hpp`,
+  `engine/src/dice_loop.cpp`; `TrackData::noteDice`; `Command::SetSongScale` and `Command::SetNoteDice`, appended
+  after `SetTrackFeel`). The rhythm is written; each step's notes have their keys moved by a roll, in the song's
+  KEY and SCALE. After the random sampler of the MIT `eurorack` code: its DEJA VU loop (`RandomSequence` with
+  its stream and generator, unchanged) and its SPREAD and BIAS (`BetaDistributionSample` and its tables).
+  - **SPREAD OFF is the old path to the bit** (`Engine::diced` gives back the note itself; `dice_test
+    testAtRest` plays a song of every kind of note with everything else set). `diced` is called at the three
+    dispatch sites (`fireStep`, `askAheadNotes`, `askDividedNotes`) with the step's key (steps since Play; a
+    divided track's own steps, below zero) and hands a copy with its pitch moved to `startNote` /
+    `startChordNote`: a glide, an arpeggio, a ratchet, the trail and the key let go all follow the moved key.
+    Notes by hand (NoteOn, X) are never rolled.
+  - **One roll a step, kept for the last four keys** (`DiceLoops::roll`): a PAIRED track goes through a step
+    twice (telling, then playing) and asks the step after ahead each time; a CLOCK DIVIDE x2 track has two
+    steps due and one ahead. Each asking of a step gets the same roll and the loop moves once. A cache of two
+    failed `testOneRollAStep` (mutation checked, as were the keys of each site).
+  - **The move**: the written key to the nearest let in (the lower on a tie), then `diceBy` keys let in, at
+    the most an octave of them either way (`kDiceOctaves` 2 is the whole span). So a chord moves as one, its
+    shape in keys let in kept. STEPS lets in by weights worked out from the scale (`diceWeights`: root 255,
+    fifth 192, third 128, the pentatonic's other two 96, the other two of the second, fourth, sixth and
+    seventh 80, the rest of the scale 40, out of it 8) over a line (`diceLine`). The module's own quantizer
+    weighs a scale's keys the same way; the weights here are ours.
+  - **The loops are on the heap** (`Engine::diceLoops_`, one `DiceLoops` made with the Engine): the module's
+    stream keeps a 512-byte buffer it never uses here, and twelve of them in the Engine would grow it by 9 KB
+    on a test's stack. The module's code is in `dice_loop.cpp` alone, so its macros stay out of the engine.
+  - **Seeded at every Play** from `takeSeed(diceSeed(seed), take_)`: Play from the top plays the same notes, a
+    bounce is a TAKE. **The seed alone, not the track's number** (a first try mixed the number in: a track put
+    in or deleted before another changed that one's melody). A new seed while playing starts the track's loop
+    again from it. `ChordRoll` `kRollDice` (8) names the roll.
+  - Song file `notedice SPREAD BIAS STEPS DEJAVU LENGTH SEED` on a synth track, left out when all are usual
+    (a seed alone is written); a kit ignores it; missing numbers are usual. Undo through `soundMark` and
+    `restoreSounds`; `sendTrack` tells it, at rest too; the song's KEY and SCALE go with `sendSong`, `setScale`
+    and an undo of them (`Session::sendScale`; CHROMATIC is all twelve). Not in a preset. A track made a kit
+    loses it; another synth keeps it; a duplicate keeps it.
+  - **Not listened to.** `dice_test` (11 tests: the rule, at rest, in scale, STEPS, chords, DEJA VU, the same
+    performance and TAKE, one roll a step, divided, a new seed, hands and commands) and `diceapp_test`.
 - **The pads' CHORDS are the song's pack, moved into the KEY by the roll's own rule** (owner, 2026-12-04: "can we
   make it so the chords that show up on the pads are part of the pack that you have selected?"). `packChordInKey`
   (chords.cpp) is the one place a pack's chord meets SCALE LOCK: the roll's `NoteScreen::shapeAt` (Y in hand) and

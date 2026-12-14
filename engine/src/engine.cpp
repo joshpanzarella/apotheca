@@ -80,7 +80,7 @@ float ceiling(float x) {
 }
 } // namespace
 
-Engine::Engine() {
+Engine::Engine() : diceLoops_(new DiceLoops(kNumTracks)) {
     for (Track& track : tracks_)
         for (int slot = 0; slot < kPatternSlots; ++slot)
             for (auto& lane : track.drumScenes[slot].chance)
@@ -1134,6 +1134,19 @@ void Engine::startNote(Track& track, const Note& note, double delaySamples, doub
     notesLost_.fetch_add(1, std::memory_order_relaxed); // the pool was full: the note is dropped, and counted
 }
 
+// DICE (dice_rule.hpp): the note's key moved by its step's roll, in the song's KEY and SCALE, as STEPS lets it;
+// the step's every note by the same number of keys let in, so a chord moves as one. The dice at rest (SPREAD OFF):
+// the note itself, by the very same path.
+const Engine::Note& Engine::diced(Track& track, const Note& note, long key, Note& out) {
+    const NoteDice& dice = track.noteDice;
+    if (dice.atRest()) return note;
+    const unsigned allowed = diceAllowed(scaleMask_, dice.steps);
+    const float rolled = diceLoops_->roll(static_cast<int>(&track - tracks_), key, dice.dejaVu, dice.length);
+    out = note;
+    out.pitch = static_cast<std::uint8_t>(diceMove(note.pitch, scaleKey_, allowed, diceBy(diceShape(rolled, dice.spread, dice.bias), diceAllowedCount(allowed))));
+    return out;
+}
+
 // A chord's note, when the chord has an effect set: where in the strum it comes, how far
 // HUMAN TIME moves it, its level and its length this time round (chord_rule.hpp). Every
 // roll is worked out from where the chord is and which time it is being played.
@@ -1462,6 +1475,8 @@ void Engine::startPlaying(const Command& c) {
         for (long& asked : track.feelAsked) asked = -1;
         track.divStep_ = 0.0; // a divided track starts its cell from the top, nothing asked
         track.divDue_ = track.divAhead_ = -1;
+        // DICE: the track's loop from the top, from its seed (a bounce's TAKE another set of rolls).
+        diceLoops_->seed(static_cast<int>(&track - tracks_), takeSeed(diceSeed(track.noteDice.seed), take_));
     }
     useTempo(barTempoNow(scene_, 0)); // playing starts at the first bar's tempo (or the scene's, or the song's)
 }
@@ -1522,6 +1537,7 @@ bool Engine::frozenDrops(const Command& c) const {
     case Command::SetGlideFrom:
     case Command::SetTrackDivide:
     case Command::SetTrackFeel:
+    case Command::SetNoteDice:
     case Command::SetCellFill:
     case Command::SetCellBars:
     case Command::SetTrackImage:
@@ -1781,6 +1797,20 @@ bool Engine::applySound(const Command& c) {
         break;
     case Command::SetTrackFeel:
         if (validTrack(c.track)) tracks_[c.track].noteFeel = trackFeelOf(c.a, c.b, c.c);
+        break;
+    case Command::SetSongScale:
+        scaleKey_ = ((c.a % 12) + 12) % 12;
+        scaleMask_ = static_cast<unsigned>(c.b) & 0xFFFu;
+        if (scaleMask_ == 0u) scaleMask_ = 0xFFFu;
+        break;
+    case Command::SetNoteDice:
+        if (validTrack(c.track)) {
+            const NoteDice dice = noteDiceOf(c.a, c.b, c.c, c.d, c.e, std::isfinite(c.value) ? std::lround(c.value) : 0L);
+            NoteDice& now = tracks_[c.track].noteDice;
+            // Another seed while playing: the track's loop starts again from it (Play starts every loop from its own).
+            if (dice.seed != now.seed && playing_) diceLoops_->seed(c.track, takeSeed(diceSeed(dice.seed), take_));
+            now = dice;
+        }
         break;
     case Command::NoteOn:
         if (validTrack(c.track) && tracks_[c.track].synth) {
@@ -2709,8 +2739,10 @@ void Engine::askDividedNotes(Track& track, int scene, bool fillNow, bool fillThe
                 double wait = (atGlobal + note.nudge * scale) * samplesPerStep_ + swingSamples(songSwing_, nextStep_, samplesPerStep_);
                 if (veryFirst && s == 0 && wait < 0.0) wait = 0.0; // nothing is before the top
                 const double at = now + atGlobal + note.nudge * scale;
-                if (chordFx) startChordNote(track, slot, note, true, now + atGlobal, wait);
-                else startNote(track, note, wait, at);
+                Note moved;
+                const Note& played = diced(track, note, -1 - s, moved); // (a divided track's own steps: below zero)
+                if (chordFx) startChordNote(track, slot, played, true, now + atGlobal, wait);
+                else startNote(track, played, wait, at);
             }
             if (!telling_) track.divDue_ = s; // (a telling pass tells what the real one will ask)
         }
@@ -2736,8 +2768,10 @@ void Engine::askDividedNotes(Track& track, int scene, bool fillNow, bool fillThe
             const double wait = ((static_cast<double>(sAhead) - start) * scale + note.nudge * scale) * samplesPerStep_ - elapsed +
                                 swingSamples(songSwing_, following, samplesPerStep_);
             if (wait < 0.0) continue; // asked again after a scene move, and its moment has gone by
-            if (chordAhead) startChordNote(track, aheadSlot, note, false, now + (static_cast<double>(sAhead) - start) * scale, wait);
-            else startNote(track, note, wait, now + (static_cast<double>(sAhead) - start) * scale + note.nudge * scale);
+            Note moved;
+            const Note& played = diced(track, note, -1 - sAhead, moved);
+            if (chordAhead) startChordNote(track, aheadSlot, played, false, now + (static_cast<double>(sAhead) - start) * scale, wait);
+            else startNote(track, played, wait, now + (static_cast<double>(sAhead) - start) * scale + note.nudge * scale);
         }
         asking_ = false;
         if (!telling_) track.divAhead_ = sAhead;
@@ -2755,12 +2789,15 @@ void Engine::askAheadNotes(Track& track, int slotThen, int following, double now
         const bool chordAhead = !play.atRest() && (note.nudge < 0.f || play.time > 0);
         if (chordAhead) {
             if (elapsed > 0.0 && (1.0 + (note.nudge < 0.f ? note.nudge : 0.f)) * samplesPerStep_ < elapsed) continue; // (its moment has gone by)
-            startChordNote(track, slotThen, note, false, now + 1.0, samplesPerStep_ - elapsed + swingSamples(songSwing_, following, samplesPerStep_));
+            Note moved;
+            startChordNote(track, slotThen, diced(track, note, std::lround(now) + 1, moved), false, now + 1.0,
+                           samplesPerStep_ - elapsed + swingSamples(songSwing_, following, samplesPerStep_));
         } else if (note.nudge < 0.f && play.atRest()) {
             // SONG SWING, as a drum hit's: the step after's, this one asked ahead for it.
             const double wait = (1.0 + note.nudge) * samplesPerStep_ - elapsed + swingSamples(songSwing_, following, samplesPerStep_);
             if (wait < 0.0) continue;
-            startNote(track, note, wait, (now + 1.0) + note.nudge);
+            Note moved;
+            startNote(track, diced(track, note, std::lround(now) + 1, moved), wait, (now + 1.0) + note.nudge);
         } else {
             continue;
         }
@@ -2949,14 +2986,16 @@ void Engine::fireStep() {
                 for (const Note& note : track.notes[slotNow]) {
                     if (note.play.count && asked) continue; // (begun a step ago, or waiting since)
                     if (!note.play.count && (looseAll || (looseAsked && note.nudge < 0.f))) continue; // (the same, a loose note)
+                    Note moved; // (DICE: the note with its key rolled, the track's dice on; this step's roll)
                     if (!notePlay(note.play, track.noteFeel).atRest()) {
                         // SONG SWING, as a drum hit's: every second sixteenth late, on this step's count.
-                        if (note.velocity > 0.f && note.step == nextStep_) startChordNote(track, slotNow, note, true, now, swingSamples(songSwing_, nextStep_, samplesPerStep_));
+                        if (note.velocity > 0.f && note.step == nextStep_)
+                            startChordNote(track, slotNow, diced(track, note, std::lround(now), moved), true, now, swingSamples(songSwing_, nextStep_, samplesPerStep_));
                         continue;
                     }
                     if (note.velocity > 0.f && note.step == nextStep_ && note.nudge >= 0.f)
-                        startNote(track, note, note.nudge * samplesPerStep_ + swingSamples(songSwing_, nextStep_, samplesPerStep_), now + note.nudge);
-                    else if (veryFirst && note.velocity > 0.f && note.step == 0) startNote(track, note, 0.0, now);
+                        startNote(track, diced(track, note, std::lround(now), moved), note.nudge * samplesPerStep_ + swingSamples(songSwing_, nextStep_, samplesPerStep_), now + note.nudge);
+                    else if (veryFirst && note.velocity > 0.f && note.step == 0) startNote(track, diced(track, note, std::lround(now), moved), 0.0, now);
                 }
                 if (!telling_) { // (what the asking ahead changes, kept, in case a scene move takes it back)
                     track.strokesBefore = track.strokes;
@@ -3096,6 +3135,7 @@ void Engine::takeAway(int t) {
     modsChanged();
     for (LaneFeel& feel : track.feel) feel = LaneFeel(); // the next kit here plays plain until it is told
     track.noteFeel = TrackFeel();                         // ...and the next synth's notes
+    track.noteDice = NoteDice();                          // ...its dice too
     track.looseAsked = -1;
     for (std::uint8_t& swing : track.swing) swing = 0;
     for (long& asked : track.feelAsked) asked = -1;

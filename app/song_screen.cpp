@@ -5,6 +5,7 @@
 #include <algorithm>
 #include "instruments.hpp"
 #include "lane_feel.hpp"
+#include "scales.hpp"
 #include "synth_spec.hpp"
 
 #include <cstring>
@@ -118,6 +119,40 @@ void SongScreen::feelRoll() {
     session_.setTrackFeel(column_, feel.time, feel.level, feel.lengths);
 }
 
+// The card's DICE page (docs/plans/marbles-plan.md): R1 again from FEEL. Its keys, while A is held, are FEEL's:
+//   UP / DOWN     which of SPREAD, BIAS, STEPS, DEJA VU, LENGTH (it stops at each end)
+//   LEFT / RIGHT  that one a click (dice_page.hpp, diceStep)
+//   Y             a new roll: another seed, so another loop
+//   B             all five usual: one step of undo
+//   R1            back to LEVEL / PAN
+void SongScreen::diceTurn(Button direction) {
+    if (!feelHere()) return;
+    if (direction == Button::Up || direction == Button::Down) {
+        const int to = dicePick_ + (direction == Button::Down ? 1 : -1);
+        if (to >= 0 && to < kDiceRows) dicePick_ = to; // (it stops at each end)
+        return;
+    }
+    session_.setNoteDice(column_, diceFirstSeed(project_.tracks[column_].noteDice, diceStep(project_.tracks[column_].noteDice, dicePick_, direction == Button::Right ? 1 : -1), dice_));
+}
+
+void SongScreen::diceRoll() {
+    if (!feelHere()) return;
+    if (session_.frozenLocked(column_)) { session_.say("UNFREEZE FIRST"); return; }
+    session_.setNoteDice(column_, diceNewRoll(project_.tracks[column_].noteDice, dice_));
+    session_.say("NEW ROLL");
+}
+
+// B: all five back to usual (the seed kept), a step of undo of its own; usual already, nothing and no step.
+void SongScreen::diceOff() {
+    if (!feelHere()) return;
+    const NoteDice usual = diceUsual(project_.tracks[column_].noteDice);
+    if (usual == project_.tracks[column_].noteDice) return;
+    if (session_.frozenLocked(column_)) { session_.say("UNFREEZE FIRST"); return; }
+    session_.beginOwnUndoStep();
+    session_.setNoteDice(column_, usual);
+    session_.endOwnUndoStep();
+}
+
 // B: all three back to OFF, a step of undo of its own; at OFF already, nothing and no step.
 void SongScreen::feelOff() {
     if (!feelHere() || project_.tracks[column_].noteFeel.atRest()) return;
@@ -127,7 +162,7 @@ void SongScreen::feelOff() {
     session_.endOwnUndoStep();
 }
 
-// The stick on the FEEL page: it clicks, as a choice does. One way a push (the first way it leans); a click at once,
+// The stick on the FEEL page (and the DICE page): it clicks, as a choice does. One way a push (the first way it leans); a click at once,
 // then at twice the held D-pad's pace (the clicks'), however far it is pushed. Pushed already when the page came:
 // nothing until it is let go.
 void SongScreen::feelStick(float x, float y, float dt) {
@@ -144,7 +179,7 @@ void SongScreen::feelStick(float x, float y, float dt) {
     feelSaved_ += feelWas_ ? stickPerSecond(Pace::Click) * dt : 1.f;
     feelWas_ = true;
     for (; feelSaved_ >= 1.f; feelSaved_ -= 1.f)
-        feelTurn(feelAxis_ == 1 ? (push > 0.f ? Button::Up : Button::Down) : (push > 0.f ? Button::Right : Button::Left));
+        pageTurn(feelAxis_ == 1 ? (push > 0.f ? Button::Up : Button::Down) : (push > 0.f ? Button::Right : Button::Left));
 }
 
 void SongScreen::moveCursorTo(int scene, int column) {
@@ -746,17 +781,20 @@ bool SongScreen::mixerButton(const ButtonEvent& event, const Input& input, bool 
                     if (offeredInstrument(i).kind == project_.tracks[column_].kind) choice_ = i;
             }
             mixing_ = false;
-            mixFeel_ = false; // (every hold opens on LEVEL / PAN; update() does it too, a frame late)
+            mixFeel_ = mixDice_ = false; // (every hold opens on LEVEL / PAN; update() does it too, a frame late)
         }
         return true;
     }
-    // R1 with A held: on a synth track's head it turns the card to the track's FEEL page and back; on a drum track's
-    // or MASTER nothing. Its let go is the card's too, so it never names the track (headButton is not reached).
+    // R1 with A held: on a synth track's head it turns the card to the track's FEEL page, its DICE page and back to
+    // LEVEL / PAN; on a drum track's or MASTER nothing. Its let go is the card's too, so it never names the track
+    // (headButton is not reached).
     if (mixing_ && b == Button::R1) {
         if (event.down) {
             mixTurned_ = true; // (letting go of A is no tap)
             if (feelHere()) {
-                mixFeel_ = !mixFeel_;
+                const bool toDice = mixFeel_;
+                mixFeel_ = !mixFeel_ && !mixDice_;
+                mixDice_ = toDice;
                 mixSavedDb_ = mixSavedPan_ = 0.f;
                 feelSaved_ = 0.f, feelWas_ = false, feelAxis_ = 0;
                 feelWait_ = input.stickX() != 0.f || input.stickY() != 0.f; // (a push already there turns nothing)
@@ -765,13 +803,13 @@ bool SongScreen::mixerButton(const ButtonEvent& event, const Input& input, bool 
         }
         return true;
     }
-    if (mixing_ && mixFeel_ && b == Button::Y) {
-        if (event.down) feelRoll();
+    if (mixing_ && onPage() && b == Button::Y) {
+        if (event.down) mixDice_ ? diceRoll() : feelRoll();
         return true;
     }
     if (mixing_ && isDirection(b)) {
         if (event.down) {
-            if (mixFeel_) feelTurn(b);
+            if (onPage()) pageTurn(b);
             else mixStep(b);
             repeating_ = b;
             repeat_.restart();
@@ -781,7 +819,7 @@ bool SongScreen::mixerButton(const ButtonEvent& event, const Input& input, bool 
         return true;
     }
     if (mixing_ && b == Button::B) {
-        if (event.down && mixFeel_) feelOff();
+        if (event.down && onPage()) mixDice_ ? diceOff() : feelOff();
         else if (event.down) session_.resetMix(mixTrack()), mixTurned_ = true; // back to the usual: 0 DB, the middle (and its automation in the cell cleared)
         return true;
     }
@@ -1008,7 +1046,7 @@ void SongScreen::update(const Input& input, Uint32 nowMs) {
     // screen so. What is held is asked afresh each frame, so nothing can stay "held" by mistake.
     if (!input.held(Button::A)) holding_ = false;
     if (!input.held(Button::A) || (!onHead_ && !onMaster_) || listing_ || choosing_) mixing_ = false;
-    if (!mixing_ || !feelHere()) mixFeel_ = false; // (the track became drums under it: back to LEVEL / PAN)
+    if (!mixing_ || !feelHere()) mixFeel_ = mixDice_ = false; // (the track became drums under it: back to LEVEL / PAN)
     if (mixing_ && !mixTimed_) mixTimed_ = true, mixSince_ = nowMs; // (the hold's clock starts on the frame after A)
     if (mixing_ && mixTimed_ && nowMs - mixSince_ >= kMixCardMs) mixShown_ = true;
     if (!input.held(Button::R1)) cellPasteArmed_ = false; // (one it never saw pastes nothing either)
@@ -1068,7 +1106,7 @@ void SongScreen::update(const Input& input, Uint32 nowMs) {
     // A held D-pad (and the stick, at twice it): the cursor's pace; the list of instruments at the list's (gesture
     // audit G08: it did not run at all). The list of songs keeps the cursor's: the standard would put it at the
     // list's, but no held run was made slower than it was.
-    const Pace runs = choosing_ ? Pace::List : mixing_ && mixFeel_ ? Pace::Click : Pace::Cursor; // (the FEEL page clicks)
+    const Pace runs = choosing_ ? Pace::List : mixing_ && onPage() ? Pace::Click : Pace::Cursor; // (the FEEL and DICE pages click)
 
     // Songs sent, restored or deleted on the WiFi page while the list is open: it reads the card again, the
     // cursor on the song it was on. A delete held on a row is called off: that row may be another song now.
@@ -1101,7 +1139,7 @@ void SongScreen::update(const Input& input, Uint32 nowMs) {
 
     // Where both axes are read, a slight drift off one is not the other (ui::stickAxes).
     const StickAxes both = stickAxes(x, y);
-    if (mixing_ && mixFeel_) {
+    if (mixing_ && onPage()) {
         feelStick(both.x, both.y, dt);
         stickX_ = stickY_ = 0.f;
         stickWasX_ = stickWasY_ = false;
@@ -1157,8 +1195,8 @@ void SongScreen::update(const Input& input, Uint32 nowMs) {
     }
 
     while (repeating_ != Button::None && repeat_.due(nowMs, input.held(repeating_), runs)) {
-        if (mixing_ && mixFeel_) {
-            feelTurn(repeating_); // clicks, not a run
+        if (mixing_ && onPage()) {
+            pageTurn(repeating_); // clicks, not a run
         } else if (mixing_) {
             mixStep(repeating_);
         } else if (holding_ && onCell()) {
@@ -1547,7 +1585,42 @@ void SongScreen::drawMixCard(SDL_Renderer* r, const Fonts& fonts) const {
     // ---- the mixer card: A held on a head --------------------------------------------
     // Under the head, over the top scene: the level and the pan, in words and as two bars. In the
     // fixed lettering (it sits on the grid's rows, to the pixel), brass where it is not the usual.
-    if (mixCardUp() && !listing_ && !choosing_ && mixFeel_) {
+    if (mixCardUp() && !listing_ && !choosing_ && mixDice_) {
+        // R1 again: the track's DICE page, as FEEL's, five rows (the card taller). Each row's words, its value (brass
+        // away from its usual) and a bar: SPREAD, DEJA VU and LENGTH filled to their amount (DEJA VU's LOOP marked),
+        // BIAS from the middle out, STEPS to the share of the twelve keys it lets in, in the song's scale.
+        const Place card = mixCard();
+        const Fonts& tight = fonts.fixed();
+        const NoteDice dice = project_.tracks[column_].noteDice;
+        box(r, card.x, card.y, kMixCardW, kDiceCardH, kPanel, kBrass);
+        const float left = card.x + 8.f, right = card.x + kMixCardW - 8.f;
+        const int barX = card.x + 8, barW = kMixCardW - 16;
+        for (int row = 0; row < kDiceRows; ++row) {
+            const int rowY = card.y + 4 + row * kFeelRowPitch, barY = rowY + kFeelBarY;
+            const bool picked = row == dicePick_, set = diceRowSet(dice, row);
+            if (picked) fill(r, card.x + 3, rowY, 2, kFeelRowPitch - 3, kBrass);
+            diceRowText(dice, row, text, sizeof text);
+            tight.small.draw(r, left, static_cast<float>(rowY), diceRowName(row), picked ? kText : kDim);
+            tight.small.drawRight(r, right, static_cast<float>(rowY), text, set ? kBrass : kText);
+            fill(r, barX, barY, barW, 3, kLine);
+            const SDL_Color bar = set ? kBrass : kDim;
+            if (row == kDiceBiasRow) {
+                const int middle = barX + barW / 2, at = middle + (barW / 2) * dice.bias / 100;
+                if (dice.bias != 0) fill(r, at < middle ? at : middle, barY, at < middle ? middle - at : at - middle, 3, bar);
+                fill(r, middle, barY - 1, 1, 5, kText);
+            } else {
+                int part = 0; // of 1000
+                if (row == kDiceSpreadRow) part = dice.spread * 10;
+                if (row == kDiceDejaVuRow) part = dice.dejaVu * 10;
+                if (row == kDiceLengthRow) part = dice.length * 1000 / kDiceMostLength;
+                if (row == kDiceStepsRow) part = diceAllowedCount(diceAllowed(scaleMask(project_.scaleKind), dice.steps)) * 1000 / 12;
+                if (part) fill(r, barX, barY, barW * part / 1000, 3, bar);
+                if (row == kDiceDejaVuRow) fill(r, barX + barW / 2, barY - 1, 1, 5, kText); // (LOOP)
+            }
+        }
+        const int tagTop = card.y > kRowsTop ? card.y : kRowsTop;
+        tag("song.mixer", card.x, tagTop, kMixCardW, card.y + kDiceCardH - tagTop);
+    } else if (mixCardUp() && !listing_ && !choosing_ && mixFeel_) {
         // R1 turned it to the track's FEEL page: the same card, its three in rows as LEVEL's and PAN's, each in words
         // and a bar filled to its amount. The row picked is marked at the left (a brass edge) and its name lit.
         const Place card = mixCard();
@@ -1837,12 +1910,18 @@ void SongScreen::drawHints(SDL_Renderer* r, const Fonts& fonts) const {
     if (trackHoldPart_ > 0.f) {
         // B held on a track, its head filling: what is coming, said where it is confirmed.
         hint("HOLD B", kTrackDeletingWords);
+    } else if (mixCardUp() && mixDice_) {
+        hint("UP / DOWN", "pick");
+        hint("LEFT / RIGHT", "set");
+        hint("Y", "new roll");
+        hint("B", "usual");
+        hint("R1", "mix");
     } else if (mixCardUp() && mixFeel_) {
         hint("UP / DOWN", "pick");
         hint("LEFT / RIGHT", "set");
         hint("Y", "dice");
         hint("B", "all off");
-        hint("R1", "mix");
+        hint("R1", "dice page");
     } else if (mixCardUp()) {
         hint("UP / DOWN", "level");
         hint("LEFT / RIGHT", "pan");

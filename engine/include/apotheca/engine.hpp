@@ -51,6 +51,8 @@
 #include "apotheca/effects.hpp"
 #include "apotheca/chord_rule.hpp"
 #include "apotheca/feel_rule.hpp"
+#include "apotheca/dice_loop.hpp"
+#include "apotheca/dice_rule.hpp"
 #include "apotheca/mod_rule.hpp"
 #include "apotheca/glide_rule.hpp"
 #include "apotheca/fill_rule.hpp"
@@ -326,9 +328,15 @@ struct Command {
         GiveSceneLanes,      // internal: sent by send() before the first write into a scene's lanes: scene, pointer = its store
         SetSceneLanes,       // internal: sent by setSceneLanes(): every scene's lanes at once, pointer = the set
         SetTrackTable,       // internal: sent by setTrackTable() (MORPH's own table, batch 6; appended after SetSceneLanes)
-        SetTrackFeel         // a synth track's FEEL (feel_rule.hpp, TrackFeel; appended after SetTrackTable): track,
+        SetTrackFeel,        // a synth track's FEEL (feel_rule.hpp, TrackFeel; appended after SetTrackTable): track,
                              //   a = HUMAN TIME, b = HUMAN LEVEL, c = LENGTHS, each 0..100. Live, as a drum lane's: notes
                              //   asked for after it is taken go by it. All 0: every note plays as it always did.
+        SetSongScale,        // the song's KEY and SCALE (appended after SetTrackFeel; the melody dice's keys, dice_rule.hpp):
+                             //   a = KEY (0..11, C..B), b = the scale's twelve bits above it (bit 0 the key; 0xFFF: CHROMATIC)
+        SetNoteDice          // a synth track's DICE (dice_rule.hpp, NoteDice; appended after SetSongScale): track, a = SPREAD
+                             //   (0..100, 0: OFF), b = BIAS (-100..100), c = STEPS (DiceSteps), d = DEJA VU (0..100), e = LENGTH
+                             //   (1..16), value = the seed (0..65535; another while playing starts the track's loop again
+                             //   from it). Live: notes asked for after it is taken go by it. SPREAD OFF: as written, by the old path.
     };
     Type type = Trigger;
     int track = 0;
@@ -774,6 +782,10 @@ public:
     float modOffsetForTests(int track, int lane) const { return track >= 0 && track < kNumTracks && lane >= 0 && lane < kAutoLanes ? tracks_[track].modOffset[lane] : 0.f; }
     // For the tests, between renders, never while one is under way: a track's synth (null for drums
     // or none), to read what only that synth counts (JAX-EP's samplesClipped).
+    // DICE (the audio thread's own, for the tests): a track's settings and the song's KEY and SCALE as it has them.
+    NoteDice noteDiceForTests(int track) const { return track >= 0 && track < kNumTracks ? tracks_[track].noteDice : NoteDice(); }
+    int scaleKeyForTests() const { return scaleKey_; }
+    unsigned scaleMaskForTests() const { return scaleMask_; }
     const Instrument* synthForTests(int track) const { return track >= 0 && track < kNumTracks ? tracks_[track].synth.get() : nullptr; }
 
     // ---- MOD: a track's two modulators (mod_rule.hpp, docs/plans/modulation-plan.md) ----------
@@ -1037,6 +1049,8 @@ private:
         // and whether all of them did (HUMAN TIME was on: any may be early) or only the early ones:
         // those are not begun again when the step comes, whatever the track says by then.
         TrackFeel noteFeel;
+        // DICE, a synth track's (dice_rule.hpp): its notes' keys moved by a roll a step. Its loop: diceLoops_.
+        NoteDice noteDice;
         long looseAsked = -1;
         bool looseAskedAll = false;
         long strokesBefore = -1, chordAskedBefore = -1, looseAskedBefore = -1;
@@ -1136,6 +1150,9 @@ private:
     // note's own step, as an early note is; `stepAt`: when that step begins, in steps since Play;
     // `wait`: samples from now until it does.
     void startChordNote(Track& track, int slot, const Note& note, bool top, double stepAt, double wait);
+    // DICE (dice_rule.hpp): the note, or (the track's dice on) a copy of it in `out` with its key moved by the roll
+    // of the step `key` (the steps since Play; a divided track's own, below zero).
+    const Note& diced(Track& track, const Note& note, long key, Note& out);
     void fireArps();
     void renderFrozen(Track& track, float* left, float* right, int frames); // FROZEN: its file at the song position
     bool frozenDrops(const Command& c) const; // ...a change to the sound in it: unheard while it plays
@@ -1425,6 +1442,10 @@ private:
     static constexpr std::uint32_t kDiceStart = 0x2545F491u; // (take 0's; setTake)
     std::uint32_t dice_ = kDiceStart; // for chance; runs on, so no two bars need match
     std::uint32_t take_ = 0;           // setTake: 0, the live song's own rolls
+    // DICE (dice_rule.hpp): each track's loop of rolls (on the heap, made here once), and the song's KEY and SCALE.
+    std::unique_ptr<DiceLoops> diceLoops_;
+    int scaleKey_ = 0;
+    unsigned scaleMask_ = 0xFFFu;
 
     std::atomic<int> scopeTrack_{-1};
     std::atomic<float> scope_[kScopeSize];

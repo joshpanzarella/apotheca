@@ -216,6 +216,9 @@ public:
     // FEEL, a synth track's: HUMAN TIME, HUMAN LEVEL and LENGTHS for every note, each 0..100 (feel_rule.hpp,
     // TrackFeel). Live, as a lane's; undone (soundMark sees it). Not on a drum track; frozen: UNFREEZE FIRST.
     void setTrackFeel(int track, int time, int level, int lengths);
+    // DICE, a synth track's (dice_rule.hpp): its notes' keys rolled, live. Kept in the song, not in a preset; a step
+    // of undo by the usual marks (soundMark). A track made a kit loses it.
+    void setNoteDice(int track, const NoteDice& dice);
     void setLaneSwing(int track, int lane, int amount); // SWING, 0..100 (held there)
     void setSongSwing(int amount);                     // the song's swing, 0..100 (no undo, as the tempo)
     void setTrackDivide(int track, float rate);        // its clock divide (held to the four rates; undone)
@@ -1325,6 +1328,8 @@ private:
     void unfreezeAll(const char* said);    // a change of the song's shape: every frozen track back to its instrument, said once
     void resendFrozen();                   // the frozen flags heard again (a song opened, a resync: the engine alone is stale)
     void sendTrack(int track, bool samples = true); // one track whole to the engine (sendSong's per-track part; an unfreeze sends it again, without its sounds)
+    void sendDice(int track); // its DICE, as the project has it
+    void sendScale();         // the song's KEY and SCALE (the melody dice's keys)
     std::string bounceFolder_;
     float bounceCap_ = kBounceCapSeconds;
     int catchBars_ = 1, catchFrom_ = -1; // CATCH's choice (catchLastBar)

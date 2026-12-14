@@ -81,3 +81,12 @@ branch `jx3p`; each batch's "what it learned" is there. The owner's calls
     2X were 4.4%, at 8X 17%). The handheld at x13 to x20: about 21 to 33% / 42 to 65% of a core, **a guess: not run on
     the handheld** (SPEED TEST's LEGION rows will tell). **Nobody has heard it.** CLAIRAUDIENT and TORSION stay phone
     only (heavier: CLAIRAUDIENT 1.3% a key at 1X, TORSION about 1% a key), open to the owner.
+19. **More of the MIT `eurorack` modules on the handheld** (owner, 2026-12-14: "Start with Marbles, then move on to the
+    effects (just Rings, Warps, and Clouds/Beads)").
+    - **DICE, melody dice on a synth track's notes** (the random sampler; the owner picked "melody dice on notes"):
+      **built 2026-12-14**, `docs/plans/marbles-plan.md`. The mixer card's third page (A held on a synth track's head,
+      R1 twice): SPREAD, BIAS, STEPS, DEJA VU, LENGTH; Y a new roll. **Nobody has heard it; not run on the handheld**
+      (its cost is a few sums a step). Open to the owner: the page's name and R1 going round three pages, DEJA VU's
+      usual (OFF), the fixed span (an octave either way), SPREAD 100 as the module's coin, the words (2 NOTES).
+    - Then three effects, each from one module: a resonator (Rings), a cross-modulator (Warps) and a granular
+      texture (Clouds / Beads). Not started.

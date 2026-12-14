@@ -1040,7 +1040,7 @@ carry on (even play) while it works.
 
 **Each bounce is a fresh TAKE.** Chance, the dice and every HUMAN, strum,
 arpeggio order, GLIDE FROM RANDOM, the dice of a PHYSIC, CLOUD or MORPH
-note, FEEL and a MOD's RANDOM, DRIFT or STEPPER CHANCE roll
+note, FEEL, a track's DICE and a MOD's RANDOM, DRIFT or STEPPER CHANCE roll
 afresh, so two bounces of a song with any of those in it are two performances.
 The row says which take A will make (`THE SONG  TAKE 3`), and the file says it
 too:
@@ -2270,7 +2270,7 @@ with the level and the pan, in words and as two bars.
 | The stick | The same, in big moves. |
 | B | Back to the usual: 0 DB and MIDDLE. (B on a head without A still only deletes, held.) |
 | START | Plays and stops, as always. X, Y and L1 do nothing while A is held, so a track is not muted or soloed by mistake. |
-| R1 | **On a synth track: the card turns to its FEEL page** (below), and back. On a kit or MASTER it does nothing. |
+| R1 | **On a synth track: the card turns to its FEEL page, then its DICE page** (below), then back. On a kit or MASTER it does nothing. |
 
 **The FEEL page.** With A held on a synth track's head, **R1** turns the card
 to the track's FEEL: HUMAN TIME, HUMAN LEVEL and LENGTHS for every note (see
@@ -2283,6 +2283,18 @@ rows: TIME, LEVEL and LENGTHS, each in words and as a bar.
 | LEFT / RIGHT | **That one**: OFF, 10, 25, 50, 75, 100%. One click a push; held, it clicks on. The stick clicks too. |
 | Y | **Dice**: a small feel, OFF, 10 or 25% of each. Always something, never what it was. |
 | B | **All three back to OFF.** One step of undo. The level and pan stay. |
+| R1 | On to the DICE page. |
+
+**The DICE page.** R1 again turns the card to the track's DICE: its notes'
+keys rolled (see "DICE: melody dice" under Note effects). The same card, taller:
+five rows, SPREAD, BIAS, STEPS, DEJA VU and LENGTH.
+
+| On the DICE page, A held | Does |
+| --- | --- |
+| UP / DOWN | **Which one** (it stops at each end). The one picked has a brass edge. |
+| LEFT / RIGHT | **That one**, a click a push (each stops at its ends); held, it clicks on. The stick clicks too. |
+| Y | **A new roll**: another loop of notes, the five as they are. NEW ROLL is said. |
+| B | **All five back to usual.** One step of undo. |
 | R1 | Back to LEVEL and PAN. |
 
 - **Let go of A and the card goes.** The next hold opens on LEVEL and PAN.
@@ -3530,6 +3542,55 @@ step). A single note after a single note is the same under every type.
 | In the song file | `glidefrom 1` (PAIRED), `2` (NEAREST), `3` (RANDOM), on a line of the track's own. Nothing at TOP. |
 | Not on a chord | X held on a chord shows the chord's six effects; L1 / R1 there are as they were. |
 | A known oddity | PAIRED, two notes under half a millisecond apart with a step line between them: the first is taken as a note alone (from the top). |
+
+### DICE: melody dice
+
+**A synth track's notes can have their keys rolled, live.** Write the rhythm;
+each step the track plays moves its notes up or down by a roll, in the song's
+KEY and SCALE (the SET page), around the keys written. Nothing is written into
+the notes.
+
+It is set on SONG: **hold A on the track's head, then R1 twice**, the mixer
+card's DICE page (see "The mixer: a track's LEVEL and PAN").
+
+| Setting | Values | Does |
+| --- | --- | --- |
+| **SPREAD** | OFF, 10, 25, 50, 75, 100% | How far a note goes. **OFF: the dice are off**, every note as written. 10: mostly as written, now and then a key either side. 50: anywhere within an octave either way, mostly near. 75: anywhere, about evenly. 100: only an octave down or an octave up, nothing between. |
+| **BIAS** | DOWN 100, 50, 25, MIDDLE, UP 25, 50, 100 | Where the notes lean: DOWN lower, UP higher. |
+| **STEPS** | ALL 12, SCALE, 5 NOTES, 3 NOTES, 2 NOTES, ROOT | Which keys a note may land on (below). SCALE is the usual. |
+| **DEJA VU** | OFF, 10, 25, LOOP, 75, 100% | OFF: a new roll every step. **LOOP (50%): the last LENGTH rolls go round, the same every time.** Under it, now and then a new roll comes into the loop (fewer, nearer LOOP); over it, the loop is played out of order (more, nearer 100). |
+| **LENGTH** | 1, 2, 3, 4, 5, 6, 8, 10, 12, 16 | How many steps with notes the loop is. 8 is the usual. |
+
+| STEPS | Lets in (from the song's KEY) | In C MAJOR |
+| --- | --- | --- |
+| ALL 12 | every key, in the scale or not | all twelve |
+| SCALE | the scale's keys | C D E F G A B |
+| 5 NOTES | its pentatonic (a minor scale's: the minor pentatonic) | C D E G A |
+| 3 NOTES | its triad: the root, the third, the fifth | C E G |
+| 2 NOTES | the root and the fifth | C G |
+| ROOT | the root | C |
+
+With SCALE at CHROMATIC, SCALE lets in all twelve and the others are as in a
+major scale on KEY.
+
+- **One roll a step.** Every note the step begins moves by the same number of
+  keys let in, so **a chord moves as one**: C E G under 3 NOTES, one up, is
+  E G C. A written key that is not let in goes first to the nearest that is.
+- **A step with no notes rolls nothing**: LENGTH 8 is the next eight steps that
+  play notes.
+- A glide, a ratchet, an arpeggio and CHANCE all go with the moved key. Notes
+  played by hand, and a note heard with X, are as written.
+- **The first turn gives the track a roll of its own**: two tracks turned on
+  apart play apart. **Y on the page is a new roll.** A duplicated track keeps
+  its source's, so the two play the same notes; a track moved (one put in or
+  deleted before it) plays as it did.
+- **Play from the top plays the same notes again.** A bounce rolls afresh: each
+  is a TAKE (see Bouncing).
+- Kept in the song (`notedice SPREAD BIAS STEPS DEJAVU LENGTH ROLL`, left out
+  when all are usual), undone by SELECT + B. Not in a preset (it is the playing,
+  not the sound). A track made a kit loses it; another synth keeps it.
+- **Nobody has listened to this yet.** The tests check which keys play, when,
+  and that a loop goes round.
 
 ## Chords
 

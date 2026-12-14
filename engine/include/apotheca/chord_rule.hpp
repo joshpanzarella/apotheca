@@ -130,7 +130,7 @@ inline std::uint32_t chordSeed(int track, int bar, int step, long stepsSincePlay
 inline std::uint32_t takeSeed(std::uint32_t seed, std::uint32_t take) {
     return take == 0u ? seed : chordHash(seed ^ chordHash(take * 0x9E3779B1u + 0x632BE5ABu));
 }
-enum ChordRoll : std::uint32_t { kRollTime = 1, kRollLevel = 2, kRollLengths = 3, kRollOrder = 4, kRollGlide = 5, kRollMod = 6, kRollStrike = 7 }; // (kRollGlide: glide_rule.hpp, GLIDE FROM RANDOM; kRollMod: mod_rule.hpp; kRollStrike: physic_rule.hpp, a PHYSIC note's dice)
+enum ChordRoll : std::uint32_t { kRollTime = 1, kRollLevel = 2, kRollLengths = 3, kRollOrder = 4, kRollGlide = 5, kRollMod = 6, kRollStrike = 7, kRollDice = 8 }; // (kRollGlide: glide_rule.hpp, GLIDE FROM RANDOM; kRollMod: mod_rule.hpp; kRollStrike: physic_rule.hpp, a PHYSIC note's dice; kRollDice: dice_rule.hpp, a track's melody dice)
 // A number from 0 up to (not reaching) 1 for one thing about one note of that playing.
 inline double chordUnit(std::uint32_t seed, ChordRoll what, int which) {
     const std::uint32_t h = chordHash(seed ^ chordHash(static_cast<std::uint32_t>(what) * 0x10000u + static_cast<std::uint32_t>(which) + 0x51ED270Bu));

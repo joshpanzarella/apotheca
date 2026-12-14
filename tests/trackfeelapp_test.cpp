@@ -168,9 +168,11 @@ void testTheCard() {
     CHECK(same(rig.feel(), 100, 25, 25));
     rig.tap(LEFT, 2);
     CHECK(same(rig.feel(), 100, 0, 25));
-    // R1 again: LEVEL / PAN, whose keys are the mixer's as ever.
+    // R1 again: the DICE page (diceapp_test); R1 once more: LEVEL / PAN, whose keys are the mixer's as ever.
     rig.tap(R1);
-    CHECK(rig.song().mixCardUp() && !rig.song().mixOnFeel());
+    CHECK(rig.song().mixCardUp() && !rig.song().mixOnFeel() && rig.song().mixOnDice());
+    rig.tap(R1);
+    CHECK(rig.song().mixCardUp() && !rig.song().mixOnFeel() && !rig.song().mixOnDice());
     rig.tap(UP);
     rig.tap(LEFT);
     CHECK(rig.session().mixDb(1) == 1 && rig.session().mixPan(1) == -1 && same(rig.feel(), 100, 0, 25));
@@ -437,13 +439,13 @@ void testDrumsHaveNone() {
 
 // ---- the card drawn -----------------------------------------------------------------------------
 
-// The hints on each page (R1 FEEL on a synth track's LEVEL / PAN, R1 MIX on FEEL; none on a kit's), and they fit.
+// The hints on each page (R1 FEEL on a synth track's LEVEL / PAN, R1 DICE PAGE on FEEL; none on a kit's), and they fit.
 void testTheCardDrawn() {
     Rig rig;
     CHECK(rig.canvas.ok && rig.scratch.ok);
     if (!rig.canvas.ok || !rig.scratch.ok) return;
     const ui::Hint mix[] = {{"UP / DOWN", "level"}, {"LEFT / RIGHT", "pan"}, {"B", "back to 0 DB, middle"}, {"R1", "feel"}};
-    const ui::Hint page[] = {{"UP / DOWN", "pick"}, {"LEFT / RIGHT", "set"}, {"Y", "dice"}, {"B", "all off"}, {"R1", "mix"}};
+    const ui::Hint page[] = {{"UP / DOWN", "pick"}, {"LEFT / RIGHT", "set"}, {"Y", "dice"}, {"B", "all off"}, {"R1", "dice page"}};
     rig.toHead(1);
     rig.key(A, true);
     rig.frames(25);

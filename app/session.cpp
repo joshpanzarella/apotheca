@@ -60,6 +60,16 @@ void Session::setScale(int key, int kind) {
     project.scaleKey = key;
     project.scaleKind = kind;
     noteEdit(); // a step of undo: it is a line of the song
+    sendScale();
+}
+
+// The song's KEY and SCALE, to the engine: the melody dice's keys (dice_rule.hpp). CHROMATIC is all twelve.
+void Session::sendScale() {
+    Command c;
+    c.type = Command::SetSongScale;
+    c.a = project.scaleKey;
+    c.b = static_cast<int>(scaleMask(project.scaleKind));
+    engine.send(c); // (lost to a full queue: the whole song is sent again, this with it)
 }
 
 void Session::setSongEnd(int end) {
@@ -225,7 +235,7 @@ bool Session::setTrackKind(int track, TrackKind kind) {
         if (modTargetIsMacro(m.target)) m = ModSettings();
     if (!holdsRecording(kind)) t.sample[0] = '\0'; // (a sampler and a CLOUD pass theirs to each other; nothing else keeps one)
     if (kind == TrackKind::Drums) chokeTheHats(t); // a new kit (told with the song, next)
-    if (kind == TrackKind::Drums) t.noteFeel = TrackFeel(); // (a kit's feel is its lanes'; a synth's carries over to another synth)
+    if (kind == TrackKind::Drums) t.noteFeel = TrackFeel(), t.noteDice = NoteDice(); // (a kit's feel is its lanes'; a synth's, and its DICE, carry over to another synth)
     sendSong(); // the engine is given the song afresh, with the new instrument in its place
     resendFrozen(); // ...and the frozen files with it (not the new instrument's: it has none)
     // Undo keeps its steps: they put back the other tracks, and pass this one by (it is another kind now).
@@ -1619,6 +1629,7 @@ std::uint64_t Session::soundMark() const {
         mix(track.send, sizeof track.send);
         mix(&track.glideFrom, sizeof track.glideFrom);
         mix(&track.noteFeel, sizeof track.noteFeel);
+        mix(&track.noteDice, sizeof track.noteDice);
         mix(&track.divide, sizeof track.divide);
         mix(&track.frozen, sizeof track.frozen);
         mix(track.frozenFile.c_str(), track.frozenFile.size() + 1);
@@ -1738,6 +1749,7 @@ void Session::restoreSounds(const StepRead& was, const bool same[kNumTracks]) {
         }
         if (now.glideFrom != then.glideFrom) setGlideFrom(t, then.glideFrom);
         if (now.noteFeel != then.noteFeel) setTrackFeel(t, then.noteFeel.time, then.noteFeel.level, then.noteFeel.lengths);
+        if (now.noteDice != then.noteDice) setNoteDice(t, then.noteDice);
         if (now.divide != then.divide) setTrackDivide(t, then.divide);
         if (now.frozen != then.frozen || now.frozenFile != then.frozenFile) setFrozen(t, then.frozen, then.frozenFile);
         if (now.kind == TrackKind::Drums)
@@ -2192,7 +2204,10 @@ void Session::restorePatterns(const std::string& text, int movedFrom, int movedB
     };
     mixBack(kMasterTrack, was.head.masterDb, was.head.masterPan);
     project.songEnd = was.head.songEnd; // (the song's own lines are always read; the engine is told by update's syncSong)
-    project.scaleKey = was.head.scaleKey, project.scaleKind = was.head.scaleKind;
+    if (project.scaleKey != was.head.scaleKey || project.scaleKind != was.head.scaleKind) {
+        project.scaleKey = was.head.scaleKey, project.scaleKind = was.head.scaleKind;
+        sendScale(); // (the melody dice's keys)
+    }
     for (int t = 0; t < kNumTracks; ++t)
         if (!same[t] && project.tracks[t].kind != TrackKind::None && project.tracks[t].kind == was.kind[t] && was.read[t]) mixBack(t, was.track(t).mixDb, was.track(t).mixPan);
     for (int t = 0; t < kNumTracks && !asItWas; ++t) {
@@ -2631,6 +2646,29 @@ void Session::setTrackFeel(int track, int time, int level, int lengths) {
     engine.send(c); // (lost to a full queue: the whole song is sent again, this with it)
 }
 
+void Session::setNoteDice(int track, const NoteDice& wanted) {
+    if (track < 0 || track >= kNumTracks || !isSynth(project.tracks[track].kind)) return;
+    if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
+    const NoteDice dice = noteDiceOf(wanted.spread, wanted.bias, wanted.steps, wanted.dejaVu, wanted.length, wanted.seed);
+    if (dice == project.tracks[track].noteDice) return;
+    project.tracks[track].noteDice = dice;
+    sendDice(track);
+}
+
+void Session::sendDice(int track) {
+    const NoteDice& dice = project.tracks[track].noteDice;
+    Command c;
+    c.type = Command::SetNoteDice;
+    c.track = track;
+    c.a = dice.spread;
+    c.b = dice.bias;
+    c.c = dice.steps;
+    c.d = dice.dejaVu;
+    c.e = dice.length;
+    c.value = static_cast<float>(dice.seed);
+    engine.send(c); // (lost to a full queue: the whole song is sent again, this with it)
+}
+
 void Session::setLaneFeel(int track, int lane, int time, int level) {
     if (track < 0 || track >= kNumTracks || lane < 0 || lane >= kDrumLanes || project.tracks[track].kind != TrackKind::Drums) return;
     if (frozenLocked(track)) { say("UNFREEZE FIRST"); return; }
@@ -2956,6 +2994,7 @@ void Session::sendTrack(int t, bool samples) {
         c.b = track.noteFeel.level;
         c.c = track.noteFeel.lengths;
         engine.send(c);
+        sendDice(t); // ...and its DICE, at rest too
     }
     if (track.kind == TrackKind::Drums) // every drum lane's FEEL, SWING and CHOKE group, at rest too
         for (int lane = 0; lane < kDrumLanes; ++lane) {
@@ -3070,6 +3109,7 @@ void Session::sendSong() {
     c.type = Command::SetSongSwing;
     c.value = static_cast<float>(project.songSwing);
     engine.send(c);
+    sendScale(); // (the melody dice's keys)
     syncSong(); // the song's length, if it differs from the last one's
     sendMutes(); // the song's mutes; nothing is soloed in a song just opened
     settleBy_ = 0; // (a load refused from now on does not wait for the old song's)

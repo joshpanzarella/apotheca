@@ -197,7 +197,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   `-12`.
 - **The mixer's FEEL page (owner, 2026-12-05): with A held on a SYNTH track's head, R1 turns the card to the
   track's FEEL** (HUMAN TIME, HUMAN LEVEL, LENGTHS: notes-and-mods.md) **and R1 again back to LEVEL / PAN**
-  (`mixFeel_`). On it UP / DOWN pick (`feelPick_`, kept from hold to hold; it stops at each end), LEFT / RIGHT
+  (`mixFeel_`); since 2026-12-14 R1 again goes on to the DICE page (below) and R1 once more back. On it UP / DOWN pick (`feelPick_`, kept from hold to hold; it stops at each end), LEFT / RIGHT
   set a click (OFF, 10, 25, 50, 75, 100), held at the Click pace (`runs` is `Pace::Click` there), the stick a
   click a push (`feelStick`: one way a push, at once then `stickPerSecond(Pace::Click)`; pushed already when the
   page came, nothing until let go: `feelWait_`), Y the dice (`trackFeelDice`: 0, 10 or 25 each, never at rest,
@@ -214,7 +214,25 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (not on a kit's or MASTER's), and on the page `UP / DOWN pick`, `LEFT / RIGHT set`, `Y dice`, `B all off`,
   `R1 mix`. **The head's brass square is still level and pan only**: a feel is not "not at its usual level
   or pan", and widening it would make the square mean two things. Tests: `tests/trackfeelapp_test.cpp`;
-  still `song-mixer-feel`.
+  still `song-mixer-feel`. (Its R1 hint reads `dice page` since the DICE page came.)
+- **The mixer's DICE page (2026-12-14, docs/plans/marbles-plan.md): R1 from FEEL turns the card to the track's
+  DICE** (melody dice: notes-and-mods.md) **and R1 once more back to LEVEL / PAN** (`mixDice_`; R1 goes LEVEL /
+  PAN, FEEL, DICE and round; the three are one card, and two pages of R1 were the owner's FEEL call; the third
+  is open to the owner). FEEL's keys exactly (`onPage()`: the Click pace, `feelStick`, `pageTurn`), on five rows
+  (`dicePick_`, kept from hold to hold, stopping at each end): SPREAD, BIAS, STEPS, DEJA VU, LENGTH, each a
+  click list that stops at its ends (`dice_page.hpp`, `diceStep`). **Y is a new roll** (`diceNewRoll`: another
+  seed, never the one it had; the five as they are; says NEW ROLL), **B all five usual** as one step of undo
+  of its own (`diceOff`; the seed kept; usual already, nothing). **The first turn of a track's dice gives it a
+  seed of its own** (`diceFirstSeed`): the seed alone says the rolls (not the track's number), so two tracks
+  turned on apart roll apart, a duplicate plays its source's notes, and a track moved plays as it did. **The
+  card is taller on this page** (`kDiceCardH`: five rows at `kFeelRowPitch`): each row the words, its value
+  (brass away from usual: `diceRowSet`) and a 3 px bar: SPREAD, DEJA VU and LENGTH filled to their amount
+  (DEJA VU's middle, LOOP, marked), BIAS from the middle out, STEPS to the share of the twelve keys it lets in
+  in the song's scale. **STEPS reads 2 NOTES for the root and fifth**: ROOT 5TH beside STEPS was 3 px over the
+  card's 120 (`diceapp_test testTheCardDrawn` measures every row's widest). Values: SPREAD and DEJA VU the six
+  amounts (DEJA VU's 50 reads LOOP), BIAS MIDDLE / DOWN n / UP n, LENGTH a number. Hints `UP / DOWN pick`,
+  `LEFT / RIGHT set`, `Y new roll`, `B usual`, `R1 mix`. Tests: `tests/diceapp_test.cpp`; still
+  `song-mixer-dice`.
 - **Hold B on a track deletes the track B went down on** (gesture audit G02, 2026-11-24). It was tied to
   nothing: the D-pad and the stick still moved the cursor, and `removeTrack(column_)` took whichever
   track the cursor was on when the bar filled (hold on track 3, RIGHT at 1.9 s, track 4 went, for good).

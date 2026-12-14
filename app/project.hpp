@@ -354,6 +354,7 @@ struct TrackFields {
     std::uint8_t glideFrom = 0;      // GLIDE FROM, a synth track's: which key of the moment before its glides come from
                                      // (kFromTop, kFromPaired, kFromNearest, kFromRandom: apotheca/glide_rule.hpp)
     TrackFeel noteFeel;              // FEEL, a synth track's: HUMAN TIME, HUMAN LEVEL and LENGTHS for every note, 0..100
+    NoteDice noteDice;               // DICE, a synth track's: its notes' keys rolled (dice_rule.hpp; SPREAD OFF: as written)
                                      // (apotheca/feel_rule.hpp). Live, as a drum lane's: nothing is written into the notes
     // PADS on a synth track (pad_play.hpp): its PLAY mode (kPadNotes...), the octave the pads start in (OCT 4: C4), the
     // chord CHORD NOTES spreads (the place in the song's pack of the chord last played in CHORDS, -1 none yet) and CHORDS'

@@ -676,6 +676,16 @@ void putTrack(std::string& out, const TrackData& track) {
         put(out, " %.0f", track.noteFeel.level);
         put(out, " %.0f\n", track.noteFeel.lengths);
     }
+    // notedice SPREAD BIAS STEPS DEJAVU LENGTH SEED: a synth track's DICE (dice_rule.hpp). Left out when all are usual.
+    if (isSynth(track.kind) && !track.noteDice.usual()) {
+        const NoteDice& d = track.noteDice;
+        put(out, "notedice %.0f", d.spread);
+        put(out, " %.0f", d.bias);
+        put(out, " %.0f", d.steps);
+        put(out, " %.0f", d.dejaVu);
+        put(out, " %.0f", d.length);
+        put(out, " %.0f\n", d.seed);
+    }
     if (track.frozen && !track.frozenFile.empty()) out += std::string("frozen ") + track.frozenFile + "\n"; // FROZEN: the file it plays (left out unfrozen)
     // mix DB PAN: the track's level on the mixer, in dB from its usual, and its pan (-50 left .. 50 right). Left out at 0 0.
     if (track.mixDb != 0 || track.mixPan != 0) {
@@ -1169,6 +1179,17 @@ void readLines(SongReading& r, const std::string& text, std::size_t from, std::s
             if (!(in >> level)) level = 0; // (each at OFF where it is missing)
             if (!(in >> lengths)) lengths = 0;
             track->noteFeel = trackFeelOf(wholeIn(time, 0, 100), wholeIn(level, 0, 100), wholeIn(lengths, 0, 100));
+        } else if (word == "notedice" && isSynth(track->kind)) {
+            double spread = 0, bias = 0, steps = kDiceScale, dejaVu = 0, length = kDiceUsualLength, seed = 0;
+            if (!(in >> spread)) continue;
+            // (each usual from the first missing on)
+            if (!(in >> bias)) bias = 0, steps = kDiceScale, dejaVu = 0, length = kDiceUsualLength, seed = 0;
+            else if (!(in >> steps)) steps = kDiceScale, dejaVu = 0, length = kDiceUsualLength, seed = 0;
+            else if (!(in >> dejaVu)) dejaVu = 0, length = kDiceUsualLength, seed = 0;
+            else if (!(in >> length)) length = kDiceUsualLength, seed = 0;
+            else if (!(in >> seed)) seed = 0;
+            track->noteDice = noteDiceOf(wholeIn(spread, 0, 100), wholeIn(bias, -100, 100), wholeIn(steps, 0, 255), wholeIn(dejaVu, 0, 100),
+                                         wholeIn(length, 1, kDiceMostLength), wholeIn(seed, 0, kDiceMostSeed));
         } else if (word == "divide") {
             double rate = 1;
             if (in >> rate) track->divide = divSnap(static_cast<float>(rate));
