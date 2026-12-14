@@ -355,12 +355,15 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   player picks from leave it out, unless `offerPhoneOnly()` (`phone_only.hpp`: the phone's build, or
   `APOTHECA_PHONE_KINDS=1` on the desk). An effect says so in its row (`EffectInfo::phoneOnly`; INVOLUTION, 37).
   An instrument says so in its row too (`InstrumentInfo::phoneOnly`; CLAIRAUDIENT, `TrackKind::Clairaudient`, word
-  `clairaudient`, presets `NAME.clairaudient`; LEGION, `TrackKind::Legion`, word `legion`, presets `NAME.legion`; TORSION, `TrackKind::Torsion`, word `torsion`, presets
-  `NAME.torsion`): SONG's list reads `offeredInstrument()`, never `kInstruments`, so the handheld shows ten and the phone
-  thirteen (eleven 2026-12-03, twelve with TORSION 2026-12-04; WEAVE, `TrackKind::Weave`, word `weave`, presets
+  `clairaudient`, presets `NAME.clairaudient`; TORSION, `TrackKind::Torsion`, word `torsion`, presets
+  `NAME.torsion`): SONG's list reads `offeredInstrument()`, never `kInstruments`, so the handheld shows eleven and the
+  phone thirteen (eleven 2026-12-03, twelve with TORSION 2026-12-04; WEAVE, `TrackKind::Weave`, word `weave`, presets
   `NAME.weave`, offered on both, made ten and thirteen 2026-12-14: at thirteen the phone's list is one line a row both
-  adding and changing a track).
-- **The ports' key stealing** (CLAIRAUDIENT, LEGION, TORSION, each 8 keys): all held, a new key steals the oldest, which
+  adding and changing a track). **LEGION** (`TrackKind::Legion`, word `legion`, presets `NAME.legion`) was phone only
+  until 2026-12-14, when the owner wanted it on the handheld: its row moved after WEAVE (the phone-only rows stay
+  last; nothing stores a row's place) and the handheld's list became eleven, the boxes sharing their edges changing a
+  track (`SongScreen::rowH`, the case LEGION first made on the phone).
+- **The ports' key stealing** (CLAIRAUDIENT and TORSION 8 keys, LEGION 6 since the handheld): all held, a new key steals the oldest, which
   fades 5 ms and then plays the new one (`nextNote`, `nextHeld`). **A slot fading for a key still held counts as held**
   (`freeKey` pass 0), so a second new key at once takes another slot and the first is not lost before it sounds.
   TORSION had it from its port; LEGION and CLAIRAUDIENT got it 2026-12-05. `shapetaker_test`

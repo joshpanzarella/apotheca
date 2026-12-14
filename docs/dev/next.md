@@ -65,10 +65,19 @@ branch `jx3p`; each batch's "what it learned" is there. The owner's calls
 `jx3p.hpp` ("THE OWNER'S CALLS") or one named place. The engine stays at
 48 kHz: 44.1 would save about 8%, which the owner judged not worth it.
 
-16. **Apotheca on the iPhone** (owner, 2026-12-02: "more powerful, especially from a DSP perspective"; an iPhone 16 Pro in a clip-on controller): planned in `docs/plans/iphone-plan.md`, with layout pictures in `docs/plans/iphone/`. Not started; the owner's five calls are in its section 7. The RG505 was sold out, so the iPhone goes first.
+16. **Apotheca on the iPhone** (owner, 2026-12-02: "more powerful, especially from a DSP perspective"; an iPhone 16 Pro in a clip-on controller): planned in `docs/plans/iphone-plan.md`, with layout pictures in `docs/plans/iphone/`. Not started; the owner's five calls are in its section 7. The RG505 was sold out, so the iPhone goes first. **PAUSED (owner, 2026-12-14)**: the owner does not like how it looks on the phone yet and wants that worked out
+    before anything more; until then everything asked for is for the handheld (`ios.md`, the note at its top). The same
+    day LEGION, phone only till then, came to the handheld (item 18).
 17. **A macro oscillator, WEAVE** (owner, 2026-12-14: "Can we create a Macro oscillator instrument for Apotheca?";
     `docs/plans/weave-plan.md`): the 24 models of the MIT macro oscillator most others copy, in `third_party/eurorack`,
     as an instrument offered on the handheld and the phone. **Batches 0 to 2 built** (the copy and its changes, the
     engine and `weave_test`, the app: track, pages, 38 presets, stills, the manual). **Nobody has heard it; not run on the
     handheld** (batch 3: the owner's ears and SPEED TEST's WEAVE rows). The owner's calls are open (the plan's section
     8: the name, SPEECH's words, six keys, MODEL at the strike, the knobs' names, the models' order).
+18. **LEGION on the handheld** (owner, 2026-12-14: "I wanted that for the handheld! Not the iPhone version"; "You can
+    strip Legion down to fit on the handheld if necessary"): the owner's supersaw, phone only till then, is offered on
+    the handheld, after WEAVE. **Stripped to fit: six keys (it had eight) and OVERSAMPLE 1X or 2X (4X and 8X cut), 1X as
+    it comes** (the module's own rate; it came at 2X). Desk: six keys 1.64% of a core at 1X, 3.25% at 2X (eight at
+    2X were 4.4%, at 8X 17%). The handheld at x13 to x20: about 21 to 33% / 42 to 65% of a core, **a guess: not run on
+    the handheld** (SPEED TEST's LEGION rows will tell). **Nobody has heard it.** CLAIRAUDIENT and TORSION stay phone
+    only (heavier: CLAIRAUDIENT 1.3% a key at 1X, TORSION about 1% a key), open to the owner.

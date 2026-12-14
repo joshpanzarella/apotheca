@@ -673,7 +673,8 @@ double copy of INVOLUTION; `analyze.py` runs every case and prints these tables 
 ## 8. Built: LEGION (2026-12-03)
 
 The owner's Legion (a chaotic super saw: seven saws a voice that DRIFT and FEEDBACK pull apart and COUPLING and
-LOCK pull together) as an instrument, PHONE ONLY. **Nobody has heard it**, on the desk, the phone or the handheld.
+LOCK pull together) as an instrument, PHONE ONLY until 2026-12-14, **on the handheld since** (below, "On the
+handheld"). **Nobody has heard it**, on the desk, the phone or the handheld.
 Torsion, the other port asked for the same day, was built the day after (section 9).
 
 ### What it is in Apotheca
@@ -854,19 +855,41 @@ and a stolen key not faded (`testLegionStealFade`), GLIDE the wrong way (`testLe
 ### LEGION in the app
 
 `TrackKind::Legion` appended, its row last in instruments.cpp with `phoneOnly` (word `legion`, presets
-`NAME.legion`, LEGN in a narrow column). SONG's + TRACK list: nine on the desk and the handheld, **eleven** where
-`offerPhoneOnly()`; eleven rows close to 30 pixels changing a track (34 adding), so both lines are in the small lettering and, changing, the boxes share their edges (`SongScreen::rowH`) and the two lines close up by what the box needs (`song_screen.cpp`). Tight but read in the stills, XL too.
+`NAME.legion`, LEGN in a narrow column; since 2026-12-14 not phone only, its row after WEAVE). SONG's + TRACK list
+then: nine on the desk and the handheld, **eleven** where `offerPhoneOnly()`; eleven rows close to 30 pixels changing a track (34 adding), so both lines are in the small lettering and, changing, the boxes share their edges (`SongScreen::rowH`) and the two lines close up by what the box needs (`song_screen.cpp`). Tight but read in the stills, XL too.
 Icons for the new words (HIGHPASS the high pass, DRIFT the wobble, COUPLING two waves, LOCK the gate). Stills
 `legion`, `legion-1` to `-3`, `legion-long`. `app_test` (with `--clairaudient`): the offer, the sound against a fresh
 LEGION, the pages, every reading, no roll, undo, a player's preset, the built-in data, the song file, and the hints
 at every stop.
 
+### On the handheld (2026-12-14)
+
+The owner: "I wanted that for the handheld! Not the iPhone version" (the iPhone paused the same day), and "You can
+strip Legion down to fit on the handheld if necessary". It was: at eight keys and its usual 2X it cost 4.4% of a desk
+core (57 to 88% of a handheld core at x13 to x20), and 8X 17%. The voice's time is spread over the seven saws' sums
+(callgrind: no one slow line to mend), so it was cut by how much it does, not by changing the module's sums:
+
+| What | Before | Now |
+| --- | --- | --- |
+| Keys | 8 | **6** (a seventh steals, as before) |
+| OVERSAMPLE | 1X, 2X, 4X, 8X; 2X as it comes | **1X or 2X; 1X as it comes** (the module's own rate: 1X is the module, but for the DC blocker). 4X and 8X are gone (their taps and half-bands), a song asking for them gets 2X |
+| One key's loudness | | the same (`kOutputGain` kept); every key struck together is quieter |
+
+Cost (`bench`'s new rows, SPEED TEST has them too; a quiet desk): **six keys 1.68% of a desk core at 1X, 3.31% at
+2X**, asleep 0.03% (WEAVE's heaviest model, FM, is 3.2%). The handheld at x13 to x20: about 22 to 34% / 43 to 66% of
+one core, **a guess: not run on the handheld**. Its row moved after WEAVE in instruments.cpp (the phone-only ones
+stay last), so SONG's + TRACK list is eleven on the handheld. The manual has a LEGION section. Its
+checksum, `testLegionSum`, was remade (the usual OVERSAMPLE is 1X now: on purpose). Every other LEGION test holds; the 1X
+results above (EQUAL to the bit against the module through the blocker) are unchanged. The tools
+(`tools/shapetaker_compare/legion.sh`, `tools/port_quality/legion.py`) still ask for 4X and 8X, which are 2X now.
+
 ### What is not done
 
 - **Torsion**: built on 2026-12-04 (section 9).
-- **Nothing heard**; nothing run on the phone or the handheld (Legion is phone only: the handheld never offers it).
+- **Nothing heard**; nothing run on the phone or the handheld (on the handheld since 2026-12-14: SPEED TEST's LEGION
+  rows are the first figure to take there).
 - The synchroscope (the module's screen) is not drawn: MAIN shows the usual page.
-- `app/bench_run.cpp` does not time it (phone only; the handheld's SPEED TEST does not need it).
+- `app/bench_run.cpp` times it since it came to the handheld (LEGION, 6 keys, 1X / 2X / asleep).
 
 ## 9. Built: TORSION (2026-12-04)
 

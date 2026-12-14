@@ -495,8 +495,9 @@ void testASavedPresetHoldsTheWholeSound() {
         CHECK(soundNow(t) == sound && t.macro[3] == 0.8f);
         CHECK(engineAgrees(rig, track));
         CHECK(added(rig, track, effectLane(2, 3)) == 0.25f);
-        // One step of undo: the pick taken back whole.
-        CHECK(session.undoSteps() == steps + 1);
+        // One step of undo: the pick taken back whole. (By the eleventh kind the history is full,
+        // kUndoLevels, and a new step pushes the oldest out; the undo below still proves it one step.)
+        CHECK(session.undoSteps() == std::min(steps + 1, Session::kUndoLevels));
         CHECK(session.undo());
         rig.settle();
         CHECK(soundNow(t).empty() && t.preset == 0 && t.macro[3] == 0.5f);

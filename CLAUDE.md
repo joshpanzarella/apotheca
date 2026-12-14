@@ -24,6 +24,8 @@ never "rub out".
 
 ## What the owner wants from every change
 
+- **Everything is for the handheld; the iPhone is paused** (owner, 2026-12-14). Build nothing new for the phone and
+  do not work on its look until the owner opens it again (`docs/dev/ios.md`).
 - **Speed of the workflow comes first.** Every action is judged by how fast
   and easy it is on the handheld. If it is slow or awkward, it gets fixed.
 - **Stick for big moves, D-pad for exact ones.** Choices (a filter type) click

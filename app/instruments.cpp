@@ -36,19 +36,22 @@ const InstrumentInfo kInstruments[] = {
     {TrackKind::Morph, "MORPH", "MRPH", "MORPH", "wavetables, swept from wave to wave", false, "morph", SynthKind::Morph, ".morph"},
     // WEAVE (2026-12-14; docs/plans/weave-plan.md): a macro oscillator, 24 models each played by three knobs, HARMONICS,
     // TIMBRE and MORPH. Its name is open to the owner (the plan's call 1: MACRO is the knobs' word on every synth). It
-    // stands after MORPH, before the phone-only ones, so the handheld's list and the phone's read the same down to it;
+    // stands after MORPH, before LEGION and the phone-only ones, so the handheld's list and the phone's read the same;
     // the line names no maker and no model (its models are a module's, MIT: third_party/eurorack/README.md).
     {TrackKind::Weave, "WEAVE", "WEAV", "WEAVE", "24 sound models, three knobs each", false, "weave", SynthKind::Weave, ".weave"},
+    // LEGION (owner, 2026-12-03; docs/plans/shapetaker-ports-plan.md, "LEGION"): the owner's Shapetaker module, a
+    // chaotic super saw, seven saws a key; the narrow column's name is LEGN. Phone only until 2026-12-14, when the
+    // owner wanted it on the handheld ("strip Legion down to fit"): six keys, OVERSAMPLE 1X or 2X. It stands after
+    // WEAVE, before the phone-only ones.
+    {TrackKind::Legion, "LEGION", "LEGN", "LEGION", "seven saws that drift, pull and tear", false, "legion", SynthKind::Legion, ".legion"},
     // CLAIRAUDIENT (owner, 2026-12-02; docs/plans/shapetaker-ports-plan.md): the owner's own Shapetaker module, two
     // sigmoid oscillators through a formant. PHONE ONLY (too heavy for the handheld): offered where
     // offerPhoneOnly(). Its name is the module's; the narrow column's is CLAIR.
     {TrackKind::Clairaudient, "CLAIRAUDIENT", "CLAIR", "CLAIRAUDIENT", "two sigmoid oscillators and a formant", false, "clairaudient", SynthKind::Clairaudient,
      ".clairaudient", true},
-    // LEGION (owner, 2026-12-03; docs/plans/shapetaker-ports-plan.md, "LEGION"): the owner's Shapetaker module, a
-    // chaotic super saw, seven saws a key. PHONE ONLY, as CLAIRAUDIENT; the narrow column's name is LEGN.
-    {TrackKind::Legion, "LEGION", "LEGN", "LEGION", "seven saws that drift, pull and tear", false, "legion", SynthKind::Legion, ".legion", true},
     // TORSION (owner, 2026-12-04; docs/plans/shapetaker-ports-plan.md, "TORSION"): the owner's Shapetaker module, two
-    // phase-warped lines on a six-stage contour. PHONE ONLY, as CLAIRAUDIENT; the narrow column's name is TORS.
+    // phase-warped lines on a six-stage contour. PHONE ONLY, as CLAIRAUDIENT (too heavy for the handheld); the narrow
+    // column's name is TORS.
     {TrackKind::Torsion, "TORSION", "TORS", "TORSION", "two warped waves on a six-stage contour", false, "torsion", SynthKind::Torsion, ".torsion", true},
 };
 const int kInstrumentCount = static_cast<int>(sizeof kInstruments / sizeof kInstruments[0]);

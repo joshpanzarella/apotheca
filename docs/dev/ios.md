@@ -1,5 +1,11 @@
 # Building for the iPhone
 
+**PAUSED (owner, 2026-12-14): "I want to pause the development of anything related to the iPhone app! I don't really
+like the way it looks on device at the moment, so I'd like to figure that out before moving forward. Please assume
+that anything I ask for from now on is for the Anbernic handheld version of Apotheca!"** Nothing new is built for the
+phone, and its look is not worked on, until the owner opens it again. What is here stays as it was: the phone's code
+still builds and its tests still run (`ctest -R phone`), so nothing rots meanwhile.
+
 How to build Apotheca for the iPhone 16 Pro on a Mac, run it with the Backbone One, and move files on and off.
 Then what the phone does differently, and why. The plan is `docs/plans/iphone-plan.md`.
 

@@ -1129,9 +1129,11 @@ static void testLegionRule() {
         CHECK(settingMin(id) <= settingUsual(id) && settingUsual(id) <= settingMax(id));
         CHECK(settingHeld(id, -1000) == settingMin(id) && settingHeld(id, 1000) == settingMax(id));
     }
-    // The module's own usual values (DETUNE 62%, MIX 55%, WIDTH 80%, HIGHPASS on), OVERSAMPLE 2X.
+    // The module's own usual values (DETUNE 62%, MIX 55%, WIDTH 80%, HIGHPASS on) and rate, OVERSAMPLE 1X; 2X the most
+    // (the handheld's cut, 2026-12-14), and six keys.
     CHECK(settingUsual(Detune) == 62 && settingUsual(Mix) == 55 && settingUsual(Width) == 80 && settingUsual(Highpass) == 1);
-    CHECK(settingUsual(Coupling) == 0 && settingMin(Coupling) == -100 && settingUsual(Oversample) == 1 && oversampleOf(3) == 8);
+    CHECK(settingUsual(Coupling) == 0 && settingMin(Coupling) == -100 && settingUsual(Oversample) == 0 && settingMax(Oversample) == 1);
+    CHECK(oversampleOf(0) == 1 && oversampleOf(1) == 2 && oversampleOf(3) == 2 && oversampleOctaves(2) == 1 && kKeys == 6);
     CHECK(std::strcmp(startName(kStartAlign), "ALIGN") == 0 && settingIsChoice(Start) && settingIsChoice(Lock) && !settingIsChoice(Detune));
     CHECK(macroSetting(MacroDetune) == Detune && macroSetting(MacroFeedback) == Feedback && macroSetting(MacroRelease) == Release);
     CHECK(octavesOf(72, 0.f, 0.f) == 1.f && octavesOf(60, -1.f, 600.f) == -0.5f);
@@ -1191,7 +1193,7 @@ static void testLegionSilence() {
 // A key sounds at its pitch: one saw (DETUNE 0, MIX 0), and the seven locked (LOCK) at any DETUNE; OCTAVE and TUNE.
 static void testLegionPitch() {
     for (int setup = 0; setup < 3; ++setup)
-        for (int os = 0; os < 4; ++os) {
+        for (int os = 0; os <= legion::kOversampleMost; ++os) {
             auto s = legionSynth();
             s->setSetting(legion::Oversample, os);
             if (setup == 0) s->setSetting(legion::Detune, 0), s->setSetting(legion::Mix, 0);
@@ -1211,7 +1213,7 @@ static void testLegionPitch() {
 // The sound is the same however the block is cut: every preset, three keys, a macro moving, a key let go.
 static void testLegionBlocks() {
     for (int preset = 0; preset < Legion::presetCount(); ++preset)
-        for (int os = 0; os < 4; os += preset == 0 ? 1 : 3) {
+        for (int os = 0; os <= legion::kOversampleMost; ++os) {
             std::vector<float> l1, r1, l2, r2, l3, r3, l4, r4;
             auto a = legionSynth(preset), b = legionSynth(preset);
             for (Legion* s : {a.get(), b.get()}) {
@@ -1236,9 +1238,9 @@ static void testLegionKeys() {
     for (int k = 0; k < kKeys; ++k) s->noteOn(48 + k, 1.f);
     s->render(l.data(), r.data(), 256);
     CHECK(s->keysSounding() == kKeys);
-    s->noteOff(55);     // let go: it is the one a ninth steals, not the oldest held
-    s->noteOn(80, 1.f); // a ninth steals, after a 5 ms fade
-    CHECK(s->sounding(80) && s->sounding(48) && !s->sounding(55));
+    s->noteOff(51);     // let go: it is the one a seventh steals, not the oldest held
+    s->noteOn(80, 1.f); // a seventh steals, after a 5 ms fade
+    CHECK(s->sounding(80) && s->sounding(48) && !s->sounding(51));
     s->noteOff(80); // let go while its slot was still fading: it starts let go, and ends at once
     s->render(l.data(), r.data(), 256);
     CHECK(s->keysSounding() == kKeys - 1 && !s->sounding(80) && s->sounding(48));
@@ -1466,7 +1468,7 @@ static void testLegionStealFade() {
 
 static void testLegionNoAllocation() {
     auto s = legionSynth(8);
-    s->setSetting(legion::Oversample, 3);
+    s->setSetting(legion::Oversample, legion::kOversampleMost);
     std::vector<float> l(512), r(512);
     const long before = gNews;
     for (int i = 0; i < 40; ++i) {
@@ -1475,7 +1477,7 @@ static void testLegionNoAllocation() {
         s->render(l.data(), r.data(), 512);
         if (i % 3 == 0) s->noteOff(40 + i % 30);
         s->setMacro(i % 8, 0.1f * static_cast<float>(i % 10));
-        s->setSetting(legion::Oversample, i % 4);
+        s->setSetting(legion::Oversample, i % 2);
         s->setSetting(legion::Start, i % 3);
     }
     s->allNotesOff();
@@ -1503,8 +1505,9 @@ static void testLegionEngine() {
     CHECK(energy > 0.1);
 }
 
-// The level: eight keys at velocity 1, on a track at its usual LEVEL, stay under the master's soft ceiling (it
-// bends from 0.8) in every preset, struck together (ALIGN's presets start all 56 saws in step: the loudest).
+// The level: every key at velocity 1, on a track at its usual LEVEL, stays under the master's soft ceiling (it
+// bends from 0.8) in every preset, struck together (ALIGN's presets start all the saws in step: the loudest). Eight
+// notes, as when LEGION had eight keys: six sound, the first two struck are stolen.
 static void testLegionLevel() {
     const int chords[2][8] = {{36, 43, 48, 52, 55, 60, 64, 67}, {24, 36, 48, 60, 72, 84, 96, 108}};
     float loudest = 0.f;
@@ -1528,7 +1531,7 @@ static void testLegionLevel() {
                 for (float v : lr) if (std::fabs(v) > loudest) loudest = std::fabs(v), loudestPreset = preset;
             }
         }
-    if (gMeasure) std::printf("LEGION eight keys through the engine, every preset (the loudest: %s): loudest", Legion::presetName(loudestPreset));
+    if (gMeasure) std::printf("LEGION every key through the engine, every preset (the loudest: %s): loudest", Legion::presetName(loudestPreset));
     if (gMeasure) std::printf(" %.3f (the ceiling bends from 0.8)\n", loudest);
     CHECK(loudest < 0.8f);
     CHECK(loudest > 0.4f); // (not made quieter than the need)
@@ -1594,7 +1597,7 @@ static double toneAt(const std::vector<float>& x, std::size_t from, std::size_t 
 }
 static void testLegionDcBlocked() {
     double worstHeld = -999.0, worstEarly = -999.0, worstTone = 0.0;
-    for (int os = 0; os < 4; ++os) {
+    for (int os = 0; os <= legion::kOversampleMost; ++os) {
         for (int note : {36, 60}) {
             auto s = legionSynth();
             s->setSetting(legion::Oversample, os), s->setSetting(legion::Feedback, 100), s->setSetting(legion::Highpass, 0);
@@ -1668,12 +1671,13 @@ static void testLegionFreshSlot() {
     CHECK(a->keysSounding() == 1 && la == lb && ra == rb);
 }
 
-// OVERSAMPLE: one saw at C6 (HIGHPASS off: nothing but the saw) aliases less at each step up; and the tone of the
-// harmonics is the module's (Top): every harmonic below 16 kHz within 0.5 dB of 1X's, at 2X, 4X and 8X.
+// OVERSAMPLE: one saw at C6 (HIGHPASS off: nothing but the saw) aliases less at 2X; and the tone of the
+// harmonics is the module's (Top): every harmonic below 16 kHz within 0.5 dB of 1X's. (4X and 8X were cut for the
+// handheld, 2026-12-14; anything above 2X is held to 2X.)
 static void testLegionOversample() {
-    double alias[4] = {}, worstTone = 0.0;
+    double alias[3] = {}, worstTone = 0.0;
     std::vector<double> ones;
-    for (int os = 0; os < 4; ++os) {
+    for (int os = 0; os < 3; ++os) {
         auto s = legionSynth();
         s->setSetting(legion::Oversample, os), s->setSetting(legion::Detune, 0), s->setSetting(legion::Mix, 0), s->setSetting(legion::Highpass, 0);
         s->setSetting(legion::Attack, 0);
@@ -1695,8 +1699,8 @@ static void testLegionOversample() {
         else
             for (std::size_t k = 0; k < parts.size(); ++k) worstTone = std::max(worstTone, std::fabs(10.0 * std::log10(parts[k] / ones[k])));
     }
-    if (gMeasure) std::printf("LEGION one saw at C6, alias: 1X %.1f, 2X %.1f, 4X %.1f, 8X %.1f dB; tone against 1X within %.2f dB\n", alias[0], alias[1], alias[2], alias[3], worstTone);
-    CHECK(alias[1] < alias[0] - 15.0 && alias[2] < alias[1] - 10.0 && alias[3] < alias[2] - 3.0);
+    if (gMeasure) std::printf("LEGION one saw at C6, alias: 1X %.1f, 2X %.1f dB; tone against 1X within %.2f dB\n", alias[0], alias[1], worstTone);
+    CHECK(alias[1] < alias[0] - 15.0 && alias[2] == alias[1]); // (asked for 4X: 2X, the same to the bit)
     CHECK(worstTone < 0.5);
 }
 
@@ -1711,7 +1715,7 @@ static void testLegionSum() {
     renderBlocks(*s, l2, r2, 24000, 0);
     Sum sum;
     sum.add(l), sum.add(r), sum.add(l2), sum.add(r2);
-    static const std::uint64_t kSum = 0x25329c619c385906ull; // --print (remade 2026-12-04: the DC blocker on each key, owner)
+    static const std::uint64_t kSum = 0xac9b7c387287643dull; // --print (remade 2026-12-14: OVERSAMPLE 1X as it comes, for the handheld)
     if (gPrint) std::printf("LEGION sum 0x%016llxull  rms %.6f\n", static_cast<unsigned long long>(sum.h), rmsOf(l));
     else if (sameMaths()) CHECK(sum.h == kSum);
     else std::printf("(another maths library: LEGION's sum not compared)\n");
@@ -2368,17 +2372,18 @@ static void measureCost() {
         std::printf("CLAIRAUDIENT %dX: 8 keys, %.2f%% of a desk core for 1 s; %.3f%% a key\n", clairaudient::oversampleOf(os), best * 100.0,
                     best * 100.0 / 8.0);
     }
-    for (int os = 0; os < 4; ++os) {
+    for (int os = 0; os <= legion::kOversampleMost; ++os) {
         auto s = legionSynth();
         s->setSetting(legion::Oversample, os);
-        for (int k = 0; k < 8; ++k) s->noteOn(48 + 3 * k, 1.f);
+        for (int k = 0; k < legion::kKeys; ++k) s->noteOn(48 + 3 * k, 1.f);
         double best = 1e9;
         for (int round = 0; round < 5; ++round) {
             const auto t0 = clock::now();
             for (int b = 0; b < blocks; ++b) s->render(l.data(), r.data(), 64);
             best = std::min(best, std::chrono::duration<double>(clock::now() - t0).count());
         }
-        std::printf("LEGION %dX: 8 keys, %.2f%% of a desk core for 1 s; %.3f%% a key\n", legion::oversampleOf(os), best * 100.0, best * 100.0 / 8.0);
+        std::printf("LEGION %dX: %d keys, %.2f%% of a desk core for 1 s; %.3f%% a key\n", legion::oversampleOf(os), legion::kKeys, best * 100.0,
+                    best * 100.0 / legion::kKeys);
     }
     for (int os = 0; os < 3; ++os) {
         auto s = torsionSynth();

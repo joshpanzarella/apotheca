@@ -682,11 +682,12 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         tapKey(SDLK_x);
         tapKey(SDLK_DOWN);
     } else if (std::strcmp(view, "change-instrument") == 0) {
-        // R1 on track 2's head: the list of instruments, on the next one, saying what goes with the old.
+        // A tapped on track 2's head: the list of instruments, on the next one, saying what goes with the old. (It was
+        // R1 until R1 became SONG's copy key; the still showed the naming keys from then until 2026-12-14.)
         app.session().view = View::Song;
         app.song().moveCursorTo(0, 1);
         tapKey(SDLK_UP);
-        tapKey(SDLK_w);
+        tapKey(SDLK_x);
         tapKey(SDLK_DOWN);
     } else if (std::strncmp(view, "song-mixer", 10) == 0 || std::strcmp(view, "mixer-auto") == 0) {
         // mixer-auto (auto-join): track 2's LEVEL written in its cell (a purple mark under LEVEL, the song stopped).
@@ -1644,7 +1645,7 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         // nothing more: START with SELECT held is "quit"
     } else if (demo && std::strncmp(view, "fill", 4) == 0 && std::strcmp(view, "fill-playing") != 0) {
         // nothing more: stopped, the top bar has the room to read DRUMS / FILL / SCENE 1 (playing, it is cut to the name)
-    } else if (demo && std::strcmp(view, "add-track") != 0 && std::strcmp(view, "add-track-phone") != 0 && std::strcmp(view, "change-instrument-phone") != 0 && std::strstr(view, "-deleting") == nullptr && std::strstr(view, "-forgetting") == nullptr && std::strcmp(view, "setup-network-keys") != 0 && std::strcmp(view, "picker-typing") != 0 && std::strcmp(view, "typing") != 0) { // (another press calls a held B off; START keeps a name being typed, and makes the folder: the "typing" still showed the SET page, not the keys, until 2026-11-15)
+    } else if (demo && std::strcmp(view, "add-track") != 0 && std::strcmp(view, "add-track-phone") != 0 && std::strcmp(view, "change-instrument-phone") != 0 && std::strcmp(view, "change-instrument") != 0 && std::strstr(view, "-deleting") == nullptr && std::strstr(view, "-forgetting") == nullptr && std::strcmp(view, "setup-network-keys") != 0 && std::strcmp(view, "picker-typing") != 0 && std::strcmp(view, "typing") != 0) { // (another press calls a held B off; START keeps a name being typed, and makes the folder: the "typing" still showed the SET page, not the keys, until 2026-11-15)
         tapKey(SDLK_RETURN); // playing, so the stills show the play position and the scope
     }
     // A gesture held on the drum grid.

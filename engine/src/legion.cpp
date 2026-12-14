@@ -48,7 +48,7 @@ inline std::uint32_t liveSeed(std::uint32_t n) { return chordHash(n * 0x9E3779B1
 
 // Down an octave at a time, through the house's half-band filters (one chain a side).
 struct Down {
-    fx::Halfband stage[3];
+    fx::Halfband stage[kOversampleMost];
     void reset() {
         for (fx::Halfband& s : stage) s.reset();
     }
@@ -66,19 +66,19 @@ struct Down {
     }
 };
 
-// THE MODULE'S TOP, at 2X and up. The module's saws are smoothed at their edges by a two-sample PolyBLEP at the
+// THE MODULE'S TOP, at 2X. The module's saws are smoothed at their edges by a two-sample PolyBLEP at the
 // plain rate, which also takes the top octave down a little (measured against the same saws at 16 times the
-// rate: -0.8 dB at 8 kHz, -1.8 at 12k, -3.1 at 16k, -4.5 at 19k). Worked at 2X and up the edges are smoothed
-// higher up, so the saws come out brighter than the module's, by that much. This puts the fall back, so 2X and up
-// are the module's tone with less aliasing (CLAIRAUDIENT's ModuleTop, for the same reason): a 9-tap linear-phase
+// rate: -0.8 dB at 8 kHz, -1.8 at 12k, -3.1 at 16k, -4.5 at 19k). Worked at 2X the edges are smoothed
+// higher up, so the saws come out brighter than the module's, by that much. This puts the fall back, so 2X
+// is the module's tone with less aliasing (CLAIRAUDIENT's ModuleTop, for the same reason): a 9-tap linear-phase
 // filter at the plain rate, one set of taps a setting, fitted by least squares to the measured difference
 // between 1X and that setting (twelfth-octave averages of single saws' harmonics, C3 to G6: within 0.03 dB of
-// it to 20 kHz at 2X, 0.1 at 4X, 0.15 at 8X; unity at DC). Four samples late.
+// it to 20 kHz at 2X, 0.1 at 4X, 0.15 at 8X; unity at DC). Four samples late. (4X's and 8X's taps went with
+// those settings, 2026-12-14: {0.79757539, 0.11182425, -0.012641648, 0.002590551, -0.00056085375} and
+// {0.78936526, 0.11681138, -0.014285922, 0.0035995303, -0.00080761052}.)
 struct Top {
-    static constexpr float kTap[3][5] = {
+    static constexpr float kTap[kOversampleMost][5] = {
         {0.83182512f, 0.093601032f, -0.011192646f, 0.0015633258f, 0.00011573104f},    // 2X
-        {0.79757539f, 0.11182425f, -0.012641648f, 0.002590551f, -0.00056085375f},     // 4X
-        {0.78936526f, 0.11681138f, -0.014285922f, 0.0035995303f, -0.00080761052f},    // 8X
     };
     float x[9] = {};
     void reset() {
@@ -91,7 +91,7 @@ struct Top {
         return t[0] * x[4] + t[1] * (x[3] + x[5]) + t[2] * (x[2] + x[6]) + t[3] * (x[1] + x[7]) + t[4] * (x[0] + x[8]);
     }
 };
-constexpr float Top::kTap[3][5];
+constexpr float Top::kTap[kOversampleMost][5];
 
 } // namespace
 
@@ -141,7 +141,7 @@ struct Legion::State {
     Key keys[kKeys];
     float sampleRate = 48000.f;
     float slideK = 0.f;
-    float dcCoeff[4] = {};         // the blocker's at each OVERSAMPLE's working rate
+    float dcCoeff[kOversampleMost + 1] = {}; // the blocker's at each OVERSAMPLE's working rate
     long clock = 0, rendered = 0;
     float gain = kOutputGain;
     std::uint32_t seedNext = 0, liveCount = 0;
@@ -149,7 +149,7 @@ struct Legion::State {
     int octaves = 0;               // the oversampling at work (now[Oversample]'s)
     Down downL, downR;
     Top topL, topR;
-    int downTail = 0;              // samples the half-bands still ring after the last key (2X and up)
+    int downTail = 0;              // samples the half-bands still ring after the last key (2X)
 
     State() {
         rateTo(sampleRate);
@@ -158,7 +158,7 @@ struct Legion::State {
     }
     void rateTo(float rate) {
         sampleRate = rate;
-        for (int o = 0; o < 4; ++o) dcCoeff[o] = dcBlockCoeff(rate * static_cast<float>(1 << o));
+        for (int o = 0; o <= kOversampleMost; ++o) dcCoeff[o] = dcBlockCoeff(rate * static_cast<float>(1 << o));
     }
 
     static LegionPatch presetPatch(int index) {
@@ -450,7 +450,7 @@ void Legion::render(float* left, float* right, int frames) {
         s.engine.highpass = s.now[Highpass] >= 0.5f;
         s.engine.scatterAligned = static_cast<int>(s.now[Start]) == kStartAlign;
         s.blockCoeff = s.dcCoeff[octaves];
-        float bufL[8] = {}, bufR[8] = {};
+        float bufL[1 << kOversampleMost] = {}, bufR[1 << kOversampleMost] = {};
         bool any = false;
         for (int k = 0; k < kKeys; ++k) {
             State::Key& key = s.keys[k];

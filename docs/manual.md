@@ -19,6 +19,8 @@ the bottom bar always says what the buttons do where you are.
 - [FM-6](#fm-6)
 - [MORPH](#morph)
 - [PHYSIC](#physic)
+- [WEAVE](#weave)
+- [LEGION](#legion)
 - [TORSION (the phone only)](#torsion-the-phone-only)
 - [FX](#fx)
 - [MOD: a knob that moves by itself](#mod-a-knob-that-moves-by-itself)
@@ -805,7 +807,7 @@ makes the sound**: the page is only the controls. Turn the WiFi page on
 designer".
 
 - It works on **the track being worked on** on the handheld, if that is a
-  PHAZED, JAX-EP, FM-6, PHYSIC, ACID, CLOUD, MORPH, SAMPLER or DRUMS track. Move to another track there and the page follows.
+  PHAZED, JAX-EP, FM-6, PHYSIC, ACID, CLOUD, MORPH, WEAVE, LEGION, SAMPLER or DRUMS track. Move to another track there and the page follows.
 - **A SAMPLER track** shows its recording as a picture, with **START and END
   as marks to drag** (or click: the nearer mark comes to the click). They stop
   a percent short of each other, as on the handheld. Under it are its eight
@@ -1967,6 +1969,55 @@ have seen it. Its cost on the desk: six keys held, FM (the heaviest model)
 about 13 to 20 times slower (not run there: SPEED TEST shows it). The plan:
 `docs/plans/weave-plan.md`.
 
+## LEGION
+
+**Seven saws a key that drift, pull and tear: a super saw.** The owner's
+Shapetaker module Legion, ported (its sums are the module's own).
+
+- **SAWS**: each key plays seven saws, one in the centre and six around it.
+  DETUNE spreads the six (it reads half the outer saws' spread, in cents: 28
+  as it comes). MIX sets the six against the centre (-27 DB, nearly one saw,
+  to +2.5 DB). WIDTH spreads them across left and right. HIGHPASS (the
+  module's own, on as it comes) keeps the lows under the note clean.
+  OVERSAMPLE: 1X (the module's own, as it comes) or 2X (cleaner highs, twice
+  the work).
+- **SWARM**: DRIFT lets each saw wander (in cents). COUPLING pulls the saws
+  together (above 0) or pushes them apart (below). FEEDBACK feeds the sound
+  back into the saws' pitch: grit, then tearing. LOCK holds all seven on one
+  pitch, as one saw. START is what a key struck does to the saws: FREE (they
+  run on), SCATTER (a key struck again scrambles them), ALIGN (all seven start
+  together: a hard edge).
+- **AMP**: ATTACK, DECAY, SUSTAIN, RELEASE and LEVEL.
+- **Six keys** sound at once; a seventh takes the oldest. Velocity sets the
+  loudness.
+- **10 presets**: As It Comes (the module as it comes; a new track starts
+  here), Plain Super Saw, Wide Pad, Bees, Gathering, Pushed Apart, One Saw,
+  Growl, Torn Lead, Hard Stab.
+
+The pages: SAWS (OCTAVE, TUNE, DETUNE, MIX, WIDTH, HIGHPASS, OVERSAMPLE),
+SWARM (DRIFT, COUPLING, FEEDBACK, LOCK, START), AMP (ATTACK, DECAY, SUSTAIN,
+RELEASE, LEVEL).
+
+The macros. Each at +0 is the patch as it is; none is a choice, so each takes
+a MOD (hold X on it). Y on MAIN does nothing: the saws' own dice are each
+key's.
+
+| Macro | Moves |
+| --- | --- |
+| DETUNE | how far the six spread |
+| MIX | the six against the centre |
+| DRIFT | how far each saw wanders |
+| COUPLING | together or apart |
+| FEEDBACK | the grit and the tearing |
+| WIDTH | left and right |
+| ATTACK | ATTACK |
+| RELEASE | RELEASE |
+
+**Nobody has heard it**, on the desk or the handheld: the tests and the stills
+have seen it. Its cost on the desk: six keys held, 1.7% of one core at 1X,
+3.3% at 2X; the handheld is about 13 to 20 times slower (not run there: SPEED
+TEST shows it). The plan: `docs/plans/shapetaker-ports-plan.md`, "LEGION".
+
 ## TORSION (the phone only)
 
 **Two phase-warped waves on a six-stage contour**: the owner's Shapetaker
@@ -2190,7 +2241,7 @@ The track columns share the width of the screen: with few tracks they are wide.
 | A track | **Hold B for two seconds: delete the whole track.** (A tap of B only empties the cell: when B is let go, or at once if you move or press another button, not A, in its first half second.) After half a second its head starts to fill red and the bar at the bottom says it cannot be undone; let go before it is full and nothing is deleted, the cell neither. **It is the track B went down on: moving the cursor (D-pad or stick) or pressing any other button calls it off.** The tracks after it move down. This cannot be undone, and the last track cannot be deleted. | | | |
 | A repeat count (on the last time round, each cell's FILL plays in the scene's last bar: see "A FILL") | Tap: 1, 2, 4, 8. **R1** copies the whole scene; **R1** on another row pastes it there, on its let go, and **the copy is cleared** (its brass mark too). **R1** on the copied scene clears it without pasting | Up / down: times the scene plays, 1 to 16. Left / right: how many steps the scene's bars have, 16 or fewer (as the D-pad's). One job a push | Back to 1; held half a second, empties the whole scene (one step of undo) | |
 | The song's end (the REPEATS box of the first empty row, just past the last scene) | Switches what the song does at its end: LOOP (a loop arrow) or STOP (a square) | | Back to LOOP | |
-| + | Pick DRUMS, PHAZED, JAX-EP, SAMPLER, FM-6, PHYSIC, ACID, CLOUD or MORPH | | | |
+| + | Pick DRUMS, PHAZED, JAX-EP, SAMPLER, FM-6, PHYSIC, ACID, CLOUD, MORPH, WEAVE or LEGION | | | |
 | MASTER (the head at the right-hand end, right of +) | | Its level and pan, as a track's (below) | | |
 
 The song runs to the last scene with anything in it. Then, by its **song end**:

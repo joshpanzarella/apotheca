@@ -12,9 +12,10 @@
 //                     SCATTER), SCATTER (every strike scrambles them, the module's crossfade), ALIGN (every
 //                     strike starts all seven at zero, the module's aligned scatter, a hard sync)
 //   LOCK              the module's LOCK gate, held or not
-//   OVERSAMPLE        the module has none (1X is the module, but for the DC blocker below); 2X and up work the
-//                     saws at that rate and bring them down through the house's half-band filters: cleaner tops,
-//                     more work
+//   OVERSAMPLE        the module has none (1X is the module, but for the DC blocker below); 2X works the saws
+//                     at twice the rate and brings them down through the house's half-band filter: cleaner tops,
+//                     twice the work. 1X as it comes, 2X the most (owner, 2026-12-14: LEGION came to the
+//                     handheld, "strip Legion down to fit on the handheld if necessary"; 4X and 8X were cut)
 //   the envelope      ATTACK, DECAY, SUSTAIN, RELEASE (the module has none: a VCA does it in Rack), and LEVEL
 
 #include <cmath>
@@ -36,7 +37,7 @@ enum Setting {
     Lock,       // 0..1: OFF, ON (the LOCK gate held)
     Start,      // 0..2: FREE, SCATTER, ALIGN
     Highpass,   // 0..1: OFF, ON (the module's menu item; on as it comes)
-    Oversample, // 0..3: 1X, 2X, 4X, 8X
+    Oversample, // 0..1: 1X, 2X (4X and 8X were 2 and 3: cut for the handheld, 2026-12-14)
     Attack,     // 0..100: the shared envelope's (envelope.hpp), SELF
     Decay,      // 0..100
     Sustain,    // 0..100
@@ -45,6 +46,7 @@ enum Setting {
     kSettings
 };
 constexpr int kSettingRoom = 24; // room for seven more, at 0
+constexpr int kOversampleMost = 1; // OVERSAMPLE's top: 2X (the handheld's cut, 2026-12-14)
 static_assert(kSettings == 17, "ids are appended, never reordered");
 enum StartKind { kStartFree, kStartScatter, kStartAlign, kStarts };
 
@@ -61,16 +63,16 @@ inline int settingMax(int id) {
     case Octave: return 2;
     case Lock: case Highpass: return 1;
     case Start: return kStarts - 1;
-    case Oversample: return 3;
+    case Oversample: return kOversampleMost;
     case Level: return 6;
     default: return 100;
     }
 }
 // The usual values: the module's own (a fresh Legion: DETUNE 62%, MIX 55%, WIDTH 80%, the rest at rest,
-// HIGHPASS on), OVERSAMPLE 2X (SELF: a cleaner top for about a key's worth of work more), and this port's
-// envelope.
+// HIGHPASS on, and its own rate: OVERSAMPLE 1X; it was 2X before the handheld, twice the work), and this
+// port's envelope.
 inline int settingUsual(int id) {
-    static const int usual[kSettings] = {0, 0, 62, 55, 80, 0, 0, 0, 0, kStartFree, 1, 1, 0, 50, 100, 30, 0};
+    static const int usual[kSettings] = {0, 0, 62, 55, 80, 0, 0, 0, 0, kStartFree, 1, 0, 0, 50, 100, 30, 0};
     return id < 0 || id >= kSettings ? 0 : usual[id];
 }
 inline int settingHeld(int id, int value) {
@@ -82,8 +84,8 @@ inline const char* startName(int s) {
     static const char* const names[kStarts] = {"FREE", "SCATTER", "ALIGN"};
     return names[s < 0 || s >= kStarts ? 0 : s];
 }
-inline int oversampleOf(int setting) { return 1 << (setting < 0 ? 0 : (setting > 3 ? 3 : setting)); }
-inline int oversampleOctaves(int setting) { return setting < 0 ? 0 : (setting > 3 ? 3 : setting); }
+inline int oversampleOctaves(int setting) { return setting < 0 ? 0 : (setting > kOversampleMost ? kOversampleMost : setting); }
+inline int oversampleOf(int setting) { return 1 << oversampleOctaves(setting); }
 
 // ---- macros --------------------------------------------------------------------------------
 // The module's five CV jacks (DETUNE, MIX, DRIFT, COUPLING, FEEDBACK), then WIDTH, ATTACK and RELEASE: what a
@@ -102,11 +104,14 @@ inline float macroBent(float patch, float macro, float least, float most) {
 }
 
 // ---- keys ----------------------------------------------------------------------------------
-constexpr int kKeys = 8;                // SELF: keys sounding at once (each is seven saws)
+// SELF: keys sounding at once (each is seven saws). Six since LEGION came to the handheld (2026-12-14; it was eight
+// on the phone): at 1X a key is about 0.28% of a desk core, six 1.7%, about a fifth to a third of a handheld core.
+constexpr int kKeys = 6;
 constexpr double kFadeSeconds = 0.005;  // a stolen key, and every key at allNotesOff
-// SELF: the module's volts to Apotheca's 1.0 at LEVEL 0 dB. Eight keys at velocity 1 on a track at its usual
-// LEVEL stay under the master's soft ceiling (0.8) in every preset, struck together (shapetaker_test
-// testLegionLevel: 0.0325 reached 0.975, so 0.025). One key held is then about -24 dBFS.
+// SELF: the module's volts to Apotheca's 1.0 at LEVEL 0 dB. Every key at velocity 1 on a track at its usual
+// LEVEL stays under the master's soft ceiling (0.8) in every preset, struck together (shapetaker_test
+// testLegionLevel: with eight keys 0.0325 reached 0.975, so 0.025; six are quieter). One key held is then about
+// -24 dBFS: kept as it was, so a key is as loud as on the phone.
 constexpr float kOutputGain = 0.025f;
 constexpr float kKnobSeconds = 0.010f; // SELF: a knob turned (a setting, a macro) slides in over about this
 constexpr float kC4Hz = 261.6256f;     // the module's 0 V

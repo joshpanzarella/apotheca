@@ -45,6 +45,7 @@
 #include "apotheca/cloud.hpp"
 #include "apotheca/morph.hpp"
 #include "apotheca/weave.hpp"
+#include "apotheca/legion.hpp"
 #include "apotheca/denormals.hpp"
 #include "apotheca/sampler.hpp"
 #include "apotheca/drum_synth.hpp"
@@ -1399,6 +1400,23 @@ static void weaveRow(const char* name, int model, bool asleep) {
     std::printf("  %-28s %5.2f%% of one core, %d keys\n", name, 100.0 * each / (256.0 / 48.0), synth->keysSounding());
 }
 
+// LEGION (docs/plans/shapetaker-ports-plan.md, "LEGION"; on the handheld since 2026-12-14): every key held, its
+// seven saws each, at OVERSAMPLE 1X (as it comes) or 2X (the most); asleep, every key let go and its RELEASE gone.
+static void legionRow(const char* name, int oversample, bool asleep) {
+    FlushDenormals flush;
+    std::unique_ptr<Legion> synth(new Legion);
+    synth->prepare(48000.f);
+    synth->setSetting(legion::Oversample, oversample);
+    for (int k = 0; k < legion::kKeys; ++k) synth->noteOn(48 + 3 * k, 0.9f);
+    std::vector<float> l(256), r(256);
+    if (asleep) {
+        for (int k = 0; k < legion::kKeys; ++k) synth->noteOff(48 + 3 * k);
+        for (int b = 0; b < 2000; ++b) synth->render(l.data(), r.data(), 256);
+    }
+    const double each = ms([&] { synth->render(l.data(), r.data(), 256); }, 600);
+    std::printf("  %-28s %5.2f%% of one core, %d keys\n", name, 100.0 * each / (256.0 / 48.0), synth->keysSounding());
+}
+
 // DRUM SYNTH (docs/plans/drumsynth-plan.md): a voice is made on the app's thread when a knob turns
 // (the helper thread past drumsynth::kWorkInAFrame), never while the song plays. The time to make
 // one, the best of five: a KICK as it starts, an OP HAT as it starts, and the longest there is (a
@@ -1499,6 +1517,9 @@ int apotheca::runBench() {
     weaveRow("WEAVE, 6 keys, FM", weave::Fm, false);
     weaveRow("WEAVE, 6 keys, STRING", weave::String, false);
     weaveRow("WEAVE asleep", weave::Analog, true);
+    legionRow("LEGION, 6 keys, 1X", 0, false);
+    legionRow("LEGION, 6 keys, 2X", 1, false);
+    legionRow("LEGION asleep", 0, true);
     instrument("Sampler (no recording)", SynthKind::Sampler, 8);
     samplerRow("SAMPLER, 8 notes", 0);
     samplerRow("SAMPLER, 8 looped, 50 ms", 1);

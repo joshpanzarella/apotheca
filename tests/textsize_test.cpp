@@ -1300,7 +1300,10 @@ void testTheOtherScreens() {
         few.app.song().moveCursorTo(0, 1);
         few.tap(A); // the list of instruments
         holds(few, "SONG, the list of instruments");
-        CHECK(drew("8 lanes: built-in drums or your recordings") && capAtXl("8 lanes: built-in drums or your recordings") == 12.f && capAtXl("6-operator FM, after a classic 80s synth") == 12.f && capAtXl("one recording, played from the keys") == 13.f);
+        // (Eleven rows since LEGION came to the handheld, 2026-12-14: every line under a name in the small lettering,
+        // held at LARGE; with nine, before WEAVE, one recording's was 13.)
+        CHECK(drew("8 lanes: built-in drums or your recordings") && capAtXl("8 lanes: built-in drums or your recordings") == 12.f && capAtXl("6-operator FM, after a classic 80s synth") == 12.f && capAtXl("one recording, played from the keys") == 12.f);
+        CHECK(drew("seven saws that drift, pull and tear") && capAtXl("seven saws that drift, pull and tear") == 12.f);
         CHECK(drew("plucked and struck: strings, mallets, bells") && capAtXl("plucked and struck: strings, mallets, bells") == 12.f); // (held at LARGE at XL)
         few.tap(B);
         // Another instrument for track 1: under the list, what goes with the old one.
@@ -1406,7 +1409,7 @@ void testTheOtherScreens() {
         rig.key(A, false);
         rig.frames(1);
     }
-    CHECK(pagesSeen == 10 + 6 + 9 + 6 + 3 + 4 + 7 + 5 + 4 + 6); // (CLAIRAUDIENT's five, LEGION's four and TORSION's six, phone only)
+    CHECK(pagesSeen == 10 + 6 + 9 + 6 + 3 + 4 + 7 + 5 + 4 + 6 + 5); // (CLAIRAUDIENT's five and TORSION's six are phone only; WEAVE's five last)
     {
         // Batch S3 (review): CLOUD's first page, Y held, the song playing: CATCH's choice at its longest (4 bars of a
         // track with a ten-letter name), drawn whole on the page's heading row (the top bar's room cut it short).

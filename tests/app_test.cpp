@@ -9342,7 +9342,7 @@ void testAddingJaxep() {
     const InstrumentInfo* info = instrument(TrackKind::Jx3p);
     CHECK(info && std::string(info->listName) == "JAX-EP" && std::string(info->name) == "JAX-EP" && std::string(info->word) == "jaxep" &&
           std::string(info->presetEnding) == ".jaxep" && info->synth == SynthKind::Jx3p);
-    CHECK(kInstrumentCount == 13 && offeredInstrumentCount() == 10); // (CLAIRAUDIENT, LEGION and TORSION, the eleventh to thirteenth: phone only)
+    CHECK(kInstrumentCount == 13 && offeredInstrumentCount() == 11); // (CLAIRAUDIENT and TORSION, the twelfth and thirteenth: phone only)
     for (int i = 0; i < kInstrumentCount; ++i) CHECK(std::string(kInstruments[i].word) != "twin");
     bool old = false;
     CHECK(trackKindFromWord("twin", &old) == TrackKind::Jx3p && old);
@@ -9363,12 +9363,12 @@ void testAddingJaxep() {
     rig->tap(RIGHT);
     rig->tap(A);
     CHECK(rig->app.song().choosing());
-    rig->tap(DOWN, 8); // PHAZED > JAX-EP > SAMPLER > FM-6 > PHYSIC > ACID > CLOUD > MORPH > DRUMS
+    rig->tap(DOWN, 10); // PHAZED > JAX-EP > SAMPLER > FM-6 > PHYSIC > ACID > CLOUD > MORPH > WEAVE > LEGION > DRUMS
     rig->tap(A);
     CHECK(rig->project().tracks[2].kind == TrackKind::Drums);
     rig->tap(RIGHT);
     rig->tap(A);
-    rig->tap(UP, 7); // PHAZED > DRUMS > MORPH > CLOUD > ACID > PHYSIC > FM-6 > SAMPLER
+    rig->tap(UP, 9); // PHAZED > DRUMS > LEGION > WEAVE > MORPH > CLOUD > ACID > PHYSIC > FM-6 > SAMPLER
     rig->tap(A);
     CHECK(rig->project().tracks[3].kind == TrackKind::Sampler);
 
@@ -13284,7 +13284,8 @@ void testChangingAnInstrumentSaysWhatGoes() {
     // shortest box, the tails and the outline too.
     std::printf("  eleven instruments: pitch %d adding, %d changing, box %d, needs %.1f\n", SongScreen::listPitch(11, false), SongScreen::listPitch(11, true), SongScreen::rowH(11, true), static_cast<double>(2.f * fonts.fixed().small.capHeight() + SongScreen::kListLineGap - 1.f + SongScreen::kListTailRoom));
     std::printf("  twelve instruments: pitch %d adding, %d changing, box %d\n", SongScreen::listPitch(12, false), SongScreen::listPitch(12, true), SongScreen::rowH(12, true));
-    CHECK(kInstrumentCount == 12 && SongScreen::listTop(11, true) > ui::kTopBarH && SongScreen::listTop(12, true) > ui::kTopBarH);
+    CHECK(kInstrumentCount == 13 && SongScreen::listTop(11, true) > ui::kTopBarH && SongScreen::listTop(12, true) > ui::kTopBarH);
+    CHECK(SongScreen::listTop(13, true) > ui::kTopBarH && SongScreen::listTop(13, false) > ui::kTopBarH);
     // (Nine: the name in the medium lettering. Ten, changing: in the small, as the line under it. Eleven: in the small
     // adding a track too, and changing one the two lines closer by what the box needs, at least a pixel apart.)
     CHECK(fonts.fixed().medium.capHeight() + SongScreen::kListLineGap + fonts.fixed().small.capHeight() <= SongScreen::rowH(9, true) - SongScreen::kListTailRoom);
@@ -13297,6 +13298,10 @@ void testChangingAnInstrumentSaysWhatGoes() {
     // it; every one fits, at LARGE, with the widest name's column (the words "presets" and their count too).
     CHECK(2.f * fonts.fixed().small.capHeight() + 1.f <= SongScreen::rowH(12, false) - SongScreen::kListTailRoom);
     CHECK(!SongScreen::listOneLine(11, true) && !SongScreen::listOneLine(12, false) && SongScreen::listOneLine(12, true));
+    // Thirteen on the phone since WEAVE: one line adding a track too (a pitch of 28); eleven on the handheld since
+    // LEGION came to it (2026-12-14): two lines both ways, the boxes sharing their edges changing a track.
+    CHECK(SongScreen::listOneLine(13, false) && SongScreen::listOneLine(13, true) && SongScreen::listPitch(13, false) == 28);
+    CHECK(offeredInstrumentCount() == 11 && SongScreen::listPitch(11, true) == 30 && SongScreen::listPitch(11, false) == 34);
     CHECK(2.f * fonts.fixed().small.capHeight() + 1.f > SongScreen::rowH(12, true) - SongScreen::kListTailRoom); // (why)
     CHECK(fonts.fixed().small.capHeight() <= SongScreen::rowH(12, true) - SongScreen::kListTailRoom && SongScreen::listW(12, true) == SongScreen::kListWideW);
     {
@@ -13379,7 +13384,7 @@ void testPhysicOnATrack() {
     CHECK(std::string(text) == "2 PHYSIC" && isSynth(track.kind));
     const InstrumentInfo* info = instrument(TrackKind::Physic);
     CHECK(info && std::string(info->word) == "physic" && std::string(info->presetEnding) == ".physic" && info->synth == SynthKind::Physic);
-    CHECK(&kInstruments[kInstrumentCount - 7] == info && trackKindFromWord("physic") == TrackKind::Physic); // (ACID, CLOUD, MORPH, CLAIRAUDIENT, LEGION and TORSION after it)
+    CHECK(&kInstruments[kInstrumentCount - 8] == info && trackKindFromWord("physic") == TrackKind::Physic); // (ACID, CLOUD, MORPH, WEAVE, LEGION, CLAIRAUDIENT and TORSION after it)
     // On MARIMBA, its first preset, and it plays.
     const PhysicPatch first = Physic::presetPatch(0);
     CHECK(track.preset == 0 && std::string(physicSpec().presetName(0)) == "Marimba" && std::equal(first.value, first.value + physic::kSettings, track.physic.value));
@@ -13710,7 +13715,7 @@ void testAcidOnATrack() {
     CHECK(std::string(text) == "2 ACID" && isSynth(track.kind));
     const InstrumentInfo* info = instrument(TrackKind::Acid);
     CHECK(info && std::string(info->word) == "acid" && std::string(info->presetEnding) == ".acid" && info->synth == SynthKind::Acid);
-    CHECK(&kInstruments[kInstrumentCount - 6] == info && trackKindFromWord("acid") == TrackKind::Acid); // (CLOUD, MORPH, CLAIRAUDIENT, LEGION and TORSION after it)
+    CHECK(&kInstruments[kInstrumentCount - 7] == info && trackKindFromWord("acid") == TrackKind::Acid); // (CLOUD, MORPH, WEAVE, LEGION, CLAIRAUDIENT and TORSION after it)
     CHECK(std::string(info->about) == "mono bass, after a classic bass line box");
     const AcidPatch first = Acid::presetPatch(0);
     CHECK(track.preset == 0 && std::string(acidSpec().presetName(0)) == "Classic Saw" && std::equal(first.value, first.value + acid::kSettings, track.acid.value));
@@ -13873,7 +13878,7 @@ void testCloudOnATrack() {
     CHECK(std::string(text) == "2 CLOUD" && isSynth(track.kind) && holdsRecording(track.kind) && holdsRecording(TrackKind::Sampler) && !holdsRecording(TrackKind::Acid));
     const InstrumentInfo* info = instrument(TrackKind::Cloud);
     CHECK(info && std::string(info->word) == "cloud" && std::string(info->presetEnding) == ".cloud" && info->synth == SynthKind::Cloud);
-    CHECK(&kInstruments[kInstrumentCount - 5] == info && trackKindFromWord("cloud") == TrackKind::Cloud); // (MORPH, CLAIRAUDIENT, LEGION and TORSION after it)
+    CHECK(&kInstruments[kInstrumentCount - 6] == info && trackKindFromWord("cloud") == TrackKind::Cloud); // (MORPH, WEAVE, LEGION, CLAIRAUDIENT and TORSION after it)
     CHECK(std::string(info->about) == "clouds of grains from your recordings");
     const CloudPatch first = Cloud::presetPatch(0);
     CHECK(track.preset == 0 && std::string(cloudSpec().presetName(0)) == "Soft Cloud" && std::equal(first.value, first.value + cloud::kSettings, track.cloud.value));
@@ -14199,7 +14204,7 @@ void testMorphOnATrack() {
     CHECK(std::string(text) == "2 MORPH" && isSynth(track.kind) && holdsRecording(track.kind)); // (OWN's table is made from it: batch 6)
     const InstrumentInfo* info = instrument(TrackKind::Morph);
     CHECK(info && std::string(info->word) == "morph" && std::string(info->presetEnding) == ".morph" && info->synth == SynthKind::Morph);
-    CHECK(&kInstruments[kInstrumentCount - 4] == info && trackKindFromWord("morph") == TrackKind::Morph); // (CLAIRAUDIENT, LEGION and TORSION after it: phone only)
+    CHECK(&kInstruments[kInstrumentCount - 5] == info && trackKindFromWord("morph") == TrackKind::Morph); // (WEAVE, LEGION, then CLAIRAUDIENT and TORSION: phone only)
     CHECK(std::string(info->about) == "wavetables, swept from wave to wave" && std::string(info->shortName) == "MRPH");
     const MorphPatch first = Morph::presetPatch(0);
     CHECK(track.preset == 0 && std::string(morphSpec().presetName(0)) == "Analog Sweep" && std::equal(first.value, first.value + morph::kSettings, track.morph.value));
@@ -14703,21 +14708,21 @@ void testAcidsHintsFit() {
 void testClairaudientOnATrack() {
     Rig rig;
     Session& session = rig.app.session();
-    // Not offered: + TRACK's list is the nine, and goes round from MORPH to DRUMS.
-    CHECK(!offerPhoneOnly() && offeredInstrumentCount() == kInstrumentCount - 3);
+    // Not offered: + TRACK's list is the eleven, and goes round from LEGION to DRUMS.
+    CHECK(!offerPhoneOnly() && offeredInstrumentCount() == kInstrumentCount - 2);
     for (int i = 0; i < offeredInstrumentCount(); ++i) CHECK(offeredInstrument(i).kind != TrackKind::Clairaudient);
     session.view = View::Song;
     rig.app.song().moveCursorTo(0, rig.project().trackCount());
     rig.tap(A);
-    rig.tap(UP, 2); // PHAZED > DRUMS > (round) MORPH
+    rig.tap(UP, 2); // PHAZED > DRUMS > (round) LEGION
     rig.tap(A);
-    CHECK(rig.project().trackCount() == 2 && rig.project().tracks[1].kind == TrackKind::Morph);
-    // Offered (the phone): the tenth, before LEGION and TORSION.
+    CHECK(rig.project().trackCount() == 2 && rig.project().tracks[1].kind == TrackKind::Legion);
+    // Offered (the phone): the twelfth, before TORSION.
     setOfferPhoneOnly(true);
-    CHECK(offeredInstrumentCount() == kInstrumentCount && &offeredInstrument(kInstrumentCount - 3) == instrument(TrackKind::Clairaudient));
+    CHECK(offeredInstrumentCount() == kInstrumentCount && &offeredInstrument(kInstrumentCount - 2) == instrument(TrackKind::Clairaudient));
     rig.app.song().moveCursorTo(0, rig.project().trackCount());
     rig.tap(A);
-    rig.tap(UP, 4); // PHAZED > DRUMS > (round) TORSION > LEGION > CLAIRAUDIENT
+    rig.tap(UP, 3); // PHAZED > DRUMS > (round) TORSION > CLAIRAUDIENT
     rig.tap(A);
     setOfferPhoneOnly(false);
     CHECK(rig.project().trackCount() == 3 && rig.project().tracks[2].kind == TrackKind::Clairaudient);
@@ -14730,8 +14735,8 @@ void testClairaudientOnATrack() {
     const InstrumentInfo* info = instrument(TrackKind::Clairaudient);
     CHECK(info && info->phoneOnly && std::string(info->word) == "clairaudient" && std::string(info->presetEnding) == ".clairaudient" &&
           info->synth == SynthKind::Clairaudient && std::string(info->shortName) == "CLAIR");
-    CHECK(&kInstruments[kInstrumentCount - 3] == info && trackKindFromWord("clairaudient") == TrackKind::Clairaudient);
-    for (int i = 0; i < kInstrumentCount - 3; ++i) CHECK(!kInstruments[i].phoneOnly);
+    CHECK(&kInstruments[kInstrumentCount - 2] == info && trackKindFromWord("clairaudient") == TrackKind::Clairaudient);
+    for (int i = 0; i < kInstrumentCount - 2; ++i) CHECK(!kInstruments[i].phoneOnly);
     const ClairaudientPatch first = Clairaudient::presetPatch(0);
     CHECK(track.preset == 0 && std::string(clairaudientSpec().presetName(0)) == "As It Comes" &&
           std::equal(first.value, first.value + clairaudient::kSettingRoom, track.clairaudient.value));
@@ -14937,21 +14942,21 @@ void testClairaudientsHintsFit() {
     CHECK(states == 2 * 2 * (SynthScreen::kMainStops + clairaudient::kSettings));
 }
 
-// A LEGION track (phone only, as CLAIRAUDIENT): offered only where offerPhoneOnly(), before TORSION; its first preset loaded,
+// A LEGION track (on the handheld since 2026-12-14: the last there, after WEAVE): its first preset loaded,
 // the engine sounding it as a fresh LEGION does, its three pages and every reading, no roll, undo, a player's
 // preset over the first, its built-in data and the song file.
 void testLegionOnATrack() {
     Rig rig;
     Session& session = rig.app.session();
-    for (int i = 0; i < offeredInstrumentCount(); ++i) CHECK(offeredInstrument(i).kind != TrackKind::Legion);
+    CHECK(!offerPhoneOnly() && &offeredInstrument(offeredInstrumentCount() - 1) == instrument(TrackKind::Legion));
     setOfferPhoneOnly(true);
-    CHECK(offeredInstrumentCount() == kInstrumentCount && &offeredInstrument(kInstrumentCount - 2) == instrument(TrackKind::Legion));
+    CHECK(offeredInstrumentCount() == kInstrumentCount && &offeredInstrument(kInstrumentCount - 3) == instrument(TrackKind::Legion));
+    setOfferPhoneOnly(false);
     session.view = View::Song;
     rig.app.song().moveCursorTo(0, rig.project().trackCount());
     rig.tap(A);
-    rig.tap(UP, 3); // PHAZED > DRUMS > (round) TORSION > LEGION
+    rig.tap(UP, 2); // PHAZED > DRUMS > (round) LEGION
     rig.tap(A);
-    setOfferPhoneOnly(false);
     CHECK(rig.project().trackCount() == 2 && rig.project().tracks[1].kind == TrackKind::Legion);
     const int t = 1;
     TrackData& track = rig.project().tracks[t];
@@ -14960,9 +14965,9 @@ void testLegionOnATrack() {
     ui::trackName(rig.project(), t, text, sizeof text);
     CHECK(std::string(text) == "2 LEGION" && isSynth(track.kind));
     const InstrumentInfo* info = instrument(TrackKind::Legion);
-    CHECK(info && info->phoneOnly && std::string(info->word) == "legion" && std::string(info->presetEnding) == ".legion" &&
+    CHECK(info && !info->phoneOnly && std::string(info->word) == "legion" && std::string(info->presetEnding) == ".legion" &&
           info->synth == SynthKind::Legion && std::string(info->shortName) == "LEGN");
-    CHECK(&kInstruments[kInstrumentCount - 2] == info && trackKindFromWord("legion") == TrackKind::Legion);
+    CHECK(&kInstruments[kInstrumentCount - 3] == info && trackKindFromWord("legion") == TrackKind::Legion);
     const LegionPatch first = Legion::presetPatch(0);
     CHECK(track.preset == 0 && std::string(legionSpec().presetName(0)) == "As It Comes" &&
           std::equal(first.value, first.value + legion::kSettingRoom, track.legion.value));
@@ -15057,7 +15062,7 @@ void testLegionOnATrack() {
     CHECK(reads(Width, 80) == "80%" && reads(Coupling, -100) == "-100%" && reads(Coupling, 40) == "+40%" && reads(Feedback, 0) == "0%");
     CHECK(reads(Lock, 0) == "OFF" && reads(Lock, 1) == "ON" && reads(Highpass, 1) == "ON");
     CHECK(reads(Start, 0) == "FREE" && reads(Start, 1) == "SCATTER" && reads(Start, 2) == "ALIGN");
-    CHECK(reads(Oversample, 0) == "1X" && reads(Oversample, 1) == "2X" && reads(Oversample, 2) == "4X" && reads(Oversample, 3) == "8X");
+    CHECK(reads(Oversample, 0) == "1X" && reads(Oversample, 1) == "2X" && settingMax(Oversample) == 1); // (4X and 8X cut for the handheld)
     CHECK(reads(Attack, 0) == "1.0 MS" && reads(Decay, 50) == "200 MS" && reads(Release, 100) == "20.0 S" && reads(Sustain, 100) == "100%");
     CHECK(reads(Level, 0) == "+0 DB" && reads(Level, -24) == "-24 DB" && reads(Level, 6) == "+6 DB");
     spec.macroText(MacroCoupling, 0.f, text, sizeof text);
@@ -15099,7 +15104,7 @@ void testLegionOnATrack() {
     // A song keeps a LEGION track: its kind, its preset and every number of its sound.
     session.chooseSynthPreset(t, 4);
     session.setSynthSetting(t, Coupling, -33);
-    session.setSynthSetting(t, Oversample, 3);
+    session.setSynthSetting(t, Oversample, 1);
     track.macro[MacroFeedback] = 0.8f;
     std::unique_ptr<Project> again(new Project);
     const std::string written = songText(rig.project());
@@ -15369,21 +15374,21 @@ void testTorsionsHintsFit() {
     CHECK(states == 2 * 2 * (SynthScreen::kMainStops + torsion::kSettings));
 }
 
-// A WEAVE track (offered on the handheld: the last there, before the phone-only ones): its first preset loaded (the
+// A WEAVE track (offered on the handheld: before LEGION and the phone-only ones): its first preset loaded (the
 // module as it comes), the engine sounding it as a fresh WEAVE does, its four pages and every reading (HARMONICS as what
 // it picks, MODEL's macro as a model), no roll, undo, a player's preset over the first, its built-in data and the song
 // file.
 void testWeaveOnATrack() {
     Rig rig;
     Session& session = rig.app.session();
-    CHECK(!offerPhoneOnly() && &offeredInstrument(offeredInstrumentCount() - 1) == instrument(TrackKind::Weave));
+    CHECK(!offerPhoneOnly() && &offeredInstrument(offeredInstrumentCount() - 2) == instrument(TrackKind::Weave));
     setOfferPhoneOnly(true);
-    CHECK(&offeredInstrument(offeredInstrumentCount() - 4) == instrument(TrackKind::Weave)); // (before the phone's three)
+    CHECK(&offeredInstrument(offeredInstrumentCount() - 4) == instrument(TrackKind::Weave)); // (before LEGION and the phone's two)
     setOfferPhoneOnly(false);
     session.view = View::Song;
     rig.app.song().moveCursorTo(0, rig.project().trackCount());
     rig.tap(A);
-    rig.tap(UP, 2); // PHAZED > DRUMS > (round) WEAVE
+    rig.tap(UP, 3); // PHAZED > DRUMS > (round) LEGION > WEAVE
     rig.tap(A);
     CHECK(rig.project().trackCount() == 2 && rig.project().tracks[1].kind == TrackKind::Weave);
     const int t = 1;
