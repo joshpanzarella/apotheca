@@ -7,6 +7,7 @@
 #include "apotheca/clairaudient.hpp"
 #include "apotheca/legion.hpp"
 #include "apotheca/torsion.hpp"
+#include "apotheca/weave.hpp"
 #include "apotheca/cloud.hpp"
 #include "apotheca/morph.hpp"
 #include "apotheca/physic_rule.hpp"
@@ -931,6 +932,7 @@ bool Engine::addSynthTrack(int track, SynthKind kind) {
     else if (kind == SynthKind::Clairaudient) synth.reset(new Clairaudient);
     else if (kind == SynthKind::Legion) synth.reset(new Legion);
     else if (kind == SynthKind::Torsion) synth.reset(new Torsion);
+    else if (kind == SynthKind::Weave) synth.reset(new Weave);
     else synth.reset(new Phazed);
     if (!synth->ok()) return false;
     synth->prepare(sampleRate_);

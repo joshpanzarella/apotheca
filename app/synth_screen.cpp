@@ -913,7 +913,8 @@ void SynthScreen::drawMain(SDL_Renderer* r, const Fonts& fonts) const {
         const int x = 8 + (m % 4) * kMacroPitchX, y = macroY() + (m / 4) * (macroH() + kMacroGap);
         // While the song plays an automated macro shows where the pattern has it, not where its knob rests.
         const float v = session_.automated(project_.track, m, t.macro[m]);
-        spec_.macroText(m, v, text, sizeof text);
+        if (spec_.macroReadingIn) spec_.macroReadingIn(values(), m, v, text, sizeof text);
+        else spec_.macroText(m, v, text, sizeof text);
         // A MOD on it runs: the brass tick across the dial where the macro is given this moment (batch 6).
         macroBox(r, fonts, x, y, kMacroW, macroH(), spec_.macroNames[m], text, v, cursor_ == kFirstMacro + m, holding_,
                  modMarkAt(session_, project_.track, kModFirstMacro + m, v));

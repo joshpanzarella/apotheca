@@ -1470,6 +1470,33 @@ void setUpStill(App& app, const StillOptions& options, Input& input, ControlMap&
         } else {
             app.torsion().goTo(0, SynthScreen::kFirstMacro + 1);
         }
+    } else if (std::strncmp(view, "weave", 5) == 0) {
+        // A WEAVE track: MAIN, a macro lit ("weave"); a page ("weave-1" to "-4": SOUND, AMP, ENV, OUT); MAIN on the widest
+        // of its names ("weave-long"); SOUND on CHORDS, on HARMONICS, which reads a chord's name ("weave-chords"); MAIN
+        // with MODEL's macro at 0.8, which reads the model it gives ("weave-model").
+        app.session().addTrack(TrackKind::Weave);
+        const int track = app.project().trackCount() - 1;
+        app.project().track = track;
+        app.session().view = View::Device;
+        if (std::strcmp(view, "weave-long") == 0) {
+            int widest = 0;
+            for (int i = 1; i < weaveSpec().presetCount(); ++i)
+                if (std::strlen(weaveSpec().presetName(i)) > std::strlen(weaveSpec().presetName(widest))) widest = i;
+            app.session().chooseSynthPreset(track, widest);
+            app.weave().goTo(0, SynthScreen::kPreset);
+        } else if (std::strcmp(view, "weave-chords") == 0) {
+            app.session().setSynthSetting(track, weave::ModelSetting, weave::Chords);
+            app.session().setSynthSetting(track, weave::Harmonics, 70);
+            app.weave().goTo(1, 3);
+        } else if (std::strcmp(view, "weave-model") == 0) {
+            app.project().tracks[track].macro[weave::MacroModel] = 0.8f;
+            app.session().sendSynthPatch(track);
+            app.weave().goTo(0, SynthScreen::kFirstMacro + weave::MacroModel);
+        } else if (view[5] == '-') {
+            app.weave().goTo(std::atoi(view + 6), 0);
+        } else {
+            app.weave().goTo(0, SynthScreen::kFirstMacro + 1);
+        }
     } else if (std::strcmp(view, "help") == 0 || std::strcmp(view, "help-load") == 0) {
         pushKey(SDLK_TAB, true); // MENU, held
         // How hard the program works, above the battery: the owner's example, or (help-load) the longest it can say.

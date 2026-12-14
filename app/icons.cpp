@@ -111,6 +111,8 @@ const Rule kRules[] = {
     {"HIGHPASS", "high pass"}, {"DRIFT", "wobble"}, {"COUPLING", "two waves"}, {"LOCK", "gate"}, // LEGION's (LOCK was the module's gate)
     {"TORSION", "shapes"}, {"INTERACTION", "two waves"}, {"RELATION", "two waves"}, {"STAGE", "envelope"}, {"LOOP", "loop"}, // TORSION's
     {"PHASE", "place"}, // (TORSION's: where the waves start)
+    {"HARMONICS", "three waves"}, {"TIMBRE", "bright"}, {"MORPH", "cross"}, {"AMP", "envelope"}, {"COLOUR", "filter"}, // WEAVE's
+    {"AUX", "cross"}, {"VOICES", "keys"}, // (WEAVE's: AUX blends OUT into its other output; VOICES is POLY or MONO)
     {"LINES", "lines"}, {"ALGORITHM", "lines"}, {"MODE", "lines"},
     {"BLOOM", "bloom"}, {"SHIMMER", "bloom"},
     {"QUANTIZE", "onto the step"}, // the SET page's (recording)

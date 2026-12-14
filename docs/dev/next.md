@@ -66,3 +66,9 @@ branch `jx3p`; each batch's "what it learned" is there. The owner's calls
 48 kHz: 44.1 would save about 8%, which the owner judged not worth it.
 
 16. **Apotheca on the iPhone** (owner, 2026-12-02: "more powerful, especially from a DSP perspective"; an iPhone 16 Pro in a clip-on controller): planned in `docs/plans/iphone-plan.md`, with layout pictures in `docs/plans/iphone/`. Not started; the owner's five calls are in its section 7. The RG505 was sold out, so the iPhone goes first.
+17. **A macro oscillator, WEAVE** (owner, 2026-12-14: "Can we create a Macro oscillator instrument for Apotheca?";
+    `docs/plans/weave-plan.md`): the 24 models of the MIT macro oscillator most others copy, in `third_party/eurorack`,
+    as an instrument offered on the handheld and the phone. **Batches 0 to 2 built** (the copy and its changes, the
+    engine and `weave_test`, the app: track, pages, 38 presets, stills, the manual). **Nobody has heard it; not run on the
+    handheld** (batch 3: the owner's ears and SPEED TEST's WEAVE rows). The owner's calls are open (the plan's section
+    8: the name, SPEECH's words, six keys, MODEL at the strike, the knobs' names, the models' order).

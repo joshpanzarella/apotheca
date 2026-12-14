@@ -1,5 +1,5 @@
 # The iPhone app (iPhone plan, batch 1; the steps: docs/dev/ios.md). CMakeLists.txt includes this when
-# CMAKE_SYSTEM_NAME is iOS, after the engine's libraries (easycz, msfa, apotheca_engine), and stops there.
+# CMAKE_SYSTEM_NAME is iOS, after the engine's libraries (easycz, msfa, eurorack, apotheca_engine), and stops there.
 #
 #   cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
 #         -DAPOTHECA_BUNDLE_ID=com.yourname.apotheca [-DAPOTHECA_TEAM=ABCDE12345]
@@ -89,6 +89,7 @@ foreach(pair
     "third_party/easycz/THIRD_PARTY_LICENSES.md|phazed-engine-third-party.md"
     "assets/fonts/routed-gothic-LICENSE.txt|routed-gothic-LICENSE.txt"
     "third_party/msfa/LICENSE|fm6-core-msfa-LICENSE.txt"
+    "third_party/eurorack/LICENSE|weave-models-LICENSE.txt"
     "third_party/signalsmith/LICENSE-stretch.txt|signalsmith-stretch-LICENSE.txt"
     "third_party/signalsmith/LICENSE-linear.txt|signalsmith-linear-LICENSE.txt")
   string(REPLACE "|" ";" parts "${pair}")

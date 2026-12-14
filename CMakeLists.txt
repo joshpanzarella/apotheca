@@ -36,6 +36,15 @@ add_library(msfa STATIC
   third_party/msfa/lfo.cc third_party/msfa/pitchenv.cc third_party/msfa/sin.cc)
 target_compile_options(msfa PRIVATE -fwrapv -Wall -Wextra)
 
+# The macro oscillator's models behind WEAVE (third_party/eurorack, MIT; changes: third_party/CHANGES.md):
+# every .cc of the copy. Its own code, so its own warnings are left as they came (-w). TEST is stmlib's word for
+# "not on the module": plain C++ in place of the module's ARM assembly (engine/src/weave.cpp defines it too).
+file(GLOB_RECURSE APOTHECA_EURORACK CONFIGURE_DEPENDS third_party/eurorack/*.cc)
+add_library(eurorack STATIC ${APOTHECA_EURORACK})
+target_include_directories(eurorack SYSTEM PUBLIC third_party/eurorack) # (SYSTEM: its headers' warnings are its own)
+target_compile_definitions(eurorack PRIVATE TEST)
+target_compile_options(eurorack PRIVATE -w)
+
 # The version shown on screen: BUILD N, N being the number of changes kept so far plus this one (it was 0.N until
 # N passed 1000 and 0.1002 read as older than 0.997: owner, 2026-11-28, "I guess 1002").
 # (A build from a copy with no git history, as the system image's, passes -DAPOTHECA_CHANGES=N.)
@@ -51,9 +60,9 @@ string(TIMESTAMP APOTHECA_BUILT "%Y-%m-%d")
 
 # The effects: one file each, and every .cpp in the folder is built (a new effect needs no line here).
 file(GLOB APOTHECA_FX CONFIGURE_DEPENDS engine/src/fx/*.cpp)
-add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp engine/src/legion.cpp engine/src/torsion.cpp
+add_library(apotheca_engine STATIC engine/src/engine.cpp engine/src/effects.cpp engine/src/denormals.cpp engine/src/drums.cpp engine/src/phazed.cpp engine/src/sampler.cpp engine/src/jx3p.cpp engine/src/fm6.cpp engine/src/physic.cpp engine/src/acid.cpp engine/src/cloud.cpp engine/src/drum_synth.cpp engine/src/morph.cpp engine/src/morph/tables.cpp engine/src/clairaudient.cpp engine/src/legion.cpp engine/src/torsion.cpp engine/src/weave.cpp
     ${APOTHECA_FX})
-target_link_libraries(apotheca_engine PRIVATE easycz msfa)
+target_link_libraries(apotheca_engine PRIVATE easycz msfa eurorack)
 target_include_directories(apotheca_engine PUBLIC engine/include)
 target_include_directories(apotheca_engine PRIVATE third_party)
 target_compile_options(apotheca_engine PRIVATE -Wall -Wextra)
@@ -93,6 +102,10 @@ if(APOTHECA_BUILD_TESTS)
   add_executable(reverb_study tools/reverb_study.cpp)
   target_link_libraries(reverb_study PRIVATE apotheca_engine)
   add_test(NAME reverb_study COMMAND reverb_study --check)
+  # WEAVE (docs/plans/weave-plan.md): the macro oscillator's 24 models, the key round them, the house's rules.
+  add_executable(weave_test tests/weave_test.cpp)
+  target_link_libraries(weave_test PRIVATE apotheca_engine)
+  add_test(NAME weave COMMAND weave_test)
   add_executable(throw_test tests/throw_test.cpp)
   target_link_libraries(throw_test PRIVATE apotheca_engine)
   add_executable(glide_test tests/glide_test.cpp)

@@ -113,3 +113,24 @@ cartridge's 32 that have neither (a scratch harness built both side by side,
 - `stb_image.h` (2026-12-03): added, v2.30 (public domain / MIT), unchanged, from
   github.com/nothings/stb at f1c79c0. Why: the phone's dials draw the owner's knob art (PNGs in `assets/knobs/`);
   the app had no image reader. Compiled only in `app/knob_art.cpp`, PNG only.
+- `eurorack/` (2026-12-14, WEAVE: `docs/plans/weave-plan.md`): the macro oscillator's models, copied in
+  (`eurorack/README.md` says from where). Six changes, each marked APOTHECA in its file:
+  - `plaits/dsp/dsp.h`: `kCorrectedSampleRate` is `kSampleRate` (48000). The module's clock really ran at
+    47872.34 Hz and its pitch table made up for it; at Apotheca's true 48 kHz that made every key 4.6 cents
+    sharp (and the 6-op models' LFOs and envelopes as much fast).
+  - `stmlib/utils/random.h`, `random.cc`: the random state is `thread_local`. It was one for the program: the
+    engine's helpers render tracks at once, so two WEAVE tracks raced on it, and what a key played hung on
+    which thread got there first. Each key now sets the state before it renders and keeps it after
+    (`engine/src/weave.cpp`), from the strike's seed (`takeSeed`: a bounce's TAKE rolls it).
+  - `plaits/dsp/speech/lpc_speech_synth_words.h`, `.cc`, `plaits/dsp/engine/speech_engine.cc`: the five banks
+    of words are left out. The file says they were "extracted from various TI ROMs": not the module maker's
+    to give under MIT. With no banks HARMONICS on SPEECH spans the module's first third (the naive formant
+    synth, the SAM-like one, LPC's vowels and consonants), as `group` is worked out. Putting the words back
+    is the file as it came and `NUM_WORD_BANKS` 5 (the owner's call: the plan's section 8).
+  - Three values the module's `Init` never set, so a model's first notes read whatever was in memory (valgrind
+    found them; a WEAVE made twice played two ways, and a song played again from the top did not play the same):
+    `plaits/dsp/engine/fm_engine.cc` (FM: `sub_fir_` and `carrier_fir_`, its two downsamplers' memory),
+    `plaits/dsp/engine2/chiptune_engine.cc` (CHIPTUNE: its loop set four voices of five, `kChordNumNotes` for
+    `kChordNumVoices`) and `plaits/dsp/drums/synthetic_bass_drum.h` (KICK: `transient_env_` and
+    `transient_env_lp_`). Each is set to 0, as every other value there is.
+

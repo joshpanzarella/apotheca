@@ -9342,7 +9342,7 @@ void testAddingJaxep() {
     const InstrumentInfo* info = instrument(TrackKind::Jx3p);
     CHECK(info && std::string(info->listName) == "JAX-EP" && std::string(info->name) == "JAX-EP" && std::string(info->word) == "jaxep" &&
           std::string(info->presetEnding) == ".jaxep" && info->synth == SynthKind::Jx3p);
-    CHECK(kInstrumentCount == 12 && offeredInstrumentCount() == 9); // (CLAIRAUDIENT, LEGION and TORSION, the tenth to twelfth: phone only)
+    CHECK(kInstrumentCount == 13 && offeredInstrumentCount() == 10); // (CLAIRAUDIENT, LEGION and TORSION, the eleventh to thirteenth: phone only)
     for (int i = 0; i < kInstrumentCount; ++i) CHECK(std::string(kInstruments[i].word) != "twin");
     bool old = false;
     CHECK(trackKindFromWord("twin", &old) == TrackKind::Jx3p && old);
@@ -15369,6 +15369,237 @@ void testTorsionsHintsFit() {
     CHECK(states == 2 * 2 * (SynthScreen::kMainStops + torsion::kSettings));
 }
 
+// A WEAVE track (offered on the handheld: the last there, before the phone-only ones): its first preset loaded (the
+// module as it comes), the engine sounding it as a fresh WEAVE does, its four pages and every reading (HARMONICS as what
+// it picks, MODEL's macro as a model), no roll, undo, a player's preset over the first, its built-in data and the song
+// file.
+void testWeaveOnATrack() {
+    Rig rig;
+    Session& session = rig.app.session();
+    CHECK(!offerPhoneOnly() && &offeredInstrument(offeredInstrumentCount() - 1) == instrument(TrackKind::Weave));
+    setOfferPhoneOnly(true);
+    CHECK(&offeredInstrument(offeredInstrumentCount() - 4) == instrument(TrackKind::Weave)); // (before the phone's three)
+    setOfferPhoneOnly(false);
+    session.view = View::Song;
+    rig.app.song().moveCursorTo(0, rig.project().trackCount());
+    rig.tap(A);
+    rig.tap(UP, 2); // PHAZED > DRUMS > (round) WEAVE
+    rig.tap(A);
+    CHECK(rig.project().trackCount() == 2 && rig.project().tracks[1].kind == TrackKind::Weave);
+    const int t = 1;
+    TrackData& track = rig.project().tracks[t];
+    rig.project().track = t;
+    char text[48];
+    ui::trackName(rig.project(), t, text, sizeof text);
+    CHECK(std::string(text) == "2 WEAVE" && isSynth(track.kind));
+    const InstrumentInfo* info = instrument(TrackKind::Weave);
+    CHECK(info && !info->phoneOnly && std::string(info->word) == "weave" && std::string(info->presetEnding) == ".weave" &&
+          info->synth == SynthKind::Weave && std::string(info->shortName) == "WEAV" && trackKindFromWord("weave") == TrackKind::Weave);
+    const WeavePatch first = Weave::presetPatch(0);
+    CHECK(track.preset == 0 && std::string(weaveSpec().presetName(0)) == "As It Comes" &&
+          std::equal(first.value, first.value + weave::kSettingRoom, track.weave.value));
+    CHECK(settingCount(TrackKind::Weave) == 19 && presetSettingCount(TrackKind::Weave) == 19 && shownSettingCount(TrackKind::Weave) == 19);
+    CHECK(builtInPresets(TrackKind::Weave) == Weave::presetCount() && Weave::presetCount() == 38);
+    CHECK(std::string(weaveSpec().presetName(1)) == "Two Saws" && std::string(weaveSpec().presetCategory(1)) == "LEAD");
+    session.audition(t, 60, 0.9f);
+    CHECK(rig.listen(4000) > 0.01f);
+    rig.render(48000);
+
+    // The engine has the sound as the track has it: a fresh WEAVE given the same numbers plays at its level.
+    session.setSynthSetting(t, weave::ModelSetting, weave::Fm);
+    session.setSynthSetting(t, weave::Amp, weave::kAmpGate);
+    session.setSynthSetting(t, weave::Octave, -1);
+    session.togglePlay(false);
+    rig.render(4800);
+    session.togglePlay(false);
+    rig.render(48000);
+    {
+        Weave same;
+        same.prepare(48000.f);
+        for (int id = 0; id < weave::kSettings; ++id) same.setSetting(id, track.weave.value[id]);
+        for (int m = 0; m < kSynthMacros; ++m) same.setMacro(m, track.macro[m]);
+        std::vector<float> l(4000), r(4000);
+        same.noteOn(60, 1.f);
+        for (int at = 0; at < 4000; at += 64) same.render(l.data() + at, r.data() + at, 4000 - at < 64 ? 4000 - at : 64);
+        rig.frames(200);
+        Command c;
+        c.type = Command::NoteOn;
+        c.track = t;
+        c.a = 60;
+        c.value = 1.f;
+        rig.engine->send(c);
+        const std::vector<float> heard = rig.render(4000);
+        double mine = 0.0, theirs = 0.0;
+        for (int i = 2000; i < 4000; ++i) mine += static_cast<double>(heard[2 * i]) * heard[2 * i], theirs += static_cast<double>(l[i]) * l[i];
+        const double ratio = std::sqrt(mine / (theirs + 1e-30));
+        CHECK(theirs > 1e-4 && ratio > 0.2 && ratio < 1.0); // (the mixer's level and pan between)
+        c.type = Command::NoteOff;
+        rig.engine->send(c);
+        rig.render(9600);
+    }
+
+    // The device screen: MAIN, then ADVANCED: SOUND (MODEL first), AMP (AMP), ENV (FM ENV), OUT (AUX).
+    session.view = View::Device;
+    rig.frames(2);
+    SynthScreen& screen = rig.app.weave();
+    screen.goTo(0, SynthScreen::kAdvanced);
+    rig.tap(A);
+    CHECK(screen.page() == 1 && screen.pageCount() == 5 && screen.settingHere() == weave::ModelSetting);
+    rig.key(A, true);
+    rig.tap(UP); // a click: the next model
+    rig.key(A, false);
+    CHECK(track.weave.value[weave::ModelSetting] == weave::Formant);
+    const int firsts[4] = {weave::Amp, weave::FmEnv, weave::Aux, weave::ModelSetting};
+    for (int i = 0; i < 4; ++i) {
+        rig.tap(R1);
+        CHECK(screen.page() == (i < 3 ? i + 2 : 1) && screen.settingHere() == firsts[i]); // (round, after OUT)
+    }
+    const SynthSpec& spec = weaveSpec();
+    int seen[weave::kSettings] = {};
+    for (int page = 1; page < spec.pages; ++page)
+        for (int i = 0; i < spec.itemCount(page); ++i) {
+            int id = -1;
+            const char* name = "";
+            spec.item(page, i, id, name);
+            CHECK(id >= 0 && id < weave::kSettings && name[0]);
+            if (id >= 0 && id < weave::kSettings) ++seen[id];
+        }
+    for (int id = 0; id < weave::kSettings; ++id) CHECK(seen[id] == 1);
+    CHECK(spec.pages == 5 && spec.itemCount(1) == 6 && spec.itemCount(2) == 5 && spec.itemCount(3) == 3 && spec.itemCount(4) == 5 && spec.itemCount(5) == 0);
+    CHECK(std::string(spec.pageNames[1]) == "SOUND" && std::string(spec.pageNames[2]) == "AMP" && std::string(spec.pageNames[3]) == "ENV" &&
+          std::string(spec.pageNames[4]) == "OUT");
+    const char* const lanes[kSynthMacros] = {"HARMONICS", "TIMBRE", "MORPH", "DECAY", "COLOUR", "TIMBRE ENV", "AUX", "MODEL"}; // weave::Macro
+    for (int m = 0; m < kSynthMacros; ++m) {
+        CHECK(std::string(spec.macroNames[m]) == lanes[m]);
+        int id = -1;
+        const char* name = "";
+        for (int page = 1; page < spec.pages && id != weave::macroSetting(m); ++page)
+            for (int i = 0; i < spec.itemCount(page) && id != weave::macroSetting(m); ++i) spec.item(page, i, id, name);
+        CHECK(id == weave::macroSetting(m) && std::string(name) == lanes[m]); // each macro is named as the setting it moves
+    }
+    for (int id = 0; id < weave::kSettings; ++id) CHECK(spec.settingMin(id) == weave::settingMin(id) && spec.settingMax(id) == weave::settingMax(id));
+
+    // Its settings read in their units; HARMONICS beside the model as what it picks.
+    const auto reads = [&](int id, int value) { spec.settingText(id, value, text, sizeof text); return std::string(text); };
+    using namespace weave;
+    CHECK(reads(ModelSetting, Analog) == "ANALOG" && reads(ModelSetting, HiHat) == "HI-HAT" && reads(ModelSetting, SixOpB) == "6-OP B" &&
+          reads(ModelSetting, Chiptune) == "CHIPTUNE");
+    CHECK(reads(Octave, -2) == "-2" && reads(Octave, 0) == "+0" && reads(Tune, -30) == "-30 CENTS" && reads(Tune, 5) == "+5 CENTS");
+    CHECK(reads(weave::Harmonics, 42) == "42%" && reads(Timbre, 0) == "0%" && reads(weave::Morph, 100) == "100%");
+    CHECK(reads(Amp, kAmpPing) == "PING" && reads(Amp, kAmpGate) == "GATE" && reads(Amp, kAmpDrone) == "DRONE");
+    CHECK(reads(Decay, 50) == "50%" && reads(Colour, 0) == "0%" && reads(Attack, 0) != reads(Attack, 50) && reads(Release, 100).find(" S") != std::string::npos);
+    CHECK(reads(FmEnv, -100) == "-100%" && reads(TimbreEnv, 0) == "+0%" && reads(MorphEnv, 40) == "+40%");
+    CHECK(reads(Aux, 30) == "30%" && reads(Width, 100) == "100%" && reads(Voices, kPoly) == "POLY" && reads(Voices, kMono) == "MONO");
+    CHECK(reads(Level, 0) == "+0 DB" && reads(Level, -24) == "-24 DB" && reads(Level, 6) == "+6 DB" && reads(Velocity, 100) == "100%");
+    int values[kSettingRoom] = {};
+    for (int id = 0; id < kSettings; ++id) values[id] = settingUsual(id);
+    const auto readsIn = [&](int model, int id, int value) {
+        values[ModelSetting] = model;
+        spec.readingIn(values, id, value, text, sizeof text);
+        return std::string(text);
+    };
+    CHECK(readsIn(Analog, weave::Harmonics, 50) == "50%" && readsIn(Chords, weave::Harmonics, 0) == "OCTAVE" &&
+          readsIn(Chords, weave::Harmonics, 100) == "MAJOR" && readsIn(Ensemble, weave::Harmonics, 50) == chordName(chordOf(50)));
+    CHECK(readsIn(SixOpA, weave::Harmonics, 0) == "PATCH 1" && readsIn(SixOpC, weave::Harmonics, 100) == "PATCH 32");
+    CHECK(readsIn(Speech, weave::Harmonics, 10) == "FORMANT" && readsIn(Speech, weave::Harmonics, 50) == "ROBOT" && readsIn(Speech, weave::Harmonics, 90) == "LPC");
+    CHECK(readsIn(Chords, Timbre, 30) == "30%");
+    // The macros read -100 to +100 alone (a lane's); on MAIN, MODEL's reads as the model it gives with the patch's.
+    spec.macroText(MacroModel, 0.f, text, sizeof text);
+    CHECK(std::string(text) == "-100");
+    values[ModelSetting] = Fm;
+    const auto modelReads = [&](float v) { spec.macroReadingIn(values, MacroModel, v, text, sizeof text); return std::string(text); };
+    CHECK(modelReads(0.5f) == "FM" && modelReads(0.f) == "ANALOG" && modelReads(1.f) == "CHIPTUNE");
+    spec.macroReadingIn(values, MacroTimbre, 1.f, text, sizeof text);
+    CHECK(std::string(text) == "+100");
+    for (int m = 0; m < kSynthMacros; ++m) CHECK(!macroIsChoice(TrackKind::Weave, m) && modTargetFits(track, kModFirstMacro + m));
+    // Y on MAIN does nothing (no roll).
+    rig.tap(B);
+    screen.goTo(0, SynthScreen::kPreset);
+    rig.frames(60);
+    const WeavePatch before = track.weave;
+    rig.tap(Y);
+    rig.frames(2);
+    CHECK(!spec.roll && std::equal(before.value, before.value + kSettingRoom, track.weave.value) && !session.rollSynth(t, 7));
+    // A setting turned is a step of undo.
+    const int stepsWere = session.undoSteps();
+    session.setSynthSetting(t, Timbre, 70);
+    rig.frames(60);
+    CHECK(session.undoSteps() == stepsWere + 1 && session.undo());
+    rig.frames(2);
+    CHECK(track.weave.value[Timbre] == before.value[Timbre]);
+
+    // A player's own preset goes over the FIRST preset's sound.
+    setUserPresets(TrackKind::Weave, {UserPreset{"MY ONE", {Chords, 1, 20}, {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f}}});
+    session.chooseSynthPreset(t, 9); // another sound under it first
+    session.chooseSynthPreset(t, builtInPresets(TrackKind::Weave));
+    CHECK(std::string(spec.presetCategory(track.preset)) == "USER" && std::string(spec.presetName(track.preset)) == "MY ONE");
+    CHECK(track.weave.value[ModelSetting] == Chords && track.weave.value[Octave] == 1 && track.weave.value[Tune] == 20);
+    for (int id = weave::Harmonics; id < kSettingRoom; ++id) CHECK(track.weave.value[id] == first.value[id]);
+    setUserPresets(TrackKind::Weave, {});
+    // Its built-in data (app/presets/weave.inc): read with no problem, adding none yet.
+    CHECK(std::string(builtInText(TrackKind::Weave)).find("WEAVE's built-in presets") != std::string::npos);
+    const PresetData data = readPresetData(TrackKind::Weave, builtInText(TrackKind::Weave));
+    CHECK(data.problems.empty() && data.added.empty());
+    const PresetData one = readPresetData(TrackKind::Weave, "new TRY / Bright\nset 4 100\n");
+    CHECK(one.problems.empty() && one.added.size() == 1);
+    if (one.added.size() == 1)
+        for (int id = 0; id < kSettings; ++id) CHECK(one.added[0].values[static_cast<std::size_t>(id)] == (id == Timbre ? 100 : first.value[id]));
+
+    // A song keeps a WEAVE track: its kind, its preset and every number of its sound.
+    session.chooseSynthPreset(t, 4);
+    session.setSynthSetting(t, ModelSetting, Terrain);
+    session.setSynthSetting(t, Voices, kMono);
+    track.macro[MacroModel] = 0.8f;
+    std::unique_ptr<Project> again(new Project);
+    const std::string written = songText(rig.project());
+    CHECK(written.find("\ntrack weave\n") != std::string::npos);
+    CHECK(parseSong(written, *again));
+    CHECK(again->tracks[t].kind == TrackKind::Weave && again->tracks[t].preset == 4 &&
+          std::equal(track.weave.value, track.weave.value + kSettingRoom, again->tracks[t].weave.value));
+    CHECK(near(again->tracks[t].macro[MacroModel], 0.8f));
+}
+
+// WEAVE's hints fit on every page and stop, A up and held, at every MENU word: and MAIN's Y says nothing.
+void testWeavesHintsFit() {
+    Canvas canvas, scratch;
+    CHECK(canvas.ok && scratch.ok);
+    if (!canvas.ok || !scratch.ok) return;
+    const Fonts& fonts = *canvas.fonts;
+    std::unique_ptr<Rig> rig(new Rig);
+    CHECK(rig->app.session().addTrack(TrackKind::Weave));
+    rig->project().track = 1;
+    rig->app.session().view = View::Device;
+    SynthScreen& screen = rig->app.weave();
+    CHECK(screen.pageCount() == 5);
+    int states = 0;
+    for (int menu = 0; menu < 2; ++menu)
+        for (int page = 0; page < screen.pageCount(); ++page) {
+            const int stops = page == 0 ? SynthScreen::kMainStops : weaveSpec().itemCount(page);
+            for (int cursor = 0; cursor < stops; ++cursor)
+                for (int held = 0; held < 2; ++held) {
+                    screen.goTo(page, cursor);
+                    if (held) rig->key(A, true);
+                    rig->frames(1);
+                    ui::gHelpHint = menu ? "MENU: HELP" : "HLD SEL: HELP";
+                    canvas.clear();
+                    rig->app.draw(canvas.r, fonts);
+                    ++states;
+                    if (ui::gHintsOver != 0.f) {
+                        std::printf("FAIL WEAVE's hints: page %d stop %d, A %s: %.0f pixels over\n", page, cursor, held ? "held" : "up", static_cast<double>(ui::gHintsOver));
+                        ++failures;
+                    }
+                    if (!held && page == 0) {
+                        const bool macro = cursor >= SynthScreen::kFirstMacro && cursor < SynthScreen::kAdvanced;
+                        CHECK(!hintKeyed(canvas, scratch, "Y", "new sound"));
+                        if (macro) CHECK(hintKeyed(canvas, scratch, "HOLD X", "mod"));
+                    }
+                    if (held) rig->frames(30), rig->key(A, false);
+                    rig->frames(1);
+                }
+        }
+    CHECK(states == 2 * 2 * (SynthScreen::kMainStops + weave::kSettings));
+}
+
 // The roll on an ACID track marks an accent (a note at 100%): a small brass corner at the block's top
 // right, drawn off the screen in BROWN and PAPER, and nothing on a placed note (90%) or on another synth.
 void testAcidsAccentMark() {
@@ -16427,6 +16658,12 @@ int main(int argc, char** argv) {
         std::printf(failures ? "%d check(s) failed\n" : "CLAIRAUDIENT's tests passed\n", failures);
         return failures ? 1 : 0;
     }
+    if (argc > 1 && std::string(argv[1]) == "--weave") { // just WEAVE's own
+        testWeaveOnATrack();
+        testWeavesHintsFit();
+        std::printf(failures ? "%d check(s) failed\n" : "WEAVE's tests passed\n", failures);
+        return failures ? 1 : 0;
+    }
     if (argc > 1 && std::string(argv[1]) == "--morph") { // just MORPH's own
         testMorphOnATrack();
         testMorphsHintsAndPicture();
@@ -16751,6 +16988,8 @@ int main(int argc, char** argv) {
     testLegionsHintsFit();
     testTorsionOnATrack();
     testTorsionsHintsFit();
+    testWeaveOnATrack();
+    testWeavesHintsFit();
     testMorphOnATrack();
     testMorphsHintsAndPicture();
     testMorphsOwnTable();

@@ -60,6 +60,9 @@ struct SynthSpec {
     // With `recording`: the page whose first stop is RECORDING (CLOUD's SOURCE, its first; MORPH's SOURCE,
     // its last: batch 6, the pages before it as they were).
     int recordingPage = 1;
+    // How a macro reads beside the rest of the sound on MAIN (WEAVE's MODEL: the model it gives with the patch's own,
+    // a name). Null: as macroText reads it alone (which an automation lane still uses).
+    void (*macroReadingIn)(const int* values, int macro, float value, char* out, int size) = nullptr;
 };
 
 // What JAX-EP's folders say (jx3p-plan.md, section 4): the two banks are from a booklet of 1983 and may
@@ -78,6 +81,7 @@ const SynthSpec& morphSpec();
 const SynthSpec& clairaudientSpec(); // phone only (instruments.cpp)
 const SynthSpec& legionSpec();       // phone only
 const SynthSpec& torsionSpec();      // phone only
+const SynthSpec& weaveSpec();
 // The built-in TONE's outline (Cloud::tone at the engine's rate), 512 loudest points, made once: what
 // CLOUD's picture shows with no recording, on the handheld and on the designer page.
 const std::vector<float>& cloudToneOutline();

@@ -44,6 +44,8 @@
 #include "apotheca/acid.hpp"
 #include "apotheca/cloud.hpp"
 #include "apotheca/morph.hpp"
+#include "apotheca/weave.hpp"
+#include "apotheca/denormals.hpp"
 #include "apotheca/sampler.hpp"
 #include "apotheca/drum_synth.hpp"
 #include "app.hpp"
@@ -1378,6 +1380,25 @@ static void morphRow(const char* name, int what) {
     std::printf("  %-28s %5.2f%% of one core, %d streams\n", name, 100.0 * each / (256.0 / 48.0), synth->streamsInUse());
 }
 
+// WEAVE (docs/plans/weave-plan.md, section 6): six keys held on GATE (each a whole module, sounding all the while), on
+// the heaviest model measured (FM), on STRING (the next, and the one denormals slowed sixfold: flushed here, as the
+// engine's helpers flush), and asleep (every key let go and quiet: exact zeros, no work).
+static void weaveRow(const char* name, int model, bool asleep) {
+    FlushDenormals flush;
+    std::unique_ptr<Weave> synth(new Weave);
+    synth->prepare(48000.f);
+    synth->setSetting(weave::ModelSetting, model);
+    synth->setSetting(weave::Amp, weave::kAmpGate);
+    for (int k = 0; k < weave::kKeys; ++k) synth->noteOn(48 + 3 * k, 0.9f);
+    std::vector<float> l(256), r(256);
+    if (asleep) {
+        for (int k = 0; k < weave::kKeys; ++k) synth->noteOff(48 + 3 * k);
+        for (int b = 0; b < 2000; ++b) synth->render(l.data(), r.data(), 256);
+    }
+    const double each = ms([&] { synth->render(l.data(), r.data(), 256); }, 600);
+    std::printf("  %-28s %5.2f%% of one core, %d keys\n", name, 100.0 * each / (256.0 / 48.0), synth->keysSounding());
+}
+
 // DRUM SYNTH (docs/plans/drumsynth-plan.md): a voice is made on the app's thread when a knob turns
 // (the helper thread past drumsynth::kWorkInAFrame), never while the song plays. The time to make
 // one, the best of five: a KICK as it starts, an OP HAT as it starts, and the longest there is (a
@@ -1475,6 +1496,9 @@ int apotheca::runBench() {
     morphRow("MORPH, the pool full", 1);
     morphRow("MORPH asleep", 2);
     std::printf("  %-28s %7.1f ms (once, the first MORPH track)\n", "MORPH's 16 tables made", 1000.0 * Morph::tablesSeconds());
+    weaveRow("WEAVE, 6 keys, FM", weave::Fm, false);
+    weaveRow("WEAVE, 6 keys, STRING", weave::String, false);
+    weaveRow("WEAVE asleep", weave::Analog, true);
     instrument("Sampler (no recording)", SynthKind::Sampler, 8);
     samplerRow("SAMPLER, 8 notes", 0);
     samplerRow("SAMPLER, 8 looped, 50 ms", 1);

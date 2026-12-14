@@ -16,8 +16,8 @@ APOTHECA_OVERRIDE_SRCDIR_RSYNC_EXCLUSIONS = \
 # Apotheca's own code has no licence chosen yet (the owner's call); the code
 # built into it from others carries its own (the files below). Its source is
 # kept out of legal-info until the owner says otherwise.
-APOTHECA_LICENSE = Apotheca (no licence chosen), MIT (Phazed engine), Apache-2.0 (msfa), MIT (signalsmith), OFL-1.1 (Routed Gothic)
-APOTHECA_LICENSE_FILES = third_party/easycz/LICENSE third_party/msfa/LICENSE \
+APOTHECA_LICENSE = Apotheca (no licence chosen), MIT (Phazed engine), Apache-2.0 (msfa), MIT (WEAVE's models), MIT (signalsmith), OFL-1.1 (Routed Gothic)
+APOTHECA_LICENSE_FILES = third_party/easycz/LICENSE third_party/msfa/LICENSE third_party/eurorack/LICENSE \
 	third_party/signalsmith/LICENSE-stretch.txt third_party/signalsmith/LICENSE-linear.txt \
 	assets/fonts/routed-gothic-LICENSE.txt
 APOTHECA_REDISTRIBUTE = NO
@@ -40,6 +40,7 @@ define APOTHECA_INSTALL_TARGET_CMDS
 	$(INSTALL) -m 0644 $(@D)/third_party/easycz/LICENSE $(APOTHECA_LIB)/licences/phazed-engine-LICENSE.txt
 	$(INSTALL) -m 0644 $(@D)/third_party/easycz/THIRD_PARTY_LICENSES.md $(APOTHECA_LIB)/licences/phazed-engine-third-party.md
 	$(INSTALL) -m 0644 $(@D)/third_party/msfa/LICENSE $(APOTHECA_LIB)/licences/fm6-core-msfa-LICENSE.txt
+	$(INSTALL) -m 0644 $(@D)/third_party/eurorack/LICENSE $(APOTHECA_LIB)/licences/weave-models-LICENSE.txt
 	$(INSTALL) -m 0644 $(@D)/third_party/signalsmith/LICENSE-stretch.txt $(APOTHECA_LIB)/licences/signalsmith-stretch-LICENSE.txt
 	$(INSTALL) -m 0644 $(@D)/third_party/signalsmith/LICENSE-linear.txt $(APOTHECA_LIB)/licences/signalsmith-linear-LICENSE.txt
 	$(INSTALL) -m 0644 $(@D)/assets/fonts/routed-gothic-LICENSE.txt $(APOTHECA_LIB)/licences/

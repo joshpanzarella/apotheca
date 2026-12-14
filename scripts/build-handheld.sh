@@ -83,6 +83,12 @@ for c in dx7note env exp2 fm_core fm_op_kernel freqlut lfo pitchenv sin; do
     clang++ $flags -std=c++17 -fwrapv -c "$here/third_party/msfa/$c.cc" -o "$out/obj/msfa_$c.o"
     objects="$objects $out/obj/msfa_$c.o"
 done
+# WEAVE's models (third_party/eurorack, MIT): every .cc of the copy, as CMake builds them.
+for f in $(find "$here/third_party/eurorack" -name '*.cc' | sort); do
+    o="$out/obj/eurorack_$(echo "${f#$here/third_party/eurorack/}" | tr '/' '_').o"
+    clang++ $flags -std=c++17 -w -DTEST -I"$here/third_party/eurorack" -c "$f" -o "$o" # (TEST: stmlib's plain C++, not the module's assembly)
+    objects="$objects $o"
+done
 # The program's own sources, each compiled by itself and side by side (one long command took minutes on one
 # core), then linked. Every .cpp under engine/src (and a folder of it) and app/: CMakeLists.txt must list the
 # same, and tests/build_sources_test.sh fails where the two differ (MORPH's tables once did not link here).
@@ -94,7 +100,7 @@ running=0
 for f in "$here"/engine/src/*.cpp "$here"/engine/src/*/*.cpp "$here"/app/*.cpp; do
     o="$out/obj/cpp/$(echo "${f#$here/}" | tr '/' '_').o"
     ( clang++ $flags -std=c++17 -Wall -Wextra -Wno-unused-function -Wno-missing-field-initializers \
-        -I"$here/engine/include" -I"$here/third_party" -I"$here/third_party/easycz" \
+        -I"$here/engine/include" -I"$here/third_party" -I"$here/third_party/easycz" -isystem "$here/third_party/eurorack" \
         -I"$sysroot/usr/include/SDL2" -D_REENTRANT \
         -DAPOTHECA_VERSION="\"$version\"" -DAPOTHECA_BUILT="\"$built\"" \
         -c "$f" -o "$o" || { echo "failed: $f" >&2; touch "$out/obj/failed"; } ) &
@@ -114,6 +120,7 @@ cp "$here/third_party/easycz/LICENSE" "$pack/apotheca/licences/phazed-engine-LIC
 cp "$here/third_party/easycz/THIRD_PARTY_LICENSES.md" "$pack/apotheca/licences/phazed-engine-third-party.md"
 mv "$pack/apotheca/routed-gothic-LICENSE.txt" "$pack/apotheca/licences/"
 cp "$here/third_party/msfa/LICENSE" "$pack/apotheca/licences/fm6-core-msfa-LICENSE.txt"
+cp "$here/third_party/eurorack/LICENSE" "$pack/apotheca/licences/weave-models-LICENSE.txt"
 cp "$here/third_party/signalsmith/LICENSE-stretch.txt" "$pack/apotheca/licences/signalsmith-stretch-LICENSE.txt"
 cp "$here/third_party/signalsmith/LICENSE-linear.txt" "$pack/apotheca/licences/signalsmith-linear-LICENSE.txt"
 # Chord packs: any JSON file dropped in this folder is picked up.

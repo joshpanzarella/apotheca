@@ -10,7 +10,7 @@ engine/   the sound engine: a static library, no SDL. Instruments, effects, the 
 app/      the SDL2 app: screens, the Session, files, WiFi page, MIDI.
 tests/    one program per area. CHECK macros, no framework.
 tools/    bench.cpp (timings), render_demo.cpp
-third_party/  easycz (Phazed's engine), msfa (FM-6's core), signalsmith (stretch). Copied in, and OPEN TO CHANGE (see the rule below).
+third_party/  easycz (Phazed's engine), msfa (FM-6's core), eurorack (WEAVE's models: built as its own library, `-DTEST`, warnings its own), signalsmith (stretch). Copied in, and OPEN TO CHANGE (see the rule below).
 dist/     the built handheld program, kept in git so the owner can fetch it
 ```
 
@@ -39,7 +39,7 @@ threshold macro), its stills in `main.cpp` and `kViews`, and the tests'
 lists (`textsize`, `scope_test`, `save_test`, `modapp_test`). **`scripts/build-handheld.sh` builds
 `engine/src/*.cpp` and `engine/src/*/*.cpp`**, so a source in a folder of its own under `engine/src`
 is taken, one two folders down is not (until 0.711 it took only `fx/`, and MORPH's
-`engine/src/morph/tables.cpp` did not link). TORSION was the last added (2026-12-04, shapetaker-ports-plan.md "TORSION": phone only, LEGION's pattern; its core `engine/src/shapetaker/torsion_core.hpp` is the module's own sums on the house's helpers). LEGION before it (2026-12-03, shapetaker-ports-plan.md "LEGION": phone only, CLAIRAUDIENT's pattern to the letter). CLAIRAUDIENT before it (2026-12-03, shapetaker-ports-plan.md: phone only, so its row says `phoneOnly` and
+`engine/src/morph/tables.cpp` did not link). WEAVE was the last added (2026-12-14, weave-plan.md: offered on the handheld, its row after MORPH so the phone-only ones stay last; its models are `third_party/eurorack`, compiled one file at a time by `scripts/build-handheld.sh` with `-DTEST`, and its licence goes in the port, the card and the phone; a spec may now read a macro beside the patch, `SynthSpec::macroReadingIn`, MODEL's name). TORSION before it (2026-12-04, shapetaker-ports-plan.md "TORSION": phone only, LEGION's pattern; its core `engine/src/shapetaker/torsion_core.hpp` is the module's own sums on the house's helpers). LEGION before it (2026-12-03, shapetaker-ports-plan.md "LEGION": phone only, CLAIRAUDIENT's pattern to the letter). CLAIRAUDIENT before it (2026-12-03, shapetaker-ports-plan.md: phone only, so its row says `phoneOnly` and
 SONG's list reads `offeredInstrument()`; its stills add the track themselves). Before it MORPH (2026-11-17, wavetable-plan.md: a
 picture of its tables, a roll); ACID's commit is the plainest pattern.
 

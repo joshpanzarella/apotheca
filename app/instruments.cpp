@@ -34,6 +34,11 @@ const InstrumentInfo kInstruments[] = {
     // MORPH (owner, 2026-11-17; docs/plans/wavetable-plan.md): two wavetable oscillators, POSITION sweeping
     // each from wave to wave. Last in the list. The line names no product.
     {TrackKind::Morph, "MORPH", "MRPH", "MORPH", "wavetables, swept from wave to wave", false, "morph", SynthKind::Morph, ".morph"},
+    // WEAVE (2026-12-14; docs/plans/weave-plan.md): a macro oscillator, 24 models each played by three knobs, HARMONICS,
+    // TIMBRE and MORPH. Its name is open to the owner (the plan's call 1: MACRO is the knobs' word on every synth). It
+    // stands after MORPH, before the phone-only ones, so the handheld's list and the phone's read the same down to it;
+    // the line names no maker and no model (its models are a module's, MIT: third_party/eurorack/README.md).
+    {TrackKind::Weave, "WEAVE", "WEAV", "WEAVE", "24 sound models, three knobs each", false, "weave", SynthKind::Weave, ".weave"},
     // CLAIRAUDIENT (owner, 2026-12-02; docs/plans/shapetaker-ports-plan.md): the owner's own Shapetaker module, two
     // sigmoid oscillators through a formant. PHONE ONLY (too heavy for the handheld): offered where
     // offerPhoneOnly(). Its name is the module's; the narrow column's is CLAIR.

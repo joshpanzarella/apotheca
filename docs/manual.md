@@ -1876,6 +1876,97 @@ have not been tried there). Its cost on the desk: six keys about 0.5% of one
 core, every stream sounding about 0.7%, the same on OWN; the handheld is about
 13 to 17 times slower (not run there). The plan: `docs/plans/wavetable-plan.md`.
 
+## WEAVE
+
+**24 sound models, each played by three knobs.** Pick a MODEL (a pair of
+classic waves, FM, chords, a voice, a string, a kick...) and turn HARMONICS,
+TIMBRE and MORPH: what each knob does changes with the model (the table
+below). It is a macro oscillator's models, from an open-source module (MIT;
+its licence is in the program's licences folder), played from the keys.
+
+- **A note is struck, held or droned** (AMP on page AMP):
+  - **PING**: each note strikes a low-pass gate (a filter and a level that
+    close together, as a plucked or struck sound fades). DECAY sets how long
+    it rings, COLOUR how much it darkens as it fades (0%: a filter closing;
+    100%: just the level).
+  - **GATE**: the gate stays open as long as the key is held, ATTACK to open,
+    RELEASE to close.
+  - **DRONE**: no gate: each model's own held sound (a bowed string, a held
+    vowel, a drum's ringing tone), ATTACK and RELEASE as a plain level.
+  - STRING, MODAL, KICK, SNARE, HI-HAT and the 6-OPs shape their own sound and
+    skip the gate: they ring as long as MORPH (or the 6-OP patch) says, even
+    after the key is let go.
+- **The ENV page** moves the pitch (FM ENV, up to 4 octaves), TIMBRE and MORPH
+  by the strike's decay (DECAY sets how fast), each -100% to +100%. Not on
+  DRONE. On CHIPTUNE, TIMBRE ENV away from 0 is the arpeggio's own envelope.
+- **HARMONICS reads what it picks** where it picks something: a chord's name
+  on CHORDS, ENSEMBLE and CHIPTUNE (OCTAVE, FIFTH, SUS4, MINOR, MINOR 7,
+  MINOR 9, MINOR 11, 6/9, MAJOR 9, MAJOR 7, MAJOR), PATCH 1 to 32 on the
+  6-OPs (96 FM patches in three banks), and FORMANT, ROBOT or LPC on SPEECH.
+- **Each model has a second output, AUX** (the table's last column). The OUT
+  page blends it in (AUX: 0% OUT only, 100% AUX only), or WIDTH puts OUT to the
+  left and AUX to the right.
+- **Six keys** (VOICES: POLY), or one (MONO: every note strikes the one key
+  again, so STRING and MODAL ring on under the next note). A model is taken
+  when a key is struck: turn MODEL while a key sounds and the next note has
+  it.
+- **Velocity** is the strike's force on the drums, STRING, MODAL, the 6-OPs
+  and SPEECH, and the level on the others. VELOCITY 0% plays every note alike.
+- **38 presets** in BASIC, BASS, BELL, CHORDS, DRUMS, FM, KEYS, LEAD, NOISE,
+  PAD, PLUCK and VOICE: every model is in at least one. **A new WEAVE track
+  starts on As It Comes**: ANALOG, every knob at noon, PING.
+
+| MODEL | What it is | HARMONICS | TIMBRE | MORPH | AUX |
+| --- | --- | --- | --- | --- | --- |
+| ANALOG | two classic waves | detune between the two | narrow pulse to square to sync | triangle to saw to notched | the two hard-synced |
+| WAVESHAPE | a triangle shaped and folded | the shaper's curve | fold amount | the wave's lean | another curve |
+| FM | two-operator FM | ratio | index | feedback | a sub |
+| FORMANT | two formants from grains | the two formants' ratio | formant pitch | formant width and shape | filtered-wave copies |
+| HARMONIC | additive harmonics | how many bumps | the strongest harmonic | the bumps' shape | drawbar organ |
+| WAVETABLE | wavetables | the bank | row | column | a 5-bit copy |
+| CHORDS | four-note chords | the chord (reads its name) | inversion | the wave | the root alone |
+| SPEECH | vowels and consonants | formant, robot or LPC | the throat's size | the vowel or consonant | the throat alone |
+| SWARM | eight drifting saws | how far they spread | grain density | grain length | sines for saws |
+| NOISE | clocked filtered noise | low-pass to band to high-pass | the clock | resonance | two band-passes |
+| PARTICLE | dust through filters | pitch spread | density | the filter | the raw dust |
+| STRING | a plucked string | the material | brightness | how long it rings | the pluck |
+| MODAL | a struck resonator | the material | brightness | how long it rings | the strike |
+| KICK | an analog kick | attack and drive | brightness | decay | a second kick |
+| SNARE | an analog snare | tone against noise | the drum's modes | decay | a second snare |
+| HI-HAT | an analog hi-hat | metal against noise | high-pass | decay | a second hat |
+| FILTERED | classic waves through a filter | resonance and slope | cutoff | wave and sub | the other slope |
+| PHASE | phase distortion | the distortion's pitch | how much | pulse width | a free-running copy |
+| 6-OP A, B, C | 6-operator FM, three banks | the patch (PATCH 1 to 32) | the modulators' level | the envelopes' time | as OUT |
+| TERRAIN | a path over a wave terrain | the terrain (blends one to the next) | the path's size | the path's place | a sine read off it |
+| ENSEMBLE | a string machine | the chord (reads its name) | filter and chorus | organ to strings | the other side |
+| CHIPTUNE | a chip's pulses and arpeggios | the chord (reads its name) | arpeggio pattern | pulse width | a triangle bass an octave under |
+
+The pages: SOUND (MODEL, OCTAVE, TUNE, HARMONICS, TIMBRE, MORPH), AMP (AMP,
+DECAY, COLOUR, ATTACK, RELEASE), ENV (FM ENV, TIMBRE ENV, MORPH ENV), OUT
+(AUX, WIDTH, VOICES, LEVEL, VELOCITY).
+
+The macros. Each at +0 is the patch as it is; none is a choice, so each takes
+a MOD (hold X on it). Y on MAIN does nothing.
+
+| Macro | Moves |
+| --- | --- |
+| HARMONICS, TIMBRE, MORPH | the three knobs |
+| DECAY | how long PING rings (and the ENV page's envelope) |
+| COLOUR | how much PING darkens as it fades |
+| TIMBRE ENV | how far the strike moves TIMBRE |
+| AUX | OUT against AUX |
+| MODEL | the model: it reads the model's name. Below +0 it goes towards ANALOG, above towards CHIPTUNE. A key keeps the model it was struck on, so a STEPPER MOD on MODEL plays each note on another model |
+
+**Left out:** SPEECH's built-in words (their data came from old speaking
+toys' chips, which are not the module maker's to give). SPEECH keeps its
+vowels and consonants.
+
+**Nobody has heard it**, on the desk or the handheld: the tests and the stills
+have seen it. Its cost on the desk: six keys held, FM (the heaviest model)
+3.4% of one core, STRING 2.0%, nothing when no key sounds; the handheld is
+about 13 to 20 times slower (not run there: SPEED TEST shows it). The plan:
+`docs/plans/weave-plan.md`.
+
 ## TORSION (the phone only)
 
 **Two phase-warped waves on a six-stage contour**: the owner's Shapetaker

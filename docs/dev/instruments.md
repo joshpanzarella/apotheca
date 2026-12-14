@@ -1,6 +1,6 @@
 # The instruments
 
-FM-6's pages, a new synth track, ROLL, PHYSIC, ACID, CLOUD, MORPH, Phazed.
+FM-6's pages, a new synth track, ROLL, PHYSIC, ACID, CLOUD, MORPH, Phazed, WEAVE.
 Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lines); CLAUDE.md is the index.
 
 - **FM-6's DEVICE pages** (2026-11-15; `fm` in `app/synth_spec.cpp`): VOICE AND LFO, OPERATOR 1 to
@@ -451,3 +451,25 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   slept; `speed_test` (`testPhazedRests`) holds the two side by side.
   Its filter tables and the converter's are made once and shared
   (`cz_synth_init_shared`, `RateConverter::tableFor`): never written after.
+
+- **WEAVE** (2026-12-14; `docs/plans/weave-plan.md`): the macro oscillator's 24 models (`third_party/eurorack`), each
+  key a whole module (all 22 engines, the low-pass gate, 16 KB of working memory). The module's `voice.cc` is not
+  copied: `engine/src/weave.cpp`'s key does its part (the trigger, the gate, the decay, a model taken at the strike).
+  - **Everything moves on the module's blocks of 12 samples**, counted from the instrument's start (a FIFO of 12 under
+    `render`), so it plays the same however the engine cuts it.
+  - **The models' random numbers are one stream a key** (`stmlib::Random` is `thread_local`; each key sets it before
+    its block and keeps it after, from the strike's seed). Never call a model outside a key's block.
+  - **A key that starts from silence makes its model again** (`Init` on cleared memory, with the dice it met when the
+    key was made): a model's `Reset` leaves its oscillators where they were, and a song played again from the top must
+    play the same (`testPlayFromTheTop`, every model). Any new state in a key goes back in `takeModel`'s fresh branch.
+  - **A key is free when its block peak has been under -80 dB for 0.1 s** (let go; or held, on PING or a model that
+    shapes its own sound). 6-OP's released operators rest near -90 dB, never at nothing: the threshold must stay above
+    that.
+  - **CHIPTUNE at TIMBRE ENV 0 goes through the gate** (SELF): on the module a struck CHIPTUNE skips the gate and at 0
+    its own envelope never falls, so a note held for ever. On GATE it always goes through the gate.
+  - **Valgrind is the check for a new model or a changed one**: three values no `Init` set were found that way
+    (`third_party/CHANGES.md`). `weave_test` under valgrind is clean but for valgrind's own complaint about the
+    test's counted `new` (it swaps only `delete`).
+  - **MAIN's MODEL macro reads a model's name** through `SynthSpec::macroReadingIn` (the patch's values beside the
+    macro); an automation lane still reads `macroText` (-100 to +100). HARMONICS reads a chord, PATCH n or a kind of
+    speech through `readingIn`. The 6-OP banks' own patch names are never shown: they hold makers' and models' names.

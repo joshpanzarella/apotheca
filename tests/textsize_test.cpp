@@ -1229,9 +1229,10 @@ void testTheOtherScreens() {
     const std::string longest = "a folder with a long name/a recording with a very long name indeed";
 
     // SONG: twelve tracks, the narrowest columns there are, every one with a name of ten wide letters.
-    // (Track 1 is the demo's drums; since TORSION the eleven others are every other kind, no second drums.)
+    // (Track 1 is the demo's drums; since WEAVE the eleven others are every other kind but TORSION, whose TORS is
+    // as wide as WEAVE's WEAV, no second drums.)
     const TrackKind kinds[] = {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Sampler, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph,
-                               TrackKind::Clairaudient, TrackKind::Legion, TrackKind::Torsion};
+                               TrackKind::Weave, TrackKind::Clairaudient, TrackKind::Legion};
     for (int t = 1; t < kNumTracks; ++t) CHECK(session.addTrack(kinds[(t - 1) % 11]));
     // Seven scenes in use: SONG shows only the rows in use and the next (owner, 2026-12-05), and these are all eight.
     for (int scene = 1; scene < 7; ++scene) project.tracks[0].drums[scene][0].level[0][0] = 0.9f;
@@ -1376,10 +1377,15 @@ void testTheOtherScreens() {
     const Synth synths[] = {{TrackKind::Phazed, &rig.app.phazed(), "PHAZED"}, {TrackKind::Jx3p, &rig.app.jaxep(), "JAX-EP"}, {TrackKind::Fm6, &rig.app.fm6(), "FM-6"},
                             {TrackKind::Physic, &rig.app.physic(), "PHYSIC"}, {TrackKind::Acid, &rig.app.acid(), "ACID"}, {TrackKind::Cloud, &rig.app.cloud(), "CLOUD"},
                             {TrackKind::Morph, &rig.app.morph(), "MORPH"}, {TrackKind::Clairaudient, &rig.app.clairaudient(), "CLAIRAUDIENT"},
-                            {TrackKind::Legion, &rig.app.legion(), "LEGION"}, {TrackKind::Torsion, &rig.app.torsion(), "TORSION"}};
+                            {TrackKind::Legion, &rig.app.legion(), "LEGION"}, {TrackKind::Torsion, &rig.app.torsion(), "TORSION"},
+                            {TrackKind::Weave, &rig.app.weave(), "WEAVE"}};
     session.view = View::Device;
     int pagesSeen = 0;
     for (const Synth& synth : synths) {
+        // (TORSION has no track of its own in the twelve: it takes LEGION's, whose pages are behind it.)
+        if (synth.kind == TrackKind::Torsion)
+            for (int t = 0; t < kNumTracks; ++t)
+                if (project.tracks[t].kind == TrackKind::Legion) CHECK(session.setTrackKind(t, TrackKind::Torsion));
         for (int t = 0; t < kNumTracks; ++t)
             if (project.tracks[t].kind == synth.kind) project.track = t;
         CHECK(project.current().kind == synth.kind);
@@ -3031,7 +3037,7 @@ void testTheStepNumbersOfAShortScene() {
 int main(int argc, char** argv) {
     // The engine's own presets only: the tests here are of their tables. The presets the app's data
     // adds (and any track sound it gives a built-in) are presets_test's.
-    for (TrackKind kind : {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph, TrackKind::Clairaudient, TrackKind::Legion, TrackKind::Torsion}) useBuiltInDataForTests(kind, PresetData());
+    for (TrackKind kind : {TrackKind::Phazed, TrackKind::Jx3p, TrackKind::Fm6, TrackKind::Physic, TrackKind::Acid, TrackKind::Cloud, TrackKind::Morph, TrackKind::Clairaudient, TrackKind::Legion, TrackKind::Torsion, TrackKind::Weave}) useBuiltInDataForTests(kind, PresetData());
     SDL_setenv("SDL_AUDIODRIVER", "dummy", 1);
     if (argc >= 3 && std::strcmp(argv[1], "views") == 0) return runViews(argv[2], argc >= 4 ? argv[3] : nullptr);
     // A fixed free memory: the help card says it (the memory guard's line), and a desk's own figure moves

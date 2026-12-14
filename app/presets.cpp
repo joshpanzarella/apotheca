@@ -48,6 +48,9 @@ const char* const kLegionText =
 const char* const kTorsionText =
 #include "presets/torsion.inc"
     ;
+const char* const kWeaveText =
+#include "presets/weave.inc"
+    ;
 
 // Held as a double first, as a song's numbers are (song_file.cpp's wholeIn and fractionIn).
 const double kValueMost = 1000000.0;
@@ -68,6 +71,7 @@ std::vector<int> engineValues(TrackKind kind, int index) {
     ClairaudientPatch clairaudient;
     LegionPatch legion;
     TorsionPatch torsion;
+    WeavePatch weave;
     if (kind == TrackKind::Phazed) phazed = Phazed::presetPatch(index), from = phazed.value;
     if (kind == TrackKind::Jx3p) jx3p = Jx3p::presetPatch(index), from = jx3p.value;
     if (kind == TrackKind::Fm6) fm6 = Fm6::presetPatch(index), from = fm6.value;
@@ -78,6 +82,7 @@ std::vector<int> engineValues(TrackKind kind, int index) {
     if (kind == TrackKind::Clairaudient) clairaudient = Clairaudient::presetPatch(index), from = clairaudient.value;
     if (kind == TrackKind::Legion) legion = Legion::presetPatch(index), from = legion.value;
     if (kind == TrackKind::Torsion) torsion = Torsion::presetPatch(index), from = torsion.value;
+    if (kind == TrackKind::Weave) weave = Weave::presetPatch(index), from = weave.value;
     return from ? std::vector<int>(from, from + count) : std::vector<int>();
 }
 
@@ -87,7 +92,7 @@ const char* engineFolder(TrackKind kind, int index) {
          : kind == TrackKind::Fm6 ? Fm6::presetCategory(index) : kind == TrackKind::Physic ? Physic::presetCategory(index)
          : kind == TrackKind::Acid ? Acid::presetCategory(index) : kind == TrackKind::Cloud ? Cloud::presetCategory(index) : kind == TrackKind::Morph ? Morph::presetCategory(index)
          : kind == TrackKind::Clairaudient ? Clairaudient::presetCategory(index) : kind == TrackKind::Legion ? Legion::presetCategory(index)
-         : kind == TrackKind::Torsion ? Torsion::presetCategory(index) : "";
+         : kind == TrackKind::Torsion ? Torsion::presetCategory(index) : kind == TrackKind::Weave ? Weave::presetCategory(index) : "";
 }
 
 // An engine built-in's name (the engine's own, as engineFolder).
@@ -96,7 +101,7 @@ const char* engineName(TrackKind kind, int index) {
          : kind == TrackKind::Fm6 ? Fm6::presetName(index) : kind == TrackKind::Physic ? Physic::presetName(index)
          : kind == TrackKind::Acid ? Acid::presetName(index) : kind == TrackKind::Cloud ? Cloud::presetName(index) : kind == TrackKind::Morph ? Morph::presetName(index)
          : kind == TrackKind::Clairaudient ? Clairaudient::presetName(index) : kind == TrackKind::Legion ? Legion::presetName(index)
-         : kind == TrackKind::Torsion ? Torsion::presetName(index) : "";
+         : kind == TrackKind::Torsion ? Torsion::presetName(index) : kind == TrackKind::Weave ? Weave::presetName(index) : "";
 }
 
 // Two names the same, as a designer writes them: capitals not counted.
@@ -134,7 +139,8 @@ bool soundWord(const std::string& word) { return word == "fx" || word == "send" 
 const char* builtInText(TrackKind kind) {
     return kind == TrackKind::Phazed ? kPhazedText : kind == TrackKind::Jx3p ? kJaxepText : kind == TrackKind::Fm6 ? kFm6Text
          : kind == TrackKind::Physic ? kPhysicText : kind == TrackKind::Acid ? kAcidText : kind == TrackKind::Cloud ? kCloudText : kind == TrackKind::Morph ? kMorphText
-         : kind == TrackKind::Clairaudient ? kClairaudientText : kind == TrackKind::Legion ? kLegionText : kind == TrackKind::Torsion ? kTorsionText : "";
+         : kind == TrackKind::Clairaudient ? kClairaudientText : kind == TrackKind::Legion ? kLegionText : kind == TrackKind::Torsion ? kTorsionText
+         : kind == TrackKind::Weave ? kWeaveText : "";
 }
 
 // ---- the player's own preset files ---------------------------------------------------------
@@ -434,11 +440,12 @@ PresetData& dataOf(TrackKind kind) {
                       fm6 = readPresetData(TrackKind::Fm6, kFm6Text), physic = readPresetData(TrackKind::Physic, kPhysicText),
                       acid = readPresetData(TrackKind::Acid, kAcidText), cloud = readPresetData(TrackKind::Cloud, kCloudText),
                       morph = readPresetData(TrackKind::Morph, kMorphText), clairaudient = readPresetData(TrackKind::Clairaudient, kClairaudientText),
-                      legion = readPresetData(TrackKind::Legion, kLegionText), torsion = readPresetData(TrackKind::Torsion, kTorsionText);
+                      legion = readPresetData(TrackKind::Legion, kLegionText), torsion = readPresetData(TrackKind::Torsion, kTorsionText),
+                      weave = readPresetData(TrackKind::Weave, kWeaveText);
     static PresetData none;
     none = PresetData();
     return kind == TrackKind::Phazed ? phazed : kind == TrackKind::Jx3p ? jaxep : kind == TrackKind::Fm6 ? fm6 : kind == TrackKind::Physic ? physic : kind == TrackKind::Acid ? acid : kind == TrackKind::Cloud ? cloud : kind == TrackKind::Morph ? morph
-         : kind == TrackKind::Clairaudient ? clairaudient : kind == TrackKind::Legion ? legion : kind == TrackKind::Torsion ? torsion : none;
+         : kind == TrackKind::Clairaudient ? clairaudient : kind == TrackKind::Legion ? legion : kind == TrackKind::Torsion ? torsion : kind == TrackKind::Weave ? weave : none;
 }
 } // namespace
 

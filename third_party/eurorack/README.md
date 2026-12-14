@@ -1,0 +1,20 @@
+# eurorack: the macro oscillator behind WEAVE
+
+The sound models of Mutable Instruments' macro oscillator (its 24 models, firmware 1.2), and the parts of
+its DSP library they need. MIT (`LICENSE`; every file says so at its top). The repository's own README says
+"Code (STM32F projects): MIT license"; this is one of those.
+
+Copied from:
+
+| Folder | From | Commit |
+| --- | --- | --- |
+| `plaits/` | https://github.com/pichenettes/eurorack, folder `plaits`: `dsp/` (all but `voice.h` and `voice.cc`, which WEAVE's own key replaces: `engine/src/weave.cpp`) and `resources.h`, `resources.cc` | f4cfa7697095a28d292bff758beb51deb49b5a86 (2026-10-12) |
+| `stmlib/` | https://github.com/pichenettes/stmlib: `stmlib.h`, `LICENSE`, and the ten `dsp/` and four `utils/` files the models include | d18def816c51d1da0c108236928b2bbd25c17481 (2023-09-03) |
+
+Left behind: the module's drivers, its panel and settings code, the bootloader, the hardware files, the
+resource generators (`resources/*.py`; the tables they made are in `resources.cc`) and the test.
+
+Every file changed for Apotheca says APOTHECA where it changed; what and why is in `third_party/CHANGES.md`.
+A fresh copy from the addresses above loses those. Nothing of VCV Rack's (the Audible Instruments port) is here.
+
+No maker's or model's name is shown where a player reads (CLAUDE.md): on the device the instrument is WEAVE.

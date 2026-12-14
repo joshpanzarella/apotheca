@@ -74,11 +74,13 @@ const Page kPages[] = {
     {"LEGION AMP", TrackKind::Legion, 3, true},
     {"TORSION MAIN", TrackKind::Torsion, 0, true}, {"TORSION OSC", TrackKind::Torsion, 1, true}, {"TORSION WARP", TrackKind::Torsion, 2, true},
     {"TORSION CONTOUR", TrackKind::Torsion, 3, true}, {"TORSION RATES", TrackKind::Torsion, 4, true}, {"TORSION VOICE", TrackKind::Torsion, 5, true},
+    {"WEAVE MAIN", TrackKind::Weave, 0, true}, {"WEAVE SOUND", TrackKind::Weave, 1, true}, {"WEAVE AMP", TrackKind::Weave, 2, true},
+    {"WEAVE ENV", TrackKind::Weave, 3, true}, {"WEAVE OUT", TrackKind::Weave, 4, true},
     {"sampler", TrackKind::Sampler, 0, true}, {"kit", TrackKind::None, 0, true},
 };
 
 SynthScreen* synthScreen(Rig& rig, TrackKind kind) {
-    return kind == TrackKind::Phazed ? &rig.app.phazed() : kind == TrackKind::Jx3p ? &rig.app.jaxep() : kind == TrackKind::Fm6 ? &rig.app.fm6() : kind == TrackKind::Physic ? &rig.app.physic() : kind == TrackKind::Acid ? &rig.app.acid() : kind == TrackKind::Cloud ? &rig.app.cloud() : kind == TrackKind::Morph ? &rig.app.morph() : kind == TrackKind::Clairaudient ? &rig.app.clairaudient() : kind == TrackKind::Legion ? &rig.app.legion() : kind == TrackKind::Torsion ? &rig.app.torsion() : nullptr;
+    return kind == TrackKind::Phazed ? &rig.app.phazed() : kind == TrackKind::Jx3p ? &rig.app.jaxep() : kind == TrackKind::Fm6 ? &rig.app.fm6() : kind == TrackKind::Physic ? &rig.app.physic() : kind == TrackKind::Acid ? &rig.app.acid() : kind == TrackKind::Cloud ? &rig.app.cloud() : kind == TrackKind::Morph ? &rig.app.morph() : kind == TrackKind::Clairaudient ? &rig.app.clairaudient() : kind == TrackKind::Legion ? &rig.app.legion() : kind == TrackKind::Torsion ? &rig.app.torsion() : kind == TrackKind::Weave ? &rig.app.weave() : nullptr;
 }
 
 // Draws the page into the canvas, in a theme.

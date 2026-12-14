@@ -95,8 +95,10 @@ third_party/  stb_truetype, which reads the font (public domain);
           easycz, the engine behind Phazed, copied unchanged from
           joshpanzarella/schwung-easycz (MIT, with a BSD-3-Clause chip
           emulation from MAME); msfa, the FM core behind FM-6
-          (Apache 2.0, changed: third_party/CHANGES.md); and signalsmith,
-          which stretches recordings to fit the tempo (MIT).
+          (Apache 2.0, changed: third_party/CHANGES.md); eurorack, the
+          macro oscillator's models behind WEAVE, from pichenettes/eurorack
+          and pichenettes/stmlib (MIT, changed: third_party/CHANGES.md);
+          and signalsmith, which stretches recordings to fit the tempo (MIT).
 tools/    render_demo, which renders a short piece to a WAV file.
 cmake/    cross-compile settings.
 scripts/  the handheld build and the port launcher.
