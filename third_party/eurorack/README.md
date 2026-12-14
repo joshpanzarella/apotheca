@@ -9,7 +9,8 @@ Copied from:
 | Folder | From | Commit |
 | --- | --- | --- |
 | `plaits/` | https://github.com/pichenettes/eurorack, folder `plaits`: `dsp/` (all but `voice.h` and `voice.cc`, which WEAVE's own key replaces: `engine/src/weave.cpp`) and `resources.h`, `resources.cc` | f4cfa7697095a28d292bff758beb51deb49b5a86 (2026-10-12) |
-| `stmlib/` | https://github.com/pichenettes/stmlib: `stmlib.h`, `LICENSE`, and the ten `dsp/` and four `utils/` files the models include | d18def816c51d1da0c108236928b2bbd25c17481 (2023-09-03) |
+| `marbles/` (2026-12-14, the melody dice: `docs/plans/marbles-plan.md`) | the same repository, folder `marbles`: `random/random_sequence.h`, `random_stream.h`, `random_generator.h`, `distributions.h`, and of `resources.h` / `resources.cc` only the distribution tables | f4cfa7697095a28d292bff758beb51deb49b5a86 (2026-10-12) |
+| `stmlib/` | https://github.com/pichenettes/stmlib: `stmlib.h`, `LICENSE`, and the ten `dsp/` and five `utils/` files the models include (`ring_buffer.h` for the melody dice) | d18def816c51d1da0c108236928b2bbd25c17481 (2023-09-03) |
 
 Left behind: the module's drivers, its panel and settings code, the bootloader, the hardware files, the
 resource generators (`resources/*.py`; the tables they made are in `resources.cc`) and the test.

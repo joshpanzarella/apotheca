@@ -133,4 +133,7 @@ cartridge's 32 that have neither (a scratch harness built both side by side,
     `plaits/dsp/engine2/chiptune_engine.cc` (CHIPTUNE: its loop set four voices of five, `kChordNumNotes` for
     `kChordNumVoices`) and `plaits/dsp/drums/synthetic_bass_drum.h` (KICK: `transient_env_` and
     `transient_env_lp_`). Each is set to 0, as every other value there is.
+  - `marbles/resources.h`, `resources.cc` (2026-12-14, the melody dice): only the distribution tables
+    (`dist_icdf_*` and `distributions_table`) of the module's generated resources, copied as they are; the rest of
+    the tables (its LFO shapes, the logit) are not used and left out.
 
