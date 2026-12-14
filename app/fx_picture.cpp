@@ -289,6 +289,24 @@ void filterPicture(SDL_Renderer* r, const Plot& p, const Settings& s) {
         markT = std::log(f0 / 20.f) / std::log(1000.f);
         break;
     }
+    case EffectKind::Resonator: {
+        // Its first 24 partials where the engine puts them (resonatorPartials), each a peak, the higher ones lower
+        // (they die sooner); DECAY narrows them. The partials past 24 are too faint to draw.
+        struct Places {
+            float hz[24];
+            int n;
+        } at;
+        at.n = resonatorPartials(s.shown, at.hz, 24);
+        const float width = 0.16f - 0.13f * s("DECAY", 0.5f);
+        fn = [=](float t) {
+            const float f = freqAt(t);
+            float g = 0.f, h = 2.5f;
+            for (int m = 0; m < at.n; ++m, h *= 0.82f) g += h * bell(f, at.hz[m], width);
+            return wet(g);
+        };
+        if (at.n > 0) markT = std::log(at.hz[0] / 20.f) / std::log(1000.f);
+        break;
+    }
     case EffectKind::Vowel: {
         static const float kF1[5] = {800.f, 400.f, 300.f, 450.f, 330.f}, kF2[5] = {1150.f, 2000.f, 2300.f, 800.f, 900.f};
         const float at = s("VOWEL", 0.f) * 4.f;

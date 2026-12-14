@@ -501,7 +501,7 @@ static void testTheTable() {
     CHECK(effectChoices(EffectKind::Filter, -1) == 0 && effectChoices(EffectKind::Filter, 4) == 0 && effectChoices(EffectKind::None, 0) == 0);
     CHECK(effectChoices(static_cast<EffectKind>(77), 0) == 0);
     // The list as it is today, in its seven families (FILTER, DRIVE, CRUSH, MOD, DELAY, REVERB, LEVEL), the types of a family side by side.
-    static const EffectKind list[] = {EffectKind::None, EffectKind::Filter, EffectKind::Comb, EffectKind::Vowel, EffectKind::Eq, EffectKind::Band, EffectKind::Wah, EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Crush, EffectKind::Ring, EffectKind::Wear, EffectKind::Chorus, EffectKind::Flanger, EffectKind::Ensemble, EffectKind::Phaser, EffectKind::Tremolo, EffectKind::Pitch, EffectKind::Delay, EffectKind::Tape, EffectKind::Ping, EffectKind::Dub, EffectKind::Reverse, EffectKind::Stutter, EffectKind::Reverb, EffectKind::Hall, EffectKind::Spring, EffectKind::Plate, EffectKind::Bloom, EffectKind::Shimmer, EffectKind::Comp, EffectKind::Duck, EffectKind::Limiter, EffectKind::Snap, EffectKind::Master};
+    static const EffectKind list[] = {EffectKind::None, EffectKind::Filter, EffectKind::Comb, EffectKind::Resonator, EffectKind::Vowel, EffectKind::Eq, EffectKind::Band, EffectKind::Wah, EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Crush, EffectKind::Ring, EffectKind::Wear, EffectKind::Chorus, EffectKind::Flanger, EffectKind::Ensemble, EffectKind::Phaser, EffectKind::Tremolo, EffectKind::Pitch, EffectKind::Delay, EffectKind::Tape, EffectKind::Ping, EffectKind::Dub, EffectKind::Reverse, EffectKind::Stutter, EffectKind::Reverb, EffectKind::Hall, EffectKind::Spring, EffectKind::Plate, EffectKind::Bloom, EffectKind::Shimmer, EffectKind::Comp, EffectKind::Duck, EffectKind::Limiter, EffectKind::Snap, EffectKind::Master};
     CHECK(effectListSize() == static_cast<int>(sizeof list / sizeof list[0]));
     for (int i = 0; i < effectListSize(); ++i) CHECK(effectAt(i) == list[i]);
     // ...and the families in EffectFamily's order, so a family is never in two pieces (the list a player picks from has each once).
@@ -514,6 +514,7 @@ static void testTheTable() {
     CHECK(static_cast<int>(EffectKind::Flanger) == 24 && static_cast<int>(EffectKind::Ensemble) == 25 && static_cast<int>(EffectKind::Phaser) == 26 && static_cast<int>(EffectKind::Tremolo) == 27);
     CHECK(static_cast<int>(EffectKind::Dub) == 28 && static_cast<int>(EffectKind::Reverse) == 29 && static_cast<int>(EffectKind::Stutter) == 30);
     CHECK(static_cast<int>(EffectKind::Bloom) == 31 && static_cast<int>(EffectKind::Shimmer) == 32);
+    CHECK(static_cast<int>(EffectKind::Resonator) == 38);
     CHECK(std::string(effectInfo(EffectKind::Hall).word) == "hall" && effectFromWord("hall") == EffectKind::Hall);
     CHECK(std::string(effectInfo(EffectKind::Plate).word) == "plate" && effectFromWord("plate") == EffectKind::Plate && effectInfo(EffectKind::Plate).family == EffectFamily::Reverb);
     CHECK(effectInfo(EffectKind::Hall).family == EffectFamily::Reverb && effectChoices(EffectKind::Hall, 0) == 0 && effectChoices(EffectKind::Hall, 1) == 0);
@@ -839,6 +840,7 @@ static void testEveryEffect() {
         //                                                 the way, at most an octave down, as PLATE's PRE does)
         //   SHIMMER SHIMMER 1.1   DECAY 1.2       TONE 1.2    MIX 3.3        1.3  (its octaves of the sine come and go as DECAY moves; held
         //                                                 still at MIX full they are 3.5: the 16-line one's octaves are louder)
+        //   RESONATOR PITCH 0.99  STRETCH 0.80    DECAY 0.56  MIX 1.00       0.51 (C3's partials are not on a 100 Hz sine: a quiet ring)
         // (FOLD, FUZZ, RING, WEAR and LIMITER's GAIN: their own tests hold each turn to no rougher than held
         // still where the turn ends.)
         static const double today[kEffectKinds][kEffectParams + 1] = {
@@ -880,6 +882,7 @@ static void testEveryEffect() {
             {1.00, 1.00, 1.00, 1.00, 1.00},   // BAND (as it comes, 0 dB: nothing to the sine)
             {1.41, 1.41, 1.77, 1.41, 1.41},   // MASTER (LOUD +3 dB into -1 dB as it comes: the sine held down, and +12 dB squares it, as LIMITER's GAIN)
             {1.17, 3.57, 1.06, 1.07, 1.07},   // INVOLUTION (phone only; RESONANCE's sweep ends where the module sings by itself)
+            {0.99, 0.80, 0.56, 1.00, 0.51},   // RESONATOR (PITCH passes partials over the sine, which ring as they pass: testResonator)
         };
         for (int p = 0; p < info.params; ++p) {
             double steady = 0.0;
@@ -4751,9 +4754,9 @@ static void testSendsOnAnyHelperCount() {
 static void testFamiliesAndTypes() {
     const EffectKind N = EffectKind::None, D = EffectKind::Delay, T = EffectKind::Tape, R = EffectKind::Reverb, H = EffectKind::Hall;
     // Nothing moved underneath: the numbers and the song-file words of every effect, as they shipped.
-    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band", "mastercomp", "involution"};
-    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND", "MASTER", "LIQUID"};
-    CHECK(kEffectKinds == 38);
+    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band", "mastercomp", "involution", "resonator"};
+    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND", "MASTER", "LIQUID", "RESONATOR"};
+    CHECK(kEffectKinds == 39);
     for (int k = 0; k < kEffectKinds; ++k) {
         const EffectKind kind = static_cast<EffectKind>(k);
         CHECK(std::string(effectInfo(kind).word) == words[k] && std::string(effectInfo(kind).name) == names[k]);
@@ -4762,12 +4765,13 @@ static void testFamiliesAndTypes() {
     // Every old kind in its family, as its type, in the families' order.
     struct Row { EffectKind kind; const char* family; const char* type; const char* shown; int types, index; EffectFamily id; };
     static const Row rows[] = {
-        {EffectKind::Filter, "FILTER", "FILTER", "", 6, 0, EffectFamily::Filter},
-        {EffectKind::Comb, "FILTER", "COMB", "COMB", 6, 1, EffectFamily::Filter},
-        {EffectKind::Vowel, "FILTER", "VOWEL", "VOWEL", 6, 2, EffectFamily::Filter},
-        {EffectKind::Eq, "FILTER", "EQ", "EQ", 6, 3, EffectFamily::Filter},
-        {EffectKind::Band, "FILTER", "BAND", "BAND", 6, 4, EffectFamily::Filter},
-        {EffectKind::Wah, "FILTER", "WAH", "WAH", 6, 5, EffectFamily::Filter},
+        {EffectKind::Filter, "FILTER", "FILTER", "", 7, 0, EffectFamily::Filter},
+        {EffectKind::Comb, "FILTER", "COMB", "COMB", 7, 1, EffectFamily::Filter},
+        {EffectKind::Resonator, "FILTER", "RESONATOR", "RESONATOR", 7, 2, EffectFamily::Filter},
+        {EffectKind::Vowel, "FILTER", "VOWEL", "VOWEL", 7, 3, EffectFamily::Filter},
+        {EffectKind::Eq, "FILTER", "EQ", "EQ", 7, 4, EffectFamily::Filter},
+        {EffectKind::Band, "FILTER", "BAND", "BAND", 7, 5, EffectFamily::Filter},
+        {EffectKind::Wah, "FILTER", "WAH", "WAH", 7, 6, EffectFamily::Filter},
         {EffectKind::Drive, "DRIVE", "DRIVE", "", 4, 0, EffectFamily::Drive},
         {EffectKind::Saturate, "DRIVE", "SATURATE", "SATURATE", 4, 1, EffectFamily::Drive},
         {EffectKind::Fold, "DRIVE", "FOLD", "FOLD", 4, 2, EffectFamily::Drive},
@@ -4876,16 +4880,16 @@ static void testFamiliesAndTypes() {
     CHECK(std::string(tiny) == "ech");
     effectFamilySays(D, nullptr, 8);
     effectFamilySays(D, tiny, 0);
-    // A PHONE-ONLY kind, offered (phone_only.hpp): INVOLUTION is FILTER's seventh type, after WAH; not offered,
-    // FILTER has its six and nothing else moves.
-    CHECK(effectTypes(EffectKind::Filter) == 6 && effectPlace(EffectKind::Involution) == 0);
+    // A PHONE-ONLY kind, offered (phone_only.hpp): INVOLUTION is FILTER's eighth type, after WAH; not offered,
+    // FILTER has its seven and nothing else moves.
+    CHECK(effectTypes(EffectKind::Filter) == 7 && effectPlace(EffectKind::Involution) == 0);
     setOfferPhoneOnly(true);
-    CHECK(effectTypes(EffectKind::Filter) == 7 && effectTypeIndex(EffectKind::Involution) == 6 && effectTypeAt(EffectKind::Wah, 6) == EffectKind::Involution);
+    CHECK(effectTypes(EffectKind::Filter) == 8 && effectTypeIndex(EffectKind::Involution) == 7 && effectTypeAt(EffectKind::Wah, 7) == EffectKind::Involution);
     CHECK(effectPlace(EffectKind::Involution) == effectPlace(EffectKind::Wah) + 1 && effectPlace(EffectKind::Drive) == effectPlace(EffectKind::Involution) + 1);
     CHECK(std::string(effectFamily(EffectKind::Involution)) == "FILTER" && std::string(effectTypeShown(EffectKind::Involution)) == "LIQUID" && familyPlace(EffectKind::Involution) == 1);
     CHECK(familyListSize() == 8 && effectBus(EffectKind::Involution) == -1);
     setOfferPhoneOnly(false);
-    CHECK(effectTypes(EffectKind::Filter) == 6);
+    CHECK(effectTypes(EffectKind::Filter) == 7);
 }
 
 // CHANGING TYPE keeps what the two types share by name, as values that READ the same.
@@ -5053,8 +5057,9 @@ static void testTypeChangeCarriesSettings() {
     // (2026-12-02): LEVEL's five, eight pairs new, none carried: its CEILING is a choice, LIMITER's an amount.
     SAY("carry    %d pairs, %d settings carried, %d the same, %d to the nearest\n", pairs, carried, same, nearest);
     // INVOLUTION (2026-12-02, phone only): FILTER's seventh, twelve pairs new; CUTOFF and RESONANCE with FILTER,
-    // RESONANCE with VOWEL and WAH (8).
-    CHECK(pairs == 170 && carried == 266 && same > 250 && nearest >= 2);
+    // RESONANCE with VOWEL and WAH (8). RESONATOR (2026-12-14): FILTER's eighth, fourteen pairs new; PITCH with COMB
+    // (the same 25 notes: to the bit), MIX with FILTER, COMB, VOWEL and WAH (10).
+    CHECK(pairs == 184 && carried == 276 && same > 250 && nearest >= 2);
     // FILTER and VOWEL read RESONANCE alike (a percentage): it goes over untouched, both ways, as MIX does; EQ shares nothing.
     for (float v : {0.f, 0.2f, 0.37f, 1.f}) {
         CHECK(effectCarryFrom(EffectKind::Filter, EffectKind::Vowel, 2) == 1 && effectCarryValue(EffectKind::Filter, 1, EffectKind::Vowel, 2, v) == v);
@@ -8487,6 +8492,184 @@ static void testComb() {
     SAY("comb     C2, FEEDBACK +100%%, TONE full: the last sample that is not zero %.2f s after a click\n", seen.lastAfterClick);
     CHECK(std::fabs(seen.lastAfterClick - 7.02) < 0.1);
     const double was[4][4] = {{1.55, 1.48, 1.88, 2.72}, {1.51, 1.50, 1.05, 1.10}, {1.00, 1.00, 1.00, 1.01}, {1.00, 1.00, 1.00, 0.92}};
+    for (int p = 0; p < 4; ++p) {
+        CHECK(seen.stepDown[p] < 1.1 * was[p][0] && seen.cornerDown[p] < 1.1 * was[p][1]);
+        CHECK(seen.stepUp[p] < 1.1 * was[p][2] && seen.cornerUp[p] < 1.1 * was[p][3]);
+    }
+}
+
+// ---- RESONATOR (2026-12-14): a body of 60 partials that rings at a note, a TYPE of FILTER ----
+
+static void testResonator() {
+    const EffectKind reso = EffectKind::Resonator;
+    const EffectInfo& info = effectInfo(reso);
+    // Its row: what a song stores, and a TYPE of FILTER beside COMB, with COMB's 25 notes (so TYPE keeps the note).
+    CHECK(static_cast<int>(reso) == 38 && std::string(info.word) == "resonator" && effectFromWord("resonator") == reso && std::string(info.name) == "RESONATOR");
+    CHECK(info.family == EffectFamily::Filter && effectBus(reso) == -1 && std::string(effectTypeName(reso)) == "RESONATOR" && info.params == 4);
+    CHECK(std::string(info.paramNames[0]) == "PITCH" && std::string(info.paramNames[1]) == "STRETCH" && std::string(info.paramNames[2]) == "DECAY" && std::string(info.paramNames[3]) == "MIX");
+    CHECK(effectChoices(reso, 0) == 25 && effectChoices(reso, 1) == 0 && effectChoices(reso, 2) == 0 && effectChoices(reso, 3) == 0);
+    CHECK(info.defaults[0] == combNote(12) && info.defaults[1] == 0.5f && info.defaults[2] == 0.5f && info.defaults[3] == 0.5f);
+    CHECK(effectPlace(reso) == effectPlace(EffectKind::Comb) + 1);
+    // How it reads: COMB's notes; DECAY in milliseconds under a second, then seconds.
+    for (int note = 0; note < 25; ++note) CHECK(reads(reso, 0, combNote(note)) == reads(EffectKind::Comb, 0, combNote(note)));
+    CHECK(reads(reso, 2, 0.f) == "50 MS" && reads(reso, 2, 0.5f) == "1.2 S" && reads(reso, 2, 1.f) == "30 S" && reads(reso, 2, 0.25f) == "250 MS");
+    CHECK(reads(reso, 1, 0.27f) == "27%" && reads(reso, 3, 0.5f) == "50%");
+    // TYPE from COMB keeps the note, to the bit, and MIX.
+    for (int note : {0, 9, 24}) CHECK(effectCarryValue(EffectKind::Comb, 0, reso, 0, combNote(note)) == combNote(note));
+    CHECK(effectCarryFrom(EffectKind::Comb, reso, 0) == 0 && effectCarryFrom(EffectKind::Comb, reso, 3) == 3 && effectCarryFrom(EffectKind::Comb, reso, 1) == -1);
+
+    // WHERE THE PARTIALS SIT (resonatorPartials, the engine's own sums), at C3: from 25% to 30% STRETCH the
+    // harmonics themselves; under, squeezed below them; over, stretched above them, more the further up.
+    {
+        const auto places = [](float stretch, float* hz) {
+            const float at[4] = {combNote(12), stretch, 0.5f, 1.f};
+            return resonatorPartials(at, hz, 60);
+        };
+        float hz[60];
+        const int harmonic = places(0.27f, hz);
+        CHECK(harmonic == 60); // (C3's 60th harmonic is 7.8 kHz, all heard)
+        for (int m = 0; m < 60; ++m) CHECK(std::fabs(hz[m] - static_cast<float>(m + 1) * hz[0]) < 1e-3f * hz[m]);
+        CHECK(std::fabs(hz[0] - 130.8128f) < 0.01f);
+        float squeezed[60], bar[60], metal[60];
+        places(0.1f, squeezed), places(0.6f, bar);
+        const int clang = places(1.f, metal);
+        for (int m = 1; m < 10; ++m) CHECK(squeezed[m] < 0.99f * hz[m] && bar[m] > 1.01f * hz[m] && metal[m] > bar[m]);
+        CHECK(squeezed[0] == hz[0] && bar[0] == hz[0] && clang < 60 && clang > 5); // (the top partials of metal are past hearing: not heard)
+        SAY("resonator C3 partials 2, 3, 5: squeezed %.0f %.0f %.0f, harmonics %.0f %.0f %.0f, a bar %.0f %.0f %.0f, metal %.0f %.0f %.0f Hz (%d heard)\n",
+            squeezed[1], squeezed[2], squeezed[4], hz[1], hz[2], hz[4], bar[1], bar[2], bar[4], metal[1], metal[2], metal[4], clang);
+        float none[4];
+        CHECK(resonatorPartials(hz, none, 0) == 0);
+    }
+    // IN TUNE: a click, MIX full, STRETCH at the harmonics: where the lowest partial rings, in cents from the note,
+    // and the second at twice it.
+    {
+        double worst = 0.0;
+        for (int note : {0, 7, 12, 19, 24}) {
+            const double hz = fx::combHz(combNote(note));
+            const std::vector<float> ir = impulseOf(*fresh(reso, combNote(note), 0.27f, 0.6f, 1.f), 1.0);
+            const double off = cents(ringsAt(ir, hz), hz), second = cents(ringsAt(ir, 2.0 * hz), 2.0 * hz);
+            SAY("resonator %-3s rings %+.1f cents from %.1f Hz, its second partial %+.1f cents from twice\n", reads(reso, 0, combNote(note)).c_str(), off, hz, second);
+            worst = std::fmax(worst, std::fmax(std::fabs(off), std::fabs(second)));
+        }
+        CHECK(worst <= 2.5);
+    }
+    // HOW LONG IT RINGS: the lowest partial by itself, the time to fall 60 dB, against DECAY's reading.
+    {
+        for (float decay : {0.3f, 0.5f, 0.7f}) {
+            const double want = 0.05 * std::pow(600.0, decay), hz = fx::combHz(combNote(12));
+            const double got = rt60(bandOf(impulseOf(*fresh(reso, combNote(12), 0.27f, decay, 1.f), 4.0 * want + 1.0), hz));
+            SAY("resonator C3 DECAY %s: its lowest partial falls 60 dB in %.3f s\n", reads(reso, 2, decay).c_str(), got);
+            CHECK(std::fabs(got - want) < 0.1 * want);
+        }
+        // The higher partials die sooner (as in a struck thing): the tenth by itself, against the first.
+        const std::vector<float> ir = impulseOf(*fresh(reso, combNote(12), 0.27f, 0.5f, 1.f), 6.0);
+        const double hz = fx::combHz(combNote(12)), first = rt60(bandOf(ir, hz)), tenth = rt60(bandOf(ir, 10.0 * hz));
+        SAY("resonator C3 DECAY 1.2 S: the first partial %.3f s, the tenth %.3f s\n", first, tenth);
+        CHECK(tenth < 0.5 * first);
+    }
+    // AS LOUD AS IT CAME: noise, MIX full, out against in in dB, at every corner. Today -3.5 to +4.6 dB (the loudest a
+    // short DECAY, its wide partials overlapping; the quietest the partials stretched far apart).
+    {
+        double low = 1e9, high = -1e9;
+        for (int note : {0, 12, 24})
+            for (float stretch : {0.f, 0.27f, 0.5f, 0.8f, 1.f})
+                for (float decay : {0.f, 0.25f, 0.5f}) {
+                    std::unique_ptr<Effect> e = fresh(reso, combNote(note), stretch, decay, 1.f);
+                    Stereo io(4 * 48000);
+                    Noise noise(3u);
+                    for (std::size_t i = 0; i < io.frames(); ++i) io.l[i] = io.r[i] = 0.25f * noise.next();
+                    const std::vector<float> in = io.l;
+                    through(*e, io);
+                    const double db = dB(rmsOf(io.l, 2 * 48000) / rmsOf(in, 2 * 48000));
+                    low = std::fmin(low, db), high = std::fmax(high, db);
+                }
+        SAY("resonator noise in, MIX full: out %+.1f to %+.1f dB\n", low, high);
+        CHECK(low > -4.5 && high < 5.0);
+    }
+    // NEVER PAST FULL SCALE BY MUCH: a sine right on a partial, DECAY full (the loudest it rings), its limiter.
+    {
+        std::unique_ptr<Effect> e = fresh(reso, combNote(12), 0.27f, 1.f, 1.f);
+        Stereo io(4 * 48000);
+        io.l = io.r = sineOf(fx::combHz(combNote(12)) * 2.0, 0.5, io.frames());
+        through(*e, io);
+        const double peak = std::fmax(peakOf(io.l), peakOf(io.r));
+        SAY("resonator a sine on C3's second partial, DECAY 30 S: peak %.2f\n", peak);
+        CHECK(peak > 0.5 && peak < 1.1);
+    }
+    // NOTHING PAST THE TOP: at STRETCH full only the lowest ten partials are under 49% of the rate; the rest are
+    // not heard (in the module they would ring at the top of hearing, about 20.5 kHz, where its quick tangent puts
+    // them). C4, the half octave about 20.5 kHz against the whole.
+    {
+        const std::vector<float> ir = impulseOf(*fresh(reso, combNote(24), 1.f, 0.7f, 1.f), 2.0);
+        const double top = rmsOf(bandOf(ir, 20500.0)), all = rmsOf(ir);
+        SAY("resonator C4, STRETCH full: the top half octave %.1f dB under the whole\n", dB(top / all));
+        CHECK(top < 0.05 * all); // (today -35 dB; heard, the top partials were -11.5 dB)
+    }
+    // A FAINT SOUND KEEPS IT AWAKE: noise 280 dB down (over kNothing, so it is sound), a block at a time; it never
+    // says it is asleep while that comes in.
+    {
+        std::unique_ptr<Effect> e = fresh(reso);
+        Noise noise(8u);
+        bool awake = true;
+        for (int block = 0; block < 400; ++block) {
+            float l[64], r[64];
+            for (int i = 0; i < 64; ++i) l[i] = r[i] = 1e-14f * (noise.next() > 0.f ? 1.f : -1.f);
+            e->process(l, r, 64);
+            awake = awake && !e->asleep();
+        }
+        CHECK(awake);
+    }
+    // WIDE: the partials of even place lean left, the others right; each side has them all. Its two sides are
+    // not the same, and the lowest partial is in both (the left louder).
+    {
+        Stereo io(2 * 48000);
+        io.l[0] = io.r[0] = 1.f;
+        through(*fresh(reso, combNote(12), 0.27f, 0.6f, 1.f), io);
+        const double hz = fx::combHz(combNote(12));
+        const double l1 = partAt(io.l.data() + 1, io.frames() - 1, hz), r1 = partAt(io.r.data() + 1, io.frames() - 1, hz);
+        const double l2 = partAt(io.l.data() + 1, io.frames() - 1, 2.0 * hz), r2 = partAt(io.r.data() + 1, io.frames() - 1, 2.0 * hz);
+        SAY("resonator wide: alike %.2f; the first partial left %.1f dB to the right, the second %.1f dB\n", alike(io.l, io.r), dB(l1 / r1), dB(l2 / r2));
+        CHECK(alike(io.l, io.r) < 0.97 && l1 > r1 && r2 > l2 && r1 > 0.4 * l1 && l2 > 0.4 * r2);
+    }
+    // MIX 50% IS HALF THE BODY ON THE PLAIN SOUND, aligned (nothing in it is late): to the sample.
+    {
+        const std::vector<float> full = impulseOf(*fresh(reso, combNote(5), 0.6f, 0.4f, 1.f), 0.5), half = impulseOf(*fresh(reso, combNote(5), 0.6f, 0.4f, 0.5f), 0.5);
+        double worst = 0.0;
+        for (std::size_t i = 0; i < full.size(); ++i) worst = std::fmax(worst, std::fabs(static_cast<double>(half[i]) - ((i == 0 ? 0.5 : 0.0) + 0.5 * full[i])));
+        CHECK(worst < 1e-6 && rmsOf(full) > 1e-4);
+    }
+    // PITCH SWEPT (testEveryEffect): no steeper than the loudest note held still (a note whose partial sits on
+    // the 100 Hz sine rings it louder).
+    {
+        double loudest = 0.0;
+        for (int note = 0; note < 25; ++note) {
+            std::unique_ptr<Effect> e = fresh(reso, combNote(note));
+            Stereo io(96000);
+            io.l = io.r = sineOf(100.0, 0.5, 96000);
+            through(*e, io);
+            loudest = std::fmax(loudest, largestJump(io.l, 48000, 96000) / sineStep(100.0, 0.5));
+        }
+        const double swept = sweepJump(reso, 0);
+        SAY("resonator PITCH swept end to end: %.2f; the loudest note held still %.2f\n", swept, loudest);
+        CHECK(swept < 1.3 * loudest); // (its partials pass over the sine on the way, and ring it as they pass)
+    }
+    // THE RULES. Asleep 4.1 s after a click (C2, the harmonics, DECAY 1.2 s: it rings 240 dB down first).
+    // Turned at once, end to end, from C2 at the harmonics (testEveryEffect has it swept): the largest step and
+    // the sharpest corner while it moves, against held still. STRETCH down to 0 squeezes a partial onto the 100 Hz
+    // sine, which rings it past full scale: the corner (6.1) is the module's limiter taking hold as it gets there,
+    // not the glide (each partial by itself is smooth; before the partials' level was counted by their average
+    // spacing, two squeezed partials passing each other jumped it: 236).
+    //              down: step  corner    up: step  corner
+    //   PITCH         1.45     1.35         1.55     2.31
+    //   STRETCH       1.02     6.12         0.73     1.36
+    //   DECAY         1.00     1.00         1.00     1.00
+    //   MIX           1.00     2.30         1.03     1.99
+    const float set[4] = {combNote(0), 0.27f, 0.5f, 1.f}, other[4] = {combNote(20), 0.8f, 0.3f, 0.6f};
+    tickCountsAsleep(reso, 1, 0.9f);
+    const RulesSeen seen = holdsTheRules(reso, set, other, 8.0);
+    SAY("resonator C2, DECAY 1.2 S: the last sample that is not zero %.2f s after a click\n", seen.lastAfterClick);
+    CHECK(std::fabs(seen.lastAfterClick - 4.11) < 0.1);
+    const double was[4][4] = {{1.45, 1.35, 1.55, 2.31}, {1.02, 6.12, 0.73, 1.36}, {1.00, 1.00, 1.00, 1.00}, {1.00, 2.30, 1.03, 1.99}};
     for (int p = 0; p < 4; ++p) {
         CHECK(seen.stepDown[p] < 1.1 * was[p][0] && seen.cornerDown[p] < 1.1 * was[p][1]);
         CHECK(seen.stepUp[p] < 1.1 * was[p][2] && seen.cornerUp[p] < 1.1 * was[p][3]);
@@ -13974,6 +14157,7 @@ int main(int argc, char** argv) {
         {"testSpring", testSpring},
         {"testPlate", testPlate},
         {"testComb", testComb},
+        {"testResonator", testResonator},
         {"testVowel", testVowel},
         {"testEq", testEq},
         {"testFold", testFold},

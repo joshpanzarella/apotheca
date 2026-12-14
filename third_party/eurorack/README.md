@@ -15,6 +15,10 @@ Copied from:
 Left behind: the module's drivers, its panel and settings code, the bootloader, the hardware files, the
 resource generators (`resources/*.py`; the tables they made are in `resources.cc`) and the test.
 
+Not copied, but worked again in the house's own code from the same commit (MIT all the same):
+RESONATOR's sums (`engine/src/fx/resonator.cpp`) are the modal resonator's in `rings/dsp/` (where each partial sits,
+its Q and loss, the input's low-pass, the limiter); `docs/plans/eurorack-effects-plan.md` says which.
+
 Every file changed for Apotheca says APOTHECA where it changed; what and why is in `third_party/CHANGES.md`.
 A fresh copy from the addresses above loses those. Nothing of VCV Rack's (the Audible Instruments port) is here.
 

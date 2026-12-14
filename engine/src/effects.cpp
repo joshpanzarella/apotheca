@@ -59,6 +59,7 @@ const EffectInfo* const kTable[kEffectKinds] = {
     &fx::kBandInfo,    // 35
     &fx::kMasterInfo,  // 36
     &fx::kInvolutionInfo, // 37 (phone only)
+    &fx::kResonatorInfo, // 38
 };
 
 // The order a player meets them in: the families in EffectFamily's order, and
@@ -69,6 +70,7 @@ const EffectKind kAll[] = {
     EffectKind::None,
     EffectKind::Filter,   // FILTER: FILTER
     EffectKind::Comb,     //         COMB
+    EffectKind::Resonator, //        RESONATOR
     EffectKind::Vowel,    //         VOWEL
     EffectKind::Eq,       //         EQ
     EffectKind::Band,     //         BAND

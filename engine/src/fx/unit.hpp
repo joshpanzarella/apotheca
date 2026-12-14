@@ -113,6 +113,7 @@ extern const EffectInfo kPitchInfo;   // pitch.cpp
 extern const EffectInfo kBandInfo;    // band.cpp
 extern const EffectInfo kMasterInfo;  // master.cpp
 extern const EffectInfo kInvolutionInfo; // involution.cpp (phone only)
+extern const EffectInfo kResonatorInfo; // resonator.cpp
 
 // For the tests (tests/effects_test.cpp); nothing in the program uses these.
 // SATURATE's curves by themselves: what comes out for `x` going in (after DRIVE, before the level is evened out). 0 TAPE, 1 TUBE, 2 FOLD, 3 HARD.

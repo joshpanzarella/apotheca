@@ -52,6 +52,8 @@
 //            TONE, MIX: a reverb that swells in after the sound
 //   SHIMMER  SHIMMER, DECAY (0.3 to 20 seconds), TONE, MIX: a reverb whose
 //            tail goes round an octave up, rising
+//   RESONATOR PITCH (COMB's 25 notes), STRETCH (squeezed, the harmonics, a bar, a bell, metal), DECAY (50 ms to
+//            30 seconds), MIX: a body of 60 partials that rings at a note
 //   INVOLUTION CUTOFF, RESONANCE, FORM (low, band, high), CHAOS: two liquid filters, after the owner's
 //            Shapetaker module of that name. PHONE ONLY (phone_only.hpp)
 //   MASTER   GLUE (OFF, then a glue compressor's amount), PUNCH (its attack, 0.3 to 30 ms), LOUD (the limiter's
@@ -61,7 +63,7 @@
 // MIX at 0 is the sound untouched.
 //
 // FAMILIES AND TYPES (owner, 2026-11-13). A player picks from seven families,
-// in this order, each with a TYPE: FILTER (FILTER, COMB, VOWEL, EQ), DRIVE (DRIVE, SATURATE,
+// in this order, each with a TYPE: FILTER (FILTER, COMB, RESONATOR, VOWEL, EQ, BAND, WAH), DRIVE (DRIVE, SATURATE,
 // FOLD, FUZZ), CRUSH (CRUSH, RING, WEAR), MOD (CHORUS, FLANGER, ENSEMBLE, PHASER, TREMOLO), DELAY (CLEAN, TAPE, PING, DUB, REVERSE, STUTTER), REVERB (ROOM, HALL,
 // SPRING, PLATE, BLOOM, SHIMMER), LEVEL (COMP, DUCK, LIMITER, SNAP, MASTER). Underneath each type is its own effect,
 // with its own number and its own word in a song file, as it always was: a
@@ -83,7 +85,7 @@ namespace apotheca {
 
 // An effect's number: what a song in memory and a command call it. NEVER
 // reordered, never reused: new ones go at the end, before Count.
-enum class EffectKind { None, Filter, Drive, Delay, Reverb, Crush, Tape /* 6 */, Hall /* 7 */, Chorus /* 8 */, Comp /* 9 */, Saturate /* 10 */, Duck /* 11 */, Ping /* 12 */, Spring /* 13 */, Plate /* 14 */, Comb /* 15 */, Vowel /* 16 */, Eq /* 17 */, Fold /* 18 */, Fuzz /* 19 */, Ring /* 20 */, Wear /* 21 */, Limiter /* 22 */, Snap /* 23 */, Flanger /* 24 */, Ensemble /* 25 */, Phaser /* 26 */, Tremolo /* 27 */, Dub /* 28 */, Reverse /* 29 */, Stutter /* 30 */, Bloom /* 31 */, Shimmer /* 32 */, Wah /* 33 */, Pitch /* 34 */, Band /* 35 */, Master /* 36 */, Involution /* 37: phone only */, Count };
+enum class EffectKind { None, Filter, Drive, Delay, Reverb, Crush, Tape /* 6 */, Hall /* 7 */, Chorus /* 8 */, Comp /* 9 */, Saturate /* 10 */, Duck /* 11 */, Ping /* 12 */, Spring /* 13 */, Plate /* 14 */, Comb /* 15 */, Vowel /* 16 */, Eq /* 17 */, Fold /* 18 */, Fuzz /* 19 */, Ring /* 20 */, Wear /* 21 */, Limiter /* 22 */, Snap /* 23 */, Flanger /* 24 */, Ensemble /* 25 */, Phaser /* 26 */, Tremolo /* 27 */, Dub /* 28 */, Reverse /* 29 */, Stutter /* 30 */, Bloom /* 31 */, Shimmer /* 32 */, Wah /* 33 */, Pitch /* 34 */, Band /* 35 */, Master /* 36 */, Involution /* 37: phone only */, Resonator /* 38 */, Count };
 constexpr int kEffectKinds = static_cast<int>(EffectKind::Count);
 constexpr int kEffectParams = 4;
 
@@ -157,6 +159,9 @@ int effectMeterParam(EffectKind kind);
 // MASTER's curve, for the FX screen's picture: from its four settings, the compressor's threshold and ratio (ratio 1
 // with GLUE OFF), LOUD in dB and the CEILING in dB (above 0, +1: OFF; LOUD is then 0).
 void masterShape(const float* settings, float* thresholdDb, float* ratio, float* loudDbOut, float* ceilingDbOut);
+// RESONATOR's partials, for the FX screen's picture: from its four settings, where each of its first `most` partials
+// rings, in hertz (the engine's own sums). Gives how many are under the top (the rest are not heard).
+int resonatorPartials(const float* settings, float* hz, int most);
 // The box that draws an effect's second meter (Effect::secondMeter), or -1: MASTER's limiter, on its LOUD box.
 int effectSecondMeterParam(EffectKind kind);
 constexpr float kMeterFullDb = 24.f; // what fills the box's width

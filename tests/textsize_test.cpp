@@ -2499,8 +2499,8 @@ void testTheFxScreen() {
             const float ends = typeAlone ? FxScreen::kNameX + set.medium.width(effectTypeShown(kind))
                                          : FxScreen::kNameX + (familySmall ? set.small : set.medium).width(effectFamily(kind)) + gap + set.small.width(effectTypeShown(kind));
             CHECK(gap == 7.f && ends <= FxScreen::nameEnd(kind) - (familySmall ? FxScreen::kNameClear : 0) + 0.01f);
-            CHECK(familySmall == (kind == EffectKind::Spring || kind == EffectKind::Saturate || kind == EffectKind::Limiter || kind == EffectKind::Master || kind == EffectKind::Reverse || kind == EffectKind::Stutter || kind == EffectKind::Bloom || kind == EffectKind::Shimmer)); // small only where it must be at LARGE, and then at every size (a bigger setting never draws it smaller)
-            CHECK(typeAlone == (kind == EffectKind::Saturate || kind == EffectKind::Shimmer));
+            CHECK(familySmall == (kind == EffectKind::Spring || kind == EffectKind::Saturate || kind == EffectKind::Limiter || kind == EffectKind::Master || kind == EffectKind::Reverse || kind == EffectKind::Stutter || kind == EffectKind::Bloom || kind == EffectKind::Shimmer || kind == EffectKind::Resonator)); // small only where it must be at LARGE, and then at every size (a bigger setting never draws it smaller)
+            CHECK(typeAlone == (kind == EffectKind::Saturate || kind == EffectKind::Shimmer || kind == EffectKind::Resonator));
             if (kind == EffectKind::Spring) CHECK((&set == &chosen) == (size <= kTextLarge)); // REVERB SPRING: as chosen to LARGE, held at LARGE at XL
             CHECK(&set == &chosen || &set == &chosen.fixed());
         }
@@ -2559,13 +2559,13 @@ void testTheFxScreen() {
 // THE LIST OF EFFECTS names each family's types on its line, and the heading's TYPE row names them too. Both must hold
 // the fifteen types the owner has planned (2026-11-13, docs/plans/effects-plan.md "Seven families") as well as today's,
 // at every size: a family's line in one row, as chosen or held at LARGE (MOD's five at XL); and names longer still
-// (made up: every one as long as today's longest type word, SATURATE) in two rows at LARGE, inside the line. The TYPE
+// (made up: every one as long as today's longest type word, RESONATOR) in two rows at LARGE, inside the line. The TYPE
 // row shows as many as fit about the one it is, "..." for the rest. (Asked of the functions the screen draws with;
 // the six themes change colours only, and every still of the list is drawn in all six by themeviews.)
 void testTheListOfEffectsHoldsTheLaterTypes() {
     Screens& s = screens();
     const std::vector<std::vector<std::string>> later = {
-        {"filter", "comb", "vowel", "eq", "band", "wah"},
+        {"filter", "comb", "resonator", "vowel", "eq", "band", "wah"},
         {"drive", "saturate", "fold", "fuzz"},
         {"crush", "ring", "wear"},
         {"chorus", "flanger", "ensemble", "phaser", "tremolo", "pitch"},
@@ -2582,7 +2582,7 @@ void testTheListOfEffectsHoldsTheLaterTypes() {
     }
     std::size_t longest = 0;
     for (int k = 1; k < kEffectKinds; ++k) longest = std::max(longest, std::strlen(effectTypeName(static_cast<EffectKind>(k))));
-    CHECK(longest == 8); // SATURATE
+    CHECK(longest == 9); // RESONATOR (SATURATE's 8 until 2026-12-14)
     const float room = static_cast<float>(FxScreen::kPickTypesRoom);
     int held = 0;
     for (int size = 0; size < kTextSizes; ++size) {
@@ -2603,8 +2603,8 @@ void testTheListOfEffectsHoldsTheLaterTypes() {
                 CHECK(FxScreen::typesWidth(rows.set->small, names, 0, rows.split) <= room && FxScreen::typesWidth(rows.set->small, names, rows.split, n) <= room);
             }
             held += rows.set != &chosen ? 1 : 0;
-            // Made up: as many, each as long as SATURATE. Two rows at LARGE, each in the room, both inside the line.
-            const std::vector<std::string> made(names.size(), "saturat" + std::string(1, 'e'));
+            // Made up: as many, each as long as RESONATOR. Two rows at LARGE, each in the room, both inside the line.
+            const std::vector<std::string> made(names.size(), "resonato" + std::string(1, 'r'));
             const FxScreen::PickRows two = FxScreen::pickRows(chosen, made);
             const int count = static_cast<int>(made.size());
             if (FxScreen::typesWidth(chosen.fixed().small, made, 0, count) > room) { // (LARGE decides: two rows at every size)

@@ -88,5 +88,9 @@ branch `jx3p`; each batch's "what it learned" is there. The owner's calls
       R1 twice): SPREAD, BIAS, STEPS, DEJA VU, LENGTH; Y a new roll. **Nobody has heard it; not run on the handheld**
       (its cost is a few sums a step). Open to the owner: the page's name and R1 going round three pages, DEJA VU's
       usual (OFF), the fixed span (an octave either way), SPREAD 100 as the module's coin, the words (2 NOTES).
-    - Then three effects, each from one module: a resonator (Rings), a cross-modulator (Warps) and a granular
-      texture (Clouds / Beads). Not started.
+    - Then three effects, each from one module (`docs/plans/eurorack-effects-plan.md`):
+      - **RESONATOR** (the modal resonator), a FILTER type after COMB: **built 2026-12-14**. PITCH, STRETCH, DECAY,
+        MIX; 60 partials, as loud as it came in. **Nobody has heard it; not run on the handheld** (0.21% of a desk
+        core). Open to the owner: brightness and the strike's place fixed (no TONE), the width, DECAY 50 ms to 30 s.
+      - A cross-modulator (Warps), a CRUSH type: next.
+      - A granular texture (Clouds / Beads), a DELAY type: after it.
