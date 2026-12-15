@@ -11115,7 +11115,8 @@ static void testWear() {
         const float all[4] = {0.6f, 0.8f, 0.8f, 0.4f};
         takesTell(wear, all, 0xd0f8e01ea14e7e0dull, 0x16d5ec2becad853cull); // (take 0: the checksum before effects took the take)
         // ...each kind of roll by itself tells the takes apart: the drift (WOW alone) from its first stretch on (the
-        // drift in hand is rolled again when the take is said, after the effect is ready, as the engine says it), the
+        // drift in hand is rolled again when the take is said, after the effect is ready, as the engine says it) to
+        // the last second (each roll after them is the take's too), the
         // hiss (DIRT alone) on all but a few samples (the crackle, at the same places, would leave most of them the
         // same), the dropouts (DROPS alone).
         for (int p = 0; p < 3; ++p) {
@@ -11127,11 +11128,11 @@ static void testWear() {
             std::unique_ptr<Effect> e0 = fresh(wear, one[0], one[1], one[2], one[3]), e3 = fresh(wear, one[0], one[1], one[2], one[3]);
             e3->setTake(3);
             through(*e0, a), through(*e3, b);
-            std::size_t apart = 0, first = a.frames();
+            std::size_t apart = 0, late = 0, first = a.frames();
             for (std::size_t i = a.frames(); i-- > 0;)
-                if (a.l[i] != b.l[i]) ++apart, first = i;
-            SAY("wear     take 3 against take 0, %s alone: %.1f%% of the samples apart, the first at %.1f ms\n", info.paramNames[p], 100.0 * apart / a.frames(), first / 48.0);
-            CHECK(apart > 0 && (p != 0 || first < 4800) && (p != 1 || apart > 0.9 * a.frames()));
+                if (a.l[i] != b.l[i]) ++apart, late += i >= a.frames() - 48000, first = i;
+            SAY("wear     take 3 against take 0, %s alone: %.1f%% of the samples apart (%.1f%% of the last second's), the first at %.1f ms\n", info.paramNames[p], 100.0 * apart / a.frames(), late / 480.0, first / 48.0);
+            CHECK(apart > 0 && (p != 0 || (first < 4800 && late > 0.9 * 48000)) && (p != 1 || apart > 0.9 * a.frames()));
         }
         // ...and the crackles fall in other places. On a steady 0.5 at DIRT 100% (nothing else: the sound plus the
         // hiss, at most 0.08 from it, plus the crackle, 0.09 to 0.3 as it starts), a crackle starts where the sound
@@ -11160,6 +11161,26 @@ static void testWear() {
                     if (i + 1 >= j && i <= j + 1) ++same;
             SAY("wear     crackles on a steady 0.5: %zu in take 0, %zu in take 3, %zu of them in the same place\n", zero.size(), three.size(), same);
             CHECK(zero.size() > 30 && three.size() > 30 && same * 10 < three.size());
+        }
+        // ...and so do the dropouts. On a steady 0.5 at DROPS 100% (nothing else), a 40 ms stretch dropped is one that
+        // ends under 0.4 (at least 6 dB down, its 5 ms glide long done). About one in three is, in each take; take 3's
+        // where take 0's were about one in three of them, as chance has it (the dropouts in the same places, all).
+        {
+            const auto dropped = [&](int take) {
+                std::unique_ptr<Effect> e = fresh(wear, 0.f, 0.f, 1.f, 0.f);
+                if (take != 0) e->setTake(static_cast<std::uint32_t>(take));
+                Stereo io(4 * 48000);
+                std::fill(io.l.begin(), io.l.end(), 0.5f), std::fill(io.r.begin(), io.r.end(), 0.5f);
+                through(*e, io);
+                std::vector<bool> down;
+                for (std::size_t end = 1920; end <= io.frames(); end += 1920) down.push_back(io.l[end - 1] < 0.4f);
+                return down;
+            };
+            const std::vector<bool> zero = dropped(0), three = dropped(3);
+            std::size_t inZero = 0, inThree = 0, same = 0;
+            for (std::size_t k = 0; k < zero.size(); ++k) inZero += zero[k], inThree += three[k], same += zero[k] && three[k];
+            SAY("wear     dropouts on a steady 0.5, of %zu stretches: %zu in take 0, %zu in take 3, %zu of them in the same place\n", zero.size(), inZero, inThree, same);
+            CHECK(inZero > 20 && inThree > 20 && same * 5 < inThree * 3);
         }
     }
 }
