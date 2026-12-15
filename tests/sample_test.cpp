@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <sys/stat.h>
 
 #include <cmath>
@@ -6386,6 +6387,11 @@ void testSamplerScreenSaysLoadingWhileASetReads() {
     CHECK(ink(early, midY).find('#') == std::string::npos && ink(early, barY).find('#') == std::string::npos);
     rig.frames(static_cast<int>(kLoadingAfterMs / 16) + 1);
     CHECK(session.trackLoading(1));
+    { // (both files read on the reader's own thread: on a busy desk it can still be reading after those frames)
+        int done = 0, total = -1;
+        for (int ms = 0; ms < 10000 && session.trackLoadCount(1, done, total) && done < total; ++ms) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        CHECK(done == total && total == 2);
+    }
     rig.app.draw(loading.r, *loading.fonts);
     const std::string waiting = ink(loading, barY);
     const int mw = ui::kLoadingBoxW - 24, left = 8 + (624 - mw) / 2 - 15; // (the sound box: 8 in, 624 wide; the ink from 15)
