@@ -281,7 +281,8 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     track or the master, by a command or handed over whole, the take said first or after. `testWear` holds each roll
     by itself: the drift from its first stretch to the last second, the hiss on all but a few samples, the crackles
     in other places (98 of each take's in 4 s, none in the same place), the dropouts too (27 and 37 of 100 stretches,
-    10 in the same place, as chance has it). A new effect with dice does the same.
+    10 in the same place, as chance has it), and a hit after a long rest wakes as a fresh one in the take (the
+    first hit to the bit, not take 0's). A new effect with dice does the same.
     `effects_test` `testGrains` (a take by itself and through the Engine, set before and after the install, on a track and on ECHO, by a command and handed over whole).
   - **Kept in the song**: `takes N`, the last take made, a song-own line after `scale` (`cutSongAt` knows it), written
     only when N > 0, so a song never bounced is written as before; held to 0..`kMostTakes`. Not a side file in the

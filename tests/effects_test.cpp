@@ -11162,6 +11162,27 @@ static void testWear() {
             SAY("wear     crackles on a steady 0.5: %zu in take 0, %zu in take 3, %zu of them in the same place\n", zero.size(), three.size(), same);
             CHECK(zero.size() > 30 && three.size() > 30 && same * 10 < three.size());
         }
+        // ...and a hit after four seconds of nothing wakes it as a fresh one in the take, not in take 0: in take 3 a
+        // second sound, after five seconds of rest, is the first one to the bit (WOW, DIRT and DROPS all at 100%),
+        // and not take 0's second.
+        {
+            const auto twice = [&](int take) {
+                std::unique_ptr<Effect> e = fresh(wear, 1.f, 1.f, 1.f, 0.f);
+                if (take != 0) e->setTake(static_cast<std::uint32_t>(take));
+                Stereo io(7 * 48000);
+                const std::vector<float> hit = sineOf(440.0, 0.5, 48000);
+                for (std::size_t i = 0; i < 48000; ++i) io.l[i] = io.r[i] = io.l[6 * 48000 + i] = io.r[6 * 48000 + i] = hit[i];
+                through(*e, io);
+                return io;
+            };
+            const Stereo zero = twice(0), three = twice(3);
+            bool same = true, apart = false;
+            for (std::size_t i = 0; i < 48000; ++i) {
+                same = same && three.l[6 * 48000 + i] == three.l[i] && three.r[6 * 48000 + i] == three.r[i];
+                apart = apart || (i < 4800 && three.l[6 * 48000 + i] != zero.l[6 * 48000 + i]);
+            }
+            CHECK(same && apart);
+        }
         // ...and so do the dropouts. On a steady 0.5 at DROPS 100% (nothing else), a 40 ms stretch dropped is one that
         // ends under 0.4 (at least 6 dB down, its 5 ms glide long done). About one in three is, in each take; take 3's
         // where take 0's were about one in three of them, as chance has it (the dropouts in the same places, all).
