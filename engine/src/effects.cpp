@@ -61,6 +61,7 @@ const EffectInfo* const kTable[kEffectKinds] = {
     &fx::kInvolutionInfo, // 37 (phone only)
     &fx::kResonatorInfo, // 38
     &fx::kCrossInfo,   // 39
+    &fx::kGrainsInfo,  // 40
 };
 
 // The order a player meets them in: the families in EffectFamily's order, and
@@ -97,6 +98,7 @@ const EffectKind kAll[] = {
     EffectKind::Dub,      //         DUB
     EffectKind::Reverse,  //         REVERSE
     EffectKind::Stutter,  //         STUTTER
+    EffectKind::Grains,   //         GRAIN
     EffectKind::Reverb,   // REVERB: ROOM
     EffectKind::Hall,     //         HALL
     EffectKind::Spring,   //         SPRING

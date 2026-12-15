@@ -9,6 +9,7 @@
 //   - prepare() is the place to allocate. It is called off the audio thread.
 
 #include <cmath>
+#include <cstdint>
 
 namespace apotheca {
 
@@ -18,6 +19,10 @@ public:
     virtual void prepare(float sampleRate) { (void)sampleRate; }
     virtual void reset() {}
     virtual void setTempo(float bpm) { (void)bpm; } // for effects that keep time. Realtime safe.
+    // A bounce's TAKE (Engine::setTake): an effect that rolls dice mixes it into each roll (takeSeed), so another
+    // take rolls other ones; 0 is the live song's. Said as it goes into a slot and when the take is set. Realtime
+    // safe. GRAIN listens (STUTTER's and WEAR's rolls do not take it yet).
+    virtual void setTake(std::uint32_t take) { (void)take; }
     // "You are on a send bus": give back only what you add (the echoes, the
     // room), none of the sound that came in, and read MIX as how loud that is.
     // Every delay and reverb must honour it (effects_test checks each one in

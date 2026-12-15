@@ -2569,7 +2569,7 @@ void testTheListOfEffectsHoldsTheLaterTypes() {
         {"drive", "saturate", "fold", "fuzz"},
         {"crush", "ring", "cross", "wear"},
         {"chorus", "flanger", "ensemble", "phaser", "tremolo", "pitch"},
-        {"clean", "tape", "ping", "dub", "reverse", "stutter"},
+        {"clean", "tape", "ping", "dub", "reverse", "stutter", "grain"},
         {"room", "hall", "spring", "plate", "bloom", "shimmer"},
         {"comp", "duck", "limiter", "snap", "master"},
     };
@@ -2670,7 +2670,7 @@ void testTheListOfEffectsAsDrawn() {
         return names;
     };
     const std::vector<std::vector<std::string>> tried = {
-        {"clean", "tape", "ping", "dub", "reverse", "stutter"},
+        {"clean", "tape", "ping", "dub", "reverse", "stutter", "grain"},
         {"room", "hall", "spring", "plate", "bloom", "shimmer"},
         {"chorus", "flanger", "ensemble", "phaser", "tremolo"},
         std::vector<std::string>(6, "saturate"), // made up: six of today's longest

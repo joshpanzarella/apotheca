@@ -501,7 +501,7 @@ static void testTheTable() {
     CHECK(effectChoices(EffectKind::Filter, -1) == 0 && effectChoices(EffectKind::Filter, 4) == 0 && effectChoices(EffectKind::None, 0) == 0);
     CHECK(effectChoices(static_cast<EffectKind>(77), 0) == 0);
     // The list as it is today, in its seven families (FILTER, DRIVE, CRUSH, MOD, DELAY, REVERB, LEVEL), the types of a family side by side.
-    static const EffectKind list[] = {EffectKind::None, EffectKind::Filter, EffectKind::Comb, EffectKind::Resonator, EffectKind::Vowel, EffectKind::Eq, EffectKind::Band, EffectKind::Wah, EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Crush, EffectKind::Ring, EffectKind::Cross, EffectKind::Wear, EffectKind::Chorus, EffectKind::Flanger, EffectKind::Ensemble, EffectKind::Phaser, EffectKind::Tremolo, EffectKind::Pitch, EffectKind::Delay, EffectKind::Tape, EffectKind::Ping, EffectKind::Dub, EffectKind::Reverse, EffectKind::Stutter, EffectKind::Reverb, EffectKind::Hall, EffectKind::Spring, EffectKind::Plate, EffectKind::Bloom, EffectKind::Shimmer, EffectKind::Comp, EffectKind::Duck, EffectKind::Limiter, EffectKind::Snap, EffectKind::Master};
+    static const EffectKind list[] = {EffectKind::None, EffectKind::Filter, EffectKind::Comb, EffectKind::Resonator, EffectKind::Vowel, EffectKind::Eq, EffectKind::Band, EffectKind::Wah, EffectKind::Drive, EffectKind::Saturate, EffectKind::Fold, EffectKind::Fuzz, EffectKind::Crush, EffectKind::Ring, EffectKind::Cross, EffectKind::Wear, EffectKind::Chorus, EffectKind::Flanger, EffectKind::Ensemble, EffectKind::Phaser, EffectKind::Tremolo, EffectKind::Pitch, EffectKind::Delay, EffectKind::Tape, EffectKind::Ping, EffectKind::Dub, EffectKind::Reverse, EffectKind::Stutter, EffectKind::Grains, EffectKind::Reverb, EffectKind::Hall, EffectKind::Spring, EffectKind::Plate, EffectKind::Bloom, EffectKind::Shimmer, EffectKind::Comp, EffectKind::Duck, EffectKind::Limiter, EffectKind::Snap, EffectKind::Master};
     CHECK(effectListSize() == static_cast<int>(sizeof list / sizeof list[0]));
     for (int i = 0; i < effectListSize(); ++i) CHECK(effectAt(i) == list[i]);
     // ...and the families in EffectFamily's order, so a family is never in two pieces (the list a player picks from has each once).
@@ -885,6 +885,7 @@ static void testEveryEffect() {
             {1.17, 3.57, 1.06, 1.07, 1.07},   // INVOLUTION (phone only; RESONANCE's sweep ends where the module sings by itself)
             {0.99, 0.80, 0.56, 1.00, 0.51},   // RESONATOR (PITCH passes partials over the sine, which ring as they pass: testResonator)
             {17.3, 98.1, 6.61, 5.36, 5.54},   // CROSS (the tone joined with the sine: steeper held still too; testCross holds each sweep to its roughest place held still)
+            {1.20, 2.24, 1.25, 2.07, 1.39},   // GRAIN (PITCH up to +24 and MIX up to full bring in grains four times as steep, and all of them: testGrains holds each sweep to its roughest place held still)
         };
         for (int p = 0; p < info.params; ++p) {
             double steady = 0.0;
@@ -906,7 +907,8 @@ static void testEveryEffect() {
                                          (kind == EffectKind::Shimmer && p == 3) || // (SHIMMER's MIX up to full: its octaves of the sine held still there are 3.47, steeper than the sweep's 3.25)
                                          (kind == EffectKind::Reverb && p == 0) || // (ROOM's SIZE: the room bends in pitch as it changes size)
                                          (kind == EffectKind::Involution && p == 1) || // (RESONANCE's top: the module's self-oscillation, by design)
-                                         (kind == EffectKind::Drive && (p == 0 || p == 3)) || (kind == EffectKind::Delay && p == 3); // (DRIVE squares the sine, OUTPUT doubles it; DELAY's MIX adds its echo)
+                                         (kind == EffectKind::Drive && (p == 0 || p == 3)) || (kind == EffectKind::Delay && p == 3) || // (DRIVE squares the sine, OUTPUT doubles it; DELAY's MIX adds its echo)
+                                         (kind == EffectKind::Grains && (p == 1 || p == 3)); // (GRAIN: grains at +24 are four times as steep; MIX brings them in)
             if (kind != EffectKind::Crush && !steeperByDesign) CHECK(jump < std::fmax(1.5, 1.05 * steady + 0.05)); // (no rougher than held still: DRIVE and DELAY are steeper than the sine held still) // (ROOM glides since 2026-12-01, FILTER, DRIVE and DELAY since later that day; CRUSH is steps by design)
         }
     }
@@ -4061,9 +4063,9 @@ static void testEffectsOnABus() {
         }
         CHECK(busEffectPlace(bus, EffectKind::Filter) == 0 && busEffectPlace(bus, EffectKind::None) == 0);
     }
-    // DELAY, TAPE, PING, DUB, REVERSE and STUTTER on ECHO, REVERB, HALL, SPRING, PLATE, BLOOM and SHIMMER on SPACE, in the main list's order.
-    CHECK(busListSize(0) == 7 && busEffectAt(0, 1) == EffectKind::Delay && busEffectAt(0, 2) == EffectKind::Tape && busEffectAt(0, 3) == EffectKind::Ping);
-    CHECK(busEffectAt(0, 4) == EffectKind::Dub && busEffectAt(0, 5) == EffectKind::Reverse && busEffectAt(0, 6) == EffectKind::Stutter);
+    // DELAY, TAPE, PING, DUB, REVERSE, STUTTER and GRAIN on ECHO, REVERB, HALL, SPRING, PLATE, BLOOM and SHIMMER on SPACE, in the main list's order.
+    CHECK(busListSize(0) == 8 && busEffectAt(0, 1) == EffectKind::Delay && busEffectAt(0, 2) == EffectKind::Tape && busEffectAt(0, 3) == EffectKind::Ping);
+    CHECK(busEffectAt(0, 4) == EffectKind::Dub && busEffectAt(0, 5) == EffectKind::Reverse && busEffectAt(0, 6) == EffectKind::Stutter && busEffectAt(0, 7) == EffectKind::Grains);
     CHECK(busListSize(1) == 7 && busEffectAt(1, 1) == EffectKind::Reverb && busEffectAt(1, 2) == EffectKind::Hall && busEffectAt(1, 3) == EffectKind::Spring && busEffectAt(1, 4) == EffectKind::Plate);
     CHECK(busEffectAt(1, 5) == EffectKind::Bloom && busEffectAt(1, 6) == EffectKind::Shimmer);
     CHECK(busEffectPlace(0, EffectKind::Reverb) == 0 && busEffectPlace(1, EffectKind::Delay) == 0);
@@ -4136,9 +4138,10 @@ static void testEffectsOnABus() {
                     ++quiet;
                 }
             }
-            // (STUTTER at CHANCE 0 never stutters, and on a bus gives back nothing at all.)
+            // (STUTTER at CHANCE 0 never stutters, and on a bus gives back nothing at all. GRAIN may give back nothing:
+            // a click is one sample, and a grain reads it only if its way through the last second crosses it.)
             const bool silentByDesign = kind == EffectKind::Stutter && !((corner >> 2) & 1);
-            CHECK(begun != silentByDesign && !late);
+            CHECK((kind == EffectKind::Grains || begun != silentByDesign) && !late);
         }
         SAY("%s on a bus: the longest silence between two sounds %.2f s (the rest rule waits %.0f)\n", effectInfo(kind).name, longestGap, static_cast<double>(kBusRestSeconds));
         CHECK(longestGap < 0.8 * kBusRestSeconds && longestGap <= kLongestEchoGapSeconds);
@@ -4757,9 +4760,9 @@ static void testSendsOnAnyHelperCount() {
 static void testFamiliesAndTypes() {
     const EffectKind N = EffectKind::None, D = EffectKind::Delay, T = EffectKind::Tape, R = EffectKind::Reverb, H = EffectKind::Hall;
     // Nothing moved underneath: the numbers and the song-file words of every effect, as they shipped.
-    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band", "mastercomp", "involution", "resonator", "cross"};
-    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND", "MASTER", "LIQUID", "RESONATOR", "CROSS"};
-    CHECK(kEffectKinds == 40);
+    static const char* const words[kEffectKinds] = {"", "filter", "drive", "delay", "reverb", "crush", "tape", "hall", "chorus", "comp", "saturate", "duck", "ping", "spring", "plate", "comb", "vowel", "eq", "fold", "fuzz", "ring", "wear", "limiter", "snap", "flanger", "ensemble", "phaser", "tremolo", "dub", "reverse", "stutter", "bloom", "shimmer", "wah", "pitch", "band", "mastercomp", "involution", "resonator", "cross", "grain"};
+    static const char* const names[kEffectKinds] = {"NONE", "FILTER", "DRIVE", "DELAY", "REVERB", "CRUSH", "TAPE", "HALL", "CHORUS", "COMP", "SATURATE", "DUCK", "PING", "SPRING", "PLATE", "COMB", "VOWEL", "EQ", "FOLD", "FUZZ", "RING", "WEAR", "LIMITER", "SNAP", "FLANGER", "ENSEMBLE", "PHASER", "TREMOLO", "DUB", "REVERSE", "STUTTER", "BLOOM", "SHIMMER", "WAH", "PITCH", "BAND", "MASTER", "LIQUID", "RESONATOR", "CROSS", "GRAIN"};
+    CHECK(kEffectKinds == 41);
     for (int k = 0; k < kEffectKinds; ++k) {
         const EffectKind kind = static_cast<EffectKind>(k);
         CHECK(std::string(effectInfo(kind).word) == words[k] && std::string(effectInfo(kind).name) == names[k]);
@@ -4789,12 +4792,13 @@ static void testFamiliesAndTypes() {
         {EffectKind::Phaser, "MOD", "PHASER", "PHASER", 6, 3, EffectFamily::Mod},
         {EffectKind::Tremolo, "MOD", "TREMOLO", "TREMOLO", 6, 4, EffectFamily::Mod},
         {EffectKind::Pitch, "MOD", "PITCH", "PITCH", 6, 5, EffectFamily::Mod},
-        {D, "DELAY", "CLEAN", "CLEAN", 6, 0, EffectFamily::Delay},
-        {T, "DELAY", "TAPE", "TAPE", 6, 1, EffectFamily::Delay},
-        {EffectKind::Ping, "DELAY", "PING", "PING", 6, 2, EffectFamily::Delay},
-        {EffectKind::Dub, "DELAY", "DUB", "DUB", 6, 3, EffectFamily::Delay},
-        {EffectKind::Reverse, "DELAY", "REVERSE", "REVERSE", 6, 4, EffectFamily::Delay},
-        {EffectKind::Stutter, "DELAY", "STUTTER", "STUTTER", 6, 5, EffectFamily::Delay},
+        {D, "DELAY", "CLEAN", "CLEAN", 7, 0, EffectFamily::Delay},
+        {T, "DELAY", "TAPE", "TAPE", 7, 1, EffectFamily::Delay},
+        {EffectKind::Ping, "DELAY", "PING", "PING", 7, 2, EffectFamily::Delay},
+        {EffectKind::Dub, "DELAY", "DUB", "DUB", 7, 3, EffectFamily::Delay},
+        {EffectKind::Reverse, "DELAY", "REVERSE", "REVERSE", 7, 4, EffectFamily::Delay},
+        {EffectKind::Stutter, "DELAY", "STUTTER", "STUTTER", 7, 5, EffectFamily::Delay},
+        {EffectKind::Grains, "DELAY", "GRAIN", "GRAIN", 7, 6, EffectFamily::Delay},
         {R, "REVERB", "ROOM", "ROOM", 6, 0, EffectFamily::Reverb},
         {H, "REVERB", "HALL", "HALL", 6, 1, EffectFamily::Reverb},
         {EffectKind::Spring, "REVERB", "SPRING", "SPRING", 6, 2, EffectFamily::Reverb},
@@ -5063,8 +5067,9 @@ static void testTypeChangeCarriesSettings() {
     // INVOLUTION (2026-12-02, phone only): FILTER's seventh, twelve pairs new; CUTOFF and RESONANCE with FILTER,
     // RESONANCE with VOWEL and WAH (8). RESONATOR (2026-12-14): FILTER's eighth, fourteen pairs new; PITCH with COMB
     // (the same 25 notes: to the bit), MIX with FILTER, COMB, VOWEL and WAH (10). CROSS (2026-12-14): CRUSH's fourth,
-    // six pairs new; MIX with CRUSH and RING (4). Its PITCH is a note, RING's FREQ hertz: not carried.
-    CHECK(pairs == 190 && carried == 280 && same > 250 && nearest >= 2);
+    // six pairs new; MIX with CRUSH and RING (4). Its PITCH is a note, RING's FREQ hertz: not carried. GRAIN
+    // (2026-12-14): DELAY's seventh, twelve pairs new; MIX with each of the six (12), nothing else.
+    CHECK(pairs == 202 && carried == 292 && same > 250 && nearest >= 2);
     // FILTER and VOWEL read RESONANCE alike (a percentage): it goes over untouched, both ways, as MIX does; EQ shares nothing.
     for (float v : {0.f, 0.2f, 0.37f, 1.f}) {
         CHECK(effectCarryFrom(EffectKind::Filter, EffectKind::Vowel, 2) == 1 && effectCarryValue(EffectKind::Filter, 1, EffectKind::Vowel, 2, v) == v);
@@ -5286,7 +5291,7 @@ static void testABusTakesItsOwnKind() {
             engine->collectGarbage();
         }
     }
-    CHECK(taken == 7 + 7 && refused == 2 * kEffectKinds - 14); // ECHO: NONE and its six; SPACE: NONE and its six; everything else is turned away
+    CHECK(taken == 8 + 7 && refused == 2 * kEffectKinds - 15); // ECHO: NONE and its seven (GRAIN since 2026-12-14); SPACE: NONE and its six; everything else is turned away
     CHECK(effectBus(EffectKind::Tape) == 0 && effectBus(EffectKind::Hall) == 1 && effectBus(EffectKind::Chorus) == -1 && effectBus(EffectKind::Comp) == -1 && effectBus(EffectKind::Saturate) == -1);
 }
 
@@ -5319,7 +5324,7 @@ static void testBusLevel() {
             }
             CHECK(loudest > 0.05 && worst < 1e-6);
         }
-    CHECK(tried == 12); // TAPE, DELAY, HALL, REVERB, PING, SPRING, PLATE, DUB, REVERSE, STUTTER, BLOOM, SHIMMER
+    CHECK(tried == 13); // TAPE, DELAY, HALL, REVERB, PING, SPRING, PLATE, DUB, REVERSE, STUTTER, BLOOM, SHIMMER, GRAIN
     // PARKED AT LEVEL 0 WITH ECHOES IN IT. The rule used to listen after the
     // level: it heard nothing, and after ten seconds cleared the echoes away.
     {
@@ -12597,7 +12602,7 @@ static void delayRow(EffectKind kind, int number, const char* word, const char* 
     const EffectInfo& info = effectInfo(kind);
     CHECK(static_cast<int>(kind) == number && std::string(info.word) == word && effectFromWord(word) == kind && std::string(info.name) == name);
     CHECK(info.family == EffectFamily::Delay && effectBus(kind) == 0 && effectMeterParam(kind) == -1 && effectMixParam(kind) == mixOf(kind) && mixOf(kind) >= 0);
-    CHECK(std::string(effectTypeName(kind)) == name && effectTypes(kind) == 6 && effectTypeIndex(kind) == index && effectTypeAt(EffectKind::Delay, index) == kind);
+    CHECK(std::string(effectTypeName(kind)) == name && effectTypes(kind) == 7 && effectTypeIndex(kind) == index && effectTypeAt(EffectKind::Delay, index) == kind);
     CHECK(busEffectAt(0, index + 1) == kind && busEffectPlace(0, kind) == index + 1);
 }
 
@@ -13250,6 +13255,637 @@ static void testStutter() {
     for (int p = 0; p < 4; ++p) {
         SAY("stutter  turned at once %-9s down: step %.2f corner %.2f   up: step %.2f corner %.2f\n", info.paramNames[p], seen.stepDown[p], seen.cornerDown[p], seen.stepUp[p], seen.cornerUp[p]);
         CHECK(seen.stepDown[p] < 2.0 && seen.stepUp[p] < 2.0 && seen.cornerDown[p] < 4.0 && seen.cornerUp[p] < 4.0);
+    }
+}
+
+// ---- GRAIN ----
+
+static float grainsSemis(int semis) { return (static_cast<float>(semis + 24) + 0.5f) / 49.f; } // the PITCH setting for -24 to +24
+
+// THE MODULE'S GRAIN CLOUD, WRITTEN AGAIN HERE FROM ITS CODE (the newer granular module's
+// TriggerGenerator::RenderPulseTrain on its random side, DelayGranularPlayer::Render, ComputeGrainDuration,
+// ComputeGrainAmplitudeAndPan, DelayGrain::Start and ::Render with HEAD_CROSSING_POLICY_STOP and its fade near the
+// head, and GrainEnvelope with its SHAPE knob at 2/3, every sum as it has it), sample by sample and the grains inside
+// in their order. Not the module's: SemitonesToRatio worked exactly (the module reads two tables); a grain's place
+// and speed in double (the module's are 22.10 fixed point); the dice GRAIN's rolls (fx::grainsRoll); a grain's
+// start a random place in the last second (GRAIN's own, in place of TIME); a free grain taken first (the module's
+// sorted list of grains is not written again); the sample after the one read never past the newest (the module
+// wraps to its oldest there, under a fade of nothing). What it gives at MIX 100% on a bus, for a sound that starts
+// at its first sample. `most`: the most grains that sounded at once.
+struct ModuleGrain {
+    double delay = 0.0, speed = 1.0;
+    float gain[2][2] = {};
+    int stage = 3; // 0 ATTACK, 1 SUSTAIN, 2 RELEASE, 3 DONE
+    float phase = 0.f, increment[4] = {0.5f, 0.5f, 0.5f, 0.f}, smoothness = 0.f;
+    float stealing = 1.f, decrement = 0.f;
+    int remaining = 0;
+    bool done() const { return stage >= 3 || stealing <= 0.f; }
+    void wrapPhase() {
+        if (phase >= 1.f) {
+            const float t = (phase - 1.f) / increment[stage];
+            stage = stage + 1;
+            phase = t * increment[stage];
+        }
+    }
+    float envelope() {
+        if (stage == 3) return 0.f;
+        float value;
+        if (stage == 1) {
+            value = 1.f;
+        } else {
+            const bool attack = stage == 0;
+            const float t = attack ? phase : 1.f - phase;
+            const float base = attack ? t : (t * t) * (t * t);
+            const float smooth = t * t * (3.f - 2.f * t);
+            value = base + (smooth - base) * smoothness;
+        }
+        phase += increment[stage];
+        wrapPhase();
+        return value;
+    }
+};
+// With `steal`, a grain is taken for the next when all 16 sound, by GRAIN's own rule (the house's, not the module's:
+// written again here from the rule, not from grains.cpp): the one with least left, and once the new one is in, if
+// none is free, the one with least left then fades out over 5 ms or by when the next grain is due, if it has more
+// left than that. `steals` counts the grains taken.
+// `then`, from sample `switchAt` (on a TICK's edge), is a new SIZE.
+static Stereo moduleCloud(const Stereo& in, float size, int semis, float density, std::uint32_t take, int* most, bool steal = false, int* steals = nullptr, float then = -1.f, std::size_t switchAt = 0) {
+    const float sampleRate = 48000.f;
+    const int maxDelay = 192000; // kDelayBufferSizeBits / (16 * 2): four seconds at 48 kHz
+    const int safetyZone = 256;
+    const float maxGrainDuration = sampleRate * 4.0f, minAttack = 0.0005f * sampleRate, minRelease = 0.010f * sampleRate;
+    const float shape = 0.6666667f;
+    const auto logOneMinusX = [](float x) { return -x * (1.0f + x * (0.5f + x * (0.3333f + x * 0.25f))); };
+    const auto smoothStep = [](float x) { return x * x * (3.0f - 2.0f * x); };
+    const auto readHermite = [](float x0, float x1, float x2, float x3, float t) { // (the line's Read, INTERPOLATION_HERMITE)
+        const float c = (x2 - x0) * 0.5f, v = x1 - x2, w = c + v, a = w + v + (x3 - x1) * 0.5f, bNeg = w + a;
+        return (((a * t) - bNeg) * t + c) * t + x1;
+    };
+    ModuleGrain grains[16];
+    Stereo out(in.frames());
+    const float d = 0.52f + 0.48f * density;
+    const float free = 0.5f * (130.81278f / sampleRate) * std::exp2(-(1.0f - d) * 192.0f / 12.0f);
+    // GRAIN's hold (the house's): no faster than ten grains of this SIZE sounding at once on average (the mean of a
+    // gap's 1 / multiplier is 0.883129).
+    const auto heldTo = [&](float sz) { return 10.f * 0.883129f / (std::exp2(std::min(1.0f, 1.025f * (sz < 0.3333333f ? sz * 3.0f * (2.0f - sz * 3.0f) : 1.0f - 1.5f * (sz - 0.3333333f))) * -108.f / 12.f) * 4.f * sampleRate); };
+    const float frequencyBefore = free < heldTo(size) ? free : heldTo(size), frequencyAfter = then < 0.f ? frequencyBefore : (free < heldTo(then) ? free : heldTo(then));
+    const float sizeBefore = size;
+    float phase = 0.f, ratio = 1.f;
+    std::uint32_t count = 0;
+    *most = 0;
+    const auto at = [&](const std::vector<float>& x, long i) { return i >= 0 ? x[static_cast<std::size_t>(i)] : 0.f; };
+    for (std::size_t n = 0; n < in.frames(); ++n) {
+        const bool after = then >= 0.f && n >= switchAt;
+        const float frequency = after ? frequencyAfter : frequencyBefore;
+        size = after ? then : sizeBefore;
+        // RenderPulseTrain, randomize = true.
+        float f = frequency * ratio;
+        f = f < 0.000001f ? 0.000001f : (f > 0.25f ? 0.25f : f);
+        phase += f;
+        bool trigger = false;
+        float fractional = 0.f;
+        if (phase >= 1.0f) {
+            phase -= 1.0f;
+            fractional = phase / f;
+            trigger = true;
+            ratio = -1.0f / logOneMinusX(0.1f + 0.9f * fx::grainsRoll(count, 0, take));
+        }
+        if (trigger) {
+            const std::uint32_t k = count++;
+            // ComputeGrainAmplitudeAndPan.
+            int active = 0;
+            for (const ModuleGrain& g : grains) active += g.done() ? 0 : 1;
+            const float numActiveGrains = static_cast<float>(active + 1);
+            *most = std::max(*most, active + 1);
+            const float amplitude = 1.0f / std::sqrt(numActiveGrains);
+            const float panSpread = 0.5f * numActiveGrains * 1.0f; // (total spread: 1 - regularity, 1 on the random side)
+            const float u = fx::grainsRoll(k, 2, take), v = fx::grainsRoll(k, 3, take);
+            float pan = 0.5f + (u - 0.5f) * std::min(panSpread * v, 1.0f);
+            // ComputeGrainDuration.
+            const bool reverse = size < 0.3333333f;
+            const float clampedShortness = reverse ? size * 3.0f * (2.0f - size * 3.0f) : 1.0f - 1.5f * (size - 0.3333333f);
+            const float shortness = std::min(1.0f, 1.025f * clampedShortness);
+            float duration = std::exp2((shortness * -108.0f) / 12.0f) * maxGrainDuration;
+            const double speed = (reverse ? -1.0 : 1.0) * std::exp2(semis / 12.0);
+            double delay = static_cast<double>(fx::grainsRoll(k, 1, take)) * 48000.0 + static_cast<double>(safetyZone + 1);
+            ModuleGrain* g = nullptr;
+            for (ModuleGrain& free : grains)
+                if (free.done()) {
+                    g = &free;
+                    break;
+                }
+            if (!g && steal) {
+                for (ModuleGrain& o : grains)
+                    if (!g || o.remaining < g->remaining) g = &o;
+                if (steals) ++*steals;
+            }
+            CHECK(g != nullptr);
+            if (!g) break;
+            // DelayGrain::Start.
+            const double consumptionSpeed = speed - 1.0;
+            delay -= fractional * consumptionSpeed;
+            if (consumptionSpeed != 0.0) duration = static_cast<float>(std::min(static_cast<double>(duration), maxDelay / std::fabs(consumptionSpeed)));
+            if (consumptionSpeed > 0.0) delay = std::max(delay, duration * consumptionSpeed);
+            else if (consumptionSpeed < 0.0) delay = std::min(delay, maxDelay + duration * consumptionSpeed);
+            g->delay = delay;
+            g->speed = speed;
+            if (pan < 0.5f) {
+                pan *= 2.0f;
+                g->gain[0][0] = amplitude;
+                g->gain[1][0] = 0.0f;
+                g->gain[1][1] = pan * (2.0f - pan) * amplitude;
+                g->gain[0][1] = (1.0f - pan) * (1.0f + pan) * amplitude;
+            } else {
+                pan = 1.0f - pan;
+                pan *= 2.0f;
+                g->gain[1][1] = amplitude;
+                g->gain[0][1] = 0.0f;
+                g->gain[0][0] = pan * (2.0f - pan) * amplitude;
+                g->gain[1][0] = (1.0f - pan) * (1.0f + pan) * amplitude;
+            }
+            // GrainEnvelope::Start(duration, shape, fractional).
+            g->stage = 0;
+            g->phase = 0.0f;
+            const float sustain = std::max(1.0f - 3.0f * shape, 0.0f);
+            float s = (shape - 0.33333333f) * 1.5f;
+            if (s < 0.0f) s = 0.0f;
+            else if (s < 0.5f) s = s * s * s * 4.0f;
+            const float attack = s;
+            const float release = (1.0f - attack) * (1.0f - sustain);
+            const float attackDuration = std::max(duration * attack, minAttack * (1.0f + 3.0f * sustain));
+            const float sustainDuration = std::max(duration * sustain, 2.0f);
+            const float releaseDuration = std::max(duration * release, minRelease);
+            g->increment[0] = 1.0f / attackDuration;
+            g->increment[1] = 1.0f / sustainDuration;
+            g->increment[2] = 1.0f / releaseDuration;
+            g->increment[3] = 0.f;
+            g->smoothness = attack < 0.5f ? 2.0f * attack : 2.0f - 2.0f * attack;
+            g->phase += g->increment[g->stage] * fractional;
+            g->wrapPhase();
+            g->remaining = static_cast<int>(duration);
+            g->stealing = 1.0f, g->decrement = 0.f; // ResetAndPause
+            if (steal) {
+                ModuleGrain* next = nullptr;
+                bool full = true;
+                for (ModuleGrain& o : grains) {
+                    if (o.done()) full = false;
+                    else if (!next || o.remaining < next->remaining) next = &o;
+                }
+                if (full && next != g) {
+                    float due = frequency * ratio;
+                    due = std::ceil((1.f - phase) / (due < 0.000001f ? 0.000001f : (due > 0.25f ? 0.25f : due)));
+                    const int frames = due < 240.f ? (due < 1.f ? 1 : static_cast<int>(due)) : 240; // (5 ms)
+                    if (next->remaining > frames) next->decrement = 1.f / static_cast<float>(frames), next->remaining = static_cast<int>(next->stealing * static_cast<float>(frames));
+                }
+            }
+        }
+        // DelayGrain::Render<HEAD_CROSSING_POLICY_STOP, true>, every grain.
+        for (ModuleGrain& g : grains) {
+            if (g.done()) continue;
+            g.delay -= g.speed;
+            g.delay += 1.0;
+            const double tail = maxDelay;
+            if (g.delay < 0.0 || g.delay >= tail) {
+                g.delay = 0.0;
+                g.stage = 3;
+            }
+            const double dd = std::fabs(g.delay >= tail / 2 ? g.delay - tail : g.delay);
+            const float fadeRamp = dd < safetyZone ? static_cast<float>(dd / safetyZone) : 1.0f;
+            const long whole = static_cast<long>(g.delay);
+            const float fraction = static_cast<float>(g.delay - static_cast<double>(whole));
+            const long newest = static_cast<long>(n);
+            float l = readHermite(whole > 0 ? at(in.l, newest - whole + 1) : at(in.l, newest - whole), at(in.l, newest - whole), at(in.l, newest - whole - 1), at(in.l, newest - whole - 2), fraction);
+            float r = readHermite(whole > 0 ? at(in.r, newest - whole + 1) : at(in.r, newest - whole), at(in.r, newest - whole), at(in.r, newest - whole - 1), at(in.r, newest - whole - 2), fraction);
+            const float fade = smoothStep(fadeRamp);
+            l *= fade, r *= fade;
+            g.stealing -= g.decrement;
+            const float e = g.envelope() * std::max(g.stealing, 0.0f);
+            l *= e, r *= e;
+            out.l[n] += l * g.gain[0][0] + r * g.gain[0][1];
+            out.r[n] += l * g.gain[1][0] + r * g.gain[1][1];
+            --g.remaining;
+            if (g.done()) g.remaining = 0;
+        }
+    }
+    return out;
+}
+
+static void testGrains() {
+    const EffectKind gr = EffectKind::Grains;
+    const EffectInfo& info = effectInfo(gr);
+    // Its row: a TYPE of DELAY after STUTTER, on the ECHO bus; PITCH 49 choices, the rest amounts.
+    delayRow(gr, 40, "grain", "GRAIN", 6);
+    CHECK(info.params == 4 && std::string(info.paramNames[0]) == "SIZE" && std::string(info.paramNames[1]) == "PITCH" && std::string(info.paramNames[2]) == "DENSITY" && std::string(info.paramNames[3]) == "MIX");
+    CHECK(effectChoices(gr, 0) == 0 && effectChoices(gr, 1) == 49 && effectChoices(gr, 2) == 0 && effectChoices(gr, 3) == 0);
+    CHECK(info.defaults[0] == 0.65f && info.defaults[1] == grainsSemis(0) && info.defaults[2] == 0.6f && info.defaults[3] == 0.35f);
+    CHECK(effectPlace(gr) == effectPlace(EffectKind::Stutter) + 1);
+    // How it reads: a grain's length (REV: backwards), semitones, grains a second on average.
+    CHECK(reads(gr, 0, 1.f) == "4.00 S" && reads(gr, 0, 0.f) == "REV 4.00 S" && reads(gr, 0, 0.34f) == "7.8 MS" && reads(gr, 0, 0.65f) == "139 MS" && reads(gr, 0, 0.12f) == "REV 92 MS" && reads(gr, 0, 0.9f) == "1.53 S");
+    // Backwards, whole milliseconds from 10 ("REV 40.6 MS" was too wide for its box); forwards, tenths up to 100.
+    {
+        int tenths = 0, whole = 0;
+        for (int i = 0; i <= 1000; ++i) {
+            const float v = static_cast<float>(i) / 1000.f;
+            const double ms = 1000.0 * fx::grainsSeconds(v);
+            const std::string r = reads(gr, 0, v);
+            if (ms >= 999.5) continue;
+            const bool dot = r.find('.') != std::string::npos, rev = r.rfind("REV ", 0) == 0;
+            CHECK(rev == fx::grainsBackwards(v) && dot == (ms < (rev ? 9.995 : 99.95)));
+            (dot ? tenths : whole) += rev ? 1 : 0;
+        }
+        CHECK(tenths > 0 && whole > 0);
+    }
+    CHECK(reads(gr, 1, grainsSemis(0)) == "0 ST" && reads(gr, 1, 0.f) == "-24 ST" && reads(gr, 1, 1.f) == "+24 ST" && reads(gr, 1, grainsSemis(7)) == "+7 ST");
+    CHECK(reads(gr, 2, 0.f) == "0.36 HZ" && reads(gr, 2, 0.6f) == "8.81 HZ" && reads(gr, 2, 1.f) == "71.8 HZ" && reads(gr, 3, 0.35f) == "35%");
+    // ...DENSITY as SIZE holds it (no more than 10 grains at once on average): 7.8 ms grains, the most; 1.53 s grains at
+    // DENSITY full, 6.5 a second; 4 s grains at 1.78 a second, not held.
+    {
+        const float shortest[4] = {0.34f, 0.5f, 1.f, 1.f}, long1[4] = {0.9f, 0.5f, 1.f, 1.f}, long2[4] = {1.f, 0.5f, 0.3f, 1.f};
+        CHECK(reads(gr, 2, 1.f, shortest) == "74.1 HZ" && reads(gr, 2, 1.f, long1) == "6.52 HZ" && reads(gr, 2, 0.3f, long2) == "1.78 HZ");
+    }
+    // TYPE from another DELAY keeps MIX alone (a grain's SIZE is no echo's TIME).
+    for (EffectKind other : {EffectKind::Delay, EffectKind::Tape, EffectKind::Ping, EffectKind::Dub, EffectKind::Reverse, EffectKind::Stutter}) {
+        CHECK(effectCarryFrom(other, gr, 3) == mixOf(other) && effectCarryFrom(gr, other, mixOf(other)) == 3);
+        for (int p : {0, 1, 2}) CHECK(effectCarryFrom(other, gr, p) == -1);
+    }
+
+    // THE MODULE'S SUMS BY THEMSELVES, written again from its code: a grain's length (ComputeGrainDuration, the left
+    // third backwards), the rate (RenderPulseTrain's random side) and a gap's multiplier (-1 / LogOneMinusX).
+    {
+        double worst = 0.0;
+        for (int i = 0; i <= 1000; ++i) {
+            const float size = static_cast<float>(i) / 1000.f;
+            const bool reverse = size < 0.3333333f;
+            const float clamped = reverse ? size * 3.0f * (2.0f - size * 3.0f) : 1.0f - 1.5f * (size - 0.3333333f);
+            const float shortness = std::min(1.0f, 1.025f * clamped);
+            const double want = std::pow(2.0, shortness * -108.0 / 12.0) * 4.0;
+            worst = std::fmax(worst, std::fabs(fx::grainsSeconds(size) / want - 1.0));
+            CHECK(fx::grainsBackwards(size) == reverse);
+            const double hz = 0.5 * 130.81278 * std::pow(2.0, -(1.0 - (0.52 + 0.48 * size)) * 192.0 / 12.0);
+            worst = std::fmax(worst, std::fabs(fx::grainsHz(size) / hz - 1.0));
+            const double x = 0.1 + 0.9 * size, gap = -1.0 / (-x * (1.0 + x * (0.5 + x * (0.3333 + x * 0.25))));
+            worst = std::fmax(worst, std::fabs(fx::grainsGap(size) / gap - 1.0));
+        }
+        SAY("grains   the module's length, rate and gap: %.1e apart at most\n", worst);
+        CHECK(worst < 1e-6);
+        // The shortest and the longest, and where the backwards third ends.
+        CHECK(fx::grainsSeconds(0.34f) == 4.f / 512.f && fx::grainsSeconds(0.3333334f) == 4.f / 512.f && fx::grainsSeconds(1.f) == 4.f && fx::grainsSeconds(0.f) == 4.f && fx::grainsSeconds(0.25f) > 4.f / 512.f && fx::grainsSeconds(0.45f) > 4.f / 512.f);
+        // DENSITY reads what comes on average: the rate before the dice over the mean of a gap's 1 / multiplier.
+        double mean = 0.0;
+        for (int i = 0; i < 100000; ++i) mean += 1.0 / fx::grainsGap((static_cast<float>(i) + 0.5f) / 100000.f);
+        mean /= 100000.0;
+        SAY("grains   the mean of a gap's 1 / multiplier %.6f\n", mean);
+        CHECK(std::fabs(mean - 0.883129) < 2e-6);
+    }
+    // THE DICE: rolls for each grain's number, mixed with a TAKE: take 0 is what it was; another take others.
+    {
+        int same = 0;
+        for (std::uint32_t k = 0; k < 1000; ++k) same += fx::grainsRoll(k, 1, 0) == fx::grainsRoll(k, 1, 3) ? 1 : 0;
+        CHECK(same < 5 && fx::grainsRoll(7, 1, 0) != fx::grainsRoll(7, 2, 0) && fx::grainsRoll(7, 1, 0) != fx::grainsRoll(8, 1, 0));
+        double sum = 0.0, low = 1.0, high = 0.0;
+        for (std::uint32_t k = 0; k < 10000; ++k) {
+            const float u = fx::grainsRoll(k, 0, 0);
+            sum += u, low = std::fmin(low, u), high = std::fmax(high, u);
+        }
+        CHECK(std::fabs(sum / 10000.0 - 0.5) < 0.01 && low >= 0.0 && low < 0.001 && high < 1.0 && high > 0.999);
+    }
+
+    // SUM FOR SUM: what GRAIN gives on a bus at MIX 100% is the module's grain cloud (moduleCloud, above), within a
+    // float's grain: stereo noise, then a pause, for five seconds, at settings where up to 13 grains sound (GRAIN
+    // takes one for the next only when 16 sound). Forwards, backwards, higher, lower, sparse and dense.
+    {
+        struct Case {
+            float size;
+            int semis;
+            float density;
+            std::uint32_t take;
+        };
+        const Case cases[] = {{0.65f, 0, 0.6f, 0}, {0.8f, 7, 0.6f, 0}, {0.15f, -12, 0.6f, 0}, {0.3f, 12, 0.9f, 2}, {0.95f, -24, 0.3f, 0}, {0.5f, 19, 1.f, 5}, {0.36f, 0, 1.f, 0}};
+        double worst = 0.0;
+        std::size_t compared = 0;
+        for (const Case& c : cases) {
+            Stereo in(5 * 48000);
+            Noise noise(23u);
+            for (std::size_t i = 0; i < 3 * 48000; ++i) in.l[i] = 0.5f * noise.next(), in.r[i] = 0.3f * noise.next();
+            for (std::size_t i = 4 * 48000; i < in.frames(); ++i) in.l[i] = 0.4f * noise.next(), in.r[i] = in.l[i];
+            int most = 0;
+            const Stereo want = moduleCloud(in, c.size, c.semis, c.density, c.take, &most);
+            std::unique_ptr<Effect> e = fresh(gr, c.size, grainsSemis(c.semis), c.density, 1.f);
+            e->setOnBus(true);
+            e->setTake(c.take);
+            Stereo io = in;
+            through(*e, io);
+            double apart = 0.0, size = 0.0;
+            for (std::size_t i = 0; i < io.frames(); ++i) {
+                apart = std::fmax(apart, std::fmax(std::fabs(static_cast<double>(io.l[i]) - want.l[i]), std::fabs(static_cast<double>(io.r[i]) - want.r[i])));
+                size = std::fmax(size, std::fabs(static_cast<double>(want.l[i])));
+            }
+            compared += io.frames();
+            SAY("grains   %-10s %+3d ST %-8s take %u: %2d grains at most, the module's %.2f at its loudest, GRAIN %.1e from it\n", reads(gr, 0, c.size).c_str(), c.semis, reads(gr, 2, c.density).c_str(), c.take, most, size, apart);
+            CHECK(most <= 13 && size > 0.1 && apart < 2e-5 * size);
+            worst = std::fmax(worst, apart / size);
+        }
+        SAY("grains   the module's sums, %zu samples a side: %.1e of its loudest apart at most\n", compared, worst);
+        // ...and crowded, so grains are taken: 4 s grains at DENSITY full (held to ten at once on average) for 8 s,
+        // then SIZE turned to 99 ms (66 a second) for 4: the new ones crowd in while the long ones sound, and take
+        // them one by one. The reference takes them by GRAIN's own rule. Takes 0 to 7, each held to it.
+        int stolen = 0, taken = 0;
+        for (std::uint32_t take = 0; take < 8; ++take) {
+            Stereo in(12 * 48000);
+            Noise noise(29u + take);
+            for (std::size_t i = 0; i < in.frames(); ++i) in.l[i] = 0.5f * noise.next(), in.r[i] = 0.3f * noise.next();
+            int most = 0, steals = 0;
+            const Stereo want = moduleCloud(in, 1.f, 0, 1.f, take, &most, true, &steals, 0.62f, 8 * 48000);
+            std::unique_ptr<Effect> e = fresh(gr, 1.f, grainsSemis(0), 1.f, 1.f);
+            e->setOnBus(true);
+            e->setTake(take);
+            Stereo io = in;
+            through(*e, io, 0, 8 * 48000);
+            e->setParam(0, 0.62f);
+            through(*e, io, 8 * 48000, io.frames());
+            double apart = 0.0, size = 0.0;
+            for (std::size_t i = 0; i < io.frames(); ++i) {
+                apart = std::fmax(apart, std::fmax(std::fabs(static_cast<double>(io.l[i]) - want.l[i]), std::fabs(static_cast<double>(io.r[i]) - want.r[i])));
+                size = std::fmax(size, std::fabs(static_cast<double>(want.l[i])));
+            }
+            SAY("grains   crowded, take %u: %2d at most (the new one counted), %d taken, GRAIN %.1e from it (its loudest %.2f)\n", take, most, steals, apart, size);
+            CHECK(apart < 2e-5 * size);
+            stolen += steals, taken += most == 17 ? 1 : 0;
+        }
+        CHECK(stolen >= 10 && taken >= 3);
+    }
+
+    // IN TUNE: one grain by itself (the first, in a take whose next comes after it ends), 1.27 s forwards or 0.95 s
+    // backwards, from a held 440 Hz sine: its pitch, counted from the zero crossings through the middle half of it (a
+    // grain's fade moves none of them), is the note PITCH says.
+    {
+        double worst = 0.0;
+        for (const float size : {0.88f, 0.04f})
+            for (int semis : {-24, -12, -5, 0, 7, 12, 19, 24}) {
+                std::uint32_t take = 0;
+                while (fx::grainsGap(fx::grainsRoll(0, 0, take)) > 0.95f) ++take; // (the gap after it over 3.3 s)
+                std::unique_ptr<Effect> e = fresh(gr, size, grainsSemis(semis), 0.f, 1.f);
+                e->setOnBus(true);
+                e->setTake(take);
+                Stereo io(6 * 48000);
+                io.l = io.r = sineOf(440.0, 0.5, io.frames());
+                through(*e, io);
+                std::size_t from = 0;
+                while (from < io.frames() && io.l[from] == 0.f) ++from;
+                const double length = fx::grainsSeconds(size) * 48000.0;
+                std::vector<double> cross;
+                for (std::size_t i = from + static_cast<std::size_t>(0.25 * length); i < from + static_cast<std::size_t>(0.75 * length); ++i)
+                    if ((io.l[i - 1] < 0.f) != (io.l[i] < 0.f)) cross.push_back(static_cast<double>(i - 1) + io.l[i - 1] / (io.l[i - 1] - io.l[i]));
+                const double want = 440.0 * std::pow(2.0, semis / 12.0);
+                const double hz = cross.size() > 2 ? 0.5 * static_cast<double>(cross.size() - 1) * 48000.0 / (cross.back() - cross.front()) : 0.0;
+                const double off = std::fabs(1200.0 * std::log2(hz / want));
+                SAY("grains   %-10s %+3d ST (take %u): one grain of a 440 Hz sine at %.4f Hz, %.4f cents from %.2f\n", reads(gr, 0, size).c_str(), semis, take, hz, off, want);
+                worst = std::fmax(worst, off);
+            }
+        CHECK(worst < 0.05);
+    }
+    // BACKWARDS: a sound rising in pitch comes back falling. A sweep from 100 Hz to 3 kHz over 12 seconds, grains of
+    // about 90 ms one way and the other: through each grain the pitch goes up forwards, down backwards (the gaps
+    // between zero crossings at its start and at its end, in a sparse cloud).
+    {
+        Stereo in(12 * 48000);
+        double ph = 0.0;
+        for (std::size_t i = 0; i < in.frames(); ++i) {
+            const double hz = 100.0 * std::pow(30.0, static_cast<double>(i) / static_cast<double>(in.frames()));
+            ph += 2.0 * kPi * hz / 48000.0;
+            in.l[i] = in.r[i] = static_cast<float>(0.5 * std::sin(ph));
+        }
+        for (int backwards = 0; backwards < 2; ++backwards) {
+            std::unique_ptr<Effect> e = fresh(gr, backwards ? 0.12f : 0.6f, grainsSemis(0), 0.f, 1.f); // (one grain every three seconds or so, 92 ms or 86)
+            e->setOnBus(true);
+            Stereo io = in;
+            through(*e, io);
+            // Each grain by itself: where it sounds, the gaps between zero crossings over its first half and over its second.
+            int up = 0, down = 0, grains = 0;
+            std::size_t i = 0;
+            while (i < io.frames()) {
+                while (i < io.frames() && io.l[i] == 0.f) ++i;
+                std::size_t end = i;
+                while (end < io.frames() && (io.l[end] != 0.f || (end + 1 < io.frames() && io.l[end + 1] != 0.f))) ++end;
+                if (end - i > 1000) {
+                    ++grains;
+                    std::vector<std::size_t> cross;
+                    for (std::size_t k = i + 1; k < end; ++k)
+                        if ((io.l[k - 1] < 0.f) != (io.l[k] < 0.f)) cross.push_back(k);
+                    if (cross.size() > 8) {
+                        const double early = static_cast<double>(cross[3] - cross[1]), late = static_cast<double>(cross[cross.size() - 2] - cross[cross.size() - 4]);
+                        (late < early ? up : down) += 1;
+                    }
+                }
+                i = end + 1;
+            }
+            SAY("grains   %s through a rising sweep: %d grains, %d rising and %d falling\n", backwards ? "backwards" : "forwards ", grains, up, down);
+            CHECK(grains >= 2 && (backwards ? down == grains && up == 0 : up == grains && down == 0));
+        }
+    }
+    // DENSITY: grains counted over two minutes (each 8.4 ms, apart from the next: a steady 0.5 in) come as often as
+    // it reads, on average.
+    for (const float density : {0.3f, 0.6f}) {
+        std::unique_ptr<Effect> e = fresh(gr, 0.34f, grainsSemis(0), density, 1.f);
+        e->setOnBus(true);
+        Stereo io(120 * 48000);
+        io.l.assign(io.frames(), 0.5f);
+        io.r = io.l;
+        through(*e, io);
+        int grains = 0;
+        for (std::size_t i = 48000; i < io.frames(); ++i) grains += io.l[i] != 0.f && io.l[i - 1] == 0.f ? 1 : 0;
+        const double each = static_cast<double>(grains) / 119.0, reading = std::atof(reads(gr, 2, density).c_str());
+        SAY("grains   DENSITY %s: %.2f grains a second over two minutes\n", reads(gr, 2, density).c_str(), each);
+        CHECK(std::fabs(each / reading - 1.0) < (density < 0.5f ? 0.12 : 0.06));
+    }
+    // HOW LOUD: noise at -12 dB, MIX 100% on a bus, the cloud against what went in, from sparse to its densest (16
+    // grains, one taken for the next all the time), short and long; and the loudest sample of full-scale noise.
+    {
+        double low = 100.0, high = -100.0;
+        float loudest = 0.f;
+        for (const float density : {0.6f, 0.8f, 1.f})
+            for (const float size : {0.4f, 0.65f, 0.95f, 0.1f}) {
+                std::unique_ptr<Effect> e = fresh(gr, size, grainsSemis(0), density, 1.f), full = fresh(gr, size, grainsSemis(0), density, 1.f);
+                e->setOnBus(true), full->setOnBus(true);
+                Stereo io(12 * 48000), all(12 * 48000);
+                Noise noise(17u);
+                for (std::size_t i = 0; i < io.frames(); ++i) {
+                    all.l[i] = noise.next(), all.r[i] = noise.next();
+                    io.l[i] = 0.25f * all.l[i], io.r[i] = 0.25f * all.r[i];
+                }
+                const double in = rmsOf(io.l);
+                through(*e, io);
+                through(*full, all);
+                const double out = dB(std::sqrt(0.5 * (rmsOf(io.l, 2 * 48000) * rmsOf(io.l, 2 * 48000) + rmsOf(io.r, 2 * 48000) * rmsOf(io.r, 2 * 48000))) / in);
+                low = std::fmin(low, out), high = std::fmax(high, out);
+                loudest = std::fmax(loudest, std::fmax(peakOf(all.l), peakOf(all.r)));
+                SAY("grains   %-10s %-8s noise at -12 dB comes out %+.1f dB\n", reads(gr, 0, size).c_str(), reads(gr, 2, density).c_str(), out);
+            }
+        SAY("grains   from %+.1f to %+.1f dB; full-scale noise, the loudest sample %.2f\n", low, high, loudest);
+        CHECK(low > -14.0 && high < 3.0 && loudest < 4.f);
+    }
+    // TAKEN FOR THE NEXT: long grains as thick as DENSITY holds them (10 at once on average, so now and then all 16
+    // sound and the next takes one): the one taken was already fading out, done by when the next was due. A 100 Hz
+    // sine in for 30 s: no step between two samples over 3 times the sine's own (1.94 and 1.52 today).
+    {
+        double worst = 0.0;
+        for (const float size : {0.9f, 1.f}) {
+            std::unique_ptr<Effect> e = fresh(gr, size, grainsSemis(0), 1.f, 1.f);
+            e->setOnBus(true);
+            Stereo io(30 * 48000);
+            io.l = io.r = sineOf(100.0, 0.5, io.frames());
+            through(*e, io);
+            const double step = std::fmax(largestJump(io.l, 48000, io.frames()), largestJump(io.r, 48000, io.frames())) / sineStep(100.0, 0.5);
+            SAY("grains   %-10s DENSITY full, a 100 Hz sine: the largest step %.2f of the sine's\n", reads(gr, 0, size).c_str(), step);
+            worst = std::fmax(worst, step);
+        }
+        // ...and the hard way: 4 s grains as thick as they go, then SIZE turned to 99 ms (74 a second): the new ones
+        // crowd in while the long ones sound at full, and take them one by one (1.92; 8.41 when the fade took 5 ms
+        // whenever the next was due, 24.6 with no fade).
+        std::unique_ptr<Effect> e = fresh(gr, 1.f, grainsSemis(0), 1.f, 1.f);
+        e->setOnBus(true);
+        Stereo io(12 * 48000);
+        io.l = io.r = sineOf(100.0, 0.5, io.frames());
+        through(*e, io, 0, 8 * 48000);
+        e->setParam(0, 0.62f);
+        through(*e, io, 8 * 48000, io.frames());
+        const double before = std::fmax(largestJump(io.l, 48000, 8 * 48000), largestJump(io.r, 48000, 8 * 48000)) / sineStep(100.0, 0.5);
+        const double crowded = std::fmax(largestJump(io.l, 8 * 48000, 9 * 48000), largestJump(io.r, 8 * 48000, 9 * 48000)) / sineStep(100.0, 0.5);
+        SAY("grains   4 s grains, then 99 ms ones crowding in: the largest step %.2f of the sine's (before %.2f)\n", crowded, before);
+        worst = std::fmax(worst, crowded);
+        CHECK(worst < 3.0);
+    }
+    // ON A BUS: only the grains (MIX their level): what a slot gives less the sound, and MIX 30% three tenths of it.
+    {
+        Stereo in(3 * 48000);
+        Noise noise(19u);
+        for (std::size_t i = 0; i < 48000; ++i) in.l[i] = 0.5f * noise.next(), in.r[i] = 0.5f * noise.next();
+        std::unique_ptr<Effect> slot = fresh(gr, 0.65f, grainsSemis(5), 0.7f, 1.f), bus = fresh(gr, 0.65f, grainsSemis(5), 0.7f, 1.f), part = fresh(gr, 0.65f, grainsSemis(5), 0.7f, 0.3f);
+        bus->setOnBus(true), part->setOnBus(true);
+        Stereo a = in, b = in, c = in;
+        through(*slot, a), through(*bus, b), through(*part, c);
+        double worst = 0.0;
+        for (std::size_t i = 0; i < in.frames(); ++i) {
+            worst = std::fmax(worst, std::fabs(static_cast<double>(a.l[i]) - in.l[i] - b.l[i]));
+            worst = std::fmax(worst, std::fabs(0.3 * b.r[i] - c.r[i]));
+        }
+        CHECK(worst < 1e-6 && rmsOf(b.l) > 1e-2);
+    }
+    // A TAKE: told by itself, and by the engine (Engine::setTake, before the effect goes in and after): take 0 is the
+    // live sound to the bit, take 3 the same twice, and not take 0's.
+    {
+        Stereo in(3 * 48000);
+        Noise noise(29u);
+        for (std::size_t i = 0; i < 48000; ++i) in.l[i] = in.r[i] = 0.5f * noise.next();
+        const auto run = [&](int take) {
+            std::unique_ptr<Effect> e = fresh(gr);
+            if (take >= 0) e->setTake(static_cast<std::uint32_t>(take));
+            Stereo io = in;
+            through(*e, io);
+            return io.l;
+        };
+        const std::vector<float> live = run(-1), zero = run(0), three = run(3), again = run(3);
+        CHECK(live == zero && three == again && three != live);
+        struct NoiseIn : Effect {
+            Noise noise{31u};
+            long at = 0;
+            void setParam(int, float) override {}
+            void process(float* l, float* r, int n) override {
+                for (int i = 0; i < n; ++i, ++at) l[i] = r[i] = at < 48000 ? 0.4f * noise.next() : 0.f;
+            }
+        };
+        const auto engineRun = [&](int take, bool first) {
+            std::unique_ptr<Engine> engine(new Engine);
+            engine->setTrackEffect(0, 0, std::unique_ptr<Effect>(new NoiseIn));
+            engine->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+            if (first && take >= 0) engine->setTake(static_cast<std::uint32_t>(take));
+            if (first) CHECK(engine->setEffect(0, 1, gr));
+            else engine->setTrackEffect(0, 1, makeEffect(gr, 48000.f, 120.f));
+            if (!first && take >= 0) engine->setTake(static_cast<std::uint32_t>(take));
+            return leftOf(*engine, 3 * 48000);
+        };
+        for (bool first : {true, false}) {
+            const std::vector<float> e0 = engineRun(-1, first), e00 = engineRun(0, first), e3 = engineRun(3, first), e33 = engineRun(3, first);
+            CHECK(e0 == e00 && e3 == e33 && e3 != e0 && rmsOf(e0, 24000) > 1e-3);
+        }
+        // ...and on ECHO: the take set, then GRAIN put there by a command or handed over whole (setBusEffect), or
+        // handed over and then the take set.
+        const auto busRun = [&](int take, int way) {
+            std::unique_ptr<Engine> engine(new Engine);
+            engine->setTrackEffect(0, 0, std::unique_ptr<Effect>(new NoiseIn));
+            engine->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+            engine->send(make(Command::SetSend, 0, 0, 0, 1.f));
+            if (way < 2 && take >= 0) engine->setTake(static_cast<std::uint32_t>(take));
+            if (way == 0) CHECK(engine->setEffect(busTrack(0), 0, gr));
+            else engine->setBusEffect(0, makeEffect(gr, 48000.f, 120.f));
+            if (way == 2 && take >= 0) engine->setTake(static_cast<std::uint32_t>(take));
+            return leftOf(*engine, 3 * 48000);
+        };
+        for (int way = 0; way < 3; ++way) {
+            const std::vector<float> b0 = busRun(-1, way), b00 = busRun(0, way), b3 = busRun(3, way), b33 = busRun(3, way);
+            CHECK(b0 == b00 && b3 == b33 && b3 != b0 && rmsOf(b0, 24000) > 1e-3);
+        }
+    }
+    // A REST: grains read the last second, so a hit is done with in about a second and a grain. Four seconds after
+    // the last sound it sleeps, and what wakes it starts the dice again: after 4.2 s of nothing a burst is grained as
+    // by one fresh from the box, to the bit; after 3.8 s the dice go on (not the same).
+    for (const double gap : {3.8, 4.2}) {
+        const std::size_t burst = 48000, rest = static_cast<std::size_t>(gap * 48000.0);
+        Stereo in(burst + rest + 2 * burst), lone(2 * burst);
+        Noise noise(37u);
+        for (std::size_t i = 0; i < burst; ++i) in.l[i] = in.r[i] = 0.4f * noise.next();
+        for (std::size_t i = 0; i < burst; ++i) lone.l[i] = lone.r[i] = in.l[burst + rest + i] = in.r[burst + rest + i] = 0.4f * noise.next();
+        std::unique_ptr<Effect> e = fresh(gr, 0.65f, grainsSemis(0), 0.8f, 1.f), box = fresh(gr, 0.65f, grainsSemis(0), 0.8f, 1.f);
+        e->setOnBus(true), box->setOnBus(true);
+        through(*e, in), through(*box, lone);
+        const bool same = std::equal(lone.l.begin(), lone.l.end(), in.l.begin() + static_cast<long>(burst + rest));
+        std::size_t last = 0;
+        for (std::size_t i = burst; i < burst + rest; ++i) last = in.l[i] != 0.f ? i : last;
+        SAY("grains   a burst, %.1f s of nothing, a burst: %s as one fresh (the first's last grain %.2f s after it)\n", gap, same ? "the same" : "not the same", static_cast<double>(last - burst) / 48000.0);
+        CHECK(same == (gap > 4.0) && last > burst && last < burst + static_cast<std::size_t>(1.4 * 48000.0));
+    }
+    // HOWEVER IT IS CUT INTO BLOCKS: the densest (grains taken for the next all the time), backwards, and on a bus.
+    {
+        Stereo in(20 * 48000);
+        Noise noise(29u);
+        for (std::size_t i = 0; i < 10 * 48000; ++i) in.l[i] = 0.5f * noise.next(), in.r[i] = 0.3f * noise.next();
+        const float busy[4] = {0.95f, grainsSemis(7), 1.f, 0.8f}, back[4] = {0.1f, grainsSemis(-5), 0.8f, 0.8f};
+        CHECK(sameAnyBlocks(gr, busy, in) && sameAnyBlocks(gr, busy, in, true) && sameAnyBlocks(gr, back, in) && sameAnyBlocks(gr, back, in, true));
+    }
+    // EACH SETTING SWEPT END TO END IS NO ROUGHER THAN THE ROUGHEST PLACE ALONG IT HELD STILL (21 places: PITCH's roughest
+    // is +24, MIX's full).
+    for (int p = 0; p < 4; ++p) {
+        double held = 0.0;
+        for (int i = 0; i <= 20; ++i) held = std::fmax(held, heldRough(gr, p, static_cast<float>(i) / 20.f));
+        const double swept = sweepJump(gr, p);
+        SAY("swept    GRAIN %-9s end to end %.2f; held still at its roughest %.2f\n", info.paramNames[p], swept, held);
+        CHECK(swept < 1.1 * held + 0.1);
+    }
+    {
+        const float at[4] = {0.65f, grainsSemis(0), 0.8f, 0.f};
+        const MixGot g = mixGlides(gr, at);
+        CHECK(g.early > 0.005 && g.early < 0.2 && g.later > 0.9 && g.later < 0.99 && std::fabs(g.late - 1.0) < 1e-4);
+        CHECK(faintAfterANote(gr, at));
+        tickCountsAsleepAt(gr, at, 3, 0.7f);
+    }
+    // THE RULES. Asleep four seconds after the last sound (a click's last grain is done with 0.72 s after it). Turned
+    // at once, end to end (testEveryEffect has each swept): the largest step and the sharpest corner while it moves,
+    // against held still. SIZE and PITCH are taken as each grain starts (a grain is its own fade), DENSITY glides the
+    // rate, MIX glides; what is measured is grains at random, so over 1 is a rougher patch of the dice, not a jump.
+    //              down: step  corner    up: step  corner
+    //   SIZE          1.44     1.55         1.08     0.98
+    //   PITCH         0.81     0.77         0.63     0.57
+    //   DENSITY       0.82     0.85         1.21     1.10
+    //   MIX           0.67     0.59         1.30     1.36
+    const float set[4] = {0.65f, grainsSemis(12), 0.7f, 0.7f}, other[4] = {0.2f, grainsSemis(-5), 0.9f, 1.f};
+    const RulesSeen seen = holdsTheRules(gr, set, other, 5.0); // it sleeps four seconds after the last sound
+    SAY("grains   the last sample that is not zero %.2f s after a click\n", seen.lastAfterClick);
+    CHECK(seen.lastAfterClick > 0.5 && seen.lastAfterClick < 1.4);
+    for (int p = 0; p < 4; ++p) SAY("grains   turned at once %-9s down: step %.2f corner %.2f   up: step %.2f corner %.2f\n", info.paramNames[p], seen.stepDown[p], seen.cornerDown[p], seen.stepUp[p], seen.cornerUp[p]);
+    const double was[4][4] = {{1.44, 1.55, 1.08, 0.98}, {0.81, 0.77, 0.63, 0.57}, {0.82, 0.85, 1.21, 1.10}, {0.67, 0.59, 1.30, 1.36}};
+    for (int p = 0; p < 4; ++p) {
+        CHECK(seen.stepDown[p] < 1.1 * was[p][0] && seen.cornerDown[p] < 1.1 * was[p][1]);
+        CHECK(seen.stepUp[p] < 1.1 * was[p][2] && seen.cornerUp[p] < 1.1 * was[p][3]);
     }
 }
 
@@ -14579,6 +15215,7 @@ int main(int argc, char** argv) {
         {"testDub", testDub},
         {"testReverse", testReverse},
         {"testStutter", testStutter},
+        {"testGrains", testGrains},
         {"testBloom", testBloom},
         {"testShimmer", testShimmer},
         {"testWah", testWah},

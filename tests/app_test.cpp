@@ -5437,8 +5437,8 @@ void testTheEffectsScreen() {
     CHECK(fx.onLine(0).kind == static_cast<int>(EffectKind::Tape) && fx.cursorColumn() == 0);
     CHECK(rig.listen(4000) > 0.05f); // heard at once, as a new effect is
     rig.tap(RIGHT, 6);
-    CHECK(fx.onLine(0).kind == static_cast<int>(EffectKind::Stutter)); // the family's last type: it stops there
-    rig.tap(LEFT, 4);
+    CHECK(fx.onLine(0).kind == static_cast<int>(EffectKind::Grains)); // the family's last type: it stops there
+    rig.tap(LEFT, 5);
     CHECK(fx.onLine(0).kind == static_cast<int>(EffectKind::Tape));
     rig.tap(LEFT);
     CHECK(fx.onLine(0).kind == static_cast<int>(EffectKind::Delay));
@@ -6132,6 +6132,18 @@ void testTheFxPictureFollowsTheSettings() {
             for (int i = 0; i < kEffectParams; ++i) other[i] = usual[i];
             other[p] = usual[p] < 0.5f ? 0.95f : 0.05f;
             moved += picture(kind, other, 0.f) != plain ? 1 : 0;
+            // ...and at either end of each setting nothing is drawn outside the box either (GRAIN's grains at PITCH
+            // -24 were drawn under it, 2026-12-14: the check above saw only the usual settings).
+            for (const float end : {0.f, 1.f}) {
+                other[p] = end;
+                picture(kind, other, 0.f);
+                bool spilt = false;
+                for (int y = F::kPicY - 20; y < F::kPicY + F::kPicH + 40; ++y)
+                    for (int x = F::kPaneX - 4; x < F::kPaneX + F::kPaneW + 4; ++x)
+                        if ((y < F::kPicY || y >= F::kPicY + F::kPicH || x < F::kPaneX || x >= F::kPaneX + F::kPaneW) && !canvas.is(x, y, ui::kBg)) spilt = true;
+                CHECK(!spilt);
+                if (spilt) std::printf("    %s draws outside its box with %s at %.0f\n", info.name, info.paramNames[p], static_cast<double>(end));
+            }
         }
         CHECK(moved >= (info.params > 1 ? 2 : 1));
         if (moved < 2) std::printf("    %s: %d of its %d settings move its picture\n", info.name, moved, info.params);
@@ -6947,13 +6959,13 @@ void testTheFxScreensList() {
     // Back on the family it started in: what it started with, as it was (TAPE, not the family's first type).
     CHECK(fx.onLine(4).kind == tape && !fx.trying());
     for (int i = 0; i < kEffectParams; ++i) CHECK(fx.onLine(4).param[i] == project.busEffects[0].param[i]);
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < 5; ++i) {
         rig.tap(DOWN);
         rig.tap(RIGHT);
         CHECK(effectBus(static_cast<EffectKind>(fx.onLine(4).kind)) == 0);
     }
-    CHECK(fx.onLine(4).kind == static_cast<int>(EffectKind::Stutter) && fx.onLine(4).param[3] == 1.f); // the DELAY's last type
-    rig.tap(LEFT, 5);
+    CHECK(fx.onLine(4).kind == static_cast<int>(EffectKind::Grains) && fx.onLine(4).param[3] == 1.f); // the DELAY's last type
+    rig.tap(LEFT, 6);
     CHECK(fx.onLine(4).kind == delay);
     rig.key(A, false);
     fx.goTo(5, 0);

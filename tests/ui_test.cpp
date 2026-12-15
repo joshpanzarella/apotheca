@@ -1695,9 +1695,10 @@ void testFxDrawingIsPixelForPixel(bool print) {
     // (2026-12-02: INVOLUTION's picture added, phone only; with it left out every theme's was the old one, to the bit.)
     // (2026-12-14: RESONATOR's picture added; with it left out every theme's was the old one, to the bit. CROSS's
     // the same day, the same.)
-    const std::uint64_t asItWas[kThemes] = {0x2dedf904a415ccffull, 0xc987647097468a0dull, 0x3b69620011507056ull, 0x5d3c70febb0b83c7ull,
-                                             0x4d00fc9d01643eb9ull, 0xb691eb8c2498749dull, 0xe926a2f0408db71eull, 0xe64f4d51b8230219ull,
-                                             0xeb38c3120f9591f0ull, 0x82ce655d3dc5abdcull}; // (LATTE and ONE: 2026-11-28, re-coloured; DRACULA, NORD, TOKYO: 2026-11-29, grounds retinted)
+    // (2026-12-14: GRAIN's picture added; with it left out every theme's was the old one, to the bit.)
+    const std::uint64_t asItWas[kThemes] = {0xdbc2dc24bfb47482ull, 0xaf0a291301cd2815ull, 0x3df3463cfc69623dull, 0x1a0fe368663f384bull,
+                                             0xaef117e9bc9d7601ull, 0x7c7685934decb905ull, 0xaf6322d6ead298b1ull, 0x4b8bd383da2616a8ull,
+                                             0xb7adb92dff43bcefull, 0x463d284dfeb08e91ull}; // (LATTE and ONE: 2026-11-28, re-coloured; DRACULA, NORD, TOKYO: 2026-11-29, grounds retinted)
     for (int t = 0; t < kThemes; ++t) {
         ui::useTheme(t);
         const unsigned long workedOut = dialsWorkedOut();

@@ -115,6 +115,7 @@ extern const EffectInfo kMasterInfo;  // master.cpp
 extern const EffectInfo kInvolutionInfo; // involution.cpp (phone only)
 extern const EffectInfo kResonatorInfo; // resonator.cpp
 extern const EffectInfo kCrossInfo;   // cross.cpp
+extern const EffectInfo kGrainsInfo;  // grains.cpp
 
 // For the tests (tests/effects_test.cpp); nothing in the program uses these.
 // SATURATE's curves by themselves: what comes out for `x` going in (after DRIVE, before the level is evened out). 0 TAPE, 1 TUBE, 2 FOLD, 3 HARD.
@@ -144,6 +145,14 @@ float dubToneHz(float tone);
 float dubTireOf(float setting);
 // STUTTER's roll for a place (0 to 1): it stutters there when this is under CHANCE.
 float stutterRoll(std::uint32_t place);
+// GRAIN's sums by themselves: a grain's length in seconds for a SIZE (backwards in the left third), the rate
+// in hertz for a DENSITY before the dice (DENSITY reads 1 / 0.883129 of it, what comes on average), a gap's multiplier for a roll (0 to 1), and the roll itself for grain `grain`
+// (what: 0 the gap after it, 1 its place, 2 its side, 3 how wide) in take `take`.
+float grainsSeconds(float size);
+bool grainsBackwards(float size);
+float grainsHz(float density);
+float grainsGap(float roll);
+float grainsRoll(std::uint32_t grain, int what, std::uint32_t take);
 // BLOOM's swell: where its tap `k` (0 to 63) reads, as a share of BLOOM, and how loud (signed).
 void bloomTapAt(int k, float* at, float* gain);
 

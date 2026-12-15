@@ -1,4 +1,4 @@
-# Three effects after the eurorack modules: RESONATOR, CROSS, and one to come
+# Three effects after the eurorack modules: RESONATOR, CROSS and GRAIN
 
 Owner, 2026-12-14: "Start with Marbles, then move on to the effects (just Rings, Warps, and Clouds/Beads)." Marbles
 became DICE (`marbles-plan.md`). This file is the three effects.
@@ -18,7 +18,7 @@ calls `soundOnly()` first, it sleeps by the rest rule, it sounds the same howeve
 | --- | --- | --- | --- | --- |
 | the modal resonator | **RESONATOR** | FILTER, after COMB | 38, `resonator` | built 2026-12-14 |
 | the cross-modulator | **CROSS** | CRUSH, after RING | 39, `cross` | built 2026-12-14 |
-| the granular processor | to come (not CLOUD: an instrument has that name) | DELAY | | planned |
+| the granular processor | **GRAIN** (not CLOUD: an instrument has that name) | DELAY, after STUTTER | 40, `grain` | built 2026-12-14 |
 
 ## 1. RESONATOR
 
@@ -155,8 +155,91 @@ the tone's fade and rest, each side alone, a quiet sound joined as a loud one, e
 gate, the table, the centring, the glides, the rest), every one caught; five were missed at first (FOLD's product share,
 BLEND's fade, the three glides' times, the floor under -40 dB) and have their own checks now.
 
-## 3. The granular processor (planned)
+## 3. GRAIN
 
-- DELAY family (wet only on a bus, as every DELAY and REVERB type).
-- Grains started on a counted sample, never on a block's edge, so it sounds the same however it is cut.
-- A new grain's place and pitch through `takeSeed` (a bounce is a TAKE).
+The granular processor's delay mode (the newer of the two modules: its grains, its pulse train, its envelope), as a
+DELAY type after STUTTER. **The last second of the sound, cut into little pieces played back at random**: each grain
+starts at a random place in the last second, at its own pitch and length, swells in and fades out, and goes to a random
+place left to right. `engine/src/fx/grains.cpp`; the manual's GRAIN row.
+
+| Setting | What it is | From the module |
+| --- | --- | --- |
+| SIZE | a grain's length: 7.8 ms a third of the way round, up to 4 s at the right; **the left third backwards** (REV), 4 s at the far left down to 7.8 ms at the third. Read in MS under a second (tenths under 100 ms; backwards, whole from 10 ms: "REV 40.6 MS" was 91 px on a dial of 88), in S over | SIZE, through the module's own curve (`ComputeGrainDuration`: the reverse third, the 1.025, 2^(-9 x shortness) x 4 s) |
+| PITCH | -24 to +24 semitones, a semitone a push (49), read `+7 ST` | PITCH, but in whole semitones |
+| DENSITY | how many grains start a second, at random: 0.36 to 74 on average, **held by SIZE so that about ten sound at once on average**; the dial reads what comes (the mean, held) | DENSITY's random side (the module's right half, 0.52 to 1 of its knob) over the whole dial |
+| MIX | the sound plus MIX x the grains, as DELAY's; on ECHO the grains alone | the module's DRY/WET is a crossfade |
+
+### What is the module's, sum for sum
+
+- **A grain's length** from SIZE (above): the shortest 2^-9 x 4 s = 7.8 ms, held there for the first 2.5% past the third
+  (the 1.025).
+- **The pulse train's random side**: the rate `0.5 x 130.81278 / rate x 2^(-(1 - d) x 16)`, d = 0.52 + 0.48 x
+  DENSITY, held to 1e-6 .. 0.25 of a sample; each gap's multiplier `-1 / LogOneMinusX(0.1 + 0.9 u)` with the module's
+  four-term `LogOneMinusX`; the grain started `t = phase / f` samples late, carried into its envelope and its place.
+- **The envelope at SHAPE's bell**: an S-curve up over half the grain, two samples held, an S-curve down over half;
+  at least 0.5 ms up and 10 ms down.
+- **Loudness and place**: `1 / sqrt(n + 1)` with n sounding; pan `0.5 + (u - 0.5) x min(0.5 (n + 1) v, 1)`; the
+  module's stereo pan law (each side's own sound full on its own side, the other side's brought in as it pans over).
+- **DelayGrain**: its start's trims (how fast it eats the line; its length cut so it never reads past the line's
+  ends; its place moved so it never passes the head) and its render's STOP policy, with the 256-sample S-curve fade
+  near the head; the four-point Hermite read.
+- **The voice-stealing fade**: a grain taken for a new one fades out (5 ms, below), only if it had more than that left.
+- The line: 4 s a side, the module's at its best quality (192000 samples at 48 kHz).
+
+**Checked**: `testGrains` builds the module's cloud again from its code (`moduleCloud`, with the module's own Hermite)
+and holds GRAIN to it at seven settings, forwards and backwards, every pitch's sign, up to 13 grains at once: 1.2e-7 of
+the loudest at most (the check: 2e-5). The length, the rate and the gap's mean within 1e-6; in tune within 0.0001 cents.
+
+### The house's own (not the module's)
+
+| What | As built | Why |
+| --- | --- | --- |
+| Where a grain starts | **a random place in the last second** (`kReachSeconds`), plus the module's 257 samples clear of the head | the module's TIME (POSITION) sets it; four settings is the house's most, and SIZE, PITCH, DENSITY and MIX were worth more |
+| Grains at once | **16** (the module's 32) | with DENSITY held to ten on average, 16 are rarely all sounding; half the cost when they are |
+| DENSITY held by SIZE | **ten sounding on average** (`heldTo`, `kMeanSounding`) | without it long grains at a high DENSITY came out 29 dB quieter than at a low one (the `1 / sqrt(n + 1)` with every grain taken before it had swelled) |
+| The grain taken for the next | **fades out by the time the next grain is due**, when that is sooner than the module's 5 ms | the module's 5 ms can be cut short by the next start: a step 8.41 x a steady one (no fade at all: 24.6); now 1.92 |
+| The dice | **one roll a grain, by its number since waking**, through `takeSeed(what, take_)` | the same every time it starts, and a bounce is a TAKE: the first effect to take it (`Effect::setTake`) |
+| When it acts | SIZE and PITCH at a grain's start (the module's); DENSITY and MIX glide on the TICK (12 ms) | the house's glide |
+| Rest | asleep once nothing has come in for 4 s (the line all zeros); it wakes on the first sound, its dice from the start | the rest rule: every grain then reads exact zeros |
+| Grains added 64 samples at a time | from one start to the next | each grain's sums run in a short loop; a start always falls on its own sample, so any cut into blocks is the same (`sameAnyBlocks`) |
+
+### Owner's calls to make (built the plain way, open)
+
+| Call | As built | Why |
+| --- | --- | --- |
+| Name | **GRAIN**, in DELAY after STUTTER | GRAINS was 5 px too long for DELAY's line at LARGE (303 of 298: two rows, the second's tails on the line's foot); "grain delay" is a known name; CLOUD is the instrument's |
+| No TIME | **a fixed reach of a second** | above |
+| The grain's shape | **the bell, fixed** (no SHAPE setting) | the smoothest; the module's SHAPE runs from a click-edged box to a slow rise |
+| FEEDBACK, the reverb, FREEZE | **left out** | a DELAY with four settings; FREEZE would want a held key; SPACE is the reverb |
+| DENSITY's left half | **left out** (only the random side) | the module's left half is a steady clock; a tempo-locked train would be another type |
+| 16 grains, the hold at ten | as above | |
+| PITCH | **-24 to +24 in semitones** | the module's is smooth; a semitone a push stays in tune with the song |
+| SIZE's backwards third | **the module's** | one knob for both ways, as the module does |
+| MIX's usual | **35%**, DELAY's | |
+
+### What it costs
+
+The desk, `bench` (2026-12-14): `measured.md`. 0.08% of a core at its usual (about one grain sounding), 0.40% at
+DENSITY full and 0.31% with 4 s grains (both held to about ten sounding); STUTTER 0.03% and CROSS 0.44% in the same run.
+Its cost follows the grains sounding, so the hold at ten is also its ceiling. **Not run on the handheld**: about 1 to
+1.6% there at its usual and 4 to 8% at its thickest, by the 13 to 20 times rule, a guess. Memory: two lines of 4 s
+(the next power of two: 2 x 1 MB at 48 kHz), set in `prepare`.
+
+### Tested
+
+`testGrains` (`effects_test`): the row, every reading (SIZE's tenths and whole milliseconds, PITCH, DENSITY held and
+not, MIX), TYPE carrying MIX from the other six; the module's length, rate and gap's mean within 1e-6; the dice and
+the take; **sum for sum** against the module's cloud written again (`moduleCloud`) at seven settings, and **crowded**
+(4 s grains, then SIZE turned to 99 ms so new grains take the old: 76 taken over eight takes) against the same
+reference taking them by GRAIN's own rule, written again from the rule: 1.2e-7 of the loudest apart at most; in tune;
+backwards grains run backwards; DENSITY's count against its reading; the level from sparse to dense; the step a taken
+grain leaves (1.92 of a steady one); on a bus, the grains alone; the rest and its waking; any cut into blocks; every
+glide; the house rules (`holdsTheRules`); each sweep end to end no rougher than its roughest place held still.
+`speed_test` rests it as it runs, to the bit. `app_test` draws its picture inside its box at each end of every setting
+(a new check for every effect: GRAIN's grains at PITCH -24 had been drawn under the box). **Mutation tested**: 55
+deliberate faults in `grains.cpp` (the module's sums, the trims, the envelope, the pan, the dice and the take, the hold,
+the stealing, the rest, the TICK), 53 caught. Three were missed at first, all in the grain-taking path (a taken grain
+never let go, its fade always started, 50 ms in place of 5): the crowded case was added for them. The TICK kept while
+resting is caught by `speed_test` alone. The two left cannot change the sound:
+the 0.5 ms floor on a grain's rise (the shortest grain rises over 3.9 ms) and the pulse rate's clamps (it runs from
+3.6e-6 to 0.015 of a sample, inside both).

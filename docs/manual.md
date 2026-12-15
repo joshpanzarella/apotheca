@@ -482,7 +482,7 @@ this order, and so do their types:
 | DRIVE | **DRIVE**, **SATURATE**, **FOLD**, **FUZZ** |
 | CRUSH | **CRUSH**, **RING**, **CROSS**, **WEAR** |
 | MOD | **CHORUS**, **FLANGER**, **ENSEMBLE**, **PHASER**, **TREMOLO**, **PITCH** |
-| DELAY | **CLEAN**, **TAPE**, **PING**, **DUB**, **REVERSE**, **STUTTER** |
+| DELAY | **CLEAN**, **TAPE**, **PING**, **DUB**, **REVERSE**, **STUTTER**, **GRAIN** |
 | REVERB | **ROOM**, **HALL**, **SPRING**, **PLATE**, **BLOOM**, **SHIMMER** |
 | LEVEL | **COMP**, **DUCK**, **LIMITER**, **SNAP**, **MASTER** |
 
@@ -505,7 +505,7 @@ each family:
 | DRIVE | DRIVE, TONE and MIX among DRIVE, SATURATE and FOLD; TONE and MIX between FUZZ and each of those three |
 | CRUSH | MIX among CRUSH, RING and CROSS. WEAR shares nothing |
 | MOD | RATE, DEPTH and MIX among CHORUS, FLANGER, ENSEMBLE and PHASER, and FEEDBACK too between FLANGER and PHASER; DEPTH between TREMOLO and those four, and SPREAD too between TREMOLO and ENSEMBLE; MIX alone between PITCH and those four. PITCH and TREMOLO share nothing |
-| DELAY | TIME, FEEDBACK and MIX among CLEAN, TAPE, PING, DUB and REVERSE, and TONE too among CLEAN, PING and DUB; MIX alone between STUTTER and each of the others |
+| DELAY | TIME, FEEDBACK and MIX among CLEAN, TAPE, PING, DUB and REVERSE, and TONE too among CLEAN, PING and DUB; MIX alone between STUTTER and each of the others, and between GRAIN and each of the others |
 | REVERB | DECAY, TONE and MIX among HALL, SPRING, PLATE, BLOOM and SHIMMER; SIZE and MIX between ROOM and HALL; MIX alone between ROOM and the other four |
 | LEVEL | MIX between COMP and SNAP; RELEASE between DUCK and LIMITER. The other pairs share nothing (MASTER's CEILING is a choice and LIMITER's an amount: it is not carried) |
 
@@ -543,7 +543,7 @@ SPACE holds a reverb. Each track says how much of itself goes to each, from
 - **What ECHO and SPACE hold is in the list, under BUSES.** Their settings
   are the delay's and the reverb's, but for the last: **LEVEL**, how loud the
   echoes or the room come back. It starts at 100%.
-- ECHO takes only a DELAY (CLEAN, TAPE, PING, DUB, REVERSE or STUTTER) and
+- ECHO takes only a DELAY (CLEAN, TAPE, PING, DUB, REVERSE, STUTTER or GRAIN) and
   SPACE only a REVERB (ROOM, HALL, SPRING, PLATE, BLOOM or SHIMMER): hold A
   there and that is all the list offers. Hold B deletes one.
 - On ECHO or SPACE an effect gives back only what it adds: the echoes or the
@@ -598,6 +598,7 @@ type is called by its own name there. MIX at 0 is always the sound untouched.
 | DUB (a DELAY type) | Time, feedback, tone, mix. **A dark echo that can howl**: each repeat is darker and thinner than the last, and past 100% it rises into a held howl that TONE sweeps: the dub siren. TIME is TAPE's eight choices; it starts at 1/8 DOT. FEEDBACK is 0 to 150%; it starts at 72%. **Past 100% it howls** and holds there, under a ceiling. TONE is where the echoes are kept: each time round they pass a band about two octaves wide, centred on 250 Hz at 0%, 1 kHz at 50% and 4 kHz at 100%; it starts at 45%. Low is dark and boomy, high thin and bright, and the howl rings there, so **turning TONE while it howls sweeps it**. Turn TIME while it sounds and the echoes swoop, half as fast as TAPE's; there is no wobble. The echoes are one for both sides, in the middle. **It does not howl for ever**: as TAPE, but left alone longer than 30 seconds, a FEEDBACK over 85% eases back to 85%. MIX starts at 35%. |
 | REVERSE (a DELAY type) | Time, feedback, mix. **Echoes played backwards**: a hit comes back as a swell that rises into it. TIME (TAPE's eight choices) cuts the sound into pieces that long, and each piece is played back to front during the next; it starts at 1/8 DOT. **The first sound after a silence comes back with its peak exactly one TIME after it**, its tail swelling up first. A later hit comes back anywhere from just after it to two TIMEs after, by where it falls in its piece, and hits in one piece come back in reverse order. FEEDBACK is 0 to 100% and does nine tenths of what it reads; it starts at 30%. Each time round turns the sound round again: backwards, forwards, backwards... Each piece fades in and out over 4 ms, so its edges do not click. A new TIME (or tempo) is taken at the next piece, with no swoop. MIX starts at 40%. |
 | STUTTER (a DELAY type) | Length, repeats, chance, mix. **Now and then, by chance, it catches a slice of the sound and plays it again and again**, in time with the song: a drum break retriggered, a voice's "n-n-n-no". LENGTH is how long a slice is: 1/32, 1/16 TRIP, 1/16, 1/8 TRIP, 1/8, 1/4 TRIP, 1/4 or 1/2; it starts at 1/16. REPEATS is how many times the slice is heard, the first included: 2, 3, 4, 6 or 8 TIMES, and then the sound goes on; it starts at 4 TIMES. Time is cut into places, each REPEATS slices long, counted from the first sound after 4 seconds of none; CHANCE is how likely each place is to stutter (0 never, 100% every one); it starts at 50%. **The dice fall the same way every time it starts**, in a bounce as when played. So a loop that starts on its first beat has its places on the beat. LENGTH and REPEATS are taken at the start of a place. Each repeat comes in by a 4 ms crossfade that ends on the slice's edge, so a hit's attack is heard whole every time. MIX starts at 100%, where the repeats take the sound's place. **On ECHO it gives back only the repeats**: when a place stutters, its slice of what was sent comes back REPEATS less one more times, each as loud as it went in, and then stops. It has no FEEDBACK, so nothing rings on past a place. |
+| GRAIN (a DELAY type) | Size, pitch, density, mix. **The last second of the sound, cut into little pieces (grains) and played back at random**: a cloud of repeats, a shimmer, a backwards wash. Each grain starts at a random place in the last second, swells in and fades out on a smooth curve, and goes to a random place between left and right. SIZE is how long a grain is: from a third of the way round, 7.8 MS up to 4.00 S at the right; it starts at 139 MS. **The left third plays them backwards** (REV): 4.00 S at the far left, down to 7.8 MS at the third. PITCH is the grains' pitch, -24 to +24 semitones, a semitone a push; it starts at 0 ST, the sound's own. DENSITY is how many grains start a second, on average and at random: 0.36 to 74 HZ; it starts at 8.81 HZ. **Long grains hold DENSITY down** so that about ten sound at once on average, and the dial reads what you get: at SIZE 1.53 S it goes no higher than 6.52 HZ, at 4.00 S no higher than 2.50 HZ. Up to 16 sound at once; when all 16 are sounding, the one nearest its end fades out quickly to make room for the next. The more there are at once, the quieter each and the wider they spread, so a thick cloud is about as loud as a thin one. SIZE and PITCH are taken as each grain starts; DENSITY and MIX slide. **The dice fall the same way every time it starts** (after four seconds with no sound), but unlike STUTTER's a bounce rolls them afresh (a TAKE). It has no FEEDBACK: once the sound stops, new grains go on for about a second, each sounding its length. MIX starts at 35%. On ECHO it gives back only the grains. |
 | ROOM (a REVERB type) | Size, damping, mix. **A room, from a closet to a large room.** SIZE is the room itself: how far apart its walls are, how soon it answers (0.3 to 3 MS), and how long it rings (0.3 S at none, about 1 S at 60%, 2.4 S at full). It answers almost at once with a dense burst of early echoes, the way a real room does, and the side a sound comes from is heard first on that side. DAMPING is how soon the highs die: none is bright, full is dark and soft. MIX is from the sound alone to the room alone, at equal loudness all the way; it starts at 30%. Its notes drift a hair, so the tail never rings on one note. Turning SIZE while it sounds bends the room's pitch for a moment. |
 | HALL (a REVERB type) | Size, decay, tone, mix. **A concert hall: dense from its first moment, with a smooth tail that keeps moving.** SIZE is the hall: how big it is, how its early echoes are spread, and the gap before it answers (2 to 24 MS). DECAY is how long the tail lasts, 0.3 S to 20 S, at any SIZE; it starts at 2.0 S. TONE: low is dark (the highs die soon); the middle, where it starts, is a real hall's (the highs last about half as long, the lows a little longer); high is bright, and above the middle the lows are thinned. MIX is from the sound alone to the room alone; it starts at 30%. Its notes drift a hair all the while, so a long tail is a smooth wash, never the same few notes ringing on; a note held into it swells and dips a little, as in a real room. Turning SIZE while it sounds bends the room's pitch for a moment. It is what a new song has on SPACE. |
 | SPRING (a REVERB type) | Drip, decay, tone, mix. **A spring tank: the boing.** In a spring the high notes travel slower than the low ones, so a click comes back as a quick sweep, low first, and each time round it is longer. DRIP is how strong that sweep is (at 0%, plain echoes); it starts at 70%. DECAY is 0.4 S to 4.0 S; it starts at 1.6 S. TONE: low is dark (the highs die soon). Like a real one it passes little under 100 Hz or over about 4 kHz, takes the left in at one spring and the right at the other, and gives each side mostly one spring and some of the other. |
@@ -618,7 +619,7 @@ jumping, so they can be turned while sounding without a click, and so does
 ROOM. Four of the oldest (FILTER, DRIVE, CRUSH and CLEAN) do not. A few settings of the newer ones act at once all the same:
 COMP's THRESHOLD, RATIO and SPEED (its turning down then follows at its own
 speed) and DUCK's SOURCE; REVERSE's TIME and STUTTER's LENGTH and REPEATS
-are taken at the next piece or place. A song that uses a newer type, opened
+are taken at the next piece or place, GRAIN's SIZE and PITCH at the next grain. A song that uses a newer type, opened
 by an older version of the program, loads without that effect: the slot is
 left as it was.
 
@@ -1042,8 +1043,8 @@ carry on (even play) while it works.
 
 **Each bounce is a fresh TAKE.** Chance, the dice and every HUMAN, strum,
 arpeggio order, GLIDE FROM RANDOM, the dice of a PHYSIC, CLOUD or MORPH
-note, FEEL, a track's DICE and a MOD's RANDOM, DRIFT or STEPPER CHANCE roll
-afresh, so two bounces of a song with any of those in it are two performances.
+note, FEEL, a track's DICE, a MOD's RANDOM, DRIFT or STEPPER CHANCE and the
+grains of a GRAIN effect roll afresh, so two bounces of a song with any of those in it are two performances.
 The row says which take A will make (`THE SONG  TAKE 3`), and the file says it
 too:
 

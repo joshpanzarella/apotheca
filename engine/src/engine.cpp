@@ -820,6 +820,7 @@ void Engine::setBusEffect(int bus, std::unique_ptr<Effect> effect) {
     if (effect) {
         effect->prepare(sampleRate_);
         effect->setOnBus(true);
+        effect->setTake(take_);
     }
     busEffects_[bus] = std::move(effect);
     busFades_[bus] = SlotFade();
@@ -829,14 +830,14 @@ void Engine::setBusEffect(int bus, std::unique_ptr<Effect> effect) {
 
 void Engine::setTrackEffect(int track, int slot, std::unique_ptr<Effect> effect) {
     if (!validTrack(track) || slot < 0 || slot >= kTrackSlots) return;
-    if (effect) effect->prepare(sampleRate_);
+    if (effect) effect->prepare(sampleRate_), effect->setTake(take_);
     tracks_[track].effects[slot] = std::move(effect);
     tracks_[track].fades[slot] = SlotFade();
 }
 
 void Engine::setMasterEffect(int slot, std::unique_ptr<Effect> effect) {
     if (slot < 0 || slot >= kMasterSlots) return;
-    if (effect) effect->prepare(sampleRate_);
+    if (effect) effect->prepare(sampleRate_), effect->setTake(take_);
     masterEffects_[slot] = std::move(effect);
     masterFades_[slot] = SlotFade();
 }
@@ -2218,7 +2219,7 @@ bool Engine::applyMix(const Command& c) {
             // (runBuses), or a bus turned down would be turned up under its old tail.
             busLevel_[busOfTrack(c.track)] = 1.f;
         }
-        if (place) place->setTempo(tempo_);
+        if (place) place->setTempo(tempo_), place->setTake(take_);
         break;
     }
     case Command::HoldEffectAutomation:
@@ -3903,6 +3904,13 @@ void Engine::wakeHelpers() {
 void Engine::setTake(std::uint32_t take) {
     take_ = take;
     dice_ = takeSeed(kDiceStart, take);
+    for (Track& track : tracks_)
+        for (auto& effect : track.effects)
+            if (effect) effect->setTake(take_);
+    for (auto& effect : masterEffects_)
+        if (effect) effect->setTake(take_);
+    for (auto& effect : busEffects_)
+        if (effect) effect->setTake(take_);
 }
 
 void Engine::useWorkers(int count, void (*atStart)()) {

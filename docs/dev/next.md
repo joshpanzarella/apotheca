@@ -98,4 +98,10 @@ branch `jx3p`; each batch's "what it learned" is there. The owner's calls
         run on the handheld** (about 0.3 to 0.55% of a desk core). Open to the owner: the name, the joins' names (GLITCH
         for the module's XOR), the tone a sine only, joined at one level (the module's is not), the tone's fade of
         about a second after a hit, the vocoder left out.
-      - A granular texture (Clouds / Beads), a DELAY type: next.
+      - **GRAIN** (the granular processor's delay mode), a DELAY type after STUTTER: **built 2026-12-14**. SIZE
+        (7.8 ms to 4 s; the left third backwards), PITCH (-24 to +24 semitones), DENSITY (0.36 to 74 a second at
+        random, held so that about ten sound at once), MIX; the module's grains sum for sum, from a random place in
+        the last second; the first effect to take a bounce's TAKE. **Nobody has heard it; not run on the handheld**
+        (0.08% of a desk core at its usual, 0.40% at its thickest). Open to the owner: the name (GRAINS did not fit DELAY's line), no TIME (a fixed second), the
+        bell shape fixed, no FEEDBACK, reverb or FREEZE, only DENSITY's random side, 16 grains, the hold at ten.
+      - STUTTER's and WEAR's dice do not take a bounce's TAKE yet (`Effect::setTake`; wifi-and-bounce.md): a small job.

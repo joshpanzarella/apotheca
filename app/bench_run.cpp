@@ -1595,6 +1595,8 @@ int apotheca::runBench() {
         if (kind == EffectKind::Cross) effect("CROSS, FOLD", kind, 1, 0.2f);
         if (kind == EffectKind::Cross) effect("CROSS, COMPARE", kind, 1, 1.f);
         if (kind == EffectKind::Cross) effect("CROSS, ALGORITHM TURNING", kind, 1, 0.f, true); // two joins a point between names
+        if (kind == EffectKind::Grains) effect("GRAIN, DENSITY FULL", kind, 2, 1.f); // 72 a second: ten sounding at once, the most
+        if (kind == EffectKind::Grains) effect("GRAIN, SIZE 4 S", kind, 0, 1.f);     // held to ten at once
         if (kind == EffectKind::Wear) effect("WEAR, DIRT 100%", kind, 1, 1.f);
         if (kind == EffectKind::Wear) effect("WEAR, WOW TURNING", kind, 0, 0.f, true);
         if (kind == EffectKind::Limiter) effect("LIMITER, +20 DB", kind, 0, 1.f);

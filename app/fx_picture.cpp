@@ -597,6 +597,43 @@ void echoPicture(SDL_Renderer* r, const Plot& p, const Settings& s) {
         if (head >= 0.f) fill(r, p.xOf(head), p.y, 1, p.h, kPurple);
         return;
     }
+    if (s.kind == EffectKind::Grains) {
+        // A cloud of grains after the sound, each at a place of its own (the same every time it is drawn): as wide as
+        // SIZE, as many as DENSITY reads, as tall as MIX; PITCH up lifts them off the floor, PITCH down makes them
+        // smaller (never below the box). A grain forwards rises quickly and falls slowly, as a sound does; backwards
+        // the other way round, and dimmer.
+        const float size = s("SIZE", 0.65f), pitch = s("PITCH", 0.5f);
+        const bool backwards = size < 1.f / 3.f;
+        const float longness = backwards ? 1.f - 3.f * size : 1.5f * (size - 1.f / 3.f); // 0 the shortest, 1 the longest
+        const int width = 3 + static_cast<int>(longness * 0.2f * static_cast<float>(p.w));
+        const float each = readNumber(s.kind, s.index("DENSITY"), s.shown); // grains a second, as it reads
+        const int count = 2 + static_cast<int>(std::round(22.f * std::log10(1.f + each) / std::log10(75.f)));
+        const float shift = (pitch - 0.5f) * 0.4f; // -0.2 to 0.2 of the box
+        const float tall = (0.25f + 0.45f * mix) * static_cast<float>(p.h - 2) * (shift < 0.f ? 1.f + 2.f * shift : 1.f);
+        const float lift = shift > 0.f ? shift * static_cast<float>(p.h) : 0.f;
+        const int from = static_cast<int>(x) + 6, room = p.x + p.w - width - from;
+        Ink grain(kBrass), back(kDim);
+        for (int k = 0; k < count && room > 0; ++k) {
+            const int gx = from + static_cast<int>(noiseAt(k + 17) * static_cast<float>(room));
+            const float up = backwards ? 0.67f : 0.33f;
+            Ink& ink = lit(static_cast<float>(gx + width / 2)) ? now : (backwards ? back : grain);
+            const float h = tall * (0.55f + 0.45f * noiseAt(k + 101));
+            for (int c = 0; c < width; ++c) {
+                const float t = (static_cast<float>(c) + 0.5f) / static_cast<float>(width);
+                const float e = t < up ? t / up : (1.f - t) / (1.f - up);
+                const int ih = static_cast<int>(std::round(h * e * e * (3.f - 2.f * e)));
+                int top = p.y + p.h - 1 - static_cast<int>(std::round(lift)) - ih;
+                top = top < p.y ? p.y : top;
+                ink.add(gx + c, top, 1, p.y + p.h - 1 - static_cast<int>(std::round(lift)) - top);
+            }
+        }
+        dry.draw(r);
+        back.draw(r);
+        grain.draw(r);
+        now.draw(r);
+        if (head >= 0.f) fill(r, p.xOf(head), p.y, 1, p.h, kPurple);
+        return;
+    }
     float amp = 0.3f + 0.65f * mix;
     for (int n = 1; n < 40 && amp > 0.03f; ++n) {
         x += gap;

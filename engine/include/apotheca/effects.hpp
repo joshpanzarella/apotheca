@@ -48,6 +48,9 @@
 //            echo backwards, its peak one TIME after the sound
 //   STUTTER  LENGTH (eight note lengths), REPEATS (2 to 8), CHANCE, MIX: a
 //            slice caught by chance and played again, in time
+//   GRAIN    SIZE (7.8 ms to 4 s; the left third backwards), PITCH (-24 to +24 semitones), DENSITY (0.36 to 74
+//            a second on average, at random; held by SIZE to about ten at once), MIX: a cloud of short pieces of
+//            the last second, at random
 //   BLOOM    BLOOM (the swell: 0.05 to 4 seconds), DECAY (0.3 to 20 seconds),
 //            TONE, MIX: a reverb that swells in after the sound
 //   SHIMMER  SHIMMER, DECAY (0.3 to 20 seconds), TONE, MIX: a reverb whose
@@ -66,7 +69,7 @@
 //
 // FAMILIES AND TYPES (owner, 2026-11-13). A player picks from seven families,
 // in this order, each with a TYPE: FILTER (FILTER, COMB, RESONATOR, VOWEL, EQ, BAND, WAH), DRIVE (DRIVE, SATURATE,
-// FOLD, FUZZ), CRUSH (CRUSH, RING, CROSS, WEAR), MOD (CHORUS, FLANGER, ENSEMBLE, PHASER, TREMOLO), DELAY (CLEAN, TAPE, PING, DUB, REVERSE, STUTTER), REVERB (ROOM, HALL,
+// FOLD, FUZZ), CRUSH (CRUSH, RING, CROSS, WEAR), MOD (CHORUS, FLANGER, ENSEMBLE, PHASER, TREMOLO), DELAY (CLEAN, TAPE, PING, DUB, REVERSE, STUTTER, GRAIN), REVERB (ROOM, HALL,
 // SPRING, PLATE, BLOOM, SHIMMER), LEVEL (COMP, DUCK, LIMITER, SNAP, MASTER). Underneath each type is its own effect,
 // with its own number and its own word in a song file, as it always was: a
 // family is only how the list is shown. A new type is a new effect
@@ -87,7 +90,7 @@ namespace apotheca {
 
 // An effect's number: what a song in memory and a command call it. NEVER
 // reordered, never reused: new ones go at the end, before Count.
-enum class EffectKind { None, Filter, Drive, Delay, Reverb, Crush, Tape /* 6 */, Hall /* 7 */, Chorus /* 8 */, Comp /* 9 */, Saturate /* 10 */, Duck /* 11 */, Ping /* 12 */, Spring /* 13 */, Plate /* 14 */, Comb /* 15 */, Vowel /* 16 */, Eq /* 17 */, Fold /* 18 */, Fuzz /* 19 */, Ring /* 20 */, Wear /* 21 */, Limiter /* 22 */, Snap /* 23 */, Flanger /* 24 */, Ensemble /* 25 */, Phaser /* 26 */, Tremolo /* 27 */, Dub /* 28 */, Reverse /* 29 */, Stutter /* 30 */, Bloom /* 31 */, Shimmer /* 32 */, Wah /* 33 */, Pitch /* 34 */, Band /* 35 */, Master /* 36 */, Involution /* 37: phone only */, Resonator /* 38 */, Cross /* 39 */, Count };
+enum class EffectKind { None, Filter, Drive, Delay, Reverb, Crush, Tape /* 6 */, Hall /* 7 */, Chorus /* 8 */, Comp /* 9 */, Saturate /* 10 */, Duck /* 11 */, Ping /* 12 */, Spring /* 13 */, Plate /* 14 */, Comb /* 15 */, Vowel /* 16 */, Eq /* 17 */, Fold /* 18 */, Fuzz /* 19 */, Ring /* 20 */, Wear /* 21 */, Limiter /* 22 */, Snap /* 23 */, Flanger /* 24 */, Ensemble /* 25 */, Phaser /* 26 */, Tremolo /* 27 */, Dub /* 28 */, Reverse /* 29 */, Stutter /* 30 */, Bloom /* 31 */, Shimmer /* 32 */, Wah /* 33 */, Pitch /* 34 */, Band /* 35 */, Master /* 36 */, Involution /* 37: phone only */, Resonator /* 38 */, Cross /* 39 */, Grains /* 40 */, Count };
 constexpr int kEffectKinds = static_cast<int>(EffectKind::Count);
 constexpr int kEffectParams = 4;
 

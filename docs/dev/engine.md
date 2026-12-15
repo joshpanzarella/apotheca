@@ -556,6 +556,22 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   (REPEATS slices) by its number since waking (`stutterRoll`); on ECHO it gives
   back only the repeats. A slot's output there is `in * (1 - mix * a) + mix *
   rep`, never `in + mix * (rep - in)`: that one is not the slice to the bit.
+- **GRAIN (40, 2026-12-14) is a module's grain cloud, sum for sum, inside the house's own frame** (`fx/grains.cpp`;
+  `docs/plans/eurorack-effects-plan.md`, "3. GRAIN"). The module's: a grain's length from SIZE (its curve; the left
+  third backwards), the random side of its pulse train (the rate, the gap's dice through its `LogOneMinusX`, the late
+  start `t`), the bell envelope (half up, two samples held, half down, 0.5 ms and 10 ms at least), loudness `1 /
+  sqrt(n + 1)` and the pan law, DelayGrain's trims and its STOP policy with the 256-sample fade near the head, the
+  Hermite read, the voice-stealing fade. `effects_test` `testGrains` builds the module's cloud again from its code
+  (`moduleCloud`) and holds GRAIN to it within a float's grain (1.2e-7 of the loudest, seven settings, and crowded:
+  76 grains taken, the reference taking them by GRAIN's rule). The house's:
+  no TIME (a grain starts at a random place in the last second, `kReachSeconds`), 16 grains, **DENSITY held so that
+  about ten sound at once on average** (`heldTo`; long grains at a high DENSITY were 29 dB quiet without it, from
+  the `1 / sqrt(n + 1)`), and **the grain taken for the next fades by the time the next is due** when that is sooner
+  than the module's 5 ms (the module may cut one short with a step: 8.41 x a steady step before, 1.92 after). A line of
+  4 s a side, a power of two (2 x 1 MB at 48 kHz, set in `prepare`); grains added 64 samples at a time, from one start
+  to the next. **Its dice roll per grain number since waking, through `takeSeed(what, take_)`**: the first effect to
+  take the TAKE (`Effect::setTake`, wifi-and-bounce.md). It sleeps once nothing has come in for as long as it holds
+  (4 s), when every grain reads exact zeros.
 - **BLOOM and SHIMMER on the 16-line engine, 2026-12-01** (`fx/fdn.hpp`, voiced as ROOM and HALL are;
   `docs/plans/reverb-quality.md`, "BLOOM and SHIMMER as built"; owner: "move BLOOM and SHIMMER onto the new reverb
   engine for a denser, smoother tail, keeping their character"). Kinds 31 and 32, words, places, setting names and

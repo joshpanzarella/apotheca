@@ -269,6 +269,12 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     --print`, `idle_test` untouched). A new roll in the engine goes through `takeSeed(..., take_)` too, or every take
     of it bounces the same (CLAUDE.md). The screens' own copies of the rules (glide lines, the MOD tab) stay take 0:
     they draw what plays live.
+  - **Effects take it too: `Effect::setTake`** (2026-12-14, with GRAIN). `Engine::setTake` hands the take to every
+    effect in a slot (the tracks', the master's, the buses'), and an effect put in later gets it after `prepare`
+    (`setTrackEffect`, `setMasterEffect`, `setBusEffect`, the install). The default does nothing. **GRAIN listens** (its grains roll
+    from `takeSeed(what, take)`); **STUTTER's places and WEAR's dropouts do not yet**, so they bounce the same in every
+    take: putting them through `takeSeed` changes no live sound (take 0 is the same to the bit) and is a small job.
+    `effects_test` `testGrains` (a take by itself and through the Engine, set before and after the install, on a track and on ECHO, by a command and handed over whole).
   - **Kept in the song**: `takes N`, the last take made, a song-own line after `scale` (`cutSongAt` knows it), written
     only when N > 0, so a song never bounced is written as before; held to 0..`kMostTakes`. Not a side file in the
     bounces folder (Claude's choice): the count then follows a rename, a copy sent over WiFi and SEL + Y's revs, and
