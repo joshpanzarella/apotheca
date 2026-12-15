@@ -271,9 +271,16 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
     they draw what plays live.
   - **Effects take it too: `Effect::setTake`** (2026-12-14, with GRAIN). `Engine::setTake` hands the take to every
     effect in a slot (the tracks', the master's, the buses'), and an effect put in later gets it after `prepare`
-    (`setTrackEffect`, `setMasterEffect`, `setBusEffect`, the install). The default does nothing. **GRAIN listens** (its grains roll
-    from `takeSeed(what, take)`); **STUTTER's places and WEAR's dropouts do not yet**, so they bounce the same in every
-    take: putting them through `takeSeed` changes no live sound (take 0 is the same to the bit) and is a small job.
+    (`setTrackEffect`, `setMasterEffect`, `setBusEffect`, the install). The default does nothing. **STUTTER, WEAR and
+    GRAIN listen**, each roll through `takeSeed(what, take)`: STUTTER's place (2026-12-15), WEAR's hiss, crackle,
+    dropouts and drift (2026-12-15; what each roll is for worked out once a take, `whatOf`, so a roll costs what it
+    did, and the drift's two rolls in hand rolled again when the take is said), GRAIN's grains. Take 0 is the sound
+    before, to the bit: `effects_test` `takesTell` pins STUTTER's and WEAR's take-0 checksums as they were made before
+    the change, and take 3's too (a bounce's sound changes only on purpose: WEAR's crackle size and side, rolled
+    afresh at a take's own places anyway, are held by nothing else), and holds another take to other rolls, on a
+    track or the master, by a command or handed over whole, the take said first or after. `testWear` holds each roll
+    by itself: the drift from its first stretch, the hiss on all but a few samples, the crackles in other places
+    (98 of each take's in 4 s, none in the same place). A new effect with dice does the same.
     `effects_test` `testGrains` (a take by itself and through the Engine, set before and after the install, on a track and on ECHO, by a command and handed over whole).
   - **Kept in the song**: `takes N`, the last take made, a song-own line after `scale` (`cutSongAt` knows it), written
     only when N > 0, so a song never bounced is written as before; held to 0..`kMostTakes`. Not a side file in the

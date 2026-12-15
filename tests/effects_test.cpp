@@ -10837,6 +10837,64 @@ static double swayCents(Effect& effect, double* meanCents = nullptr) {
     return most;
 }
 
+// A BOUNCE'S TAKE (Effect::setTake, Engine::setTake) for an effect that rolls dice: take 0, said or not, is the live
+// sound to the bit, as it was before effects took the take (`pinned`, a checksum of both sides); take 3 is the same
+// twice, and neither take 0's nor take 7's, and pinned too (`pinnedThree`: a bounce's sound changes only on purpose,
+// a roll the take reaches no other way included); and the engine hands the take on, on a track or the master,
+// whichever comes first, it or the effect.
+// Noise for 4 s, then 2 s of nothing.
+struct NoiseSource : Effect { // (a track's sound: noise for the first second, then nothing)
+    Noise noise{31u};
+    long at = 0;
+    void setParam(int, float) override {}
+    void process(float* l, float* r, int n) override {
+        for (int i = 0; i < n; ++i, ++at) l[i] = r[i] = at < 48000 ? 0.4f * noise.next() : 0.f;
+    }
+};
+static void takesTell(EffectKind kind, const float* set, std::uint64_t pinned, std::uint64_t pinnedThree) {
+    Stereo in(6 * 48000);
+    Noise noise(41u);
+    for (std::size_t i = 0; i < 4 * 48000; ++i) in.l[i] = 0.5f * noise.next(), in.r[i] = 0.3f * noise.next();
+    const auto run = [&](int take) {
+        std::unique_ptr<Effect> e = fresh(kind, set[0], set[1], set[2], set[3]);
+        if (take >= 0) e->setTake(static_cast<std::uint32_t>(take));
+        Stereo io = in;
+        through(*e, io);
+        Sum sum;
+        sum.add(io.l), sum.add(io.r);
+        return sum.h;
+    };
+    const std::uint64_t live = run(-1), zero = run(0), three = run(3), again = run(3), seven = run(7);
+    if (live != pinned) std::printf("    %s, take 0: 0x%016llxull (pinned 0x%016llxull)\n", effectInfo(kind).name, static_cast<unsigned long long>(live), static_cast<unsigned long long>(pinned));
+    if (three != pinnedThree) std::printf("    %s, take 3: 0x%016llxull (pinned 0x%016llxull)\n", effectInfo(kind).name, static_cast<unsigned long long>(three), static_cast<unsigned long long>(pinnedThree));
+    CHECK(live == pinned && zero == live && three == again && three == pinnedThree && three != live && seven != three && seven != live);
+    // (On a track's second slot or the master's first; by a command, the take said first, or handed over whole, the
+    // take said first or after.)
+    const auto engineRun = [&](int take, int way, bool master) {
+        std::unique_ptr<Engine> engine(new Engine);
+        engine->setTrackEffect(0, 0, std::unique_ptr<Effect>(new NoiseSource));
+        engine->send(make(Command::SetTrackLevel, 0, 0, 0, 1.f));
+        const int track = master ? kMasterTrack : 0, slot = master ? 0 : 1;
+        if (way < 2 && take >= 0) engine->setTake(static_cast<std::uint32_t>(take));
+        if (way == 0) {
+            CHECK(engine->setEffect(track, slot, kind));
+            for (int p = 0; p < 4; ++p) engine->send(make(Command::SetEffectParam, track, slot, p, set[p]));
+        } else {
+            std::unique_ptr<Effect> e = makeEffect(kind, 48000.f, 120.f);
+            for (int p = 0; p < 4; ++p) e->setParam(p, set[p]);
+            if (master) engine->setMasterEffect(slot, std::move(e));
+            else engine->setTrackEffect(track, slot, std::move(e));
+        }
+        if (way == 2 && take >= 0) engine->setTake(static_cast<std::uint32_t>(take));
+        return leftOf(*engine, 3 * 48000);
+    };
+    for (bool master : {false, true})
+        for (int way = 0; way < 3; ++way) {
+            const std::vector<float> e0 = engineRun(-1, way, master), e00 = engineRun(0, way, master), e3 = engineRun(3, way, master), e33 = engineRun(3, way, master);
+            CHECK(e0 == e00 && e3 == e33 && e3 != e0 && rmsOf(e0, 24000) > 1e-3);
+        }
+}
+
 static void testWear() {
     const EffectKind wear = EffectKind::Wear;
     const EffectInfo& info = effectInfo(wear);
@@ -11050,6 +11108,59 @@ static void testWear() {
     for (int p = 0; p < 4; ++p) {
         CHECK(seen.stepDown[p] < 1.1 * was[p][0] && seen.cornerDown[p] < 1.1 * was[p][1]);
         CHECK(seen.stepUp[p] < 1.1 * was[p][2] && seen.cornerUp[p] < 1.1 * was[p][3]);
+    }
+    // A BOUNCE'S TAKE (2026-12-15): other hiss, crackles, dropouts and drift in another take; take 0 as it was.
+    // Every roll is there: WOW's drift, DIRT's hiss and crackle, DROPS' dropouts.
+    {
+        const float all[4] = {0.6f, 0.8f, 0.8f, 0.4f};
+        takesTell(wear, all, 0xd0f8e01ea14e7e0dull, 0x16d5ec2becad853cull); // (take 0: the checksum before effects took the take)
+        // ...each kind of roll by itself tells the takes apart: the drift (WOW alone) from its first stretch on (the
+        // drift in hand is rolled again when the take is said, after the effect is ready, as the engine says it), the
+        // hiss (DIRT alone) on all but a few samples (the crackle, at the same places, would leave most of them the
+        // same), the dropouts (DROPS alone).
+        for (int p = 0; p < 3; ++p) {
+            float one[4] = {0.f, 0.f, 0.f, 0.f};
+            one[p] = 1.f;
+            Stereo a(3 * 48000), b(3 * 48000);
+            a.l = a.r = sineOf(440.0, 0.5, a.frames());
+            b = a;
+            std::unique_ptr<Effect> e0 = fresh(wear, one[0], one[1], one[2], one[3]), e3 = fresh(wear, one[0], one[1], one[2], one[3]);
+            e3->setTake(3);
+            through(*e0, a), through(*e3, b);
+            std::size_t apart = 0, first = a.frames();
+            for (std::size_t i = a.frames(); i-- > 0;)
+                if (a.l[i] != b.l[i]) ++apart, first = i;
+            SAY("wear     take 3 against take 0, %s alone: %.1f%% of the samples apart, the first at %.1f ms\n", info.paramNames[p], 100.0 * apart / a.frames(), first / 48.0);
+            CHECK(apart > 0 && (p != 0 || first < 4800) && (p != 1 || apart > 0.9 * a.frames()));
+        }
+        // ...and the crackles fall in other places. On a steady 0.5 at DIRT 100% (nothing else: the sound plus the
+        // hiss, at most 0.08 from it, plus the crackle, 0.09 to 0.3 as it starts), a crackle starts where the sound
+        // strays over 0.12 from 0.5 after 2 ms within it. Of take 3's, hardly any where take 0's were (the
+        // crackles in the same places, about half would be).
+        {
+            const auto starts = [&](int take) {
+                std::unique_ptr<Effect> e = fresh(wear, 0.f, 1.f, 0.f, 0.f);
+                if (take != 0) e->setTake(static_cast<std::uint32_t>(take));
+                Stereo io(4 * 48000);
+                std::fill(io.l.begin(), io.l.end(), 0.5f), std::fill(io.r.begin(), io.r.end(), 0.5f);
+                through(*e, io);
+                std::vector<std::size_t> at;
+                std::size_t within = 0;
+                for (std::size_t i = 4800; i < io.frames(); ++i) {
+                    const bool over = std::fabs(io.l[i] - 0.5f) > 0.12f || std::fabs(io.r[i] - 0.5f) > 0.12f;
+                    if (over && within >= 96) at.push_back(i);
+                    within = over ? 0 : within + 1;
+                }
+                return at;
+            };
+            const std::vector<std::size_t> zero = starts(0), three = starts(3);
+            std::size_t same = 0;
+            for (std::size_t i : three)
+                for (std::size_t j : zero)
+                    if (i + 1 >= j && i <= j + 1) ++same;
+            SAY("wear     crackles on a steady 0.5: %zu in take 0, %zu in take 3, %zu of them in the same place\n", zero.size(), three.size(), same);
+            CHECK(zero.size() > 30 && three.size() > 30 && same * 10 < three.size());
+        }
     }
 }
 
@@ -13159,6 +13270,28 @@ static void testStutter() {
         SAY("stutter  CHANCE %.0f%%: %d places of 60 stuttered\n", chance * 100.0, hits);
         CHECK(asRolled && again && hits > static_cast<int>(60 * chance * 0.5) && hits < static_cast<int>(60 * chance * 1.6) + 2);
     }
+    // ...IN A TAKE (2026-12-15): take 3's places stutter as take 3's rolls say (fx::stutterRoll(p, 3)), and not all as
+    // take 0's.
+    {
+        const std::size_t place = 4 * 6000, places = 60;
+        Stereo in(places * place);
+        Noise noise(37u);
+        for (std::size_t i = 0; i < in.frames(); ++i) in.l[i] = in.r[i] = 0.4f * noise.next();
+        Stereo io = in;
+        std::unique_ptr<Effect> e = fresh(st, 0.3125f, 0.5f, 0.5f, 1.f);
+        e->setTake(3);
+        through(*e, io);
+        bool asRolled = true;
+        int otherwise = 0;
+        for (std::size_t p = 0; p < places; ++p) {
+            const std::size_t from = p * place + 6000;
+            const bool changed = !std::equal(io.l.begin() + static_cast<long>(from), io.l.begin() + static_cast<long>(from + 3 * 6000 - 192), in.l.begin() + static_cast<long>(from));
+            asRolled = asRolled && changed == (fx::stutterRoll(static_cast<std::uint32_t>(p), 3) < 0.5f);
+            otherwise += changed != (fx::stutterRoll(static_cast<std::uint32_t>(p)) < 0.5f) ? 1 : 0;
+        }
+        SAY("stutter  take 3: %d places of 60 otherwise than take 0\n", otherwise);
+        CHECK(asRolled && otherwise > 10);
+    }
     // A GAP UNDER FOUR SECONDS DOES NOT START IT AGAIN: noise for ten places, then 3.5 s of nothing (seven places), then
     // noise: the places go on being counted (the eighteenth stutters as the eighteenth's roll says). After 4.5 s of
     // nothing it slept, and the noise after it starts again from the first place.
@@ -13255,6 +13388,11 @@ static void testStutter() {
     for (int p = 0; p < 4; ++p) {
         SAY("stutter  turned at once %-9s down: step %.2f corner %.2f   up: step %.2f corner %.2f\n", info.paramNames[p], seen.stepDown[p], seen.cornerDown[p], seen.stepUp[p], seen.cornerUp[p]);
         CHECK(seen.stepDown[p] < 2.0 && seen.stepUp[p] < 2.0 && seen.cornerDown[p] < 4.0 && seen.cornerUp[p] < 4.0);
+    }
+    // A BOUNCE'S TAKE (2026-12-15): other places stutter in another take; take 0 as it was.
+    {
+        const float half[4] = {0.3125f, 0.5f, 0.5f, 1.f};
+        takesTell(st, half, 0xe682878613ba174full, 0x5435a1e9b3395519ull); // (take 0: the checksum before effects took the take)
     }
 }
 

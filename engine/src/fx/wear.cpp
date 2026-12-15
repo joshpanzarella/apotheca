@@ -23,8 +23,10 @@
 //
 // THE DICE. Every hiss sample, every crackle and every dropout is a roll
 // worked out from WHERE: the count of samples since it woke (or was made), and
-// what the roll is for. Never a generator walked, so a bounce is the same as
-// the live play, however it is cut into blocks. It sleeps only after four
+// what the roll is for, mixed with a bounce's TAKE (takeSeed: take 0, the live
+// play, rolls as it always did; another take other crackles and dropouts).
+// Never a generator walked, so the same take sounds the same however it is cut
+// into blocks. It sleeps only after four
 // seconds of nothing (kRestSeconds, as RING), since the sway and the dice run
 // on a clock: hits closer than that meet them where they have got to; hits
 // further apart all start the same (each wakes as a fresh one).
@@ -36,6 +38,7 @@
 #include <cstdint>
 #include <initializer_list>
 
+#include "apotheca/chord_rule.hpp"
 #include "glide.hpp"
 #include "svf.hpp"
 #include "unit.hpp"
@@ -72,15 +75,23 @@ inline std::uint32_t mash(std::uint32_t x) {
     x ^= x >> 16;
     return x;
 }
-inline std::uint32_t roll(std::uint32_t at, std::uint32_t what) { return mash(at * 0x9e3779b9u ^ mash(what + 0x51ed270bu)); }
+// What a roll is for, in a take: worked out once (setTake), so a roll costs what it did.
+inline std::uint32_t whatOf(std::uint32_t what, std::uint32_t take) { return mash(takeSeed(what, take) + 0x51ed270bu); }
+inline std::uint32_t roll(std::uint32_t at, std::uint32_t what) { return mash(at * 0x9e3779b9u ^ what); } // (`what`: whatOf)
 inline float unit(std::uint32_t r) { return static_cast<float>(r >> 8) * (1.f / 16777216.f); }
-enum Roll : std::uint32_t { kHissRoll = 1, kCrackleAt, kCrackleSize, kCrackleSide, kDropAt, kDropDepth, kDrift };
+enum Roll : std::uint32_t { kHissRoll = 1, kCrackleAt, kCrackleSize, kCrackleSide, kDropAt, kDropDepth, kDrift, kRolls };
 
 inline float onePole(float hz, float rate) { return 1.f - std::exp(-6.2831853f * hz / rate); }
 
 class Wear : public Unit {
 public:
-    Wear() : Unit(kWearInfo) {}
+    Wear() : Unit(kWearInfo) { setTake(0u); }
+    // A bounce's TAKE. Said before the first render (Engine::setTake), or as it goes into a slot: the drift's two
+    // rolls in hand are rolled again in it.
+    void setTake(std::uint32_t take) override {
+        for (std::uint32_t w = 0; w < kRolls; ++w) what_[w] = whatOf(w, take);
+        driftA_ = unit(roll(driftK_, what_[kDrift])), driftB_ = unit(roll(driftK_ + 1u, what_[kDrift]));
+    }
     void prepare(float sampleRate) override {
         sr_ = sampleRate;
         restAfter_ = static_cast<int>(kRestSeconds * sr_);
@@ -151,6 +162,8 @@ private:
         std::uint32_t n = n_, driftIn = driftIn_, dropIn = dropIn_, driftK = driftK_;
         int at = at_, quietIn = quietIn_;
         const float wowTurn = kWowHz / sr_, flutterTurn = kFlutterHz / sr_, crackleChance = kCrackles / sr_;
+        const std::uint32_t hissRoll = what_[kHissRoll], crackleAt = what_[kCrackleAt], crackleSize = what_[kCrackleSize], crackleSide = what_[kCrackleSide];
+        const std::uint32_t dropAt = what_[kDropAt], dropDepth = what_[kDropDepth], driftRoll = what_[kDrift];
         for (int i = 0; i < count; ++i) {
             const float x[2] = {heardIn(left[i]), heardIn(right[i])};
             const bool none = x[0] == 0.f && x[1] == 0.f;
@@ -165,7 +178,7 @@ private:
                 const float late = wow * sr_ * (kWowSeconds * 0.5f * (1.f - cosTurn(wowAt)) + kFlutterSeconds * 0.5f * (1.f - cosTurn(flutterAt)) + kDriftSeconds * drift);
                 read(late, at, y);
             }
-            if (++driftIn == driftEvery_) driftIn = 0, ++driftK, driftA = driftB, driftB = unit(roll(driftK + 1u, kDrift));
+            if (++driftIn == driftEvery_) driftIn = 0, ++driftK, driftA = driftB, driftB = unit(roll(driftK + 1u, driftRoll));
             wowAt += wowTurn, flutterAt += flutterTurn;
             if (wowAt >= 1.f) wowAt -= 1.f;
             if (flutterAt >= 1.f) flutterAt -= 1.f;
@@ -175,16 +188,16 @@ private:
             level += (loud > level ? follow_[0] : follow_[1]) * (loud - level);
             if (dirt != 0.f) {
                 const float d2 = dirt * dirt, amount = d2 * level;
-                const std::uint32_t both = roll(n, kHissRoll); // left from its top half, right from its bottom
+                const std::uint32_t both = roll(n, hissRoll); // left from its top half, right from its bottom
                 for (int c = 0; c < 2; ++c) {
                     const float white = static_cast<float>(c ? (both & 0xffffu) : (both >> 16)) * (2.f / 65535.f) - 1.f;
                     hissLow[c] += hissCut_ * (white - hissLow[c]);
                     y[c] += kHiss * amount * (white - hissLow[c]);
                 }
-                if (unit(roll(n, kCrackleAt)) < d2 * crackleChance) {
-                    const std::uint32_t size = roll(n, kCrackleSize);
+                if (unit(roll(n, crackleAt)) < d2 * crackleChance) {
+                    const std::uint32_t size = roll(n, crackleSize);
                     const float pop = kCrackle * amount * (0.3f + 0.7f * unit(size)) * ((size & 1u) ? 1.f : -1.f);
-                    const std::uint32_t side = roll(n, kCrackleSide) % 3u; // left, right or both
+                    const std::uint32_t side = roll(n, crackleSide) % 3u; // left, right or both
                     if (side != 1u) crackle[0] += pop;
                     if (side != 0u) crackle[1] += pop;
                 }
@@ -194,7 +207,7 @@ private:
             // A dropout: rolled once a stretch of kDropEvery.
             if (dropIn == 0u) {
                 const std::uint32_t piece = n / dropEvery_;
-                dropTo = unit(roll(piece, kDropAt)) < kDropMost * drops * drops ? std::exp(-(6.f + 18.f * unit(roll(piece, kDropDepth))) / 8.6858896f) : 1.f;
+                dropTo = unit(roll(piece, dropAt)) < kDropMost * drops * drops ? std::exp(-(6.f + 18.f * unit(roll(piece, dropDepth))) / 8.6858896f) : 1.f;
             }
             if (++dropIn == dropEvery_) dropIn = 0u;
             if (drop != dropTo) {
@@ -294,7 +307,7 @@ private:
         wowAt_ = flutterAt_ = 0.f;
         n_ = 0u, at_ = 0;
         driftIn_ = dropIn_ = driftK_ = 0u;
-        driftA_ = unit(roll(0u, kDrift)), driftB_ = unit(roll(1u, kDrift));
+        driftA_ = unit(roll(0u, what_[kDrift])), driftB_ = unit(roll(1u, what_[kDrift]));
     }
     void wake() {
         asleep_ = false;
@@ -314,6 +327,7 @@ private:
     std::uint32_t n_ = 0u, dropEvery_ = 1920u, driftEvery_ = 33600u;
     std::uint32_t driftIn_ = 0u, dropIn_ = 0u, driftK_ = 0u; // where in its stretch the drift and the dropouts are, and which drift
     float driftA_ = 0.f, driftB_ = 0.f;
+    std::uint32_t what_[kRolls] = {}; // what each roll is for, in the take (whatOf)
     int at_ = 0, tick_ = 0, quietIn_ = 0, restAfter_ = 1;
     Slide<kShapes> shape_;
     Glide wow_, dirt_, drops_;

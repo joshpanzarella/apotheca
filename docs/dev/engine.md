@@ -553,7 +553,7 @@ Moved here word for word from CLAUDE.md on 2026-11-24 (it had grown to 3,139 lin
   the whole sample at or before the exact edge, counted from waking**, never
   a sum of rounded slices (those drifted off the steps: at 133 BPM the
   offbeat was caught from 9.7 s on); its dice roll a place
-  (REPEATS slices) by its number since waking (`stutterRoll`); on ECHO it gives
+  (REPEATS slices) by its number since waking, mixed with the TAKE since 2026-12-15 (`stutterRoll`); on ECHO it gives
   back only the repeats. A slot's output there is `in * (1 - mix * a) + mix *
   rep`, never `in + mix * (rep - in)`: that one is not the slice to the bit.
 - **GRAIN (40, 2026-12-14) is a module's grain cloud, sum for sum, inside the house's own frame** (`fx/grains.cpp`;

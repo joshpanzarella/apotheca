@@ -104,4 +104,5 @@ branch `jx3p`; each batch's "what it learned" is there. The owner's calls
         the last second; the first effect to take a bounce's TAKE. **Nobody has heard it; not run on the handheld**
         (0.08% of a desk core at its usual, 0.40% at its thickest). Open to the owner: the name (GRAINS did not fit DELAY's line), no TIME (a fixed second), the
         bell shape fixed, no FEEDBACK, reverb or FREEZE, only DENSITY's random side, 16 grains, the hold at ten.
-      - STUTTER's and WEAR's dice do not take a bounce's TAKE yet (`Effect::setTake`; wifi-and-bounce.md): a small job.
+      - STUTTER's and WEAR's dice take a bounce's TAKE: **done 2026-12-15** (owner: "Fix the stutter and wear"). Take
+        0, the live song, is the same to the bit; another take other stutters, hiss, crackle, dropouts and drift.

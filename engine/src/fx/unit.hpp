@@ -144,7 +144,7 @@ float tremoloWave(int shape, double at, long turn);
 float dubToneHz(float tone);
 float dubTireOf(float setting);
 // STUTTER's roll for a place (0 to 1): it stutters there when this is under CHANCE.
-float stutterRoll(std::uint32_t place);
+float stutterRoll(std::uint32_t place, std::uint32_t take = 0); // (in a bounce's TAKE)
 // GRAIN's sums by themselves: a grain's length in seconds for a SIZE (backwards in the left third), the rate
 // in hertz for a DENSITY before the dice (DENSITY reads 1 / 0.883129 of it, what comes on average), a gap's multiplier for a roll (0 to 1), and the roll itself for grain `grain`
 // (what: 0 the gap after it, 1 its place, 2 its side, 3 how wide) in take `take`.

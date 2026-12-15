@@ -15,7 +15,9 @@
 // (`beginSlice`), never a sum of rounded slices: those ran half a sample a
 // slice late and in 10 s the offbeat hit was the one caught. At the start of each place the
 // dice are rolled (a roll for that place's number, never a generator walked:
-// the same sound after a rest gets the same stutters, in a bounce as live).
+// the same sound after a rest gets the same stutters), mixed with a bounce's
+// TAKE (takeSeed: take 0, the live play, as it always was; another take other
+// places stutter).
 // On a hit the first slice plays as it is and is caught, and the rest of the
 // place plays it again. Each splice is a 4 ms crossfade (kFadeSeconds) that
 // ENDS on a slice's edge: into the slice (through the 4 ms that came just
@@ -43,6 +45,7 @@
 #include <initializer_list>
 #include <vector>
 
+#include "apotheca/chord_rule.hpp"
 #include "echo.hpp"
 #include "glide.hpp"
 #include "mod.hpp"
@@ -74,6 +77,7 @@ double sliceFrames(float length, float tempo, float rate) { return kSixths[lengt
 class Stutter : public Unit {
 public:
     Stutter() : Unit(kStutterInfo) {}
+    void setTake(std::uint32_t take) override { take_ = take; }
     void prepare(float sampleRate) override {
         sr_ = sampleRate;
         fade_ = static_cast<int>(kFadeSeconds * sampleRate);
@@ -186,7 +190,7 @@ private:
         const double least = 3.0 * fade_, most = size_ - fade_ - 6; // (a slice holds at least three fades)
         exact_ = frames < least ? least : (frames > most ? most : frames);
         repeats_ = repeatsOf(p_[1]);
-        stutter_ = modRoll(place_, kDice) < p_[2];
+        stutter_ = modRoll(place_, takeSeed(kDice, take_)) < p_[2];
         if (stutter_) // what came just before the slice, oldest first: the splices into its start go through it
             for (int c = 0; c < 2; ++c)
                 for (int k = 0; k < fade_; ++k) caught_[c][static_cast<std::size_t>(k)] = pre_[c][static_cast<std::size_t>((preAt_ + k) % fade_)];
@@ -232,7 +236,7 @@ private:
     int size_ = 0, fade_ = 192, tick_ = 0;
     int length_ = 6000, first_ = 6000, repeats_ = 4, slice_ = 0, n_ = 0;
     double exact_ = 6000.0, placeAt_ = 0.0; // a slice, exactly; where this place began, exactly, in samples since it woke
-    std::uint32_t place_ = 0; // places since it woke
+    std::uint32_t place_ = 0, take_ = 0; // places since it woke; a bounce's TAKE
     long quietIn_ = 0, restAfter_ = 1;
     bool asleep_ = true, stutter_ = false;
     float tempo_ = 120.f;
@@ -256,7 +260,7 @@ const EffectInfo kStutterInfo = {
     "", "STUTTER",
 };
 
-float stutterRoll(std::uint32_t place) { return modRoll(place, kDice); }
+float stutterRoll(std::uint32_t place, std::uint32_t take) { return modRoll(place, takeSeed(kDice, take)); }
 
 } // namespace fx
 } // namespace apotheca
